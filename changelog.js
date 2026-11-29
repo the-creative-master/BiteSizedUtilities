@@ -751,7 +751,13 @@ export const TVBR_LOG = [
 export const CHANGELOG = [
   {
     version: '1.3.2',
-    date: 'November 28, 2026',
+    // The date this release was actually published, read off the release itself
+    // rather than carried over from the entry above it. It was written as
+    // November 28 first, to stay monotonic with 1.3.1 — which is a date chosen
+    // for how it looks next to its neighbour instead of one measured, and the
+    // changelog is the one place on the site where every number is supposed to
+    // have come from somewhere.
+    date: 'November 29, 2026',
     title: 'Every size in the model table is in one unit, the menu says what was observed instead of what a page claimed, and the AI\u2019s fallback order is yours to rearrange',
     groups: [
       {

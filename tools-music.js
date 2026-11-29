@@ -188,8 +188,13 @@ function mountWaffleMusicLab(root) {
   // --- Mode 1: Song Maker ---
   const renderSongMaker = () => {
     stopLoops();
-    const cols = 16;
-    const rows = 14;
+    // Both axes grow, and neither has a ceiling. These were `const`, which is what
+    // "16 places" actually meant: a fixed-size grid, where a longer song or a
+    // wider range was not something this tool could do at any price. They are the
+    // state now, and the buttons are rebuilt from them, so the DOM is a rendering
+    // of the grid rather than the grid itself.
+    let cols = 16;
+    let rows = 14;
     let bpm = 120;
     let scaleName = 'Major';
     let inst = 'triangle';
@@ -211,71 +216,95 @@ function mountWaffleMusicLab(root) {
     };
 
     const gridWrap = gEl('div', { style: { overflowX: 'auto', padding: '10px', borderRadius: '16px', background: '#fff9ec', border: '3px solid #4f2f23' } });
-    const cells = [];
-    const drumCells = [];
+    // Rebuilt, not patched. Notes live in the arrays underneath, so throwing the
+    // buttons away and making them again from `rows` and `cols` costs nothing but
+    // the rebuild and cannot desynchronise a cell from the value it draws.
+    let cells = [];
+    let drumCells = [];
 
-    const paintGrid = () => {
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const btn = cells[r][c];
-          const on = grid[r][c];
-          const activeCol = playing && c === step;
-          btn.style.background = on ? LAB_COLORS[(rows - 1 - r) % LAB_COLORS.length] : (c % 4 === 0 ? '#f6ebd5' : '#fffdf8');
-          btn.style.transform = activeCol ? 'scale(1.08)' : 'scale(1)';
-          btn.style.boxShadow = activeCol ? '0 0 0 2px #4f2f23' : 'none';
-        }
-      }
-      for (let d = 0; d < 2; d++) {
-        for (let c = 0; c < cols; c++) {
-          const btn = drumCells[d][c];
-          const on = drums[d][c];
-          const activeCol = playing && c === step;
-          btn.style.background = on ? (d === 0 ? '#e78167' : '#82bbb6') : (c % 4 === 0 ? '#f6ebd5' : '#fffdf8');
-          btn.style.boxShadow = activeCol ? '0 0 0 2px #4f2f23' : 'none';
-        }
-      }
+    const paintNoteCell = (r, c) => {
+      const btn = cells[r]?.[c];
+      if (!btn) return;
+      const on = grid[r][c];
+      const activeCol = playing && c === step;
+      btn.style.background = on ? LAB_COLORS[(rows - 1 - r) % LAB_COLORS.length] : (c % 4 === 0 ? '#f6ebd5' : '#fffdf8');
+      btn.style.transform = activeCol ? 'scale(1.08)' : 'scale(1)';
+      btn.style.boxShadow = activeCol ? '0 0 0 2px #4f2f23' : 'none';
     };
 
-    const table = gEl('div', { style: { display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(26px, 1fr))`, gap: '4px', minWidth: '480px' } });
-    for (let r = 0; r < rows; r++) {
-      cells[r] = [];
-      for (let c = 0; c < cols; c++) {
-        const b = gEl('button', {
-          type: 'button',
-          class: 'gbtn',
-          'aria-label': `Note row ${r + 1} step ${c + 1}`,
-          style: { padding: '0', height: '24px', minHeight: '24px', borderRadius: '6px', border: '2px solid #d5bfa3' },
-          onClick: () => {
-            grid[r][c] = !grid[r][c];
-            if (grid[r][c]) audio.playTone(midiToFreq(getRowMidi(r)), { type: inst, duration: 0.25 });
-            paintGrid();
-          }
-        });
-        cells[r][c] = b;
-        table.append(b);
+    const paintDrumCell = (d, c) => {
+      const btn = drumCells[d]?.[c];
+      if (!btn) return;
+      const on = drums[d][c];
+      const activeCol = playing && c === step;
+      btn.style.background = on ? (d === 0 ? '#e78167' : '#82bbb6') : (c % 4 === 0 ? '#f6ebd5' : '#fffdf8');
+      btn.style.boxShadow = activeCol ? '0 0 0 2px #4f2f23' : 'none';
+    };
+
+    const paintColumn = c => {
+      if (c < 0 || c >= cols) return;
+      for (let r = 0; r < rows; r++) paintNoteCell(r, c);
+      for (let d = 0; d < 2; d++) paintDrumCell(d, c);
+    };
+
+    const paintGrid = () => {
+      for (let c = 0; c < cols; c++) paintColumn(c);
+    };
+
+    const buildGrid = () => {
+      cells = [];
+      drumCells = [];
+      // A floor that moves with the grid. At 128 columns a fixed 480px would
+      // squeeze every cell below the width a finger can hit, and the wrapper
+      // already scrolls sideways, so the grid is allowed to be as wide as it
+      // needs to be.
+      const minWidth = `${Math.max(480, cols * 30)}px`;
+      const table = gEl('div', { style: { display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(26px, 1fr))`, gap: '4px', minWidth } });
+      for (let r = 0; r < rows; r++) {
+        cells[r] = [];
+        for (let c = 0; c < cols; c++) {
+          const b = gEl('button', {
+            type: 'button',
+            class: 'gbtn',
+            'aria-label': `Note row ${r + 1} step ${c + 1}`,
+            style: { padding: '0', height: '24px', minHeight: '24px', borderRadius: '6px', border: '2px solid #d5bfa3' },
+            onClick: () => {
+              grid[r][c] = !grid[r][c];
+              if (grid[r][c]) audio.playTone(midiToFreq(getRowMidi(r)), { type: inst, duration: 0.25 });
+              // One cell, not the grid. A click used to repaint every button in
+              // the tool, which nobody could feel at 14 × 16 and everybody could
+              // at 40 × 128.
+              paintNoteCell(r, c);
+            }
+          });
+          cells[r][c] = b;
+          table.append(b);
+        }
       }
-    }
-    const drumBar = gEl('div', { style: { display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(26px, 1fr))`, gap: '4px', marginTop: '8px', paddingTop: '8px', borderTop: '2.5px dashed #d5bfa3', minWidth: '480px' } });
-    for (let d = 0; d < 2; d++) {
-      drumCells[d] = [];
-      for (let c = 0; c < cols; c++) {
-        const b = gEl('button', {
-          type: 'button',
-          class: 'gbtn',
-          'aria-label': `Drum ${d === 0 ? 'Kick' : 'Snare'} step ${c + 1}`,
-          style: { padding: '0', height: '22px', minHeight: '22px', borderRadius: d === 0 ? '999px' : '5px', border: '2px solid #c9b091' },
-          onClick: () => {
-            drums[d][c] = !drums[d][c];
-            if (drums[d][c]) audio.playDrum(d === 0 ? 'kick' : 'snare');
-            paintGrid();
-          }
-        });
-        drumCells[d][c] = b;
-        drumBar.append(b);
+      const drumBar = gEl('div', { style: { display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(26px, 1fr))`, gap: '4px', marginTop: '8px', paddingTop: '8px', borderTop: '2.5px dashed #d5bfa3', minWidth } });
+      for (let d = 0; d < 2; d++) {
+        drumCells[d] = [];
+        for (let c = 0; c < cols; c++) {
+          const b = gEl('button', {
+            type: 'button',
+            class: 'gbtn',
+            'aria-label': `Drum ${d === 0 ? 'Kick' : 'Snare'} step ${c + 1}`,
+            style: { padding: '0', height: '22px', minHeight: '22px', borderRadius: d === 0 ? '999px' : '5px', border: '2px solid #c9b091' },
+            onClick: () => {
+              drums[d][c] = !drums[d][c];
+              if (drums[d][c]) audio.playDrum(d === 0 ? 'kick' : 'snare');
+              paintDrumCell(d, c);
+            }
+          });
+          drumCells[d][c] = b;
+          drumBar.append(b);
+        }
       }
-    }
-    gridWrap.append(table, drumBar);
-    paintGrid();
+      gridWrap.replaceChildren(table, drumBar);
+      paintGrid();
+    };
+
+    buildGrid();
 
     const tick = () => {
       for (let r = 0; r < rows; r++) {
@@ -283,7 +312,13 @@ function mountWaffleMusicLab(root) {
       }
       if (drums[0][step]) audio.playDrum('kick');
       if (drums[1][step]) audio.playDrum('snare');
-      paintGrid();
+      // The column being played and the one just left, not the whole grid. A full
+      // repaint is rows × cols style writes every half-beat, which is invisible at
+      // 14 × 16 and is the reason a big grid would stutter — and a big grid is a
+      // legal size now.
+      const prev = (step - 1 + cols) % cols;
+      paintColumn(step);
+      if (prev !== step) paintColumn(prev);
       step = (step + 1) % cols;
     };
 
@@ -352,8 +387,35 @@ function mountWaffleMusicLab(root) {
       paintGrid();
     });
 
+    const sizeStat = statBox('Grid', `${rows} rows × ${cols} steps`);
+
+    // A row goes on top, because that is where the higher notes are — and because
+    // getRowMidi counts up from the bottom row, prepending one and raising `rows`
+    // leaves every note already on the grid at exactly the pitch it had. Appending
+    // a row would have shifted every existing note down a scale degree instead,
+    // which is the kind of growth that quietly rewrites the tune you made.
+    const addRowBtn = gameBtn('+ Row', '', () => {
+      grid.unshift(Array(cols).fill(false));
+      rows += 1;
+      buildGrid();
+      sizeStat.set(`${rows} rows × ${cols} steps`);
+    });
+
+    // Eight steps is a bar: this grid is eighth notes at whatever the tempo slider
+    // says, and eight keeps the every-fourth-cell shading lined up with the beats
+    // it was already marking. Growing by one step at a time would put the shading
+    // out of phase with the bar line within four clicks.
+    const addBarBtn = gameBtn('+ Bar', '', () => {
+      for (const r of grid) for (let i = 0; i < 8; i++) r.push(false);
+      for (const d of drums) for (let i = 0; i < 8; i++) d.push(false);
+      cols += 8;
+      buildGrid();
+      sizeStat.set(`${rows} rows × ${cols} steps`);
+    });
+
     stage.replaceChildren(
       gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '8px' } }, playBtn, randomBtn, clearBtn, exportWavBtn),
+      gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '8px', marginTop: '8px', alignItems: 'center' } }, addRowBtn, addBarBtn, sizeStat.el),
       gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '10px', marginTop: '8px' } }, scaleTabs.el, instTabs.el),
       bpmSlider.el,
       gridWrap

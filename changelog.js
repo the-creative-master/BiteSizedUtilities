@@ -8,7 +8,7 @@ import { isBackupBuild } from './build-mode.js';
  * Two lists live here on purpose:
  *
  *   CHANGELOG  every public release. This is all index.html ever shows.
- *   TVBR_LOG   test versions, shown only in the backup kitchen. Two labels, and
+ *   TVBR_LOG   test versions, shown only in the backup kitchen. Three labels, and
  *              the difference between them is where the build sits relative to a
  *              release — they are not two spellings of one thing:
  *
@@ -19,6 +19,13 @@ import { isBackupBuild } from './build-mode.js';
  *                     release that has not shipped yet. 1.3 TVBR 4 is open while
  *                     the public kitchen is still on 1.2.12, because 1.3 does
  *                     not exist yet and this is what it is being tried on.
+ *
+ *                S    means "Snapshot", and from the 1.4 cycle it is the only
+ *                     one in use: a test build named for what it is — work in
+ *                     progress that a person can open — rather than for where it
+ *                     sits relative to a release. 1.4S1, then 1.4S2. The two
+ *                     labels above still say something the snapshot spelling
+ *                     does not, so every entry keeps the one it was written with.
  *
  *              The counter resets when the release it belongs to ships, and
  *              nothing about it is mentioned on the public page — there it is
@@ -40,16 +47,18 @@ export const APP_VERSION = '1.3.2';
  * version *after* a release, so it reads 1.3 TVAR 1 rather than TVBR.
  */
 // 0 means no test version is open, which is the state right after a release:
-// appVersionLabel() reads it and both kitchens report the release itself. The
-// next test build sets this to 1. Whether the cycle moves with it depends on
-// whether the release *line* moved, and it did not: 1.3.2 is still the 1.3 line,
-// the same way 1.2.12 was still the 1.2 line while its test builds read
-// 1.2 TVAR 3. So the counter moves and the cycle stays.
+// appVersionLabel() reads it and both kitchens report the release itself.
 //
-// It is back to 0 here because 1.3.2 is a release, not a build toward one. The
-// build that produced it was not tried on a device first — there was nothing to
-// try it on — so it does not get to call itself a test version of anything.
-export const TVBR = 0;
+// It is 1 because a snapshot is open, and the cycle moved with it for the first
+// time since 1.3 opened. That is a different situation from the one the comment
+// above used to describe: 1.3.2 was still the 1.3 line, so the counter moved and
+// the cycle stayed. This work is aimed at 1.4, which does not exist yet, so the
+// cycle moves too — and the public kitchen stays exactly where it was, on 1.3.2,
+// because nothing in an open snapshot reaches it.
+//
+// A cycle restarts the counter at 1 rather than counting on from the last one.
+// 1.3 closed at TVAR 1; 1.4 opens at S1.
+export const TVBR = 1;
 
 /**
  * The release the open test build comes *before*.
@@ -75,25 +84,33 @@ export const TVBR = 0;
  *              where it was, so the counter counts on rather than resetting: 3,
  *              then 4, then 4 again while 1.3 still has not shipped.
  */
-export const TVBR_CYCLE = '1.3';
+// The release line the open snapshot is aimed at. 1.4 has not shipped and is not
+// planned as a date: it is the label for the four things being tried in S1, none
+// of which belong in a public kitchen until somebody has run them.
+export const TVBR_CYCLE = '1.4';
 
 /**
- * `1.3 TVAR 1` — the extended label, used only while a test version is open.
+ * `1.4S1` — the extended label, used only while a test version is open.
  *
  * The spelling is in the template rather than derived, and this is the line that
- * says which one this cycle is. TVBR was a build made *before* the release it
- * was testing toward; TVAR is a build made *after* a release that has already
- * shipped, which is what this one is — 1.3.1 went out, and this is the first
- * build on top of it. Six earlier builds read TVAR for the same reason, and
- * every entry in TVBR_LOG keeps whichever spelling it actually was: renaming
- * them would rewrite the history of builds a person can still open.
+ * says which one this cycle is. It has said two things before this: TVBR for a
+ * build made *before* the release it was testing toward, and TVAR for one made
+ * *after* a release that had already shipped. Thirteen entries carry those two
+ * spellings and keep them, because relabelling an entry would rewrite the history
+ * of a build a person can still open.
+ *
+ * From this cycle the spelling is a snapshot: `S` and the counter, with no word
+ * for where the build sits relative to a release, because that is no longer the
+ * interesting fact about it. What is interesting is that it is unfinished work
+ * somebody can open and try, which is what a snapshot says. The template is still
+ * one line, so the next cycle re-spells it in one line.
  *
  * The constants are still called TVBR, TVBR_CYCLE and TVBR_LOG. Renaming them
  * would touch every one of those entries and every test that reads them by
  * name, to no effect on a single visitor: the only place the spelling reaches
  * the screen is this template.
  */
-export const APP_VERSION_EXTENDED = `${TVBR_CYCLE} TVAR ${TVBR}`;
+export const APP_VERSION_EXTENDED = `${TVBR_CYCLE}S${TVBR}`;
 
 /** What the footer of the changelog should call this build. */
 export function appVersionLabel() {
@@ -107,6 +124,50 @@ export function appVersionLabel() {
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: '1.4S1',
+    date: 'November 29, 2026',
+    title: 'The test builds read as snapshots now, and this one is open for four things that are not in it yet',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1F504} A third spelling, and what did not get renamed for it',
+        items: [
+          'This build reads 1.4S1. S is for snapshot: a test build named for what it is \u2014 unfinished work a person can open and try \u2014 rather than for whether it sits before or after a release, which is what TVBR and TVAR were each saying. Neither word is retired: thirteen entries carry them and keep them, because relabelling an entry rewrites the history of a build somebody can still open.',
+          'Only the template moved. The counter, the cycle and the list are still TVBR, TVBR_CYCLE and TVBR_LOG in the source, for the reason the 1.3 TVAR 1 entry gives and nothing has changed it: renaming them would touch every entry and every test that reads them by name, to no effect on a single visitor. The spelling reaches the screen from one line, so one line is what changed.',
+          'The cycle reads 1.4, which is the first time it has moved since 1.3 opened, and it moved for a reason the earlier comment had to be rewritten to explain. 1.3.2 was still the 1.3 line, so the counter moved and the cycle stayed. This work is aimed at a 1.4 that does not exist, so both move.',
+          'The public kitchen stays on 1.3.2 and does not know any of this happened. Every feature below is gated on the backup build, so index.html has nothing to render and nothing to leak: no BYOK field, no download button, no infinite grid, no timeline.'
+        ]
+      },
+      {
+        label: '\u{1F3AF} What this snapshot is open for, and the limit each one is answering',
+        items: [
+          'Waffle Music Lab without the sixteen \u2014 landed. The Song Maker was `const cols = 16` and `const rows = 14`, which was not a limit anybody had chosen, just the size the arrays happened to be allocated at. Both are state now, with a + Row and a + Bar beside the transport, and neither has a ceiling: the buttons are rebuilt from those two numbers, so the DOM is a rendering of the grid rather than the grid itself.',
+          'A row is added at the top, because `getRowMidi` counts up from the bottom row. Prepending one leaves every note already written at exactly the pitch it had; appending one would have kept the array indices and moved the whole tune down a scale degree, one row at a time. A bar is eight steps, because this grid is eighth notes and eight keeps the every-fourth-cell shading in phase with the beat it was already marking.',
+          'Two repaints got narrower, and that is what makes the growth usable rather than merely possible. Playback now paints the column it is playing and the one it just left instead of every cell in the grid, and a click paints one cell instead of the whole tool. At 14 \u00D7 16 neither was measurable. At the 34 \u00D7 96 that twenty rows and ten bars reach without any effort, both would have been.',
+          'Six tests run the growth in a DOM rather than reading the source for it: the size it opens at, a row that moves every existing note one index and no pitch, a bar that keeps the beat shading in phase, new cells that take a note and give it back, 3264 buttons with the opening melody still in them, and the one source pin the whole scheme rests on \u2014 that rows are still numbered from the bottom up.',
+          'Waffle Studio with a timeline. Every video clip shares one `trimIn` and one `trimOut` today, so two clips cannot be placed against each other at all: they start together, and the sequence loops the one window they share. Per-clip in and out points on an unbounded set of tracks is the overhaul.',
+          'Waffle Studio export without the ceiling. The recording length is `Math.max(1500, Math.min(15000, (trimOut - trimIn) * 1000))` \u2014 fifteen seconds, hard \u2014 the stream is `captureStream(30)`, and WebM is the only container offered. Length, frame rate and resolution become choices rather than constants.',
+          'Bring your own key, experimental. Named presets for OpenAI, Anthropic, Google and OpenRouter, plus a base-URL field so anything OpenAI-compatible works the same way, including a local Ollama. A grep of the repo finds no key handling of any kind today, so this is new surface rather than a change to existing surface \u2014 which is why it is in a snapshot and gated hardest: the key lives in this kitchen\u2019s own localStorage, goes only to the endpoint typed beside it, never to this site, and the public build gets no BYOK UI at all.',
+          'Any single utility as one HTML file, and the games too. The games already are: `dl.download = game.id + \u2019.html\u2019` hands over the file a game already is, because each one is a standalone page in games/cabinet. The 105 utilities are not files, they are mount functions inside one bundle, so each needs a shell built around it \u2014 a different mechanism for the same button, which is the reason this is snapshot work.'
+        ]
+      },
+      {
+        label: '\u{26A0}\u{FE0F} Known rough edges',
+        items: [
+          'Three of the four are still ahead of this commit: the Studio timeline, the Studio export ceiling, BYOK, and the utility downloads. The Music Lab growth is in it, and the item above was rewritten when it landed rather than left describing an intention \u2014 which is the discipline the other three now get held to. The first version of that item also claimed the rhythm and chord grids were part of the sixteen, which was wrong: there are three grids in this cupboard with a 16 in them and only one of them is a drawing surface.',
+          'Switching mode discards the grid. The Song Maker builds its state inside its own render, so going to Kandinsky and coming back starts again at 14 \u00D7 16 with the starter melody. That was already true of the tune before this build; it is now true of the size as well, and nothing is persisted anywhere, so a long composition is one mis-tap from being gone.',
+          'A big grid is that many real buttons. There is no virtualisation: 34 rows of 96 steps is 3264 elements in the DOM, and the reason that is still usable is the two narrower repaints above rather than anything cleverer. Somewhere past that a phone will disagree, and nobody has found where yet.',
+          'The Bench still composes sixteen steps, deliberately rather than by oversight. Its sixteen is the length of a tune a seeded generator writes, not a surface somebody draws on, and its own docblock says it does not reuse the Song Maker\u2019s grid on purpose. Growing it means deciding what an endless generated tune is, and nobody has decided.',
+          'The 808 Beat Maker is a different utility in the same cupboard, and its sixteen is still in two places: `const steps = 16` in its state, and `repeat(16, minmax(22px, 1fr))` written literally into its row template \u2014 so growing only the first would give it a grid that scrolls and a label column that does not follow.',
+          'The WAV export has no length warning. It allocates one float per sample across every step, so 96 steps at 60 BPM is roughly four megabytes of audio and a much longer grid is a much larger file, built in one piece and handed to the browser as a single blob.',
+          'The tests are the fragile part of a scheme change, not the scheme. Twenty-six assertions read TVBR_LOG by index, so one new entry shifts every one of them, and three of them parse the counter out of a spelling that no longer exists. They are repaired in the same commit as the entry, which is the only way to know the shift was complete.',
+          'A snapshot name says nothing about how finished the work inside it is. 1.4S4 could be four landed features or one and a half, and the label would look the same \u2014 so the title of each entry has to carry that, the way this one does by saying outright that nothing is in it yet.',
+          'Seven of the 51 games are a folder with an index.html and assets beside it rather than a single page \u2014 bitlife, recoil, roper, spacepi, speed-king, monster-match and the invaders build \u2014 so \u201Cdownload this game\u201D cannot mean one self-contained HTML file for every game. The Save button that exists today hands over the entrypoint either way, which for those seven is a page whose assets stay on this site and stop loading the moment the file is opened somewhere else. That has to be answered per entry rather than assumed, and it has not been answered yet.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.3 TVAR 1',
     date: 'November 28, 2026',

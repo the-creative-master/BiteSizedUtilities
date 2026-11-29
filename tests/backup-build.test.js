@@ -24,8 +24,8 @@ function pageWith(dataset) {
 
 test('the public kitchen reports a plain release version and knows nothing about TVBR', () => {
   pageWith({});
-  assert.equal(APP_VERSION, '1.3.1');
-  assert.equal(appVersionLabel(), '1.3.1', 'index.html says 1.3.1 and nothing else');
+  assert.equal(APP_VERSION, '1.3.2');
+  assert.equal(appVersionLabel(), '1.3.2', 'index.html says 1.3.2 and nothing else');
   assert.equal(isBackupBuild(), false);
   assert.equal(isPublicBuild(), true);
   // Both spellings: the label is TVBR now, but six shipped builds read TVAR, and
@@ -47,7 +47,7 @@ test('the public kitchen reports a plain release version and knows nothing about
   }
 });
 
-test('the backup kitchen reports the test build it is, not the release beside it', () => {
+test('with no test build open, the backup kitchen reports the release too', () => {
   pageWith({ backup: '1' });
   // 1.2.12 is what the public kitchen says. This build is the fourth test version
   // of the open cycle, so it says so — and the two labels are allowed to
@@ -63,13 +63,23 @@ test('the backup kitchen reports the test build it is, not the release beside it
   // All three moved the public version while the cycle this build is named for
   // did not. Resetting here would have announced that 1.3 had shipped, which it
   // has not.
-  // 1.3 shipped, then 1.3.1 shipped on top of it, and this is the first build
-  // made *after* a release rather than before one — so the cycle is open again
-  // and the label reads TVAR, which is what that word has always meant here.
-  assert.equal(TVBR, 1, 'one test build is open, made after the release it sits on');
-  assert.equal(APP_VERSION, '1.3.1', 'and the release underneath it is 1.3.1');
-  assert.equal(APP_VERSION_EXTENDED, '1.3 TVAR 1', 'the extended label spells it TVAR, not TVBR');
-  assert.equal(appVersionLabel(), '1.3 TVAR 1', 'so backup.html reports the test build it is, not the release beside it');
+  // 1.3 shipped, then 1.3.1, and the build after it read 1.3 TVAR 1 because it
+  // was made *after* a release rather than before one. 1.3.2 is a release, so the
+  // counter is back to 0 and there is no extended label to report: both kitchens
+  // say the release. The build that produced 1.3.2 was never tried on a device
+  // first — there was no device to try it on — so calling it a test version of
+  // anything would have been the same kind of claim the model badges just stopped
+  // making.
+  assert.equal(TVBR, 0, 'no test build is open: a release just shipped');
+  assert.equal(APP_VERSION, '1.3.2');
+  assert.equal(appVersionLabel(), '1.3.2', 'so the backup kitchen reports the release as well');
+  // The template still owns the spelling of this cycle, and it is TVAR rather than
+  // TVBR — but at 0 it is dormant, and nothing prints it. Pinning the literal
+  // '1.3 TVAR 0' would pin a string that has never described a build anybody can
+  // open, so what is asserted is the two facts that matter: the spelling, and that
+  // it reaches no screen while the counter is at 0.
+  assert.match(APP_VERSION_EXTENDED, /^1\.3 TVAR /, 'the cycle still spells its test builds TVAR');
+  assert.ok(!appVersionLabel().includes('TVAR'), 'and the dormant label reaches no screen');
   assert.equal(isBackupBuild(), true);
   assert.equal(isPublicBuild(), false);
 
@@ -90,12 +100,16 @@ test('the backup kitchen reports the test build it is, not the release beside it
   }
   // While a cycle is open the counter and the newest entry have to describe the
   // same build, and the spelling is part of that: a counter of 1 under an entry
-  // reading TVBR 6 would be a renumbering of somebody else's history.
-  assert.equal(TVBR_LOG[0].version, '1.3 TVAR 1', 'the open build, and the newest entry is it');
-  assert.equal(TVBR_LOG[0].version, APP_VERSION_EXTENDED, 'the log and the label agree exactly');
+  // reading TVBR 6 would be a renumbering of somebody else's history. No cycle is
+  // open right now, because 1.3.2 shipped, so the newest entry is not this build.
+  // It is the last test build that existed, and it keeps its own number — which
+  // is the same rule that keeps the six TVBR entries below from being relabelled.
+  assert.equal(TVBR, 0, 'the counter says nothing is open');
+  assert.equal(TVBR_LOG[0].version, '1.3 TVAR 1', 'the newest entry is the last test build, unchanged');
+  assert.notEqual(TVBR_LOG[0].version, APP_VERSION_EXTENDED,
+    'and it is no longer the label, because the label is dormant while nothing is open');
   assert.equal(TVBR_LOG[1].version, '1.3 TVBR 6',
     'while the last build of the before-release cycle keeps its own number and its own spelling');
-  assert.equal(TVBR, 1, 'and the counter says what is open');
 
   for (const tvbr of TVBR_LOG) {
     assert.equal(tvbr.tvbr, true, `${tvbr.version} is marked so the renderer can style it apart`);
@@ -260,12 +274,23 @@ test('TVAR and TVBR say where a build sits relative to its release', () => {
   // Not two spellings of one label. TVAR is a test version built AFTER its
   // release shipped; TVBR is one built BEFORE the release it is testing toward.
   // For six builds the open one read TVBR, because 1.3 did not exist yet. It
-  // exists now, and 1.3.1 exists on top of it, so this is the first TVAR of the
-  // cycle. The six TVBR entries below keep their spelling: they really were built
-  // before their release, and relabelling them to suit the build above would
-  // rewrite the history of builds a person can still open.
-  assert.equal(TVBR_LOG[0].version, '1.3 TVAR 1', 'the open build comes after its release, which is what TVAR means');
-  assert.equal(TVBR_LOG[0].version, APP_VERSION_EXTENDED, 'and it is the build this kitchen reports');
+  // exists now, and 1.3.1 and 1.3.2 exist on top of it, so the builds after it
+  // read TVAR. The six TVBR entries below keep their spelling: they really were
+  // built before their release, and relabelling them to suit the entry above
+  // would rewrite the history of builds a person can still open.
+  assert.equal(TVBR_LOG[0].version, '1.3 TVAR 1',
+    'the newest test build came after its release, which is what TVAR means');
+  // The newest entry and the extended label describe the same build *while one is
+  // open*. Between releases they do not, and asserting they always do would be
+  // pinning a dormant label to a real build's history — so the invariant is
+  // written in both of its states instead of one.
+  if (TVBR > 0) {
+    assert.equal(TVBR_LOG[0].version, APP_VERSION_EXTENDED, 'an open build is its own newest entry');
+    assert.equal(appVersionLabel(), APP_VERSION_EXTENDED, 'and it is the label this kitchen reports');
+  } else {
+    assert.equal(TVBR, 0, 'no test build is open between releases');
+    assert.equal(appVersionLabel(), APP_VERSION, 'so this kitchen reports the release instead');
+  }
   assert.deepEqual(TVBR_LOG.slice(1).map(e => e.version),
     ['1.3 TVBR 6', '1.3 TVBR 5', '1.3 TVBR 4', '1.3 TVBR 3', '1.3 TVBR 2', '1.3 TVBR 1', '1.2 TVAR 3', '1.2 TVAR 2', '1.2 TVAR 1', '1.1 TVAR 3', '1.1 TVAR 2', '1.1 TVAR 1'],
     'the builds before this one, which were built before theirs, and then the ones that came after');

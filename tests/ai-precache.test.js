@@ -346,8 +346,15 @@ test('--all-small selects by measured size, smallest first', () => {
     'and the model 1.2.6 retired is not: pre-caching weights nobody can pick spends the Pages budget on nothing');
   assert.ok(!sel.includes('qwen2.5-1.5b'), 'and the 882 MB one is not');
   assert.ok(!sel.includes('smollm2-1.7b'), 'nor the ~1 GB one — it is over the per-model ceiling');
-  assert.ok(!sel.includes('smollm2-360m'), 'nor the 360M, which went to 16-bit and over the ceiling with it');
   assert.ok(!sel.includes('falcon3-1b'), 'nor Falcon 3 1B at ~460 MB');
+  // 1.3.2 corrected this one's size and it changed which rule excludes it. At 720
+  // it was over the 400 MiB per-model ceiling and never a candidate; at its real
+  // 369 MiB ceiling it *is* a candidate, and what keeps it out of a deploy is the
+  // total budget instead. Both ceilings matter and they are different numbers, so
+  // the test pins which one did the work — a selection that looked right for the
+  // wrong reason would have hidden the size error for another release.
+  assert.ok(sel.includes('smollm2-360m'),
+    'the 360M is a candidate now that it is not budgeted at an f16 file');
   assert.ok(sel.every(id => TEXT_MODELS.find(m => m.id === id).ggufMB > 0),
     'selection uses the measured ggufMB, not a field the table does not carry');
 
@@ -370,6 +377,11 @@ test('--all-small selects by measured size, smallest first', () => {
   assert.deepEqual(plan.take.map(p => p.modelId), [DEFAULT_TEXT_MODEL_ID],
     'the deploy ships exactly the model every visitor meets first');
   assert.equal(Math.round(plan.used / MB), defaultMB);
+  // The 360M is left out by the budget, not by its own size, and the plan says so.
+  assert.ok(plan.skip.some(p => p.modelId === 'smollm2-360m'),
+    'and the 360M is skipped by the budget rather than taken');
+  assert.match(plan.skip.find(p => p.modelId === 'smollm2-360m').reason, /past the/,
+    'with the reason printed: it would take the total past the budget');
 });
 
 test('the quant picker prefers the configured quant and refuses shards', () => {

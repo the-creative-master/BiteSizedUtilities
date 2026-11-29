@@ -32,7 +32,7 @@ import { isBackupBuild } from './build-mode.js';
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.3.1';
+export const APP_VERSION = '1.3.2';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -42,10 +42,14 @@ export const APP_VERSION = '1.3.1';
 // 0 means no test version is open, which is the state right after a release:
 // appVersionLabel() reads it and both kitchens report the release itself. The
 // next test build sets this to 1. Whether the cycle moves with it depends on
-// whether the release *line* moved, and it did not: 1.3.1 is still the 1.3 line,
+// whether the release *line* moved, and it did not: 1.3.2 is still the 1.3 line,
 // the same way 1.2.12 was still the 1.2 line while its test builds read
 // 1.2 TVAR 3. So the counter moves and the cycle stays.
-export const TVBR = 1;
+//
+// It is back to 0 here because 1.3.2 is a release, not a build toward one. The
+// build that produced it was not tried on a device first — there was nothing to
+// try it on — so it does not get to call itself a test version of anything.
+export const TVBR = 0;
 
 /**
  * The release the open test build comes *before*.
@@ -745,6 +749,81 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.3.2',
+    date: 'November 28, 2026',
+    title: 'Every size in the model table is in one unit, the menu says what was observed instead of what a page claimed, and the AI\u2019s fallback order is yours to rearrange',
+    groups: [
+      {
+        label: '\u{1F4CF} Four sizes were wrong, and they were wrong in two different ways',
+        items: [
+          'The table has one field for how big a model is, and it did not have one unit. Sizes copied from a repository page arrive in decimal MB, because that is what those pages print, while the number a visitor is shown is divided by 1024 twice \u2014 MiB. Two units in one field means the fit check was weighing some models against a budget in a unit they were not measured in.',
+          'Four entries were re-read from their repositories\u2019 own file trees in bytes and converted: Qwen 2.5 1.5B, SmolLM2 360M, MiniCPM-V 4.6 and SmolLM3 3B. Each now carries a field saying its size was measured, because a size nobody re-measured should not look like one that was. The other fourteen still carry figures computed from parameter counts, and still say so.',
+          'MiniCPM-V 4.6 was priced at 529 plus 1110. Those are the right two files in the wrong unit: the language model is 529,101,504 bytes (505 MiB) and its projector is 1,108,746,944 (1057 MiB). The total it is budgeted at is 1562 MiB, not 1639.',
+          'SmolLM3 3B was 2530 and is 2414 \u2014 the same Q6_K file, counted properly.',
+          'SmolLM2 360M was the expensive mistake. It could only be fetched at full 16-bit: 692 MiB for a 360M model, on a phone, when the same repository publishes Q4_K_M at 258 MiB. It now leads with Q4_K_M and is allowed up to Q8_0. A model that would not load and a model that was only ever offered at a size the device could not hold look identical from the outside, and only the file tree tells them apart.',
+          'Qwen 2.5 1.5B asked for a quantisation its repository does not publish at all \u2014 there is no Q3_K_L in it \u2014 so every load paid a pass through the fallback and then reported a quant that was not the one asked for. It asks for Q3_K_M now, which exists.',
+          'Correcting the 360M\u2019s size moved it up the menu, because the menu is ordered by what a model costs to fetch. Nothing was added or removed.'
+        ]
+      },
+      {
+        label: '\u{1F3F7}\uFE0F The menu stopped claiming things nobody had checked',
+        items: [
+          '1.3.1 put the word Recommended on MiniCPM-V 4.6. That model has never loaded in this kitchen, on any device. The word came from a repository page that looked convincing, which is exactly how a claim like that gets written down.',
+          'It is gone. The badge says what is known: vision and chat, never loaded here, and the size it will cost.',
+          'Meanwhile the three models that *have* been watched working on real hardware \u2014 Qwen 2.5 0.5B, Qwen 3 0.6B and Falcon 3 1B \u2014 carried nothing at all. They say \u201Cseen working\u201D now.',
+          'Qwen 3 0.6B used to be badged Most reliable, \u201Cby testing on real devices\u201D. The one real device log this kitchen has ever been given shows two turns on it returning 34 chunks with 0 reply characters, and another with 97 chunks and 28. It is a reasoning model: its thinking arrives in one field and its answer in another, and the reader only ever took the second. Its badge now says it was seen working *and* that a reply can come back empty, because both are what was observed.',
+          'Each entry carries an evidence field behind this: device, repo, or nothing. A badge is not allowed to claim a model is recommended or reliable unless somebody ran it, and a test says so \u2014 which is the only reason this correction will survive the next model being added.'
+        ]
+      },
+      {
+        label: '\u{1F9ED} What the AI falls back to is now yours to rearrange',
+        items: [
+          'Settings \u2192 AI Models has a fallback order under the experienced-user unlock. Five runtimes, in the order they will be tried: the NPU if a browser exposes one, ONNX on WebGPU, WLlama on WebGPU, WLlama on the CPU, ONNX on the CPU.',
+          'Left alone it works exactly as before: the device decides, and a device that cannot do something is not asked to. Moving any step pins the whole order, and one button puts it back to automatic.',
+          'The part that matters is that a pinned step is attempted even when this session\u2019s device facts rule it out. Those facts have been wrong here: one session on one tablet reported a WebGPU adapter and the next reported none at all, with the GPU marked unusable. Somebody whose model will not load should be able to say \u201Ctry the GPU anyway\u201D without being argued out of it by a boolean measured in a different session.',
+          'Such a step is marked forced on screen and in the log, and it is not free: a forced GPU attempt can hang or crash the tab. That is the trade, and it is the visitor\u2019s to make rather than the kitchen\u2019s.',
+          'Runtimes the device rules out are still listed, at the bottom, rather than hidden. An invisible option cannot be chosen, and \u201Cwhy did it never try the GPU?\u201D had no answer on screen before this.',
+          'A photo is the one thing that ignores the preference. Images have to reach a model that can see them, and \u201Ctry a different runtime first\u201D must never become \u201Canswer about a photo you were not given\u201D.'
+        ]
+      },
+      {
+        label: '\u{1F39B}\uFE0F Six controls beyond temperature',
+        items: [
+          'Top-p, top-k, min-p, repeat penalty, seed, and a reply token budget \u2014 each with its own switch, behind the same unlock that already guarded temperature. Unlocking temperature unlocks these; an unlock earned earlier still works.',
+          'A control that is Off sends nothing at all. Not a default, not a zero: the parameter is absent, so a reply from an untouched row is byte-for-byte what it was before the row existed. That was the condition for adding them, and a test pins it.',
+          'They reach two different engines and the two do not take the same list. WLlama hands the whole request to llama.cpp, so all six go through. The browser ONNX path takes top-p, top-k, repeat penalty and seed, and has no min-p \u2014 so min-p is left out there rather than mapped onto a number that means something else.',
+          'Below about 0.15 temperature, sampling is switched off and a nucleus or top-k number is carried to the engine and ignored. The log says greedy:sampling_ignored when that is what happened, because a setting that was never live should not look like one that was.',
+          'The seed is the useful one for a model that loops: same seed, same prompt, same reply, which is the only way to compare two settings honestly on a device that takes half a minute a turn.',
+          'The reply budget replaces what the caller asks for but never beats the context window \u2014 a bigger allowance cannot make a 1024-token window bigger, and shrinking the reply is still what keeps a long prompt from overflowing it.'
+        ]
+      },
+      {
+        label: '\u{1F4DF} The log says what actually happened',
+        items: [
+          'The quant that loaded and the quant that was asked for are now two fields. They were one, and it reported the preset you had selected as though it were the file that ran \u2014 which is wrong precisely when a repository lacks the first choice, the case a load failure usually is.',
+          'Each turn says where its bytes came from: the on-device cache, this site, or Hugging Face. \u201CIt would not load\u201D is three different problems depending on that answer.',
+          'Two firsts instead of one. The first chunk the stream produced at all, and the first character of a visible reply. On a reasoning model those are half a minute apart, and reporting only the second made a model that was thinking indistinguishable from one that had hung \u2014 and divided a tokens-per-second figure by the wrong start.',
+          'Reasoning characters are counted separately, and a turn that produced thinking and no reply is flagged as having discarded it. That is a diagnosis, not a fix: the reply is still thrown away, and the log now says so instead of reporting an empty answer as though the model had nothing to say.',
+          'The whole fallback chain is written down before any of it runs, with each attempt numbered, timed and marked forced or not, and one line for the attempt that answered. A log that only recorded the attempt which threw could not explain the ones that were never made.',
+          'Failed turns keep their error class and message. The caller measured both and the code that formats the line dropped them, so the one line worth reading said only outcome=failed.',
+          'Nothing in any of this is invented: a value nobody measured reads as unknown.'
+        ]
+      },
+      {
+        label: '\u26A0\uFE0F What is still rough',
+        items: [
+          'None of this has run in a real browser. Every number here was read from a repository file tree or from the one device log this kitchen has ever been given; the controls, the fallback order and the log lines were not exercised on hardware, because there was no hardware to exercise them on.',
+          'A reasoning model still answers with nothing. This release names that in the log and on the badge of the model that does it. It does not stop doing it \u2014 that needs the reasoning fields passed to the loader and the thinking surfaced on screen, which is a bigger change than a version like this should carry untested.',
+          'Fourteen of the eighteen table entries still carry sizes computed from parameter counts rather than measured. They are labelled as arithmetic where they are written, but they are estimates.',
+          'SmolLM3 3B is over the budget a tablet like the one that produced this kitchen\u2019s only device log reported, at every quantisation its range allows. It is on the menu because it fits some devices, not because it fits that one.',
+          'Two screens share one 80-line log with no filter and no search, so a busy turn can push the line you wanted out of the buffer before you read it.',
+          'A vision turn still fetches its projector from Hugging Face even when the language model is served from this site, and the projector is larger than the model it belongs to.',
+          'The games cupboard has no log button, and its utilities are not instrumented.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.3.1',
     date: 'November 28, 2026',

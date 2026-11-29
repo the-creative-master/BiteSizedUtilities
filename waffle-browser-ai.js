@@ -4,26 +4,47 @@ import {
   telNow, elapsedMs, telLog, logAiTurn, logAiDeviceFacts, resetAiTurnLedger, aiTurnLedger
 } from './waffle-telemetry.js';
 
-// Rough GGUF size per model at the quant that entry asks for first, in MB.
-// Used only to warn / budget *before* a download starts — the real byte size
-// always comes from the HuggingFace tree API when it is reachable.
+// GGUF size in **MiB** (bytes / 1024^2), which is the unit `fmtMB()` prints and
+// therefore the unit a visitor is actually shown. Used only to warn / budget
+// *before* a download starts — the real byte size always comes from the
+// HuggingFace tree API when it is reachable.
+//
+// It was not always MiB, and that stopped being harmless. Hugging Face's own
+// pages print decimal MB, so a size copied off a rendered page lands in this
+// field about 4.9% high, and the fit check then weighs a decimal number against
+// a MiB budget. Entries now carry `sizeSource` saying where the number came
+// from, because a size nobody re-measured should not look like one that was:
+//   'measured' — read off the repository's tree API in bytes, then converted;
+//   'table'    — carried over from before that check existed, never re-measured.
+//
+// `evidence` is the same discipline applied to whether a model works at all:
+//   'device' — somebody ran it on real hardware and said so;
+//   'repo'   — the source was read and exists; the model was never loaded here;
+//   absent   — neither. No badge may call a model reliable or recommended on
+//              evidence weaker than 'device', and a test now says so.
 export const TEXT_MODELS = [
   {
     id: 'qwen2.5-1.5b',
     label: 'Qwen 2.5 1.5B',
-    badge: 'Balanced · Q3_K_L / q4',
+    badge: 'Balanced · Q3_K_M / q4',
     kind: 'server',
     hfId: 'onnx-community/Qwen2.5-1.5B-Instruct',
     hfIdAlts: ['onnx-community/Qwen2.5-1.5B-Instruct-ONNX'],
     dtype: 'q4',
     hfGgufRepo: 'Qwen/Qwen2.5-1.5B-Instruct-GGUF',
-    hfGgufQuant: 'Q3_K_L',
-    ggufQuants: ['Q3_K_L', 'Q4_K_M', 'Q5_K_M', 'Q6_K'],
+    // Was Q3_K_L, which this repository does not publish: its tree has q2_k,
+    // q3_k_m, q4_0, q4_k_m, q5_0, q5_k_m, q6_k, q8_0 and fp16, and no q3_k_l.
+    // Asking for a quant that cannot exist is not harmless — every load pays a
+    // pass through the resolver's fallback, and the quant reported back is never
+    // the one the entry asked for.
+    hfGgufQuant: 'Q3_K_M',
+    ggufQuants: ['Q3_K_M', 'Q4_K_M', 'Q5_K_M', 'Q6_K'],
     ggufFile: 'qwen2.5-1.5b.gguf',
-    // Measured, not guessed: the source report for this entry came back with
-    // qwen2.5-1.5b-instruct-q3_k_m.gguf at 881.6 MB (Q3_K_L is not published in
-    // that repo, so the loader falls through to Q3_K_M). The table said 700 MB,
-    // which is what the "will this fit?" check and the warnings are built from.
+    evidence: 'repo',
+    // Measured from the repository tree: qwen2.5-1.5b-instruct-q3_k_m.gguf is
+    // 924,455,968 bytes = 881.6 MiB, which is the 882 already here. So this entry
+    // was in MiB all along, and it is the one the others were checked against.
+    sizeSource: 'measured',
     ggufMB: 882,
     desc: 'Qwen 2.5 1.5B via local llama.cpp when cached, or Q3_K_M / q4 in browser (~882 MB)'
   },
@@ -44,9 +65,15 @@ export const TEXT_MODELS = [
   {
     id: 'qwen3-0.6b',
     label: 'Qwen 3 0.6B',
-    // The most reliable model in the kitchen, by testing on real devices rather
-    // than by table order — so the menu says it instead of leaving it to luck.
-    badge: 'Most reliable · 4-bit ~385 MB',
+    // Used to read "Most reliable ... by testing on real devices". The only real
+    // device log this kitchen has ever been given says otherwise: two turns on
+    // this model came back with 34 chunks and 0 reply characters, and another
+    // with 97 chunks and 28, because it is a reasoning model and the stream
+    // reader takes only delta.content — its thinking arrives and its answer does
+    // not. A badge that outlives the one measurement anybody took is how a table
+    // gets believed over a device, so it now says what was actually seen.
+    badge: 'Seen working · but it reasons, so a reply can come back empty',
+    evidence: 'device',
     kind: 'server',
     hfId: 'onnx-community/Qwen3-0.6B-ONNX',
     hfIdAlts: ['onnx-community/Qwen3-0.6B'],
@@ -100,23 +127,32 @@ export const TEXT_MODELS = [
   {
     id: 'smollm2-360m',
     label: 'SmolLM2 360M',
-    badge: 'Browser · 16-bit ~720 MB',
+    // Used to read "16-bit ~720 MB", and both halves were the mistake: the entry
+    // no longer leads with 16-bit, and 720 was that f16 file in decimal MB.
+    badge: 'Browser · 4-bit and up · up to 369 MB',
+    evidence: 'repo',
     kind: 'browser',
     hfId: 'HuggingFaceTB/SmolLM2-360M-Instruct-ONNX',
     hfIdAlts: ['onnx-community/SmolLM2-360M-Instruct', 'HuggingFaceTB/SmolLM2-360M-Instruct'],
     dtype: 'q4',
     hfGgufRepo: 'bartowski/SmolLM2-360M-Instruct-GGUF',
-    // Full 16-bit like the 135M, for the same reason: a 3-bit quant of a model
-    // this small keeps the parameters and loses the knowledge. It also makes this
-    // the most expensive entry on the list, which is why it sits over the
-    // self-hosting ceiling and always downloads from Hugging Face.
-    hfGgufQuant: 'F16',
-    ggufQuants: ['F16'],
+    // Was ['F16'] alone, and that was the most expensive mistake in this table:
+    // bartowski/SmolLM2-360M-Instruct-GGUF publishes f16 at 725,553,792 bytes
+    // (691.9 MiB) *and* Q4_K_M at 270,590,880 (258.1 MiB), Q6_K at 350.3 and
+    // Q8_0 at 368.5. Allowing only F16 made the kitchen fetch 2.7x the bytes for
+    // a 360M model, on phones, where an f16 file is also the slowest thing the
+    // WASM heap can be asked to hold. From the outside "this model would not
+    // load" and "this model was only ever offered at a size this device could
+    // not hold" are the same sentence, and only the tree tells them apart.
+    hfGgufQuant: 'Q4_K_M',
+    ggufQuants: ['Q4_K_M', 'Q5_K_M', 'Q6_K', 'Q8_0', 'F16'],
     ggufFile: 'smollm2-360m.gguf',
-    // Arithmetic: 360M parameters at two bytes each. The Q3_K_L file this
-    // replaces was 170 MB.
-    ggufMB: 720,
-    desc: 'SmolLM2 360M at full 16-bit (~720 MB) — small model, no quantisation loss'
+    // Ceiling of that range, measured: Q8_0 at 386,405,280 bytes = 368.5 MiB.
+    // The 720 this replaces was the f16 file in *decimal* MB — the unit mismatch
+    // and the quant mistake, in one number.
+    sizeSource: 'measured',
+    ggufMB: 369,
+    desc: 'SmolLM2 360M, fetched at Q4_K_M (258 MB) and allowed up to Q8_0 (369 MB). It used to be offered at full 16-bit only, which is 2.7x the bytes for the same model — the reason a small model looked unloadable on a phone. Source read; not yet run here.'
   },
   {
     id: 'smollm2-1.7b',
@@ -166,8 +202,14 @@ export const TEXT_MODELS = [
   {
     id: 'qwen2.5-0.5b',
     label: 'Qwen 2.5 0.5B',
-    badge: 'Default · ~320 MB',
+    // Says what is known about it, which is more than most of this menu can say:
+    // somebody ran it on real hardware and it answered. 1.3.1 marked an untried
+    // model "Recommended" and left the three that had actually been watched
+    // working with nothing, which is the menu claiming a reputation instead of
+    // reporting an observation.
+    badge: 'Default · seen working · ~320 MB',
     kind: 'browser',
+    evidence: 'device',
     hfId: 'onnx-community/Qwen2.5-0.5B-Instruct',
     hfIdAlts: ['onnx-community/Qwen2.5-0.5B-Instruct-ONNX'],
     dtype: 'q4',
@@ -201,8 +243,9 @@ export const TEXT_MODELS = [
   {
     id: 'falcon3-1b',
     label: 'Falcon 3 1B',
-    badge: 'Browser · from ~460 MB',
+    badge: 'Browser · seen working · from ~460 MB',
     kind: 'browser',
+    evidence: 'device',
     // No hfId on purpose. Every other browser model here names an ONNX repo as
     // well as a GGUF one, and an ONNX repo nobody can check from this sandbox is
     // a guess that costs a failed attempt on the device — which on a tablet is ten
@@ -387,7 +430,13 @@ export const TEXT_MODELS = [
   {
     id: 'minicpm-v-4.6',
     label: 'MiniCPM-V 4.6 1.3B',
-    badge: 'Recommended · Vision + Chat · ~1.64 GB with its projector',
+    // Not "Recommended". 1.3.1 put that word on this badge and it was wrong:
+    // this model has never once loaded in this kitchen, on any device, and the
+    // word came from a repository page rather than from anybody watching it work.
+    // Three models on this menu have been seen working by the person who runs
+    // this kitchen, and not one of them carried a mark saying so.
+    badge: 'Vision + Chat · never loaded here · 1562 MB with its projector',
+    evidence: 'repo',
     kind: 'browser',
     // No hfId on purpose, and for a different reason than Falcon 3: there is no
     // ONNX build of this one to point at. Its vision therefore goes through
@@ -409,14 +458,21 @@ export const TEXT_MODELS = [
     // repo's own tree rather than estimated: MiniCPM-V-4_6-Q4_K_M.gguf at 529 MB
     // and mmproj-model-f16.gguf at 1.11 GB.
     mmprojFile: 'mmproj-model-f16.gguf',
-    mmprojMB: 1110,
-    ggufMB: 1639,
-    desc: 'OpenBMB\'s 1.3B vision model — SigLIP2-400M over a Qwen 3.5 0.8B — built for phones: iOS, Android and HarmonyOS. ~1.64 GB in total: 529 MB of Q4_K_M plus the 1.11 GB f16 projector it needs to see. Apache 2.0.'
+    // Measured from the repository tree in bytes, then converted — not copied off
+    // a rendered page: MiniCPM-V-4_6-Q4_K_M.gguf is 529,101,504 bytes (504.6 MiB)
+    // and mmproj-model-f16.gguf is 1,108,746,944 (1057.4 MiB). 1.3.1 carried 529
+    // and 1110, which are those two files in decimal MB, in a field fmtMB() fills
+    // with MiB. Same files, about 4.9% lighter than the budget claimed.
+    sizeSource: 'measured',
+    mmprojMB: 1057,
+    ggufMB: 1562,
+    desc: 'OpenBMB\'s 1.3B vision model — SigLIP2-400M over a Qwen 3.5 0.8B — built for phones: iOS, Android and HarmonyOS. 1562 MB in total: 505 MB of Q4_K_M plus the 1057 MB f16 projector it needs to see. Apache 2.0. Its source was read rather than guessed; the model itself has not been run here yet.'
   },
   {
     id: 'smollm3-3b',
     label: 'SmolLM3 3B',
-    badge: 'Browser · 3B · up to ~2.53 GB, from ~1.92 GB',
+    badge: 'Browser · 3B · up to 2414 MB, from 1827 MB',
+    evidence: 'repo',
     kind: 'browser',
     // No hfId: GGUF only, like Falcon 3 1B.
     hfGgufRepo: 'bartowski/HuggingFaceTB_SmolLM3-3B-GGUF',
@@ -424,13 +480,14 @@ export const TEXT_MODELS = [
     // 4-bit and up. Below that a 3B starts losing the reason to download a 3B.
     ggufQuants: ['Q4_K_M', 'Q5_K_M', 'Q6_K'],
     ggufFile: 'smollm3-3b.gguf',
-    // Read off the repo tree, not scaled from a neighbour: Q4_K_M 1.92 GB,
-    // Q5_K_M 2.21 GB, Q6_K 2.53 GB. ggufMB is the ceiling the fit check budgets
-    // against, so it carries the largest quant this entry allows (Q6_K) rather
-    // than the one it asks for first — under-stating it would tell a device that
-    // a file fits and then hand it one that does not.
-    ggufMB: 2530,
-    desc: 'HuggingFaceTB\'s SmolLM3 at 3B, imatrix-quantised. The heaviest model on the public menu: from ~1.92 GB at Q4_K_M, and ~2.53 GB if the range is allowed to climb to Q6_K.'
+    // Read off the repository tree in bytes and converted: Q4_K_M 1,915,305,792
+    // (1826.6 MiB), Q5_K_M 2,213,756,736 (2111.1), Q6_K 2,530,860,864 (2413.5).
+    // 1.3.1 carried 2530, which is Q6_K in decimal MB. ggufMB is the ceiling the
+    // fit check budgets against, so it is the largest quant this entry allows
+    // rather than the one it asks for first.
+    sizeSource: 'measured',
+    ggufMB: 2414,
+    desc: 'HuggingFaceTB\'s SmolLM3 at 3B, imatrix-quantised. The heaviest model on the public menu: from 1827 MB at Q4_K_M, and 2414 MB if the range climbs to Q6_K. Source read; not yet run here.'
   }
 ];
 
@@ -470,7 +527,7 @@ export const TEXT_MODELS = [
  * instead of by cost would break the one thing a menu on a phone is for.
  */
 export const OFFERED_TEXT_MODEL_IDS = [
-  'qwen2.5-0.5b', 'qwen3-0.6b', 'falcon3-1b', 'smollm2-360m',
+  'qwen2.5-0.5b', 'smollm2-360m', 'qwen3-0.6b', 'falcon3-1b',
   'qwen2.5-1.5b', 'smollm2-1.7b', 'minicpm-v-4.6', 'smollm3-3b'
 ];
 
@@ -500,18 +557,18 @@ export const OFFERED_TEXT_MODEL_IDS = [
 // one, in the one order a phone reads a model list in. Interleaving by size is
 // the same rule the public menu follows, just no longer expressible as a spread.
 export const TVBR_OFFERED_TEXT_MODEL_IDS = [
-  'qwen2.5-0.5b',   //  320 MB
-  'qwen3-0.6b',     //  385 MB
-  'falcon3-1b',     //  460 MB
-  'smollm2-360m',   //  720 MB
-  'qwen2.5-1.5b',   //  882 MB
-  'smollm2-1.7b',   // 1050 MB
-  'minicpm-2b',     // 1500 MB  test kitchen only
-  'minicpm-v-4.6',  // 1639 MB
-  'llama3.2-3b',    // 1800 MB  test kitchen only
-  'qwen2.5-3b',     // 1850 MB  test kitchen only
-  'gemma2-2b',      // 2400 MB  test kitchen only
-  'smollm3-3b'      // 2530 MB
+  'qwen2.5-0.5b',   //  320 MiB  table
+  'smollm2-360m',   //  369 MiB  measured
+  'qwen3-0.6b',     //  385 MiB  table
+  'falcon3-1b',     //  460 MiB  table
+  'qwen2.5-1.5b',   //  882 MiB  measured
+  'smollm2-1.7b',   // 1050 MiB  table
+  'minicpm-2b',     // 1500 MiB  table · test kitchen only
+  'minicpm-v-4.6',  // 1562 MiB  measured
+  'llama3.2-3b',    // 1800 MiB  table · test kitchen only
+  'qwen2.5-3b',     // 1850 MiB  table · test kitchen only
+  'gemma2-2b',      // 2400 MiB  table · test kitchen only
+  'smollm3-3b'      // 2414 MiB  measured
 ];
 
 /** The menu this page renders: the test build's in the backup kitchen, the release's everywhere else. */
@@ -697,6 +754,271 @@ export function isTempUnlocked() {
 }
 export function setTempUnlocked(v) {
   writePref('bite-ai-temp-unlocked', v ? 'true' : 'false');
+}
+
+/**
+ * The same unlock, named for what it has guarded since 1.3.2.
+ *
+ * The temperature slider was the only control behind this flag, so the flag was
+ * named after it. It now guards the whole sampling row and the fallback order,
+ * and a caller reading `isTempUnlocked()` before drawing a top-p slider is
+ * reading a name that no longer says what it does. Both names read the same
+ * stored value, so an unlock earned before 1.3.2 still unlocks everything.
+ */
+export function isPowerUnlocked() {
+  return isTempUnlocked();
+}
+export function setPowerUnlocked(v) {
+  setTempUnlocked(v);
+}
+
+/* ---------------------------------------------------------------------------
+ * Sampling controls beyond temperature.
+ *
+ * Until 1.3.2 the kitchen sent exactly two sampling numbers on any turn:
+ * `temperature` and `do_sample`, both derived from the one temperature slider.
+ * Every other knob was left at whatever the engine's own default is, and there
+ * was no way to change it — which is a small thing for a chat toy and a real
+ * thing for the failure this kitchen actually has: a model looping, or going
+ * silent, on a device that cannot afford to re-roll it.
+ *
+ * The rule for every control below is that **an untouched control sends
+ * nothing**. Each one is stored as an empty string until somebody moves it, and
+ * the builders omit it entirely at that point, so the params on the wire for a
+ * visitor who never opened this section are byte-for-byte what they were before
+ * it existed. A power control that quietly changes the default is not a power
+ * control, it is a setting change nobody asked for.
+ *
+ * What each engine accepts, because they do not accept the same list:
+ *   WLlama  — the whole options object is JSON-serialised into `data_json` and
+ *             handed to llama.cpp's completion API, so any field llama.cpp
+ *             names is reachable. `max_tokens`, `temperature` and `seed` are
+ *             named in WLlama's own shipped glue; `top_p`, `top_k`, `min_p` and
+ *             `repeat_penalty` are not named there but travel through all the
+ *             same way, since the only whitelist in that code path is the one
+ *             around the speech-recognition branch.
+ *   transformers.js — `top_p`, `top_k`, `repetition_penalty` and `seed`. It has
+ *             no `min_p`, so min-p is dropped on that path rather than renamed
+ *             into a number that means something else.
+ * ------------------------------------------------------------------------ */
+const KEY_TOP_P = 'bite-ai-top-p';
+const KEY_TOP_K = 'bite-ai-top-k';
+const KEY_MIN_P = 'bite-ai-min-p';
+const KEY_REPEAT_PENALTY = 'bite-ai-repeat-penalty';
+const KEY_SEED = 'bite-ai-seed';
+const KEY_REPLY_TOKENS = 'bite-ai-reply-tokens';
+
+const SAMPLING_KEYS = {
+  topP: KEY_TOP_P,
+  topK: KEY_TOP_K,
+  minP: KEY_MIN_P,
+  repeatPenalty: KEY_REPEAT_PENALTY,
+  seed: KEY_SEED,
+  replyTokens: KEY_REPLY_TOKENS
+};
+
+/**
+ * What the settings row draws, and the only list of controls that exists.
+ * `onnxKey: null` means the transformers.js path cannot take it, so the value is
+ * carried but not sent there — and `describeSampling()` says so rather than
+ * implying a number reached an engine that ignores it.
+ */
+export const SAMPLING_CONTROLS = [
+  {
+    field: 'topP', label: 'Top-p (nucleus)', min: 0.05, max: 1, step: 0.05, digits: 2,
+    wllamaKey: 'top_p', onnxKey: 'top_p',
+    hint: 'Keep the fewest words whose probabilities add up to this. Lower is tighter, 1 is off.'
+  },
+  {
+    field: 'topK', label: 'Top-k', min: 1, max: 200, step: 1, digits: 0,
+    wllamaKey: 'top_k', onnxKey: 'top_k',
+    hint: 'Consider only the k most likely next words. Small numbers stop a model wandering.'
+  },
+  {
+    field: 'minP', label: 'Min-p', min: 0, max: 0.5, step: 0.01, digits: 2,
+    wllamaKey: 'min_p', onnxKey: null,
+    hint: 'Discard anything below this fraction of the best word. WLlama only — transformers.js has no min-p.'
+  },
+  {
+    field: 'repeatPenalty', label: 'Repeat penalty', min: 1, max: 2, step: 0.05, digits: 2,
+    wllamaKey: 'repeat_penalty', onnxKey: 'repetition_penalty',
+    hint: 'Above 1 pushes a looping model off its loop. 1 is off.'
+  },
+  {
+    field: 'seed', label: 'Seed', min: 0, max: 4294967295, step: 1, digits: 0,
+    wllamaKey: 'seed', onnxKey: 'seed',
+    hint: 'Same seed, same prompt, same reply — for comparing two settings honestly.'
+  },
+  {
+    field: 'replyTokens', label: 'Reply token budget', min: 64, max: 1024, step: 16, digits: 0,
+    wllamaKey: 'max_tokens', onnxKey: 'max_new_tokens',
+    hint: 'How long a reply may get before it is cut. The context window still clamps it.'
+  }
+];
+
+function readNumPref(key, lo, hi) {
+  const raw = readPref(key, '');
+  if (raw === '' || raw === null || raw === undefined) return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return null;
+  return Math.max(lo, Math.min(hi, n));
+}
+
+/** Every control, as stored. `null` means "not set, send nothing". */
+export function getAiSampling() {
+  const out = {};
+  for (const c of SAMPLING_CONTROLS) out[c.field] = readNumPref(SAMPLING_KEYS[c.field], c.min, c.max);
+  return out;
+}
+
+export function setAiSamplingField(field, value) {
+  const c = SAMPLING_CONTROLS.find(x => x.field === field);
+  if (!c) return false;
+  const key = SAMPLING_KEYS[field];
+  if (value === null || value === '' || value === undefined || !Number.isFinite(Number(value))) {
+    writePref(key, '');
+    return true;
+  }
+  const n = Math.max(c.min, Math.min(c.max, Number(value)));
+  writePref(key, c.digits === 0 ? String(Math.round(n)) : n.toFixed(c.digits));
+  return true;
+}
+
+/** How many controls somebody has actually moved. 0 means the engine defaults. */
+export function samplingTouchedCount() {
+  return SAMPLING_CONTROLS.filter(c => getAiSampling()[c.field] !== null).length;
+}
+
+export function resetAiSampling() {
+  for (const c of SAMPLING_CONTROLS) writePref(SAMPLING_KEYS[c.field], '');
+}
+
+/** The reply budget if one was set, otherwise the caller's own default. */
+export function defaultReplyTokens(fallback) {
+  const n = getAiSampling().replyTokens;
+  return n === null ? fallback : n;
+}
+
+/** Fields for llama.cpp through WLlama. Omitted keys are never sent. */
+export function samplingForWllama(temperature) {
+  const s = getAiSampling();
+  const p = { temperature: Math.max(0.1, temperature) };
+  if (s.topP !== null) p.top_p = s.topP;
+  if (s.topK !== null) p.top_k = Math.round(s.topK);
+  if (s.minP !== null) p.min_p = s.minP;
+  if (s.repeatPenalty !== null) p.repeat_penalty = s.repeatPenalty;
+  if (s.seed !== null) p.seed = Math.round(s.seed);
+  return p;
+}
+
+/** Fields for transformers.js. min-p has no equivalent there and is dropped. */
+export function samplingForTransformers(temperature) {
+  const s = getAiSampling();
+  const p = { temperature: Math.max(0.1, temperature), do_sample: temperature > 0.15 };
+  if (s.topP !== null) p.top_p = s.topP;
+  if (s.topK !== null) p.top_k = Math.round(s.topK);
+  if (s.repeatPenalty !== null) p.repetition_penalty = s.repeatPenalty;
+  if (s.seed !== null) p.seed = Math.round(s.seed);
+  return p;
+}
+
+/**
+ * One log-safe string for what sampling was in force on a turn.
+ *
+ * It says `defaults` when nothing was touched, because writing the engine's own
+ * defaults into the log would claim this kitchen chose them. And it says
+ * `greedy:top_p/top_k_ignored` when the temperature is low enough that
+ * `do_sample` is false — at that point a nucleus or top-k number is carried to
+ * the engine and does nothing, and a log that printed it as though it applied is
+ * how somebody spends an evening chasing a setting that was never live.
+ */
+export function describeSampling(temperature) {
+  const s = getAiSampling();
+  const parts = [];
+  if (s.topP !== null) parts.push(`top_p=${s.topP}`);
+  if (s.topK !== null) parts.push(`top_k=${Math.round(s.topK)}`);
+  if (s.minP !== null) parts.push(`min_p=${s.minP}`);
+  if (s.repeatPenalty !== null) parts.push(`repeat_penalty=${s.repeatPenalty}`);
+  if (s.seed !== null) parts.push(`seed=${Math.round(s.seed)}`);
+  if (s.replyTokens !== null) parts.push(`reply_tokens=${s.replyTokens}`);
+  if (!parts.length) return 'defaults';
+  const greedy = !(temperature > 0.15);
+  const dead = greedy && (s.topP !== null || s.topK !== null || s.minP !== null);
+  return parts.join(',') + (dead ? ',greedy:sampling_ignored' : '');
+}
+
+/* ---------------------------------------------------------------------------
+ * Which runtime to fall back to, in the order the visitor wants.
+ *
+ * The chain has always been decided by the device: `rankBrowserAttempts()` read
+ * the diagnostics and returned an order, and Settings could pick one runtime to
+ * force but not rearrange the rest. That is the right default and it stays the
+ * default. But the device facts have been wrong in this kitchen's own testing —
+ * one session on this tablet reported a Maleoon 910 WebGPU adapter and the next
+ * reported no adapter at all, with `wllamaGpuSafe=no` — and a person whose
+ * browser cannot load a model should be able to say "try the GPU anyway" without
+ * the kitchen arguing with them from a boolean measured in a different session.
+ *
+ * So a pinned step is attempted even when the device facts say it cannot work.
+ * It is not silently dropped, and it is not silently believed either: the
+ * attempt carries `forced`, and the log says `forced=yes`.
+ * ------------------------------------------------------------------------ */
+export const BROWSER_RUNTIME_STEPS = ['onnx-npu', 'onnx-webgpu', 'wllama-gpu', 'wllama-cpu', 'onnx-wasm'];
+
+export const RUNTIME_STEP_LABELS = {
+  'onnx-npu': 'ONNX · NPU (WebNN)',
+  'onnx-webgpu': 'ONNX · WebGPU',
+  'wllama-gpu': 'WLlama · WebGPU',
+  'wllama-cpu': 'WLlama · CPU WASM',
+  'onnx-wasm': 'ONNX · CPU WASM'
+};
+
+const KEY_FALLBACK_ORDER = 'bite-ai-fallback-order';
+
+/**
+ * Unknown names are dropped, repeats are dropped, order is kept. A preference
+ * written by a future version that knows a step this one does not must not break
+ * the chain — it should just be ignored.
+ */
+export function sanitizeFallbackOrder(raw) {
+  const out = [];
+  for (const part of String(raw ?? '').split(',')) {
+    const step = part.trim();
+    if (BROWSER_RUNTIME_STEPS.includes(step) && !out.includes(step)) out.push(step);
+  }
+  return out;
+}
+
+export function getFallbackOrder() {
+  return sanitizeFallbackOrder(readPref(KEY_FALLBACK_ORDER, ''));
+}
+export function setFallbackOrder(steps) {
+  const clean = sanitizeFallbackOrder(Array.isArray(steps) ? steps.join(',') : steps);
+  writePref(KEY_FALLBACK_ORDER, clean.join(','));
+}
+export function clearFallbackOrder() {
+  writePref(KEY_FALLBACK_ORDER, '');
+}
+export function isFallbackOrderCustom() {
+  return getFallbackOrder().length > 0;
+}
+
+/**
+ * Whether this device can do a step at all, from the facts measured this
+ * session. The two CPU steps are always available — whether the weights fit in
+ * the WASM heap is a separate question the chain asks per model.
+ */
+export function runtimeStepAvailable(diag, step) {
+  if (step === 'onnx-npu') return Boolean(diag?.webnnUsable);
+  if (step === 'onnx-webgpu') return Boolean(diag?.hasWebGPU);
+  if (step === 'wllama-gpu') return Boolean(diag?.wllamaGpuSafe);
+  return step === 'wllama-cpu' || step === 'onnx-wasm';
+}
+
+/** Log-safe one-word description of the order in force. */
+export function describeFallbackOrder(diag) {
+  const order = rankBrowserAttempts(diag);
+  return (isFallbackOrderCustom() ? 'manual:' : 'auto:') + order.join('>');
 }
 
 export const AI_DISCLAIMER_TEXT =
@@ -1253,11 +1575,26 @@ export async function detectDeviceDiagnostics() {
  * can force GPU-first with `gpuFirst: true` — that is what an explicit "WebGPU"
  * choice in Settings means.
  */
-export function rankBrowserAttempts(diag, { gpuFirst = null } = {}) {
+export function rankBrowserAttempts(diag, { gpuFirst = null, userOrder = null } = {}) {
+  const gpuPreferred = gpuFirst === null ? diag?.gpuPreferred !== false : Boolean(gpuFirst);
+  const auto = autoBrowserOrder(diag, gpuPreferred);
+  // `null` means "read the stored preference"; an explicit empty array means
+  // "definitely automatic", which is what a caller that has just cleared the
+  // preference needs to be able to say without writing to storage first.
+  const pinned = userOrder === null ? getFallbackOrder() : sanitizeFallbackOrder(userOrder);
+  if (!pinned.length) return auto;
+  // Pinned steps first, in the pinned order, including the ones this device says
+  // it cannot do. Anything not pinned keeps the device's own order behind them,
+  // so a pin list that names every step is a full manual order and a pin list
+  // that names one step is "try this first, then do what you would have done".
+  return [...pinned, ...auto.filter(step => !pinned.includes(step))];
+}
+
+/** The order the device facts alone would produce — 1.3.1's whole rule. */
+function autoBrowserOrder(diag, gpuPreferred) {
   const gpuOk = Boolean(diag?.hasWebGPU);
   const wllamaGpuOk = Boolean(diag?.wllamaGpuSafe);
   const npuOk = Boolean(diag?.webnnUsable);
-  const gpuPreferred = gpuFirst === null ? diag?.gpuPreferred !== false : Boolean(gpuFirst);
 
   const gpuSteps = gpuPreferred
     ? [...(gpuOk ? ['onnx-webgpu'] : []), ...(wllamaGpuOk ? ['wllama-gpu'] : [])]
@@ -2757,6 +3094,10 @@ export async function streamBrowserChat({
   const cfg = TEXT_MODELS.find(m => m.id === modelId);
   if (!cfg || !cfg.hfId) throw new Error(`No browser ONNX model configured for: ${modelId}`);
 
+  // The reply budget control, if somebody moved it. Untouched, this returns the
+  // caller's own number, so an ordinary turn is unchanged down to the parameter.
+  maxTokens = defaultReplyTokens(maxTokens);
+
   const diag = await detectDeviceDiagnostics();
   const device = resolveOnnxDevice(diag, preferredDevice);
   const useVision = cfg.loader === 'qwen3_5' && Array.isArray(imageUrls) && imageUrls.length > 0;
@@ -2822,8 +3163,10 @@ export async function streamBrowserChat({
     const out = await loaded.model.generate({
       ...inputs,
       max_new_tokens: maxTokens,
-      temperature: Math.max(0.1, temperature),
-      do_sample: temperature > 0.15,
+      // transformers.js takes top_p / top_k / repetition_penalty / seed but has
+      // no min-p, so min-p is left out of this path rather than mapped onto a
+      // number that means something else.
+      ...samplingForTransformers(temperature),
       streamer
     });
     if (!acc && out) {
@@ -2845,8 +3188,7 @@ export async function streamBrowserChat({
     const out = await loaded.model.generate({
       ...inputs,
       max_new_tokens: maxTokens,
-      temperature: Math.max(0.1, temperature),
-      do_sample: temperature > 0.15,
+      ...samplingForTransformers(temperature),
       streamer
     });
     if (!acc && out) {
@@ -2860,8 +3202,7 @@ export async function streamBrowserChat({
 
   const out = await loaded.gen(chat, {
     max_new_tokens: maxTokens,
-    temperature: Math.max(0.1, temperature),
-    do_sample: temperature > 0.15,
+    ...samplingForTransformers(temperature),
     streamer
   });
 
@@ -3447,17 +3788,23 @@ export async function streamWllamaChat({
   // with, so the result is valid on either the CPU or the GPU path. Reserving
   // max_tokens inside n_ctx is what used to leave ~208 tokens for everything
   // the visitor actually typed.
+  // The visitor's reply budget replaces what the caller asked for, and the prompt
+  // is fitted against the same number, so a larger budget takes room from the
+  // history rather than from the window.
+  const budgetRequested = defaultReplyTokens(maxTokens);
   const fitted = fitChatToTokenBudget({
     systemPrompt,
     messages,
-    promptBudget: Math.max(64, WLAMA_CTX_CPU - maxTokens - CTX_MARGIN_TOKENS)
+    promptBudget: Math.max(64, WLAMA_CTX_CPU - budgetRequested - CTX_MARGIN_TOKENS)
   });
   // If the trimmed prompt plus the requested reply still will not fit, shrink
   // the reply rather than overflowing: a short answer beats no answer.
   // Both halves of the prompt count: ignoring systemTokens let a long system
   // prompt push prompt+reply past n_ctx even after the messages were trimmed.
   const usedPromptTokens = fitted.systemTokens + fitted.promptTokens;
-  const effectiveMaxTokens = Math.max(48, Math.min(maxTokens, WLAMA_CTX_CPU - usedPromptTokens - CTX_MARGIN_TOKENS));
+  // The context clamp still wins over any budget: a reply allowance bigger than
+  // the window is not something a setting can make true.
+  const effectiveMaxTokens = Math.max(48, Math.min(budgetRequested, WLAMA_CTX_CPU - usedPromptTokens - CTX_MARGIN_TOKENS));
 
   // GPU offload aborts the whole WASM module when the adapter has no
   // shader-f16 feature (ngxson/wllama#241), so only ask for it when safe.
@@ -3664,10 +4011,17 @@ export async function streamWllamaChat({
   }
 
   let lastErr = null;
+  // `loadOnce` has always returned `{ source, quant, sizeBytes }` and the caller
+  // has always thrown it away, so the turn log reported the *preset* the visitor
+  // picked as though it were the quant that ran. Those disagree whenever the
+  // repository lacks the first choice — which is the whole reason
+  // `resolveBestHFGguf` walks a list — and a log that cannot say which file
+  // actually loaded cannot explain a load that failed.
+  let loadOutcome = null;
   for (let attempt = 0; attempt < 2 && !loadedHere; attempt++) {
     const inst = await createFreshWllama();
     try {
-      await loadOnce(inst, useGpu);
+      loadOutcome = await loadOnce(inst, useGpu);
       wllamaLoadedFile = `${targetKey}:${useGpu}`;
       loadedHere = true;
     } catch (err) {
@@ -3741,6 +4095,8 @@ export async function streamWllamaChat({
   let acc = '';
   let chunks = 0;
   let firstTokenAt = null;
+  let firstChunkAt = null;
+  let reasoningChars = 0;
   const tGen = telNow();
   const nCtx = useGpu ? WLAMA_CTX_GPU : WLAMA_CTX_CPU;
 
@@ -3756,12 +4112,26 @@ export async function streamWllamaChat({
    */
   const turnFacts = (outcome, err = null) => ({
     model: targetKey.split(':')[0].split('/').pop(),
-    quant: preset.id,
+    // Both halves of the quant question, instead of one label that stood for
+    // two different facts. `quantAsked` is the preset the visitor selected;
+    // `quantServed` is the file that actually loaded. They differ whenever the
+    // first choice was missing or over budget.
+    quantAsked: preset.id,
+    quantServed: loadOutcome?.quant || preset.id,
+    // Where the bytes came from: on-device cache, this origin, or Hugging Face.
+    // "It would not load" is three different problems depending on this value,
+    // and until now the log could not tell them apart.
+    loadSource: loadOutcome?.source || (reusedExisting ? 'reused-slot' : 'unknown'),
+    loadedSizeBytes: loadOutcome?.sizeBytes ?? null,
     useGpu,
     nCtx,
+    // What sampling was actually in force, so a reply can be compared against
+    // the settings that produced it rather than against an assumption.
+    sampling: describeSampling(temperature),
     promptTokens: fitted.promptTokens,
     systemTokens: fitted.systemTokens,
-    maxTokensRequested: maxTokens,
+    maxTokensRequested: budgetRequested,
+    callerMaxTokens: maxTokens,
     effectiveMaxTokens,
     historyKept: fitted.messages.length,
     historyDropped: fitted.dropped,
@@ -3774,6 +4144,14 @@ export async function streamWllamaChat({
     genMs: firstTokenAt === null ? null : elapsedMs(firstTokenAt),
     totalMs: elapsedMs(tGen),
     chunks,
+    // Two firsts, not one. `msToFirstChunk` is the first thing the stream
+    // produced at all — on a reasoning model that is thinking, and it arrives
+    // long before any visible text. `msToFirstToken` stays what it always was:
+    // the first character of the reply. Reporting only the second made a model
+    // that thought for 30 seconds look identical to one that hung for 30
+    // seconds, and `tokensPerSec` divided by the wrong start.
+    msToFirstChunk: firstChunkAt === null ? null : Math.round((firstChunkAt - tGen) * 10) / 10,
+    reasoningChars,
     replyChars: acc.length,
     replyTokensSeen: estimateTokens(acc),
     outcome,
@@ -3791,6 +4169,8 @@ export async function streamWllamaChat({
   telLog('ai', `chat turn ${ledger.turnNo + 1} requesting`, {
     model: targetKey.split(':')[0].split('/').pop(),
     runtime: useGpu ? 'WebGPU' : 'CPU WASM',
+    sampling: describeSampling(temperature),
+    fallbackOrder: describeFallbackOrder(diag),
     nCtx,
     promptTokens: fitted.promptTokens,
     replyTokensAllowed: effectiveMaxTokens,
@@ -3806,7 +4186,12 @@ export async function streamWllamaChat({
     stream = await wllamaInstance.createChatCompletion({
       messages: chat,
       max_tokens: effectiveMaxTokens,
-      temperature,
+      // Temperature used to be the only sampling number sent. WLlama serialises
+      // the whole options object into `data_json` for llama.cpp's completion
+      // API, so the rest of the row is reachable from here — and anything the
+      // visitor never touched is omitted by the builder, so an untouched control
+      // sends nothing and changes nothing.
+      ...samplingForWllama(temperature),
       stream: true,
       // Wllama only releases the request slot when *its* loop ends: `getResponse`
       // polls until the model is done and calls `cancelRequest` in its finally
@@ -3824,8 +4209,20 @@ export async function streamWllamaChat({
     for await (const chunk of stream) {
       markInferenceToken();
       chunks++;
+      if (firstChunkAt === null) firstChunkAt = telNow();
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-      const piece = chunk?.choices?.[0]?.delta?.content || '';
+      const delta = chunk?.choices?.[0]?.delta;
+      // A reasoning model puts its thinking in `reasoning_content` and its answer
+      // in `content`, and this reader has only ever taken the second one. That is
+      // how Qwen3 0.6B came back on a real device with 34 chunks and 0 reply
+      // characters, and with 97 chunks and 28: nothing failed to load, the reply
+      // was in a field nobody counted. Counting it does not change what the model
+      // is asked for — it makes "answered with nothing" and "thought for half a
+      // minute and the thinking was discarded" two different log lines instead of
+      // one indistinguishable failure.
+      const thought = delta?.reasoning_content || '';
+      if (thought) reasoningChars += thought.length;
+      const piece = delta?.content || '';
       if (piece) {
         if (firstTokenAt === null) firstTokenAt = telNow();
         acc += piece;

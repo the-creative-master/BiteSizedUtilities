@@ -761,6 +761,18 @@ export const CHANGELOG = [
     title: 'Every size in the model table is in one unit, the menu says what was observed instead of what a page claimed, and the AI\u2019s fallback order is yours to rearrange',
     groups: [
       {
+        label: '\u{1F9E8} One line took out every local runtime, and only a browser could see it',
+        items: [
+          'A desktop Chromium ran this kitchen for the first time, and the first thing it found was a crash: ReferenceError: mmprojUrl is not defined. Every WLlama turn threw it, with a photo attached or without one, including the text-only CPU safety net that has no projector anywhere near it. Four runtimes in the chain, one free variable.',
+          'The binding was declared inside the loader closure and read afterwards in the function containing it, to decide whether to read the attached photos as bytes. A const in a nested scope is not visible in the enclosing one, so that read could never have worked \u2014 not on some devices, not on slow networks, never. node --check passes it, the minifier preserves it, and every test this repo had read source instead of running it, which is how it shipped in 1.3.1 and lasted a whole release.',
+          'Both declarations now live in the function that needs them. A photo sent to a model that cannot see is refused before any weights are fetched, which the old placement did not do: it downloaded a language model and then threw.',
+          'The bug class is a test now, not a lesson. tests/closure-scope.test.js blanks comments and literals, matches every function body by counting brackets, and reports any name declared in a nested body and referenced in the enclosing one, across the four largest files in the kitchen. It is pointed at the unfixed code in its own fixtures first, because a scanner that gives a clean bill of health for the bug it was written to catch is worse than no scanner, and that is exactly what the first version of this one did. It needed the fixture to be found out.',
+          'The ONNX models failed differently and for a related reason: a failure being quietly converted into a wrong fact. resolveOrtWasmPaths() answered null for four unrelated situations \u2014 no runtime directory on this origin, a build that does not match the copy of onnxruntime-web transformers.js pins, a .mjs the host serves as its 404 page, and one that could not be re-wrapped as a blob \u2014 and the caller could not tell them apart, so it gave up and left ONNX Runtime on its own default. That default is dist/assets/, the one directory the build deliberately empties of ONNX runtimes to keep 27 MB out of a deploy. The request cannot succeed, and what reaches the log is SyntaxError: Unexpected end of input, with nothing naming the path that caused it.',
+          'It now says which of the four happened, and falls back to the directory itself when only the re-wrap failed \u2014 still the right build, just not blob-wrapped. A directory is refused only when its version is known to be wrong; a missing version file still means the copy is trusted, which is what that check has always meant. A failure is no longer cached for the session, and the cache is keyed on the device profile, because the profile picks the build and a declared OS can change mid-session.',
+          'The fallback chain also stopped swallowing its own measurement. A detection that threw was made indistinguishable from a device that has no GPU, so every GPU step was skipped \u2014 and then a later detection succeeded and the same log reported the adapter as found and verified. The fallback still runs the turn, but it is marked as a failed measurement and the error is logged next to its consequence.'
+        ]
+      },
+      {
         label: '\u{1F4CF} Four sizes were wrong, and they were wrong in two different ways',
         items: [
           'The table has one field for how big a model is, and it did not have one unit. Sizes copied from a repository page arrive in decimal MB, because that is what those pages print, while the number a visitor is shown is divided by 1024 twice \u2014 MiB. Two units in one field means the fit check was weighing some models against a budget in a unit they were not measured in.',
@@ -819,13 +831,14 @@ export const CHANGELOG = [
       {
         label: '\u26A0\uFE0F What is still rough',
         items: [
-          'None of this has run in a real browser. Every number here was read from a repository file tree or from the one device log this kitchen has ever been given; the controls, the fallback order and the log lines were not exercised on hardware, because there was no hardware to exercise them on.',
+          'It has run in a real browser now, once, and the first thing it found was a crash that took out every local runtime. One desktop Chromium 158 session on Windows, with a verified WebGPU adapter and no NPU. That is still one device: the controls, the fallback order and the log lines have been exercised on hardware exactly once, by the person who reported the crash.',
           'A reasoning model still answers with nothing. This release names that in the log and on the badge of the model that does it. It does not stop doing it \u2014 that needs the reasoning fields passed to the loader and the thinking surfaced on screen, which is a bigger change than a version like this should carry untested.',
           'Fourteen of the eighteen table entries still carry sizes computed from parameter counts rather than measured. They are labelled as arithmetic where they are written, but they are estimates.',
           'SmolLM3 3B is over the budget a tablet like the one that produced this kitchen\u2019s only device log reported, at every quantisation its range allows. It is on the menu because it fits some devices, not because it fits that one.',
           'Two screens share one 80-line log with no filter and no search, so a busy turn can push the line you wanted out of the buffer before you read it.',
           'A vision turn still fetches its projector from Hugging Face even when the language model is served from this site, and the projector is larger than the model it belongs to.',
-          'The games cupboard has no log button, and its utilities are not instrumented.'
+          'The games cupboard has no log button, and its utilities are not instrumented.',
+          'Whether ONNX Runtime loads now is a reasoned fix, not an observed one. The path it was left on could not work and the reason it was left there is logged, but no browser has yet run the WASM backend to completion in this kitchen \u2014 the desktop that found the crash reached the backend error and no further.'
         ]
       }
     ]

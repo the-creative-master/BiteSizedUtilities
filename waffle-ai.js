@@ -545,11 +545,24 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
   // device fact, no repo and no runtime that changes the answer.
   if (cfg.arrivesIn) throw new WaffleModelPendingError(cfg);
   const mode = getSelectedExecutionMode();
-  const diag = await detectDeviceDiagnostics().catch(() => ({
-    hasWebGPU: false, wllamaGpuSafe: false, wasmBudgetBytes: 0, canThread: false,
-    gpuPreferred: true, webnnUsable: false, hasWebNN: false, hasWasmSimd: true,
-    platform: null, platformLabel: '', deviceNote: '', npuNote: ''
-  }));
+  // A detection that throws is not a device with no GPU, and treating it as one
+  // is what makes the log contradict itself: every GPU step gets skipped because
+  // the measurement failed, then a later measurement succeeds and reports the
+  // adapter as verified. The fallback stays -- the turn has to run -- but it now
+  // says it is a failed measurement, and says why.
+  let diagFailure = '';
+  const diag = await detectDeviceDiagnostics().catch(err => {
+    diagFailure = err?.message || String(err || 'unknown');
+    return {
+      hasWebGPU: false, wllamaGpuSafe: false, wasmBudgetBytes: 0, canThread: false,
+      gpuPreferred: true, webnnUsable: false, hasWebNN: false, hasWasmSimd: true,
+      platform: null, platformLabel: '', deviceNote: '', npuNote: '',
+      detectionFailed: true
+    };
+  });
+  if (diagFailure) {
+    telLog('ai', 'device_detection_failed', { error: diagFailure, consequence: 'gpu_steps_skipped' });
+  }
   const hasImages = Array.isArray(imageUrls) && imageUrls.length > 0;
   const serverInfo = modelState.available?.find(a => a.id === cfg.id);
   const canTryServer = modelState.serverReachable !== false && (serverInfo ? serverInfo.preCached !== false : true);

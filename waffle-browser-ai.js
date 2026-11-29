@@ -2887,6 +2887,13 @@ async function blobifyJsModule(url) {
 }
 
 let ortPathsPromise = null;
+let ortPathsKey = '';
+
+// Every value here is the outcome of a probe that ran, or `unknown` because none
+// has. The point of keeping it is that a reader of the log can tell "ORT was
+// handed a re-wrapped factory" from "ORT was left on its own default" -- the two
+// look identical from the outside and fail completely differently.
+const ortStatus = { source: 'unknown', mode: '', base: '', why: '', suffix: '' };
 
 /**
  * Two things break the ORT WASM backend *after* a model has already downloaded
@@ -2927,45 +2934,129 @@ async function readOrtRuntimeVersion(ortBase) {
   }
 }
 
+/**
+ * @returns a probe result that always says what it found:
+ *   `{ mjs, wasm, base, versionOk }` when the runtime can be handed to ORT as a
+ *   blob, or `{ why, base, versionOk }` when it cannot. `versionOk` is what
+ *   decides whether the directory may still be used as a plain path -- a runtime
+ *   whose version is known to be wrong must never be handed over, but one that
+ *   merely could not be re-wrapped is still a perfectly good directory to point
+ *   ORT at.
+ */
 async function probeOrtRuntime(ortBase, suffix, expectedVersion) {
+  let versionOk = true;
   if (expectedVersion) {
     const shipped = await readOrtRuntimeVersion(ortBase);
     // A stale or foreign runtime is worse than no runtime at all: ORT would
     // download the whole model and then refuse to build a session.
-    if (shipped && shipped !== expectedVersion) return null;
+    if (shipped && shipped !== expectedVersion) {
+      return { base: ortBase, versionOk: false, why: `version:${shipped}!=${expectedVersion}` };
+    }
+    // No version file is not a mismatch. `readOrtRuntimeVersion` returns null on
+    // an older cached deploy that predates the file, and the rule there has always
+    // been that we cannot check, so we trust the copy -- refusing it would break
+    // exactly the deploys the check was added to protect.
   }
   const mjsUrl = `${ortBase}ort-wasm-simd-threaded${suffix}.mjs`;
   const wasmUrl = `${ortBase}ort-wasm-simd-threaded${suffix}.wasm`;
   let res = null;
   try {
     res = await fetch(mjsUrl, { headers: { Range: 'bytes=0-15' } });
-  } catch {
-    return null;
+  } catch (err) {
+    return { base: ortBase, versionOk, why: `unreachable:${err?.message || err}` };
   }
-  if (!res || (!res.ok && res.status !== 206)) return null;
+  if (!res || (!res.ok && res.status !== 206)) {
+    return { base: ortBase, versionOk, why: `mjs-http:${res ? res.status : 'no-response'}` };
+  }
   const ct = (res.headers.get('content-type') || '').toLowerCase();
   // GitHub Pages answers missing files with its 404 HTML page -- never treat
   // that as a JS module.
-  if (ct.includes('text/html')) return null;
+  if (ct.includes('text/html')) return { base: ortBase, versionOk, why: 'mjs-served-as-html' };
   try {
-    return { mjs: await blobifyJsModule(mjsUrl), wasm: wasmUrl, base: ortBase };
-  } catch {
-    return null;
+    return { mjs: await blobifyJsModule(mjsUrl), wasm: wasmUrl, base: ortBase, versionOk, why: '' };
+  } catch (err) {
+    return { base: ortBase, versionOk, why: `rewrap:${err?.message || err}` };
   }
 }
 
-function resolveOrtWasmPaths(diag, expectedVersion) {
+/**
+ * @returns `{ mode, mjs, wasm, base, why }` where mode is
+ *   `'blob'`  -- the factory was re-wrapped as a `text/javascript` blob, which
+ *               is what sidesteps the host's Content-Type entirely;
+ *   `'dir'`   -- the factory could not be re-wrapped, so ORT is pointed straight
+ *               at the directory instead. Still a runtime that matches the
+ *               version transformers.js pins, which matters because the default
+ *               it would otherwise keep is `dist/assets/` -- the one directory
+ *               the build deliberately empties of ONNX runtimes, so leaving it
+ *               alone is not a neutral outcome, it is a guaranteed 404 that
+ *               reaches ORT as a SyntaxError from whatever the host answered
+ *               with;
+ *   `'none'`  -- nothing on this origin can be used, and `why` says what was
+ *               tried.
+ *
+ * Only a resolution that can actually be used is cached. A failure is not a
+ * fact about the device, so the next turn probes again instead of inheriting a
+ * network blip for the rest of the session.
+ */
+export function resolveOrtWasmPaths(diag, expectedVersion) {
+  const suffix = diag?.isOldIOS && !diag?.hasWebGPU ? '' : '.asyncify';
+  // Keyed, not unconditional: `suffix` comes from the device profile, and
+  // `setDeclaredOS()` clears that profile mid-session. Serving a resolution made
+  // for one profile to another would hand ORT a runtime build it cannot use.
+  const key = `${suffix}|${expectedVersion || ''}`;
+  if (ortPathsPromise && ortPathsKey !== key) ortPathsPromise = null;
+  ortPathsKey = key;
   if (!ortPathsPromise) {
-    ortPathsPromise = (async () => {
-      const suffix = diag.isOldIOS && !diag.hasWebGPU ? '' : '.asyncify';
+    const running = (async () => {
+      let dirFallback = null;
+      const tried = [];
       for (const rel of ORT_CHAT_BASES) {
-        const paths = await probeOrtRuntime(resolveAssetUrl(rel), suffix, expectedVersion).catch(() => null);
-        if (paths) return paths;
+        const base = resolveAssetUrl(rel);
+        const probe = await probeOrtRuntime(base, suffix, expectedVersion)
+          .catch(err => ({ base, versionOk: false, why: `probe:${err?.message || err}` }));
+        if (probe.mjs) return { mode: 'blob', mjs: probe.mjs, wasm: probe.wasm, base, why: '' };
+        tried.push(`${rel}=${probe.why}`);
+        if (probe.versionOk && !dirFallback) dirFallback = { base, suffix };
       }
-      return null;
-    })().catch(() => null);
+      if (dirFallback) {
+        return {
+          mode: 'dir',
+          mjs: null,
+          wasm: `${dirFallback.base}ort-wasm-simd-threaded${dirFallback.suffix}.wasm`,
+          base: dirFallback.base,
+          why: tried.join('|')
+        };
+      }
+      return { mode: 'none', mjs: null, wasm: null, base: null, why: tried.join('|') || 'no-bases' };
+      /* reached only through the catch below */
+    })().catch(err => ({ mode: 'none', mjs: null, wasm: null, base: null, why: `resolve:${err?.message || err}` }));
+    ortPathsPromise = running.then(result => {
+      if (result.mode === 'none') ortPathsPromise = null;
+      const changed = ortStatus.mode !== result.mode || ortStatus.why !== result.why;
+      ortStatus.source = result.mode === 'none' ? 'ort-default' : `local:${result.mode}`;
+      ortStatus.mode = result.mode;
+      ortStatus.base = result.base || '';
+      ortStatus.why = result.why || '';
+      ortStatus.suffix = suffix;
+      if (changed) {
+        // One line per change, and it is the line that answers "why did the WASM
+        // backend fail" without a browser in front of me.
+        telLog('ai', 'ort_runtime', {
+          source: ortStatus.source,
+          base: ortStatus.base || null,
+          expectedVersion: expectedVersion || 'unknown',
+          why: ortStatus.why || null
+        });
+      }
+      return result;
+    });
   }
   return ortPathsPromise;
+}
+
+/** What the last resolution decided, for the log. Never a guess: `unknown` until it runs. */
+export function ortRuntimeStatus() {
+  return { ...ortStatus };
 }
 
 async function getTransformers() {
@@ -2976,7 +3067,18 @@ async function getTransformers() {
       const diag = await detectDeviceDiagnostics().catch(() => ({ hasWebGPU: false, isOldIOS: false, canThread: false, wasmBudgetBytes: 1024 ** 3 }));
       const ortVersion = mod.env.backends.onnx.versions?.web || mod.env.versions?.web || '';
       const paths = await resolveOrtWasmPaths(diag, ortVersion);
-      if (paths) mod.env.backends.onnx.wasm.wasmPaths = { mjs: paths.mjs, wasm: paths.wasm };
+      if (paths.mode === 'blob') {
+        mod.env.backends.onnx.wasm.wasmPaths = { mjs: paths.mjs, wasm: paths.wasm };
+      } else if (paths.mode === 'dir') {
+        // A string base is ORT's own classic form: it appends the runtime
+        // filename itself. Better a directory that holds the right build than
+        // the bundled default, which holds nothing at all.
+        mod.env.backends.onnx.wasm.wasmPaths = paths.base;
+      }
+      // `mode: 'none'` deliberately leaves the default in place -- there is
+      // nothing on this origin to point at -- but ortRuntimeStatus() now says so,
+      // and says what was tried, instead of leaving the reader to infer it from a
+      // SyntaxError two minutes later.
       if (!diag.canThread) {
         // No COOP/COEP on static hosts → no SharedArrayBuffer → ORT must stay
         // single-threaded or it fails to spawn its worker pool.
@@ -3811,6 +3913,35 @@ export async function streamWllamaChat({
   let useGpu = Boolean(useWebGPU && diag?.wllamaGpuSafe && !wllamaGpuPoisoned);
   const targetKey = `${hfRepo ? `${hfRepo}:${preset.id}` : ggufFile}`;
 
+  // Vision on this path is a projector file, not a different model class: WLlama
+  // loads the language model and an mmproj side by side, and the chat call then
+  // takes image bytes next to the text.
+  //
+  // These live in *this* function's scope rather than in `loadOnce` below, and the
+  // reason is a crash rather than a style preference. `mmprojUrl` is needed twice:
+  // once to build the load parameters, and again after the model is up, to decide
+  // whether to read the attached photos as bytes. Declared inside `loadOnce`, that
+  // second use was a free variable — `ReferenceError: mmprojUrl is not defined` —
+  // thrown on every WLlama turn that got as far as generating, photo or no photo,
+  // because the check runs either way. It shipped in 1.3.1 and lasted a whole
+  // release for one reason: nothing ran it in a browser. A desktop Chromium found
+  // it on the first attempt, and it took out all four runtimes in the chain,
+  // including the text-only safety net that has no projector anywhere near it.
+  const wantsVision = Array.isArray(imageUrls) && imageUrls.length > 0;
+  // Never guess a projector name, and never fetch one for a text turn: it is
+  // 1057 MiB of weights a chat with no photo in it would pay for twice, once in
+  // download and again in heap.
+  const mmprojUrl = wantsVision && mmprojFile && hfRepo ? ggufUrlFor(hfRepo, mmprojFile) : null;
+  if (wantsVision && !mmprojUrl) {
+    // Refuse rather than run blind: answering a question about a photo with a
+    // model that was never given the photo produces fluent nonsense, and the
+    // caller has a real vision path left to fall through to. Refusing here also
+    // refuses *before* anything is downloaded, which declaring it inside the
+    // loader did not — a photo sent to a blind model used to cost a full fetch
+    // first.
+    throw new Error(`This model cannot see: no projector configured${mmprojFile ? '' : ' for it'}${hfRepo ? '' : ' and no source repo'}.`);
+  }
+
   const createFreshWllama = async () => {
     await disposeBrowserModels();
     await disposeWllama();
@@ -3841,21 +3972,8 @@ export async function streamWllamaChat({
     const threads = diag?.canThread
       ? Math.max(1, Math.min(4, Math.floor((diag.cores || 2) / 2)))
       : 1;
-    // Vision on this path is a projector file, not a different model class.
-    // WLlama loads the language model and an mmproj side by side, and the chat
-    // call then takes image bytes next to the text.
-    const wantsVision = Array.isArray(imageUrls) && imageUrls.length > 0;
-    // Never guess a projector name and never fetch one for a text turn: it is
-    // 1.11 GB of weights a chat with no photo in it would pay for twice, once in
-    // download and again in heap.
-    const mmprojUrl = wantsVision && mmprojFile && hfRepo ? ggufUrlFor(hfRepo, mmprojFile) : null;
-    if (wantsVision && !mmprojUrl) {
-      // Refuse rather than run blind. Answering a question about a photo with a
-      // model that was never given the photo produces fluent nonsense, and the
-      // caller has a real vision path left to fall through to.
-      throw new Error(`This model cannot see: no projector configured${mmprojFile ? '' : ' for it'}${hfRepo ? '' : ' and no source repo'}.`);
-    }
-
+    // `wantsVision` and `mmprojUrl` are this function's caller's bindings, not
+    // its own — see where they are declared, one scope up, for why that matters.
     const loadParams = {
       ...(mmprojUrl ? { mmprojUrl } : {}),
       // A smaller context keeps the KV cache affordable when everything has

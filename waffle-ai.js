@@ -20,6 +20,8 @@ import {
   getAiTemperature,
   detectDeviceDiagnostics,
   rankBrowserAttempts,
+  runtimeStepAvailable,
+  isFallbackOrderCustom,
   OS_CHOICES,
   getDeclaredOS,
   setDeclaredOS,
@@ -50,6 +52,7 @@ import {
   isImageGenPaused,
   IMAGE_GEN_PAUSE_MESSAGE
 } from './waffle-image-gen.js';
+import { telLog, telWarn, telNow, elapsedMs } from './waffle-telemetry.js';
 
 const STARTER_PROMPTS = [
   '/imagine a cozy golden waffle bakery at sunrise',
@@ -570,16 +573,25 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
 
   // Build ordered automatic fallback chain preserving the selected model (never swap models unless images require Vision)
   const attempts = [];
-  const pushBrowser = (dev, id = cfg.id) => {
+  const pushBrowser = (dev, id = cfg.id, force = false, step = null) => {
     const m = TEXT_MODELS.find(x => x.id === id);
     if (!m?.hfId) return;
     // CPU ONNX keeps the whole model inside the wasm heap with no mmap, so it
-    // is the first thing to drop for a model that cannot fit this device.
-    if (dev === 'wasm' && !fitsOnCpu && !gpuOk) return;
-    attempts.push({ kind: 'browser', id: m.id, dev, label: m.label });
+    // is the first thing to drop for a model that cannot fit this device. A
+    // forced step is kept anyway: the visitor asked for it by name, the attempt
+    // says `forced`, and the log says so too. Being told "we skipped that
+    // because we already knew it would not work" is the least useful answer to
+    // "why did nothing load", and it is untestable by the person asking.
+    if (dev === 'wasm' && !fitsOnCpu && !gpuOk && !force) return;
+    attempts.push({ kind: 'browser', id: m.id, dev, label: m.label, forced: force, step });
   };
-  const pushWllama = (webgpu, m = cfg, vision = false) => {
-    if (webgpu && !wllamaGpuOk) return;
+  const pushWllama = (webgpu, m = cfg, vision = false, force = false, step = null) => {
+    // Same rule as pushBrowser: a pinned GPU attempt is made even when this
+    // session's facts say the adapter cannot take FP16 weights. Those facts have
+    // been wrong in this kitchen's own testing — one session on one tablet saw a
+    // Maleoon 910 adapter and the next saw none — so the person holding the
+    // device gets the last word, and the log records that they took it.
+    if (webgpu && !wllamaGpuOk && !force) return;
     // Never invent a filename: a guessed GGUF name would quietly run a
     // different model than the one the user picked.
     if (!m.hfGgufRepo && !m.ggufFile) return;
@@ -588,7 +600,7 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     // mmprojFile travels with the attempt for the same reason ggufQuants does:
     // the loader that needs it is three modules away from the table, and a
     // projector name reconstructed at the call site is a guess about a file.
-    attempts.push({ kind: 'wllama', gguf: m.ggufFile, hfRepo: m.hfGgufRepo, hfQuant: m.hfGgufQuant, ggufQuants: m.ggufQuants || null, mmprojFile: m.mmprojFile || null, webgpu, label: m.label, vision });
+    attempts.push({ kind: 'wllama', gguf: m.ggufFile, hfRepo: m.hfGgufRepo, hfQuant: m.hfGgufQuant, ggufQuants: m.ggufQuants || null, mmprojFile: m.mmprojFile || null, webgpu, label: m.label, vision, forced: force, step });
   };
   const pushServer = (id = cfg.kind === 'server' ? cfg.id : SERVER_FALLBACK_ID) => {
     attempts.push({ kind: 'server', id, label: cfg.label });
@@ -611,11 +623,15 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
   // that rule, and it puts an NPU first on the rare browser that exposes WebNN.
   const pushBrowserChain = (opts = {}) => {
     for (const step of rankBrowserAttempts(diag, opts)) {
-      if (step === 'onnx-npu') pushBrowser('webnn-npu');
-      else if (step === 'onnx-webgpu') pushBrowser('webgpu');
-      else if (step === 'wllama-gpu') pushWllama(true);
-      else if (step === 'wllama-cpu') pushWllama(false);
-      else if (step === 'onnx-wasm') pushBrowser('wasm');
+      // `forced` is this session's device facts disagreeing with the order: the
+      // step is in the chain because somebody put it there, not because the
+      // hardware said it could run.
+      const forced = !runtimeStepAvailable(diag, step);
+      if (step === 'onnx-npu') pushBrowser('webnn-npu', cfg.id, forced, step);
+      else if (step === 'onnx-webgpu') pushBrowser('webgpu', cfg.id, forced, step);
+      else if (step === 'wllama-gpu') pushWllama(true, cfg, false, forced, step);
+      else if (step === 'wllama-cpu') pushWllama(false, cfg, false, forced, step);
+      else if (step === 'onnx-wasm') pushBrowser('wasm', cfg.id, forced, step);
     }
   };
 
@@ -633,14 +649,18 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     // a fluent description of nothing.
     const projectorModel = TEXT_MODELS.find(m => m.mmprojFile && m.hfGgufRepo);
     if (projectorModel) {
-      pushWllama(true, projectorModel, true);
-      pushWllama(false, projectorModel, true);
+      pushWllama(true, projectorModel, true, false, 'wllama-gpu');
+      pushWllama(false, projectorModel, true, false, 'wllama-cpu');
     }
     const onnxVisionId = 'qwen3.5-0.8b';
-    if (diag.webnnUsable) attempts.push({ kind: 'browser', id: onnxVisionId, dev: 'webnn-npu', vision: true });
-    if (gpuOk && diag.gpuPreferred !== false) attempts.push({ kind: 'browser', id: onnxVisionId, dev: 'webgpu', vision: true });
-    attempts.push({ kind: 'browser', id: onnxVisionId, dev: 'wasm', vision: true });
-    if (gpuOk && diag.gpuPreferred === false) attempts.push({ kind: 'browser', id: onnxVisionId, dev: 'webgpu', vision: true });
+    // The vision chain keeps its own order and is deliberately not rearranged by
+    // the fallback preference: a photo has to reach a model that can see it, and
+    // "try a different runtime first" must never become "answer about a photo you
+    // were not given". The steps are named so the log reads the same either way.
+    if (diag.webnnUsable) attempts.push({ kind: 'browser', id: onnxVisionId, dev: 'webnn-npu', vision: true, step: 'onnx-npu' });
+    if (gpuOk && diag.gpuPreferred !== false) attempts.push({ kind: 'browser', id: onnxVisionId, dev: 'webgpu', vision: true, step: 'onnx-webgpu' });
+    attempts.push({ kind: 'browser', id: onnxVisionId, dev: 'wasm', vision: true, step: 'onnx-wasm' });
+    if (gpuOk && diag.gpuPreferred === false) attempts.push({ kind: 'browser', id: onnxVisionId, dev: 'webgpu', vision: true, step: 'onnx-webgpu' });
   } else if (mode === 'server') {
     if (canTryServer) pushServer(cfg.kind === 'server' ? cfg.id : SERVER_FALLBACK_ID);
     pushBrowserChain();
@@ -693,6 +713,23 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     });
   }
 
+  // The whole chain, in order, written down before any of it runs. "Many models
+  // just don't load" is unanswerable from a log that only records the attempt
+  // that eventually threw: the attempts that were never made are the interesting
+  // ones, and a chain that skipped the GPU because of a fact measured in a
+  // different session looks exactly like a chain that tried it and lost.
+  telLog('ai', 'fallback chain', {
+    mode,
+    model: cfg.id,
+    attempts: attempts.length,
+    order: attempts.map(a => a.step || a.kind).join('>'),
+    manual: isFallbackOrderCustom() ? 'yes' : 'no',
+    forced: attempts.filter(a => a.forced).map(a => a.step || a.kind).join('>') || 'none',
+    modelMiB: cfg.ggufMB || 'unknown',
+    wasmBudgetMiB: budgetBytes ? Math.round(budgetBytes / 1024 ** 2) : 'unknown',
+    fitsOnCpu: fitsOnCpu ? 'yes' : 'no'
+  });
+
   const failures = [];
   const report = (step, engine, text) => {
     const answeredBy = step.id || cfg.id;
@@ -726,6 +763,18 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     const beatStatus = payload => { markInferenceBeat(); onStatus?.(payload); };
     const beatToken = (chunk, acc) => { markInferenceToken(); onToken?.(chunk, acc); };
     const engineName = step.kind === 'server' ? 'node-llama.cpp' : step.kind === 'wllama' ? 'WLlama' : 'ONNX Runtime Web';
+    const tAttempt = telNow();
+    // One line per attempt, whether or not it survives. This is the detail that
+    // turns "it didn't load" into "the GPU attempt died in 4 seconds with a
+    // shader-f16 error and the CPU attempt was never reached".
+    telLog('ai', `fallback attempt ${i + 1}/${attempts.length}`, {
+      step: step.step || step.kind,
+      engine: engineName,
+      model: step.id || step.gguf || cfg.id,
+      dev: step.dev || (step.webgpu ? 'webgpu' : step.kind === 'wllama' ? 'wasm' : 'server'),
+      forced: step.forced ? 'yes' : 'no',
+      vision: step.vision ? 'yes' : 'no'
+    });
     try {
       const text = await runBrowserInference(stepLabel, () => {
         if (step.kind === 'server') {
@@ -736,13 +785,29 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
         }
         return streamBrowserChat({ modelId: step.id, messages: msgList, imageUrls: step.vision ? imageUrls : [], systemPrompt, maxTokens, temperature, preferredDevice: step.dev, signal, onStatus: beatStatus, onToken: beatToken });
       }, { kind: step.kind, signal });
+      telLog('ai', 'fallback attempt answered', {
+        step: step.step || step.kind,
+        attempt: i + 1,
+        ms: elapsedMs(tAttempt),
+        replyChars: String(text || '').length,
+        forced: step.forced ? 'yes' : 'no'
+      });
       return report(step, engineName, text);
     } catch (err) {
       if (err.name === 'AbortError' || signal?.aborted) throw err;
+      const cls = classifyAiFailure(err);
+      telWarn('ai', 'fallback attempt failed', {
+        step: step.step || step.kind,
+        attempt: i + 1,
+        ms: elapsedMs(tAttempt),
+        cls: cls?.kind || 'unknown',
+        forced: step.forced ? 'yes' : 'no',
+        error: String(err?.message || err).slice(0, 200)
+      });
       failures.push({
         step: stepLabel,
         message: String(err?.message || err).slice(0, 300),
-        cls: classifyAiFailure(err)
+        cls
       });
     }
   }

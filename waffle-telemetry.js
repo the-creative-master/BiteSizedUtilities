@@ -330,7 +330,23 @@ export function logAiTurn(facts = {}) {
   const line = {
     turn: turnNo,
     model: facts.model ?? 'unknown',
-    quant: facts.quant ?? 'unknown',
+    // Three facts that one field used to stand in for. `quant` was the preset the
+    // visitor had selected, printed under a name that reads like the file that
+    // loaded — and the two differ whenever a repository does not publish the
+    // first choice, which is exactly when a load is worth explaining.
+    quantAsked: facts.quantAsked ?? facts.quant ?? 'unknown',
+    quantServed: facts.quantServed ?? facts.quant ?? 'unknown',
+    // Where the bytes came from: on-device cache, this origin, or Hugging Face.
+    // "It would not load" is three different problems depending on this value.
+    loadSource: facts.loadSource || 'unknown',
+    loadedSizeMiB: Number.isFinite(facts.loadedSizeBytes)
+      ? Math.round(facts.loadedSizeBytes / 1024 ** 2)
+      : null,
+    // What sampling was actually in force, as one string. `defaults` means no
+    // control beyond temperature was touched, which is not the same as a list of
+    // numbers this kitchen did not choose.
+    sampling: facts.sampling || 'unknown',
+    quant: facts.quantServed ?? facts.quant ?? 'unknown',
     runtime: facts.useGpu ? 'WebGPU' : 'CPU WASM',
     nCtx: Number.isFinite(facts.nCtx) ? facts.nCtx : null,
     promptTokens,
@@ -342,9 +358,16 @@ export function logAiTurn(facts = {}) {
     slotReused: facts.slotReused === true,
     instanceWasDirty: facts.instanceWasDirty === true,
     loadMs: Number.isFinite(facts.loadMs) ? facts.loadMs : null,
+    // Two firsts. `msToFirstChunk` is the first thing the stream produced at all;
+    // `msToFirstToken` is the first character of a visible reply. On a reasoning
+    // model those are far apart, and reporting only the second made a model that
+    // thought for half a minute indistinguishable from one that hung for half a
+    // minute — which is the failure this kitchen was asked to explain.
+    msToFirstChunk: Number.isFinite(facts.msToFirstChunk) ? facts.msToFirstChunk : null,
     msToFirstToken: Number.isFinite(facts.msToFirstToken) ? facts.msToFirstToken : null,
     totalMs: Number.isFinite(facts.totalMs) ? facts.totalMs : null,
     chunks: Number.isFinite(facts.chunks) ? facts.chunks : null,
+    reasoningChars: Number.isFinite(facts.reasoningChars) ? facts.reasoningChars : null,
     replyChars: Number.isFinite(facts.replyChars) ? facts.replyChars : null,
     replyTokensSeen: Number.isFinite(facts.replyTokensSeen) ? facts.replyTokensSeen : null,
     // Derived from two measured numbers, so it is real: tokens the model
@@ -354,13 +377,37 @@ export function logAiTurn(facts = {}) {
       ? Math.round((facts.replyTokensSeen / (facts.genMs / 1000)) * 10) / 10
       : null,
     cumulativePromptTokens,
-    outcome: facts.outcome || 'unknown'
+    outcome: facts.outcome || 'unknown',
+    // A failed turn supplies these and they were never printed: the caller
+    // measured an error class and a message, and the whitelist dropped both, so
+    // the one line worth reading said only `outcome=failed`.
+    ...(facts.error ? { error: facts.error } : {}),
+    ...(facts.message ? { message: facts.message } : {})
   };
 
   // The comparison that matters, printed rather than left to be done by hand.
   if (Number.isFinite(line.nCtx) && line.nCtx > 0) {
     line.windowHeadroomTokens = line.nCtx - cumulativePromptTokens;
     line.windowExhausted = cumulativePromptTokens >= line.nCtx;
+  }
+
+  // The comparison that answers "it loaded and then answered with nothing".
+  // Chunks arrived, thinking arrived, and not one character of reply did: the
+  // model is reasoning and the stream reader takes only delta.content. Naming it
+  // here is not a fix — the reply is still discarded — but it is the difference
+  // between a log that says the model produced nothing and a log that says what
+  // it produced and which field it was left in.
+  if (Number.isFinite(line.reasoningChars) && Number.isFinite(line.replyChars)
+    && line.reasoningChars > 0 && line.replyChars === 0) {
+    line.reasoningDiscarded = true;
+  }
+  // A turn that produced chunks and no visible reply, with no reasoning to
+  // account for them, is the other shape of the same complaint and gets its own
+  // name rather than sharing one.
+  if (Number.isFinite(line.chunks) && line.chunks > 0
+    && Number.isFinite(line.replyChars) && line.replyChars === 0
+    && !(line.reasoningChars > 0)) {
+    line.chunksWithoutReply = true;
   }
 
   const emit = line.outcome === 'ok' ? telLog : telWarn;

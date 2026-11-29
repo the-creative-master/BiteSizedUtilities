@@ -130,8 +130,15 @@ test('gpuOk survives for the path that really is decided by an adapter existing'
   // ONNX has its own WebGPU execution provider and its own requirements; the
   // blanket replacement of gpuOk would have been wrong there.
   assert.match(aiSrc, /const gpuOk = Boolean\(diag\.hasWebGPU\);/);
-  assert.match(aiSrc, /if \(dev === 'wasm' && !fitsOnCpu && !gpuOk\) return;/,
+  assert.match(aiSrc, /if \(dev === 'wasm' && !fitsOnCpu && !gpuOk && !force\) return;/,
     'dropping CPU ONNX still depends on whether a GPU path exists at all');
+  // The one exception, added in 1.3.2: a step the visitor pinned is kept even
+  // when these same facts rule it out, because the facts are measured per session
+  // and have been wrong — one session on one tablet saw a WebGPU adapter and the
+  // next saw none. The attempt carries `forced` so the log can say it happened.
+  assert.match(aiSrc, /forced: force, step \}\);/, 'and the attempt records that it was forced');
+  assert.match(aiSrc, /if \(webgpu && !wllamaGpuOk && !force\) return;/,
+    'with the same rule on the WLlama GPU guard');
 });
 
 test('v4 RPC workers are refused where they cannot start, rather than left to hang', () => {

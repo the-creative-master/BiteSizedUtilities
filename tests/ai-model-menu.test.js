@@ -34,8 +34,12 @@ function shimStorage() {
 test('the menu is the eight models Waffle AI offers, cheapest download first', () => {
   // 1.3.1 changes three entries at once: Qwen 3.5 0.8B comes off (it stays in
   // the table as the ONNX vision engine), MiniCPM-V 4.6 and SmolLM3 3B go on.
+  // 1.3.2 does not add or remove a model — it corrects two sizes, and a
+  // cost-ordered menu reorders itself when a size changes: SmolLM2 360M was
+  // budgeted at 720 for an f16 file it no longer leads with, and at its real
+  // ceiling of 369 MiB it is cheaper than Qwen 3 0.6B.
   assert.deepEqual(OFFERED_TEXT_MODEL_IDS, [
-    'qwen2.5-0.5b', 'qwen3-0.6b', 'falcon3-1b', 'smollm2-360m',
+    'qwen2.5-0.5b', 'smollm2-360m', 'qwen3-0.6b', 'falcon3-1b',
     'qwen2.5-1.5b', 'smollm2-1.7b', 'minicpm-v-4.6', 'smollm3-3b'
   ]);
   assert.deepEqual(offeredTextModels().map(m => m.id), OFFERED_TEXT_MODEL_IDS);
@@ -121,7 +125,7 @@ test('the two kitchens offer different menus again, and the seam between them st
     // 3B on the public menu that outweighs every model held back for testing,
     // so appending them would have buried a 1.5 GB download under a 2.53 GB one.
     assert.deepEqual(TVBR_OFFERED_TEXT_MODEL_IDS, [
-      'qwen2.5-0.5b', 'qwen3-0.6b', 'falcon3-1b', 'smollm2-360m',
+      'qwen2.5-0.5b', 'smollm2-360m', 'qwen3-0.6b', 'falcon3-1b',
       'qwen2.5-1.5b', 'smollm2-1.7b',
       'minicpm-2b', 'minicpm-v-4.6', 'llama3.2-3b', 'qwen2.5-3b', 'gemma2-2b', 'smollm3-3b'
     ], 'the test kitchen is the public menu plus the four, interleaved by cost');
@@ -242,20 +246,32 @@ test('the four the test kitchen grew into price themselves honestly', () => {
   }
   const heaviest = offeredTextModels().reduce((a, b) => (b.ggufMB > a.ggufMB ? b : a));
   assert.equal(heaviest.id, 'smollm3-3b', 'the 3B is what actually tops the public menu');
-  assert.ok(heaviest.badge.includes('~2.53 GB') && heaviest.badge.includes('~1.92 GB'),
-    'and its badge states the ceiling it is budgeted at and the quant it starts from');
+  // The badge states the table's own numbers, in the unit the app prints. It used
+  // to state them as decimal GB computed from a field that fmtMB() fills with MiB,
+  // so the picker and the fit check agreed on a number nobody could reproduce
+  // from the repository. The four held-back models above still read "~1.5 GB"
+  // because their sizes were never measured either — a tilde over an arithmetic
+  // figure, rather than a MiB count presented as a decimal one.
+  assert.ok(heaviest.badge.includes('2414 MB') && heaviest.badge.includes('1827 MB'),
+    `and its badge states the ceiling it is budgeted at and the quant it starts from (${heaviest.badge})`);
 });
 
 test('each model is limited to the quantisations it may be fetched at', () => {
   const byId = id => TEXT_MODELS.find(m => m.id === id);
+  // Two of these changed in 1.3.2, both after reading the repository tree:
+  // Qwen/Qwen2.5-1.5B-Instruct-GGUF publishes no q3_k_l at all, so an entry
+  // leading with one paid a resolver fallback on every load; and
+  // bartowski/SmolLM2-360M-Instruct-GGUF publishes Q4_K_M at 258 MiB beside the
+  // f16 file at 692 MiB, so allowing only F16 was a choice to fetch 2.7x the
+  // bytes for a 360M model.
   const ranges = {
     'smollm2-135m': ['F16'],
-    'smollm2-360m': ['F16'],
+    'smollm2-360m': ['Q4_K_M', 'Q5_K_M', 'Q6_K', 'Q8_0', 'F16'],
     'qwen2.5-0.5b': ['Q4_K_M', 'Q5_K_M', 'Q6_K'],
     'qwen3-0.6b': ['Q4_K_M', 'Q5_K_M', 'Q6_K'],
     'qwen3.5-0.8b': ['Q3_K_L', 'Q4_K_M', 'Q5_K_M', 'Q6_K'],
     'falcon3-1b': ['Q3_K_L', 'Q4_K_M', 'Q5_K_M', 'Q6_K'],
-    'qwen2.5-1.5b': ['Q3_K_L', 'Q4_K_M', 'Q5_K_M', 'Q6_K'],
+    'qwen2.5-1.5b': ['Q3_K_M', 'Q4_K_M', 'Q5_K_M', 'Q6_K'],
     'smollm2-1.7b': ['Q2_K', 'Q3_K_L', 'Q4_K_M', 'Q5_K_M', 'Q6_K'],
     'minicpm-2b': ['Q4_K_M', 'Q5_K_M', 'Q6_K'],
     'llama3.2-3b': ['Q3_K_L', 'Q4_K_M', 'Q5_K_M', 'Q6_K'],
@@ -272,12 +288,12 @@ test('each model is limited to the quantisations it may be fetched at', () => {
   // widening a list of what is allowed must never downgrade what is served.
   const leads = {
     'smollm2-135m': ['F16'],
-    'smollm2-360m': ['F16'],
+    'smollm2-360m': ['Q4_K_M', 'Q5_K_M', 'Q6_K', 'Q8_0', 'F16'],
     'qwen2.5-0.5b': ['Q4_K_M', 'Q5_K_M', 'Q6_K'],
     'qwen3-0.6b': ['Q4_K_M', 'Q5_K_M', 'Q6_K'],
     'qwen3.5-0.8b': ['Q3_K_L', 'Q4_K_M', 'Q5_K_M', 'Q6_K'],
     'falcon3-1b': ['Q3_K_L', 'Q4_K_M', 'Q5_K_M', 'Q6_K'],
-    'qwen2.5-1.5b': ['Q3_K_L', 'Q4_K_M', 'Q5_K_M', 'Q6_K'],
+    'qwen2.5-1.5b': ['Q3_K_M', 'Q4_K_M', 'Q5_K_M', 'Q6_K'],
     'smollm2-1.7b': ['Q4_K_M', 'Q2_K', 'Q3_K_L', 'Q5_K_M', 'Q6_K'],
     'minicpm-2b': ['Q4_K_M', 'Q5_K_M', 'Q6_K'],
     'llama3.2-3b': ['Q4_K_M', 'Q3_K_L', 'Q5_K_M', 'Q6_K'],
@@ -395,7 +411,19 @@ test('the two new decisions about size say where their numbers came from', () =>
   // 1.2 TVAR 1 changed five sizes and added a model, and every one of them is a
   // figure nobody could measure from here. Each says so where it is written.
   assert.ok(src.split('Arithmetic').length - 1 >= 5, 'every size that was computed says it was computed');
-  assert.equal(src.split('Measured, not guessed').length - 1, 1, 'and the one that was measured says that instead');
+  // 1.3.2 stops asking a reader to tell a measured size from a computed one by
+  // its prose. Four entries were checked against their repositories' own trees in
+  // bytes, and they carry `sizeSource` saying so — a field a test can count and a
+  // fit check can trust, rather than a comment that goes stale the first time the
+  // number under it is edited.
+  assert.equal(src.split("sizeSource: 'measured'").length - 1, 4,
+    'and the four that were measured say that in a field');
+  assert.deepEqual(
+    TEXT_MODELS.filter(m => m.sizeSource === 'measured').map(m => m.id).sort(),
+    ['minicpm-v-4.6', 'qwen2.5-1.5b', 'smollm2-360m', 'smollm3-3b'],
+    'they are the four whose repositories were read');
+  assert.ok(TEXT_MODELS.filter(m => m.sizeSource).every(m => m.sizeSource === 'measured'),
+    'and the field has no second value: an unmeasured size says nothing at all');
 
   const tiny = TEXT_MODELS.find(m => m.id === 'smollm2-135m');
   assert.equal(tiny.hfGgufQuant, 'F16', '1.2 asked for the 135M at full 16-bit');
@@ -414,11 +442,25 @@ test('the two new decisions about size say where their numbers came from', () =>
   assert.ok(big.ggufMB > 560, 'the 1.7B is not budgeted by the bottom of its range');
   assert.ok(big.ggufMB > 400, 'over the self-hosting ceiling, so it is never shipped inside the site');
 
-  // The two 16-bit models are the expensive ones, and one of them is new to it.
-  assert.equal(TEXT_MODELS.find(m => m.id === 'smollm2-360m').ggufMB, 720);
-  assert.ok(TEXT_MODELS.find(m => m.id === 'smollm2-360m').ggufMB > 400,
-    'which puts it over the ceiling too — it always downloads from Hugging Face');
-  assert.equal(TEXT_MODELS.find(m => m.id === 'qwen3-0.6b').ggufMB, 385, 'the reliable one, at 4-bit');
+  // The 360M is no longer a 16-bit-only model, and its size was in the wrong unit:
+  // 720 was the f16 file in decimal MB. It now leads with Q4_K_M and is budgeted
+  // at the ceiling of its range, Q8_0, measured in bytes off the repository tree.
+  const small = TEXT_MODELS.find(m => m.id === 'smollm2-360m');
+  assert.equal(small.ggufMB, 369);
+  assert.equal(small.hfGgufQuant, 'Q4_K_M', 'and it leads with the 4-bit file, not the f16 one');
+  // Correcting the size moved it *inside* the per-model ceiling the fetch script
+  // applies, so this is no longer the reason it is not self-hosted. The reason is
+  // the smaller number a deploy actually budgets, and the two ceilings are read
+  // from the two places they live rather than asserted from memory.
+  assert.ok(small.ggufMB <= 400, 'it is inside the per-model ceiling now');
+  const deployMB = Number(/--max-mb=(\d+)/.exec(
+    JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts.precache)[1]);
+  assert.ok(small.ggufMB > deployMB,
+    `but over the ${deployMB} MB a deploy budgets in total, so it still downloads from Hugging Face`);
+  // No "reliable one": what is known about this model is that somebody ran it and
+  // it answered, which the entry records as evidence rather than as an adjective.
+  assert.equal(TEXT_MODELS.find(m => m.id === 'qwen3-0.6b').ggufMB, 385, 'the 4-bit Qwen 3 0.6B');
+  assert.equal(TEXT_MODELS.find(m => m.id === 'qwen3-0.6b').evidence, 'device');
   assert.ok(src.includes('cannot reach Hugging Face') || src.includes('no route to huggingface.co'),
     'and the table says why none of these could be measured');
 });

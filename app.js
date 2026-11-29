@@ -37,6 +37,20 @@ import {
   setAiTemperature,
   isTempUnlocked,
   setTempUnlocked,
+  isPowerUnlocked,
+  getAiSampling,
+  setAiSamplingField,
+  resetAiSampling,
+  samplingTouchedCount,
+  SAMPLING_CONTROLS,
+  BROWSER_RUNTIME_STEPS,
+  RUNTIME_STEP_LABELS,
+  getFallbackOrder,
+  setFallbackOrder,
+  clearFallbackOrder,
+  isFallbackOrderCustom,
+  runtimeStepAvailable,
+  rankBrowserAttempts,
   detectDeviceDiagnostics,
   precacheTextModel,
   precacheFromThisOrigin,
@@ -227,6 +241,10 @@ app.innerHTML = `
           <div class="waffle-precache" id="settings-ai-precache"></div>
           <div class="settings-sub-label">Temperature (Experienced Users Only)</div>
           <div id="settings-temp-wrap"></div>
+          <div class="settings-sub-label">Power Controls (Experienced Users Only)</div>
+          <div id="settings-power-wrap"></div>
+          <div class="settings-sub-label">Fallback Order (Experienced Users Only)</div>
+          <div id="settings-fallback-wrap"></div>
         </div>
       </div>
     </div>
@@ -322,6 +340,8 @@ app.innerHTML = `
         <div class="waffle-disclaimer-box">
           <p class="waffle-disclaimer-copy"><strong>Changing AI Temperature is for experienced users only.</strong></p>
           <p class="waffle-disclaimer-copy">• Higher values (1.0 – 1.5) can make small local models hallucinate, ramble, or output broken code/gibberish.<br>• Very low values (0.0 – 0.2) can make replies robotic or repetitive.<br>• Recommended default is <strong>0.70</strong>.</p>
+          <p class="waffle-disclaimer-copy"><strong>Since 1.3.2 the same unlock also opens the sampling row and the fallback order.</strong></p>
+          <p class="waffle-disclaimer-copy">• Top-p, top-k, min-p and repeat penalty change which word comes next. Below about 0.15 temperature sampling is switched off, so those numbers are carried to the engine and ignored — the log says <strong>greedy:sampling_ignored</strong> when that happens.<br>• Min-p reaches WLlama only; the browser ONNX path has no min-p and does not get one.<br>• A pinned fallback order is tried even where this device reports the step cannot run. That is deliberate — it is how you find out the report was wrong — and a forced GPU attempt can hang or crash the tab.<br>• Every control starts Off, and Off sends nothing at all.</p>
         </div>
         <div class="warning-popup-actions">
           <button type="button" class="gbtn" id="exp-warn-back">Keep Locked (0.70)</button>
@@ -1257,6 +1277,14 @@ function renderSettingsModal() {
     }
   }
 
+  // The rest of the experienced-user row, and the fallback order. Both are drawn
+  // whether or not they are unlocked, because a locked control still has to say
+  // what it is and what it is doing — "Off" and "Locked" are different facts and
+  // a visitor who cannot tell them apart cannot tell whether a setting of theirs
+  // is in force.
+  renderPowerControls();
+  renderFallbackOrder();
+
   // Both probes only feed the AI panel, so skip them entirely while AI is paused.
   // It asked the build flag until 1.2, which meant the public kitchen never ran
   // them — and the panel they feed is rendered there now.
@@ -1269,6 +1297,276 @@ function renderSettingsModal() {
     if (changed && !$('#settings-overlay').hidden) renderSettingsModal();
     paintDeviceFacts(deviceFactsCache);
   }).catch(() => {});
+}
+
+/**
+ * Where a control starts the first time somebody switches it on.
+ *
+ * These are *not* defaults, and the difference is the whole design: a control
+ * that is Off sends no parameter at all, so an untouched row leaves the request
+ * exactly as it was before the row existed. These numbers are only what a first
+ * tap fills the slider with, picked to be the conventional starting point for
+ * each one rather than anything measured here.
+ */
+const SAMPLING_START = {
+  topP: 0.95,
+  topK: 40,
+  minP: 0.05,
+  repeatPenalty: 1.1,
+  seed: 1234,
+  replyTokens: 380
+};
+
+/**
+ * The sampling row: top-p, top-k, min-p, repeat penalty, seed and the reply
+ * budget, each individually switchable.
+ *
+ * Built with DOM calls rather than innerHTML because the hints and labels come
+ * from a table in another module and one of them will eventually carry a
+ * character that breaks a template. Everything is re-rendered from the stored
+ * preferences, so there is no state here to go stale.
+ */
+function renderPowerControls() {
+  const wrap = $('#settings-power-wrap');
+  if (!wrap) return;
+  wrap.textContent = '';
+
+  if (!isPowerUnlocked()) {
+    const box = document.createElement('div');
+    box.className = 'settings-temp-locked';
+    const note = document.createElement('span');
+    const touched = samplingTouchedCount();
+    // Says what is in force even while locked, because a control somebody set
+    // before locking it again is still being sent on every turn.
+    note.textContent = touched
+      ? `${touched} control${touched === 1 ? '' : 's'} beyond temperature ${touched === 1 ? 'is' : 'are'} in use`
+      : 'Nothing beyond temperature is set — the engine defaults are used';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'gbtn';
+    btn.id = 'settings-unlock-power';
+    btn.textContent = '🔓 Unlock Power Controls (Experienced Users Only)';
+    btn.addEventListener('click', () => {
+      playPop(520);
+      const overlay = $('#exp-warning-overlay');
+      if (overlay) overlay.hidden = false;
+    });
+    box.append(note, btn);
+    wrap.append(box);
+    return;
+  }
+
+  const intro = document.createElement('p');
+  intro.className = 'settings-fallback-note';
+  intro.textContent = 'Off means the engine decides. A control that is Off sends no parameter at all, so a reply from an untouched row is what it was before this row existed.';
+  wrap.append(intro);
+
+  const sampling = getAiSampling();
+  for (const c of SAMPLING_CONTROLS) {
+    const value = sampling[c.field];
+    const row = document.createElement('div');
+    row.className = 'settings-power-row';
+    row.dataset.powerField = c.field;
+
+    const head = document.createElement('div');
+    head.className = 'settings-power-head';
+    const name = document.createElement('span');
+    name.className = 'settings-power-name';
+    name.textContent = c.label;
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'gbtn gbtn-chip';
+    toggle.id = `power-toggle-${c.field}`;
+    toggle.setAttribute('aria-pressed', value === null ? 'false' : 'true');
+    toggle.textContent = value === null ? 'Off' : 'On';
+    head.append(name, toggle);
+    row.append(head);
+
+    if (value !== null) {
+      const slider = gameSlider({
+        label: c.label,
+        min: c.min,
+        max: c.max,
+        step: c.step,
+        value,
+        format: v => (c.digits === 0 ? String(Math.round(v)) : Number(v).toFixed(c.digits)),
+        onChange: v => setAiSamplingField(c.field, v)
+      });
+      const off = document.createElement('button');
+      off.type = 'button';
+      off.className = 'gbtn gbtn-chip';
+      off.textContent = '✕ Off';
+      off.setAttribute('aria-label', `Turn ${c.label} off`);
+      off.addEventListener('click', () => {
+        setAiSamplingField(c.field, null);
+        playPop(420);
+        renderSettingsModal();
+      });
+      head.append(off);
+      row.append(slider.el);
+    }
+
+    const hint = document.createElement('span');
+    hint.className = 'settings-power-hint';
+    hint.textContent = c.hint;
+    row.append(hint);
+
+    toggle.addEventListener('click', () => {
+      if (value === null) setAiSamplingField(c.field, SAMPLING_START[c.field]);
+      else setAiSamplingField(c.field, null);
+      playPop(value === null ? 560 : 420);
+      renderSettingsModal();
+    });
+
+    wrap.append(row);
+  }
+
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.className = 'gbtn';
+  reset.id = 'settings-power-reset';
+  reset.textContent = '↺ Reset all power controls to engine defaults';
+  reset.addEventListener('click', () => {
+    resetAiSampling();
+    playPop(460);
+    renderSettingsModal();
+  });
+  wrap.append(reset);
+}
+
+/**
+ * Which runtime the AI falls back to, in the order the visitor wants.
+ *
+ * All five steps are always listed, not only the ones this device says it can
+ * do. That is the point: the automatic order silently omits a runtime the
+ * diagnostics ruled out, so "why did it never try the GPU?" had no answer on
+ * screen, and the only way to try it was to change hardware. A step the device
+ * reports it cannot run is shown as `forced` once it is pinned, and it is
+ * attempted anyway — the device facts have been wrong in this kitchen's own
+ * testing, and the log records that the visitor overrode them.
+ */
+function renderFallbackOrder() {
+  const wrap = $('#settings-fallback-wrap');
+  if (!wrap) return;
+  wrap.textContent = '';
+
+  if (!isPowerUnlocked()) {
+    const note = document.createElement('p');
+    note.className = 'settings-fallback-note';
+    note.textContent = isFallbackOrderCustom()
+      ? `Locked, but a manual order is stored and in use: ${getFallbackOrder().join(' → ')}`
+      : 'Locked. Unlock Power Controls above to rearrange what the AI falls back to.';
+    wrap.append(note);
+    return;
+  }
+
+  const pinned = getFallbackOrder();
+  const diag = deviceFactsCache;
+  const auto = diag ? rankBrowserAttempts(diag, { userOrder: [] }) : [];
+  // Pinned order if there is one, otherwise the device's, then every step the
+  // device left out — so nothing is unpinnable by being invisible.
+  const base = pinned.length ? pinned.slice() : auto.slice();
+  const shown = [...base, ...BROWSER_RUNTIME_STEPS.filter(step => !base.includes(step))];
+
+  const head = document.createElement('p');
+  head.className = 'settings-fallback-note';
+  head.textContent = pinned.length
+    ? 'Manual order. Every step listed here is tried in this order, including the ones marked forced.'
+    : diag
+      ? 'Automatic: this order came from your device facts. Moving any step pins the whole order.'
+      : 'Automatic. Your device has not been measured in this session yet, so this is the order it will be built from once it is.';
+  wrap.append(head);
+
+  const list = document.createElement('div');
+  list.className = 'settings-fallback-list';
+  shown.forEach((step, i) => {
+    const row = document.createElement('div');
+    row.className = 'settings-fallback-row';
+    row.dataset.fallbackStep = step;
+
+    const pos = document.createElement('span');
+    pos.className = 'settings-fallback-pos';
+    pos.textContent = String(i + 1);
+
+    const name = document.createElement('span');
+    name.className = 'settings-fallback-step';
+    name.textContent = RUNTIME_STEP_LABELS[step] || step;
+
+    const can = diag ? runtimeStepAvailable(diag, step) : null;
+    const inAuto = auto.includes(step);
+    const chip = document.createElement('span');
+    chip.className = 'settings-fallback-chip';
+    if (can === null) {
+      chip.textContent = 'device: not measured';
+    } else if (can) {
+      chip.textContent = 'device: yes';
+    } else {
+      // The two different reasons a step can be missing from the automatic
+      // order, because they need different responses: one is a hardware fact,
+      // the other is a preference the visitor can now overrule.
+      chip.classList.add('is-forced');
+      chip.textContent = pinned.length ? 'device: no — forced' : 'device: no — auto skips it';
+    }
+
+    const up = document.createElement('button');
+    up.type = 'button';
+    up.className = 'gbtn gbtn-mini';
+    up.textContent = '▲';
+    up.disabled = i === 0;
+    up.setAttribute('aria-label', `Move ${RUNTIME_STEP_LABELS[step] || step} up`);
+    const down = document.createElement('button');
+    down.type = 'button';
+    down.className = 'gbtn gbtn-mini';
+    down.textContent = '▼';
+    down.disabled = i === shown.length - 1;
+    down.setAttribute('aria-label', `Move ${RUNTIME_STEP_LABELS[step] || step} down`);
+
+    const move = dir => {
+      const j = i + dir;
+      if (j < 0 || j >= shown.length) return;
+      const next = shown.slice();
+      const tmp = next[i];
+      next[i] = next[j];
+      next[j] = tmp;
+      // Writing the whole list on the first move is what turns an automatic
+      // order into a manual one. Leaving the untouched steps in the stored
+      // preference too means the order stays what the visitor sees, instead of
+      // silently re-deriving the rest from device facts that may change.
+      setFallbackOrder(next);
+      playPop(dir < 0 ? 560 : 440);
+      renderSettingsModal();
+    };
+    up.addEventListener('click', () => move(-1));
+    down.addEventListener('click', () => move(1));
+
+    row.append(pos, name, chip, up, down);
+    list.append(row);
+  });
+  wrap.append(list);
+
+  const actions = document.createElement('div');
+  actions.className = 'settings-fallback-actions';
+  const autoBtn = document.createElement('button');
+  autoBtn.type = 'button';
+  autoBtn.className = 'gbtn';
+  autoBtn.id = 'settings-fallback-auto';
+  autoBtn.textContent = '↺ Auto (let the device decide)';
+  autoBtn.disabled = !pinned.length;
+  autoBtn.addEventListener('click', () => {
+    clearFallbackOrder();
+    playPop(460);
+    renderSettingsModal();
+  });
+  actions.append(autoBtn);
+
+  const status = document.createElement('span');
+  status.className = 'settings-fallback-note';
+  status.id = 'settings-fallback-status';
+  status.textContent = pinned.length
+    ? `Manual order in use: ${pinned.join(' → ')}`
+    : 'Automatic order in use';
+  actions.append(status);
+  wrap.append(actions);
 }
 
 /**

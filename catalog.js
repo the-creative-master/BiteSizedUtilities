@@ -88,8 +88,53 @@ export const allTools=cupboards.flatMap(c=>c.tools.map(([id,name,description])=>
 export const backupToolAdditions=[
 ];
 
+/**
+ * Backup-only cupboards — a whole shelf, not an extra utility on one.
+ *
+ * `backupToolAdditions` above can only splice a tool into a cupboard that
+ * already exists: its `after` field names a shipped tool to sit next to. A new
+ * cupboard has nothing to sit next to, so it gets its own list, and it is kept
+ * separate from `cupboards` for the same reason — the public kitchen must keep
+ * resolving to the eight cupboards and 120 utilities it has always had, with
+ * `resolveTools(false)` handing back the identical `allTools` array.
+ *
+ * The star of one of these cupboards is chosen by hand rather than inherited,
+ * because there is no shipped tool to promote and a door with no plinth on it
+ * looks unfinished.
+ */
+export const backupCupboards=[
+{id:'fidgets',name:'Fidgets & Gimmicks',short:'15 things to do with your hands',icon:'◉',color:'#f2d9c2',trim:'#c98550',star:'pop-it',tools:[
+  ['pop-it','Pop-It','Push thirty silicone bubbles through, then flip the side'],
+  ['bubble-wrap','Bubble Wrap','A sheet that refills itself once you have finished it'],
+  ['fidget-spinner','Fidget Spinner','Drag round the bearing and watch the RPM fall away'],
+  ['fidget-cube','Fidget Cube','Click, switch, roller, gears, joystick & breathe'],
+  ['infinite-bubble','Infinite Bubble','Hold to inflate it until it decides to burst'],
+  ['stress-ball','Stress Ball','Squeeze it flat and watch it come back'],
+  ['newtons-cradle',"Newton's Cradle",'Five balls, three of which refuse to move'],
+  ['zen-garden','Zen Garden','Rake the sand, then smooth it flat again'],
+  ['satisfying-clicker','Satisfying Clicker','A number that only ever goes up'],
+  ['gear-train','Gear Train','Five meshing gears that turn at each other\'s ratios'],
+  ['switch-board','Switch Board','Twenty rocker switches and nothing to switch on'],
+  ['spinner-ring','Spinner Ring','An anxiety ring: inner band inside an outer one'],
+  ['sand-timer','Sand Timer','Twenty seconds of falling sand, flip to restart'],
+  ['magnetic-putty','Magnetic Putty','Pull it, poke it, watch it slump back'],
+  ['kaleidoscope','Kaleidoscope','Four palettes, adjustable mirrors, going round']
+]}
+];
+
+/**
+ * One catalogue entry as the kitchen consumes it.
+ *
+ * A backup tool loses its star, because a backup *addition* sits on somebody
+ * else's shelf where a shipped tool already has the plinth, and a cupboard with
+ * two stars has a shelf the layout was never written for. A backup *cupboard*
+ * keeps the star its declaration names: there is no shipped tool there to
+ * displace, and a door with no plinth on it is the only one of the nine that
+ * would open onto a bare row.
+ */
 function toolObject(c,id,name,description,backup){
-  return {id,name,description,cupboard:c.id,star:backup?false:id===c.star,icon:c.icon,color:c.color,backup:Boolean(backup)};
+  const ownCupboard=backupCupboards.indexOf(c)>=0;
+  return {id,name,description,cupboard:c.id,star:backup&&!ownCupboard?false:id===c.star,icon:c.icon,color:c.color,backup:Boolean(backup)};
 }
 
 function additionsFor(cupboardId){
@@ -98,9 +143,25 @@ function additionsFor(cupboardId){
 
 /** How many utilities a cupboard door should advertise, backup extras included. */
 export function cupboardToolCount(cupboardId,includeBackup=false){
+  // A backup-only cupboard does not exist on the public page, so asking for it
+  // without `includeBackup` has to answer 0 rather than counting tools that the
+  // public kitchen has never heard of.
+  const bc=includeBackup?backupCupboards.find(x=>x.id===cupboardId):null;
+  if(bc) return bc.tools.length;
   const c=cupboards.find(x=>x.id===cupboardId);
   if(!c) return 0;
   return c.tools.length+(includeBackup?additionsFor(cupboardId).length:0);
+}
+
+/**
+ * The cupboards to draw doors for. `includeBackup` false returns the shipped
+ * eight untouched (the same array identity as `cupboards`); true appends the
+ * backup-only ones, which arrive after the shipped shelves and before the games
+ * cabinet the kitchen adds itself.
+ */
+export function resolveCupboards(includeBackup=false){
+  if(!includeBackup) return cupboards;
+  return backupCupboards.length?[...cupboards,...backupCupboards]:cupboards;
 }
 
 /**
@@ -117,6 +178,12 @@ export function resolveTools(includeBackup=false){
       out.push(toolObject(c,id,name,description,false));
       for(const b of adds.filter(x=>x.after===id)) out.push(toolObject(c,b.id,b.name,b.description,true));
     }
+  }
+  // A whole backup cupboard is marked backup too, so the one rule the console log
+  // and the telemetry use to tell a snapshot experiment from a shipped utility
+  // still covers everything that only exists here.
+  for(const c of backupCupboards){
+    for(const [id,name,description] of c.tools) out.push(toolObject(c,id,name,description,true));
   }
   return out;
 }

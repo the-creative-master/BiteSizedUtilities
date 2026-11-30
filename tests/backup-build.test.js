@@ -54,9 +54,9 @@ test('the public kitchen reports a plain release version and knows nothing about
 
 test('with a snapshot open, the backup kitchen reports it and the public kitchen does not', () => {
   pageWith({ backup: '1' });
-  // 1.2.12 is what the public kitchen says. This build is the fourth test version
-  // of the open cycle, so it says so — and the two labels are allowed to
-  // disagree, which is the whole reason the cycle is its own constant instead of
+  // 1.3.2 is what the public kitchen says. This build is the second snapshot of
+  // the open cycle, so it says so — and the two labels are allowed to disagree,
+  // which is the whole reason the cycle is its own constant instead of
   // APP_VERSION. A new cycle restarts the counter at 1 rather than counting on
   // from the last cycle's 3, and the entries below keep the numbers they had.
   //
@@ -69,12 +69,15 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   // did not. Resetting here would have announced that 1.3 had shipped, which it
   // has not.
   // 1.3 shipped, then 1.3.1, then 1.3.2, and the counter went back to 0 because a
-  // release is not a test version of anything. It is 1 again now: a snapshot is
-  // open, and it is open against a cycle that has not shipped, which is why the
-  // cycle moved to 1.4 while the public kitchen stayed on 1.3.2.
-  assert.equal(TVBR, 1, 'a snapshot is open');
-  assert.equal(APP_VERSION, '1.3.2', 'and the release the public kitchen reports did not move');
-  assert.equal(appVersionLabel(), '1.4S1', 'so this kitchen reports the snapshot instead');
+  // release is not a test version of anything. The first snapshot of this cycle
+  // moved the cycle to 1.4 and the counter to 1 at the same time, which was the
+  // unusual case. This one is the ordinary one: the counter moves to 2 and the
+  // cycle stays where the build below it put it, because 1.4 has still not
+  // shipped and the public kitchen is still on 1.3.2.
+  assert.equal(TVBR, 2, 'a second snapshot of the open cycle');
+  assert.equal(TVBR_CYCLE, '1.4', 'and the cycle did not move with it, because nothing shipped to close it');
+  assert.equal(APP_VERSION, '1.3.2', 'nor did the release the public kitchen reports');
+  assert.equal(appVersionLabel(), '1.4S2', 'so this kitchen reports the snapshot instead');
   // The template still owns the spelling, and from this cycle the spelling is a
   // snapshot rather than a statement about where the build sits relative to a
   // release. Thirteen entries below keep the two older spellings, because each one
@@ -88,8 +91,8 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   assert.equal(isPublicBuild(), false);
 
   // The earlier test versions stay documented as history; they are not this build.
-  assert.equal(TVBR_LOG.length, 14, 'every extended minor version is still documented');
-  assert.deepEqual(TVBR_LOG.map(e => e.version), ['1.4S1', '1.3 TVAR 1', '1.3 TVBR 6', '1.3 TVBR 5', '1.3 TVBR 4', '1.3 TVBR 3', '1.3 TVBR 2', '1.3 TVBR 1', '1.2 TVAR 3', '1.2 TVAR 2', '1.2 TVAR 1', '1.1 TVAR 3', '1.1 TVAR 2', '1.1 TVAR 1'],
+  assert.equal(TVBR_LOG.length, 15, 'every extended minor version is still documented');
+  assert.deepEqual(TVBR_LOG.map(e => e.version), ['1.4S2', '1.4S1', '1.3 TVAR 1', '1.3 TVBR 6', '1.3 TVBR 5', '1.3 TVBR 4', '1.3 TVBR 3', '1.3 TVBR 2', '1.3 TVBR 1', '1.2 TVAR 3', '1.2 TVAR 2', '1.2 TVAR 1', '1.1 TVAR 3', '1.1 TVAR 2', '1.1 TVAR 1'],
     'newest first, and an old entry keeps its own number and its own spelling');
 
   // No entry, in any cycle, hands over the door file's name. These strings are
@@ -108,13 +111,15 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   // open, so the newest entry is this build. The one below it is the last build of
   // the closed 1.3 cycle and keeps its own number and its own spelling — the same
   // rule that keeps the six TVBR entries below that from being relabelled.
-  assert.equal(TVBR, 1, 'the counter says a snapshot is open');
-  assert.equal(TVBR_LOG[0].version, '1.4S1', 'and the newest entry is that snapshot');
+  assert.equal(TVBR, 2, 'the counter says a second snapshot of the open cycle is what this is');
+  assert.equal(TVBR_LOG[0].version, '1.4S2', 'and the newest entry is that snapshot');
   assert.equal(TVBR_LOG[0].version, APP_VERSION_EXTENDED, 'which is the label this kitchen reports');
-  assert.equal(TVBR_LOG[1].version, '1.3 TVAR 1', 'the build before it is unchanged');
-  assert.notEqual(TVBR_LOG[1].version, APP_VERSION_EXTENDED,
+  assert.equal(TVBR_LOG[1].version, '1.4S1',
+    'the snapshot below it is the same cycle one build earlier, and keeps the number it was written with rather than being renumbered to suit this one');
+  assert.equal(TVBR_LOG[2].version, '1.3 TVAR 1', 'and the build before that is unchanged');
+  assert.notEqual(TVBR_LOG[2].version, APP_VERSION_EXTENDED,
     'and is no longer the label, because the label moved on to the open snapshot');
-  assert.equal(TVBR_LOG[2].version, '1.3 TVBR 6',
+  assert.equal(TVBR_LOG[3].version, '1.3 TVBR 6',
     'while the last build of the before-release cycle keeps its own number and its own spelling');
 
   for (const tvbr of TVBR_LOG) {
@@ -132,16 +137,16 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   assert.match(all, /test version after release/, 'the 1.1 entry still explains what TVAR stood for when it was written');
   assert.match(all, /Hugging Face/, 'and records the extended AI error report');
 
-  const chat = textOf(TVBR_LOG[7]);
+  const chat = textOf(TVBR_LOG[8]);
   // The build this kitchen reports. It has to state the storage limit in the
   // same breath as the feature, because a chat that says "saved" and then
   // disappears when somebody clears site data has oversold itself.
-  assert.match(TVBR_LOG[2].title, /console log gets a screen|has no console/i, '1.3 TVBR 6 says what it is about in the title');
-  assert.match(TVBR_LOG[3].title, /console line in every utility|stopped announcing itself/i, '1.3 TVBR 5 still says what it was about');
-  assert.match(TVBR_LOG[4].title, /models above the 1\.7B|costs less to watch/i, '1.3 TVBR 4 still says what it was about');
-  assert.match(TVBR_LOG[5].title, /progress bar|lying/i, '1.3 TVBR 3 still says what it was about');
-  assert.match(TVBR_LOG[6].title, /image generation|warnings/i, '1.3 TVBR 2 still says what it was about');
-  assert.match(TVBR_LOG[7].title, /memory|sidebar/i, 'and 1.3 TVBR 1 still says what it was about');
+  assert.match(TVBR_LOG[3].title, /console log gets a screen|has no console/i, '1.3 TVBR 6 says what it is about in the title');
+  assert.match(TVBR_LOG[4].title, /console line in every utility|stopped announcing itself/i, '1.3 TVBR 5 still says what it was about');
+  assert.match(TVBR_LOG[5].title, /models above the 1\.7B|costs less to watch/i, '1.3 TVBR 4 still says what it was about');
+  assert.match(TVBR_LOG[6].title, /progress bar|lying/i, '1.3 TVBR 3 still says what it was about');
+  assert.match(TVBR_LOG[7].title, /image generation|warnings/i, '1.3 TVBR 2 still says what it was about');
+  assert.match(TVBR_LOG[8].title, /memory|sidebar/i, 'and 1.3 TVBR 1 still says what it was about');
   assert.match(chat, /Test Version BEfore Release/, 'the entry says what its own label stands for');
   assert.match(chat, /Test Version BEfore Release/, 'and what the open build\u2019s own label means');
   assert.match(chat, /1\.3 does not exist yet|does not exist yet/, 'which is why it is a before-release build at all');
@@ -158,7 +163,7 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   assert.ok(!/syncs to the cloud|saved to (our|a|the) server|follows you to|on every device|backed up for you/i.test(chat),
     'it never claims a chat leaves this browser, because there is no server for it to leave to');
 
-  const imageEntry = textOf(TVBR_LOG[6]);
+  const imageEntry = textOf(TVBR_LOG[7]);
   // The build this kitchen reports. It has to quote the failure it replaced and
   // say why the device it was reported from was a red herring, because the point
   // of the entry is that the bug was never about anybody's hardware.
@@ -178,7 +183,7 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   assert.ok(!/works on any device|runs everywhere|any browser can generate|no download/i.test(imageEntry),
     'it never claims the image model runs where WebGPU does not, or without its weights');
 
-  const tvbr3 = textOf(TVBR_LOG[8]);
+  const tvbr3 = textOf(TVBR_LOG[9]);
   // The build this kitchen reports. It has to say what was wrong with the old
   // message rather than only what replaced it, because the point of the entry is
   // that a diagnostic was inventing its own cause.
@@ -193,10 +198,10 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   assert.ok(!/runs from a folder now|works offline now|fixed the folder/.test(tvbr3),
     'it never claims the wall came down, because it did not');
 
-  const scrapped = textOf(TVBR_LOG[9]);
+  const scrapped = textOf(TVBR_LOG[10]);
   // The name is in the title, and textOf() reads labels and items — asserting on
   // `scrapped` here would have been asserting on a string the entry never contains.
-  assert.match(TVBR_LOG[9].title, /SCRAPPED/, '1.2 TVAR 2 is the entry that closed the offline package down');
+  assert.match(TVBR_LOG[10].title, /SCRAPPED/, '1.2 TVAR 2 is the entry that closed the offline package down');
   assert.match(scrapped, /whole offline package/i, 'it says what went, in one place, rather than by omission');
   assert.match(scrapped, /release it lived under is deleted/i, 'including the archive somebody could still go and fetch');
   assert.match(scrapped, /public kitchen is untouched/, 'and that the served site never loaded any of it');
@@ -213,7 +218,7 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   }
   assert.ok(!scrapped.includes('BACKUPKITCHEN'), 'without printing the string that opens this kitchen');
 
-  const tvbr1 = textOf(TVBR_LOG[10]);
+  const tvbr1 = textOf(TVBR_LOG[11]);
   assert.match(tvbr1, /Falcon 3 1B/, '1.2 TVAR 1 names the model it added');
   // This one used to *require* the entry to name the door file. That
   // requirement was the bug: the entry is published, so it was handing the
@@ -223,7 +228,7 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   assert.match(tvbr1, /obfuscation and not encryption/, 'without pretending the disguise is a secret');
   assert.ok(!tvbr1.includes('BACKUPKITCHEN'), 'and without printing the string that opens it');
 
-  const latest = textOf(TVBR_LOG[11]);
+  const latest = textOf(TVBR_LOG[12]);
   assert.match(latest, /Huawei/, '1.1 TVAR 3 records the devices it was built for');
   assert.match(latest, /Kirin NPU cannot be reached from a web page/,
     'and says plainly what the NPU cannot do instead of implying it works');
@@ -233,7 +238,7 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   assert.match(latest, /1\.8 GB/, 'so is the tighter heap budget on a tablet');
   assert.match(latest, /ArkWeb/, 'and the mapping that dates a Huawei browser');
 
-  const tvbr2 = textOf(TVBR_LOG[12]);
+  const tvbr2 = textOf(TVBR_LOG[13]);
   assert.match(tvbr2, /freez/, '1.1 TVAR 2 records the freeze it was built to fix');
   assert.match(tvbr2, /Only one inference runs at a time/, 'what replaced it');
   assert.match(tvbr2, /45 seconds/, 'the watchdog window a visitor would actually hit');
@@ -293,10 +298,12 @@ test('TVAR and TVBR say where a build sits relative to its release, and S says i
   // read TVAR. The six TVBR entries below keep their spelling: they really were
   // built before their release, and relabelling them to suit the entry above
   // would rewrite the history of builds a person can still open.
-  assert.equal(TVBR_LOG[0].version, '1.4S1',
+  assert.equal(TVBR_LOG[0].version, '1.4S2',
     'the newest test build is a snapshot, which says what it is rather than where it sits');
-  assert.equal(TVBR_LOG[1].version, '1.3 TVAR 1',
-    'the one before it came after its release, which is what TVAR means, and it still says so');
+  assert.equal(TVBR_LOG[1].version, '1.4S1',
+    'so is the one below it, with a counter one lower because it is the same cycle one build earlier');
+  assert.equal(TVBR_LOG[2].version, '1.3 TVAR 1',
+    'while the one below that came after its release, which is what TVAR means, and it still says so');
   // The newest entry and the extended label describe the same build *while one is
   // open*. Between releases they do not, and asserting they always do would be
   // pinning a dormant label to a real build's history — so the invariant is
@@ -305,7 +312,7 @@ test('TVAR and TVBR say where a build sits relative to its release, and S says i
     assert.equal(TVBR_LOG[0].version, APP_VERSION_EXTENDED, 'an open build is its own newest entry');
     // The label is a per-page answer, and until a snapshot was open this branch
     // never ran, so nothing here had ever asked for the backup page. Asking on
-    // both is the point: one build says 1.4S1 and the other says the release.
+    // both is the point: one build says 1.4S2 and the other says the release.
     pageWith({ backup: '1' });
     assert.equal(appVersionLabel(), APP_VERSION_EXTENDED, 'and it is the label this kitchen reports');
     pageWith({});
@@ -316,7 +323,7 @@ test('TVAR and TVBR say where a build sits relative to its release, and S says i
     assert.equal(appVersionLabel(), APP_VERSION, 'so this kitchen reports the release instead');
   }
   assert.deepEqual(TVBR_LOG.slice(1).map(e => e.version),
-    ['1.3 TVAR 1', '1.3 TVBR 6', '1.3 TVBR 5', '1.3 TVBR 4', '1.3 TVBR 3', '1.3 TVBR 2', '1.3 TVBR 1', '1.2 TVAR 3', '1.2 TVAR 2', '1.2 TVAR 1', '1.1 TVAR 3', '1.1 TVAR 2', '1.1 TVAR 1'],
+    ['1.4S1', '1.3 TVAR 1', '1.3 TVBR 6', '1.3 TVBR 5', '1.3 TVBR 4', '1.3 TVBR 3', '1.3 TVBR 2', '1.3 TVBR 1', '1.2 TVAR 3', '1.2 TVAR 2', '1.2 TVAR 1', '1.1 TVAR 3', '1.1 TVAR 2', '1.1 TVAR 1'],
     'the builds before this one, which were built before theirs, and then the ones that came after');
 
   const src = fs.readFileSync('changelog.js', 'utf8');
@@ -332,8 +339,8 @@ test('TVAR and TVBR say where a build sits relative to its release, and S says i
     'the 1.1 explainer still defines TVAR in its own words, and is still right');
   assert.ok(!/1\.[12] TVBR /.test(history), 'and no after-release build has been called a before-release one');
 
-  const chat = text(TVBR_LOG[7]);
-  assert.equal(TVBR_LOG[7].version, '1.3 TVBR 1', 'the entry that documented what the two labels mean');
+  const chat = text(TVBR_LOG[8]);
+  assert.equal(TVBR_LOG[8].version, '1.3 TVBR 1', 'the entry that documented what the two labels mean');
   assert.match(chat, /Test Version AFTER Release/, 'it explains the other label rather than assuming it, and this build is the proof it was right');
   assert.match(chat, /1\.2 TVAR 1 to 3 and 1\.1 TVAR 1 to 3/, 'and names the builds it sits above');
   assert.match(chat, /not which spelling was current when it was written/,
@@ -375,13 +382,23 @@ test('backup.html is the only page that switches the extra build on', () => {
     'apart from the flag, the title, the description and the noindex tag, the two pages are the same document');
 });
 
-test('no tool is backup-only any more, and both kitchens hold the same 120', () => {
+test('the public kitchen holds the shipped 120, and the test kitchen holds fifteen fidgets more', () => {
   pageWith({});
   assert.equal(resolveTools(false), allTools, 'the public list is the shipped array itself');
   assert.equal(resolveTools(false).length, 120);
-  assert.equal(backupToolAdditions.length, 0, '1.1.1 folded the layered studio into Art Studio');
-  assert.equal(resolveTools(true).length, 120);
-  assert.ok(!resolveTools(true).some(t => t.backup), 'nothing is gated behind the backup page');
+  assert.ok(!resolveTools(false).some(t => t.backup), 'nothing on the public page is gated');
+  assert.equal(backupToolAdditions.length, 0,
+    '1.1.1 folded the layered studio into Art Studio, and nothing has been spliced beside a shipped tool since');
+
+  // 1.4S2 put gated surface back, as a cupboard rather than as an extra tile on
+  // somebody else's shelf — which is why the mechanism grew a second list. The
+  // public kitchen is unaffected either way; only the count on this side moves.
+  const withBackup = resolveTools(true);
+  assert.equal(withBackup.length, 135);
+  assert.equal(withBackup.filter(t => t.backup).length, 15, 'the fidgets cupboard is the only gated surface');
+  assert.deepEqual([...new Set(withBackup.filter(t => t.backup).map(t => t.cupboard))], ['fidgets'],
+    'and it is one whole cupboard, not odds and ends scattered across the shelves');
+  assert.equal(withBackup.filter(t => !t.backup).length, 120, 'every shipped utility is still there unchanged');
   assert.ok(cupboards.find(c => c.id === 'art'), 'the Art & Coloring cupboard still exists');
 
   const ui = fs.readFileSync('tools-text-art.js', 'utf8');
@@ -494,7 +511,7 @@ test('the paused-AI notice quotes the current cabinet and keeps its promise', ()
 /* ============================== the open build's own entry ============================== */
 
 test('1.3 TVBR 6 says why a console log needed a screen, and admits what is still untested', () => {
-  const entry = TVBR_LOG[2];
+  const entry = TVBR_LOG[3];
   // No longer APP_VERSION_EXTENDED: 1.3 shipped, the cycle closed, and this
   // entry is the record of the last test build that got it there.
   assert.equal(entry.version, '1.3 TVBR 6');
@@ -516,7 +533,7 @@ test('1.3 TVBR 6 says why a console log needed a screen, and admits what is stil
 });
 
 test('1.3 TVBR 5 says what the console reports, what it refuses to guess, and what the door stopped doing', () => {
-  const entry = TVBR_LOG[3];
+  const entry = TVBR_LOG[4];
   // History now, so it keeps the number it was written with.
   assert.equal(entry.version, '1.3 TVBR 5');
   assert.equal(entry.date, 'November 27, 2026');
@@ -543,7 +560,7 @@ test('1.3 TVBR 5 says what the console reports, what it refuses to guess, and wh
 });
 
 test('1.3 TVBR 4 says which kitchen the four models are in, where their sizes came from, and what 1.2.11 took', () => {
-  const entry = TVBR_LOG[4];
+  const entry = TVBR_LOG[5];
   // History now, so it keeps the number it was written with rather than
   // tracking APP_VERSION_EXTENDED.
   assert.equal(entry.version, '1.3 TVBR 4');
@@ -586,7 +603,7 @@ test('1.3 TVBR 4 says which kitchen the four models are in, where their sizes ca
 });
 
 test('1.3 TVBR 3 says what the bar used to do, what an interruption costs, and what made it into 1.2.10', () => {
-  const entry = TVBR_LOG[5];
+  const entry = TVBR_LOG[6];
   // Not APP_VERSION_EXTENDED: this entry is history now, and an entry that keeps
   // the number it was written with is the rule the whole list is built on.
   assert.equal(entry.version, '1.3 TVBR 3');

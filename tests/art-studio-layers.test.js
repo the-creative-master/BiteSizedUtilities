@@ -67,13 +67,21 @@ test('the shipped catalogue is untouched: 8 cupboards, 120 utilities, 15 in Art 
   assert.equal(cupboardToolCount('art'), 15);
 });
 
-test('resolveTools(false) is the identical shipped array, and 1.1.1 adds no extra tiles', () => {
+test('resolveTools(false) is the identical shipped array, and the layered studio adds no tile of its own', () => {
   assert.equal(resolveTools(false), allTools, 'the public kitchen must not get a copy or a re-sort');
   assert.equal(resolveTools(false).length, 120);
   const withExtras = resolveTools(true);
-  assert.equal(withExtras.length, 120, 'the layered studio is Art Studio now, so both kitchens hold the same tools');
-  assert.equal(new Set(withExtras.map(t => t.id)).size, 120, 'and no id is duplicated to get there');
-  assert.equal(withExtras.filter(t => t.backup).length, 0, 'no tool is backup-only any more');
+  // The layered studio became Art Studio in 1.1.1, so it added no tile. The test
+  // kitchen is fifteen tools larger than the public one now, but that is the
+  // Fidgets & Gimmicks cupboard from 1.4S2 and nothing else — Art & Coloring is
+  // fifteen either way, which is the claim this suite is actually about.
+  assert.equal(withExtras.length, 135);
+  assert.equal(withExtras.filter(t => t.backup).length, 15, 'every gated tool is one of the fidgets');
+  assert.ok(withExtras.filter(t => t.backup).every(t => t.cupboard === 'fidgets'),
+    'and they are all on the one cupboard, so no shipped shelf gained a tile');
+  assert.equal(withExtras.filter(t => t.cupboard === 'art').length, 15);
+  assert.ok(!withExtras.some(t => t.id === LAYERS_STUDIO_ID), 'the layered studio is not a separate tile in either kitchen');
+  assert.equal(new Set(withExtras.map(t => t.id)).size, 135, 'and no id is duplicated to get there');
   assert.equal(cupboardToolCount('art', true), 15);
   assert.equal(cupboardToolCount('math', true), 15, 'and Math & Numbers is 15 now that the five new ones are in it');
 });

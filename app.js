@@ -1,5 +1,5 @@
 import './style.css';
-import { cupboards, resolveTools, cupboardToolCount } from './catalog.js';
+import { resolveCupboards, resolveTools, cupboardToolCount } from './catalog.js';
 import { waffleMascotSVG, cupboardIconSVG, toolPropSVG, uiIconSVG } from './icons-25d.js';
 import { isMuted, toggleMute, playPop, playBoing, playCupboardOpen, playSquish, playSparkle } from './sfx.js';
 import { mountMathScience } from './tools-math-science.js';
@@ -8,6 +8,7 @@ import { mountTextArt } from './tools-text-art.js';
 import { mountEnglish } from './tools-english.js';
 import { mountMusic } from './tools-music.js';
 import { mountVideo } from './tools-video.js';
+import { mountFidgets } from './tools-fidgets.js';
 import { mountGames } from './games.js';
 import { openWaffleAI, warmupWaffleAI, isWaffleAiLocked, WAFFLE_AI_LOCK_MESSAGE } from './waffle-ai.js';
 import { isBackupBuild } from './build-mode.js';
@@ -119,19 +120,25 @@ const CUPBOARD_THEME = {
   english: { color: '#f3be72', trim: '#b87d32', doodles: ['Aa', '文'], tagline: 'ENGLISH & LANGUAGES.' },
   music:   { color: '#f3b07c', trim: '#ba6e3a', doodles: ['♪', '♫'], tagline: 'COMPOSE. PLAY. GROOVE.' },
   video:   { color: '#84b4eb', trim: '#4b78b3', doodles: ['🎬', '✦'], tagline: 'EDIT. GRADE. RENDER.' },
+  fidgets: { color: '#e79a6e', trim: '#b5643c', doodles: ['◉', '✧'], tagline: 'FIFTEEN THINGS FOR YOUR HANDS.' },
   games:   { color: '#d7b5eb', trim: '#9875b4', doodles: ['★', '♧'], tagline: '51 GAMES + ROPER FANCADE' }
 };
 
+// Backup-only surface (see `backupToolAdditions` and `backupCupboards` in
+// catalog.js). The public kitchen resolves to the identical eight cupboards and
+// the identical 120-tool array it always used; only backup.html asks for the
+// extras, which are either spliced in beside the tool each one is an upgrade of
+// or arrive as a cupboard of their own.
+const BACKUP_BUILD = isBackupBuild();
+
+// Every door the kitchen can open, including the ones only this build has. Read
+// this rather than `cupboards` for anything that has to work in both builds: a
+// lookup against the shipped list answers `undefined` for a backup cupboard, and
+// `undefined` then renders as a cupboard with no name, no trim colour and no star.
 const ALL_CUPBOARDS = [
-  ...cupboards,
+  ...resolveCupboards(BACKUP_BUILD),
   { id: 'games', name: 'Games & Fun', short: '51 offline arcade & Fancade hits, four of them drawn in-house', icon: '♧', color: '#d7b5eb', trim: '#9875b4', star: 'games', tools: [] }
 ];
-
-// Backup-only utilities (see `backupToolAdditions` in catalog.js). The public
-// kitchen resolves to the identical 120-tool array it always used; only
-// backup.html asks for the extras, which are spliced in beside the tool each one
-// is an upgrade of.
-const BACKUP_BUILD = isBackupBuild();
 
 // The console log is a test-kitchen instrument as of 1.3.1. It is switched off
 // here rather than at each of the hundred-odd call sites, because a gate spread
@@ -713,7 +720,7 @@ async function collection(id) {
     return;
   }
 
-  const c = cupboards.find(x => x.id === id);
+  const c = ALL_CUPBOARDS.find(x => x.id === id);
   const title = c ? c.name : id === 'favorites' ? 'Saved Toys' : 'Recently Played';
   const tagline = c ? theme.tagline : id === 'favorites' ? 'YOUR FAVORITE OBJECTS' : 'PICK UP WHERE YOU LEFT OFF';
   const tools = c
@@ -773,7 +780,7 @@ function openTool(id) {
   storage.set('bite-recent', recent);
   updateNav();
 
-  const cup = cupboards.find(c => c.id === t.cupboard);
+  const cup = ALL_CUPBOARDS.find(c => c.id === t.cupboard);
   const isFav = favorites.has(id);
 
   $('#main').innerHTML = `
@@ -814,10 +821,12 @@ function openTool(id) {
 
   try {
     const rootEl = $('#tool-root');
-    // One hook covers all 105 non-game utilities: every one of them arrives
-    // here and is dispatched by cupboard and nothing else. Games & Fun mounts
-    // through its own path and is deliberately left out — those are rAF
-    // animations, where a console line would cost more than it reports.
+    // One hook covers every non-game utility: every one of them arrives here and
+    // is dispatched by cupboard and nothing else. How many that is lives in the
+    // catalogue rather than in this comment, where the number would go stale.
+    // Games & Fun mounts through its own path and is deliberately left out —
+    // those are rAF animations, where a console line would cost more than it
+    // reports.
     const result = traceToolMount({
       id,
       name: t.name,
@@ -832,7 +841,9 @@ function openTool(id) {
               ? mountMusic(id, rootEl)
               : t.cupboard === 'video'
                 ? mountVideo(id, rootEl)
-                : mountTextArt(id, rootEl)
+                : t.cupboard === 'fidgets'
+                  ? mountFidgets(id, rootEl)
+                  : mountTextArt(id, rootEl)
     });
     if (typeof result === 'function') toolCleanup = result;
     if (!result) rootEl.textContent = 'This toy could not be opened.';
@@ -891,7 +902,7 @@ function route() {
   toolCleanup = null;
   const hash = decodeURIComponent(location.hash.slice(1));
   if (hash.startsWith('tool/')) openTool(hash.slice(5));
-  else if (cupboards.some(c => c.id === hash) || ['favorites', 'recent', 'games'].includes(hash)) collection(hash);
+  else if (ALL_CUPBOARDS.some(c => c.id === hash) || ['favorites', 'recent', 'games'].includes(hash)) collection(hash);
   else home();
 }
 

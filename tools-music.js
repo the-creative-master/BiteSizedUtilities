@@ -2,6 +2,37 @@ import { gEl, gameBtn, gameTabs, gameToggle, gameSlider, gameColorPicker, gameFi
 import { triggerFileDownload } from './file-tools-client.js';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+/**
+ * Drum pitch is offered in semitones and stored as a multiplier. Semitones are
+ * the unit the rest of the lab already speaks in — a scale here is literally a
+ * list of them — and a multiplier is what an oscillator frequency needs. Twelve
+ * either way is an octave down and an octave up, well inside the engine's clamp.
+ */
+const DRUM_PITCH_SEMITONES = 12;
+const semitonesToRatio = st => 2 ** (st / 12);
+const ratioToSemitones = r => Math.round(12 * Math.log2(r > 0 ? r : 1));
+
+/**
+ * The one drum-pitch control, shared by every surface that has drums in it. One
+ * builder rather than three copies, because the badge wording and the clamp are
+ * the sort of detail that drifts between copies and then disagrees on screen.
+ */
+function drumPitchControl(audio) {
+  return gameSlider({
+    label: 'Drum Pitch',
+    min: -DRUM_PITCH_SEMITONES,
+    max: DRUM_PITCH_SEMITONES,
+    step: 1,
+    value: ratioToSemitones(audio.getDrumPitch()),
+    // "as built" at zero rather than "+0 st": the frequencies in playDrum are the
+    // ones the drums were always made from, and the badge should say that instead
+    // of implying a change was made.
+    format: st => (st === 0 ? 'as built' : `${st > 0 ? '+' : '\u2212'}${Math.abs(st)} st`),
+    color: '#e78167',
+    onChange: v => audio.setDrumPitch(semitonesToRatio(v))
+  });
+}
 const SCALES = {
   Major: [0, 2, 4, 5, 7, 9, 11],
   Pentatonic: [0, 2, 4, 7, 9],
@@ -31,6 +62,28 @@ function createAudioEngine() {
   let ctx = null;
   let bus = null;
   let analyser = null;
+  /**
+   * One pitch for every drum, as a multiplier on the frequencies each voice is
+   * built from.
+   *
+   * It lives on the engine rather than as an argument at each call site because
+   * the lab has ten of those across four modes and the 808 Beat Maker has three
+   * more. A pitch that had to be handed in every time would be a pitch that some
+   * mode eventually forgot to hand, and one drum out of six would stay where it
+   * was while the other five moved — which is the kind of wrong nobody hears
+   * until they have heard the right thing.
+   *
+   * Clamped to three octaves either way, because an unclamped multiplier can ask
+   * `exponentialRampToValueAtTime` for zero and that throws rather than goes
+   * quiet.
+   */
+  let drumPitch = 1;
+  const setDrumPitch = v => {
+    const next = Number(v);
+    drumPitch = Number.isFinite(next) && next > 0 ? Math.min(8, Math.max(0.125, next)) : 1;
+    return drumPitch;
+  };
+  const getDrumPitch = () => drumPitch;
   const ensure = () => {
     if (!ctx && typeof window !== 'undefined') {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -93,8 +146,8 @@ function createAudioEngine() {
       const osc = c.createOscillator();
       const g = c.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(145, t);
-      osc.frequency.exponentialRampToValueAtTime(38, t + 0.14);
+      osc.frequency.setValueAtTime(145 * drumPitch, t);
+      osc.frequency.exponentialRampToValueAtTime(38 * drumPitch, t + 0.14);
       g.gain.setValueAtTime(vol * 1.4, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
       osc.connect(g); g.connect(dest);
@@ -102,7 +155,7 @@ function createAudioEngine() {
       return;
     }
     if (kind === 'bass') {
-      playTone(65.4, { type: 'sawtooth', duration: 0.2, gain: vol * 0.7, when });
+      playTone(65.4 * drumPitch, { type: 'sawtooth', duration: 0.2, gain: vol * 0.7, when });
       return;
     }
     const len = Math.floor(c.sampleRate * (kind === 'openhat' ? 0.24 : kind === 'clap' ? 0.15 : 0.11));
@@ -113,14 +166,16 @@ function createAudioEngine() {
     src.buffer = buf;
     const filt = c.createBiquadFilter();
     filt.type = (kind === 'hihat' || kind === 'openhat') ? 'highpass' : 'bandpass';
-    filt.frequency.value = kind === 'hihat' || kind === 'openhat' ? 6800 : kind === 'clap' ? 1800 : 1200;
+    // A noise drum has no oscillator to retune; its pitch is the filter, so the
+    // filter is what the multiplier moves.
+    filt.frequency.value = (kind === 'hihat' || kind === 'openhat' ? 6800 : kind === 'clap' ? 1800 : 1200) * drumPitch;
     const g = c.createGain();
     g.gain.setValueAtTime(vol * (kind === 'hihat' ? 0.45 : 0.8), t);
     g.gain.exponentialRampToValueAtTime(0.001, t + len / c.sampleRate);
     src.connect(filt); filt.connect(g); g.connect(dest);
     src.start(t);
     if (kind === 'snare') {
-      playTone(185, { type: 'triangle', duration: 0.09, gain: vol * 0.45, when, slideTo: 90 });
+      playTone(185 * drumPitch, { type: 'triangle', duration: 0.09, gain: vol * 0.45, when, slideTo: 90 * drumPitch });
     }
   };
   const close = () => {
@@ -129,7 +184,7 @@ function createAudioEngine() {
     bus = null;
     analyser = null;
   };
-  return { ensure, playTone, playDrum, close, getAnalyser };
+  return { ensure, playTone, playDrum, close, getAnalyser, setDrumPitch, getDrumPitch };
 }
 
 function encodeWavFromSamples(samples, sampleRate = 44100) {
@@ -345,8 +400,16 @@ function mountWaffleMusicLab(root) {
       }
     });
 
+    // The drum rows are the two under the melody, and their pitch belongs to the
+    // engine, so what is set here carries into Kandinsky and the Rhythm toy as
+    // well. Three modes in this lab have drums in them and one value decides all
+    // of them, which is either convenient or surprising depending on whether the
+    // control is on screen — so it is on screen in every mode that has drums.
+    const drumPitchCtl = drumPitchControl(audio);
+
     const exportWavBtn = gameBtn('⬇ Export WAV', '', () => {
       const sr = 22050;
+      const dp = audio.getDrumPitch();
       const stepSec = 60 / bpm / 2;
       const total = Math.floor(cols * stepSec * sr);
       const out = new Float32Array(total);
@@ -364,7 +427,7 @@ function mountWaffleMusicLab(root) {
         if (drums[0][c]) {
           for (let i = 0; i < Math.floor(0.14 * sr) && start + i < total; i++) {
             const t = i / sr;
-            out[start + i] += Math.sin(2 * Math.PI * (120 * Math.exp(-t * 16) + 35) * t) * 0.32 * Math.exp(-t * 12);
+            out[start + i] += Math.sin(2 * Math.PI * (120 * dp * Math.exp(-t * 16) + 35 * dp) * t) * 0.32 * Math.exp(-t * 12);
           }
         }
         if (drums[1][c]) {
@@ -418,6 +481,7 @@ function mountWaffleMusicLab(root) {
       gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '8px', marginTop: '8px', alignItems: 'center' } }, addRowBtn, addBarBtn, sizeStat.el),
       gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '10px', marginTop: '8px' } }, scaleTabs.el, instTabs.el),
       bpmSlider.el,
+      drumPitchCtl.el,
       gridWrap
     );
   };
@@ -585,7 +649,8 @@ function mountWaffleMusicLab(root) {
       stepFn();
       timer = setInterval(stepFn, 220);
     });
-    stage.replaceChildren(playBtn, wrap);
+    const drumPitchCtl = drumPitchControl(audio);
+    stage.replaceChildren(playBtn, drumPitchCtl.el, wrap);
   };
 
   // --- Mode 4: Chords & Arpeggio ---
@@ -1099,10 +1164,16 @@ function mountBeatSequencer(root) {
   const presetTabs = gameTabs(['Hip-Hop', 'House', 'Lo-Fi'], 'Hip-Hop', v => { loadPreset(v); paint(); }, 'Kit Preset');
   const bpmS = gameSlider({ label: 'BPM', min: 65, max: 170, step: 1, value: bpm, unit: ' BPM', onChange: v => { bpm = v; if (playing) { clearInterval(timer); timer = setInterval(() => { tracks.forEach(([id], r) => { if (grid[r][step]) audio.playDrum(id); }); paint(); step = (step + 1) % steps; }, (60 / bpm / 4) * 1000); } } });
 
+  // A separate utility with its own engine, so its own pitch: six drum tracks
+  // that all move together, which is the whole point of it living on the engine
+  // rather than being threaded through each track's call.
+  const drumPitchS = drumPitchControl(audio);
+
   const panel = gEl('div', { class: 'game-panel' },
     gEl('div', { class: 'tool-row', style: { gap: '8px', flexWrap: 'wrap' } }, playBtn, gameBtn('Clear', '', () => { grid.forEach(r => r.fill(false)); paint(); })),
     presetTabs.el,
     bpmS.el,
+    drumPitchS.el,
     table
   );
   root.replaceChildren(panel);

@@ -49,16 +49,17 @@ export const APP_VERSION = '1.3.2';
 // 0 means no test version is open, which is the state right after a release:
 // appVersionLabel() reads it and both kitchens report the release itself.
 //
-// It is 1 because a snapshot is open, and the cycle moved with it for the first
-// time since 1.3 opened. That is a different situation from the one the comment
-// above used to describe: 1.3.2 was still the 1.3 line, so the counter moved and
-// the cycle stayed. This work is aimed at 1.4, which does not exist yet, so the
-// cycle moves too — and the public kitchen stays exactly where it was, on 1.3.2,
-// because nothing in an open snapshot reaches it.
+// It is 2 because a second snapshot of the open 1.4 cycle is what this is. This
+// is the ordinary case the comment above describes — the counter moves and the
+// cycle stays — and the build below it was the unusual one: 1.4S1 opened 1.4, so
+// it moved the counter and the cycle together. The public kitchen stays exactly
+// where it was, on 1.3.2, because nothing in an open snapshot reaches it, and
+// that is more true of this one than of the last: the second thing in it is a
+// whole cupboard the public page has no route to at all.
 //
 // A cycle restarts the counter at 1 rather than counting on from the last one.
-// 1.3 closed at TVAR 1; 1.4 opens at S1.
-export const TVBR = 1;
+// 1.3 closed at TVAR 1; 1.4 opened at S1 and this is S2.
+export const TVBR = 2;
 
 /**
  * The release the open test build comes *before*.
@@ -125,6 +126,59 @@ export function appVersionLabel() {
  */
 export const TVBR_LOG = [
   {
+    version: '1.4S2',
+    date: 'November 30, 2026',
+    title: 'The drums have a pitch you can change, and the kitchen grew a ninth cupboard of fifteen things to do with your hands',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1F941} Drum pitch, on the engine rather than at the call sites',
+        items: [
+          'Waffle Music Lab has a Drum Pitch control now: twelve semitones down to twelve up, an octave each way, on the Song Maker, on the Rhythm mode and on the 808 Beat Maker. At zero the badge reads as built rather than 0, because a control that says zero invites the question zero of what, and the honest answer here is that zero is the kit exactly as it has always been.',
+          'It lives on `createAudioEngine()` rather than being handed in at each of the dozen-odd places a drum gets played, and that is the whole design decision. A pitch passed per call site is a pitch some mode forgets to pass, and the failure is specific and quiet: five drums move and one stays where it was, so a kit sounds half-changed and nothing anywhere reports an error. On the engine, there is no call site that can forget.',
+          'Four of the drums are noise, and noise has no oscillator to retune. The hihat, the open hat, the clap and the snare\u2019s noise layer are a buffer behind a filter, so for those the multiplier moves the filter instead: the hihat\u2019s highpass goes from 6800 Hz to 13600 at +12 and the clap\u2019s bandpass from 1800 to 3600. An octave on the kick that leaves the snare behind is not a pitch control, it is a kick control.',
+          'Stored as a multiplier and shown in semitones, because those are what two different parts of this want. The multiplier is what the oscillator maths and `exponentialRampToValueAtTime` take; semitones are what the rest of the cupboard already speaks, in the scale finder and the interval trainer. The engine clamps it to 0.125\u20138 whatever the slider says, because an unclamped multiplier can reach zero and an exponential ramp to zero throws rather than making a quiet sound.',
+          'The WAV export synthesises its own kick instead of recording the engine\u2019s, so it reads `getDrumPitch()` and scales its own sweep, which starts at 120 Hz and lands at 35. Without that the grid plays one pitch and the file you download plays another, and the disagreement only ever surfaces in the file \u2014 which is the worst place for it to surface, because by then the session that made it is over.',
+          'Eight tests drive it through a recording AudioContext that keeps every frequency it was asked for: the kick still starts at 145 Hz and lands at 38 exactly as it did before this build, at +12 they are 290 and 76, the snare\u2019s band moves 1200 to 2400 with its body 185 to 370, and \u221212 stops at 72.5 rather than going further. Nothing has been listened to. Those are the numbers the audio graph was handed, which is the part that can be checked without ears, and the part that would have been wrong quietly.'
+        ]
+      },
+      {
+        label: '\u{1F5C4}\u{FE0F} A ninth cupboard, and the mechanism that had to grow to hold it',
+        items: [
+          'Fidgets & Gimmicks, with fifteen utilities in it, each one its own utility rather than one toy box with fifteen tabs: Pop-It, Bubble Wrap, Fidget Spinner, Fidget Cube, Infinite Bubble, Stress Ball, Newton\u2019s Cradle, Zen Garden, Satisfying Clicker, Gear Train, Switch Board, Spinner Ring, Sand Timer, Magnetic Putty and Kaleidoscope. None of them computes anything. That is what they are for.',
+          'It could not be expressed with what was already there. `backupToolAdditions` splices a tool into a cupboard that exists: every entry names an `after`, the shipped tool it sits beside, and a new cupboard has nothing to sit beside. So the mechanism grew a second list, `backupCupboards`, with a `resolveCupboards(includeBackup)` beside `resolveTools(includeBackup)`, folded into the same places that already decided what a shelf holds.',
+          'The public kitchen is bit-for-bit what it was. `resolveTools(false)` still hands back the identical `allTools` array \u2014 the same object, not a copy, because anything else means per-render work a page that has not changed should not be doing \u2014 and `cupboardToolCount(\u2018fidgets\u2019, false)` is 0, because asked without the flag the cupboard does not exist rather than reporting fifteen utilities nobody on that page can open. The test kitchen resolves nine cupboards and 135 utilities.',
+          'What a cupboard actually costs is more than a list: a door icon and fifteen props drawn by hand, a colour and a trim and two doodles and a signboard line, a branch in the mount dispatch ahead of the fall-through to Text & Art, a hash route, and a star for the plinth. Four lookups in app.js went to the shipped list alone, and `cupboards.find()` answers undefined for a backup cupboard \u2014 which does not throw. It renders as a door with no name, no trim colour and no star. All four read the resolved list now, and a test fails if any one of them goes back.',
+          'The star rule gained one named exception. A backup addition still cannot take a plinth from the shipped tool it sits beside, because that would advertise an unfinished thing as a cupboard\u2019s flagship. A cupboard that only exists here has no shipped tool on it at all, so blanking its star would leave the ninth door opening onto a bare shelf with nothing on it \u2014 the one layout the bookcase was never written for. The exception is spelled out in the expression that decides it rather than left implicit in a comment.',
+          'Eighteen tests hold the cupboard: the boundary in the catalogue, all fifteen mounting and being driven in a DOM, and the wiring around them. Ten of the fifteen animate on a frame loop and five are grids you click, and the suite names which is which, because a fidget that animates when it should not is a drain and one that does not animate when it should is broken, and both look identical to a test that only mounts.'
+        ]
+      },
+      {
+        label: '\u{1F41E} Four bugs that only running them found',
+        items: [
+          'Newton\u2019s Cradle swung once every eight seconds. The angle is drawn in degrees but a pendulum\u2019s restoring force is a sine of the angle in radians, and the conversion was done going in and not coming back out, so the period was 180/\u03C0 times longer than the one written in the comment beside it. It is not a crash and it reads as correct in the source: it is a cradle moving through syrup. A test that counted clacks over 220 frames got one, and that is the only reason anybody knows.',
+          'Pop-It counted pushes rather than bubbles, so a toy with thirty bubbles read 31 of 30 the moment anybody pushed one back out and pushed it through again. The readout is how many are through now, which makes it signed, and the tally it replaced was the kind of number that only ever looks wrong on the second interaction.',
+          'Four of the spinning ones \u2014 the fidget spinner, the anxiety ring, the gear train and the kaleidoscope \u2014 had a turn counter that could never leave zero. The angle has to be taken modulo 360 so it does not grow into an enormous number after an hour of spinning, and `Math.floor((angle % 360) / 360)` is zero for every value that angle can then take. Each one carries its own accumulator now, fed the same per-frame delta the angle is, so the display stays bounded and the count does not.',
+          'Bubble Wrap remembered its best run as the lifetime total, so the number only ever climbed and stopped meaning anything by the third sheet. It is measured per sheet now, which is what the label was already claiming it measured.',
+          'None of the four is visible to `node --check`, and a test that only mounts passes all four of them, because they all live in what the toy does after the first frame. The suite that caught them drives the toys instead: it counts the frames each fidget requests and cancels, so a loop left running behind a closed window fails as well, and it steps the physics frame by frame rather than assuming a pendulum is a pendulum because the code says pendulum.'
+        ]
+      },
+      {
+        label: '\u26A0\u{FE0F} Known rough edges',
+        items: [
+          'The four things 1.4S1 opened this cycle for are all still ahead of it: the Waffle Studio per-clip timeline, the Studio export ceiling, bring-your-own-key, and downloading a single utility as one HTML file. This snapshot is the drum pitch and the cupboard and nothing else. The entry below said three of the four were still ahead and then listed four of them; all four were, and it says so now rather than being left to disagree with itself.',
+          'Drum pitch is per engine and there are three engines. The Song Maker, the Rhythm mode and the Beat Maker each build their own, so a pitch set in one does not carry to another and nothing is persisted \u2014 three sliders, each reading as built when you arrive. That is honest and it is not one setting, and the reason it is not is that the three surfaces were already separate before this build. Sharing one value across them means deciding whether a kit\u2019s tuning is a property of the song or of the room, and nobody has decided.',
+          'The fifteen fidgets have never been opened in a browser. They are driven in jsdom, which has no AudioContext, no layout and no compositor: pointer events are dispatched with coordinates, the physics is stepped frame by frame, and the sounds are asserted to be silent rather than heard. How they feel under a thumb, and whether a 180-cell sand tray or a conic-gradient disc behaves on a phone, is unmeasured.',
+          'The cradle is a stylised transfer and not a simulation. Only the two end balls swing and the middle three are pinned, which is why they never move; momentum is handed across at the crossing rather than propagated through a row of contacts. Lifting two balls on one side \u2014 which a real cradle does, and which is the interesting case \u2014 is not modelled, and clicking a middle ball does nothing on purpose rather than by oversight.',
+          'No fidget keeps any state. Closing the window discards the sheet of bubble wrap you were halfway through, the sand you had raked and the clicker\u2019s count, and nothing is written to localStorage, so there is no score to come back to and no reason to reopen one for a number somebody else might have left.',
+          'The kaleidoscope test counts percentage signs in its gradient rather than colours, because jsdom rewrites hex as rgb() and keeps the stops. So what is pinned is that the segment count follows the mirror slider and that a palette change repaints the disc \u2014 not that the palette it paints is the one that was asked for.',
+          'The public bundle got 52.7 kB bigger and 15.5 kB bigger gzipped, for code the public page can never run. The fidgets are 52,544 bytes of source and their sixteen icons another 11,144, and app.js imports the module the same way it imports the other eight, so the gate is the catalogue rather than the build \u2014 the same way the console log and the backup banner are gated, and a gate that decides at runtime still has to ship the thing it decides about. It could instead be a chunk that only the test kitchen fetches, which would leave the public bundle exactly as it was; that means making one cupboard mount lazily while every utility opens through a synchronous dispatch, and nobody has decided that 15 kB is worth restructuring the path every tool in the kitchen takes.',
+          'The suite is 612 tests, of which 586 pass and 26 fail, and all 26 are the same Chromium-only failures that were there before this build: the code runtimes and CodeHub, which need a real browser and a real worker rather than a DOM. Twenty-four assertions read TVBR_LOG by index, so the entry above shifted every one of them in a single counted pass. Three more pinned how many utilities a kitchen holds and had to be rewritten rather than bumped, because they said the two kitchens hold the same 120 \u2014 which was true, and is not any more, and a test that keeps passing by being edited to agree with the code is a test that has stopped testing.'
+        ]
+      }
+    ]
+  },
+  {
     version: '1.4S1',
     date: 'November 29, 2026',
     title: 'The test builds read as snapshots now, and this one is open for four things that are not in it yet',
@@ -155,7 +209,7 @@ export const TVBR_LOG = [
       {
         label: '\u{26A0}\u{FE0F} Known rough edges',
         items: [
-          'Three of the four are still ahead of this commit: the Studio timeline, the Studio export ceiling, BYOK, and the utility downloads. The Music Lab growth is in it, and the item above was rewritten when it landed rather than left describing an intention \u2014 which is the discipline the other three now get held to. The first version of that item also claimed the rhythm and chord grids were part of the sixteen, which was wrong: there are three grids in this cupboard with a 16 in them and only one of them is a drawing surface.',
+          'All four of the remaining features are still ahead of this commit: the Studio timeline, the Studio export ceiling, BYOK, and the utility downloads. The Music Lab growth is in it, and the item above was rewritten when it landed rather than left describing an intention \u2014 which is the discipline the other four now get held to. The first version of that item also claimed the rhythm and chord grids were part of the sixteen, which was wrong: there are three grids in this cupboard with a 16 in them and only one of them is a drawing surface.',
           'Switching mode discards the grid. The Song Maker builds its state inside its own render, so going to Kandinsky and coming back starts again at 14 \u00D7 16 with the starter melody. That was already true of the tune before this build; it is now true of the size as well, and nothing is persisted anywhere, so a long composition is one mis-tap from being gone.',
           'A big grid is that many real buttons. There is no virtualisation: 34 rows of 96 steps is 3264 elements in the DOM, and the reason that is still usable is the two narrower repaints above rather than anything cleverer. Somewhere past that a phone will disagree, and nobody has found where yet.',
           'The Bench still composes sixteen steps, deliberately rather than by oversight. Its sixteen is the length of a tune a seeded generator writes, not a surface somebody draws on, and its own docblock says it does not reuse the Song Maker\u2019s grid on purpose. Growing it means deciding what an endless generated tune is, and nobody has decided.',

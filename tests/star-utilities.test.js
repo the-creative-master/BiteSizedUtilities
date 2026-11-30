@@ -23,7 +23,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { cupboards, allTools } from '../catalog.js';
+import { cupboards, allTools, resolveTools, resolveCupboards } from '../catalog.js';
 import { APP_VERSION, CHANGELOG, appVersionLabel } from '../changelog.js';
 
 const appSrc = fs.readFileSync(path.join(process.cwd(), 'app.js'), 'utf8');
@@ -60,7 +60,24 @@ test('a backup extra is never a star, however good it is', () => {
   // resolveTools(true) splices experiments in beside the tool each one upgrades.
   // An experiment appearing on a plinth would advertise an unfinished thing as the
   // cupboard's flagship, so the flag is off for them at the point of construction.
-  assert.match(catalogSrc, /star:backup\?false:id===c\.star/, 'the backup branch cannot be a star');
+  //
+  // 1.4S2 added the one case where that has to be relaxed: a whole cupboard that
+  // only exists here has no shipped tool on it at all, so blanking the star there
+  // would leave a ninth door opening onto a bare shelf with no flagship. It is the
+  // only exception, it is spelled out in the expression rather than left implicit,
+  // and it still cannot apply to anything spliced into a shipped cupboard.
+  assert.match(catalogSrc, /const ownCupboard=backupCupboards\.indexOf\(c\)>=0;/,
+    'the exception is decided by whether the cupboard itself is backup-only');
+  assert.match(catalogSrc, /star:backup&&!ownCupboard\?false:id===c\.star/,
+    'so a backup tool on a shipped cupboard cannot be a star');
+
+  const withBackup = resolveTools(true);
+  for (const c of resolveCupboards(true)) {
+    assert.equal(withBackup.filter(t => t.cupboard === c.id && t.star).length, 1,
+      `${c.id} still resolves to exactly one star in the test kitchen`);
+  }
+  assert.equal(withBackup.filter(t => t.backup && t.star && t.cupboard !== 'fidgets').length, 0,
+    'and no experiment spliced into a shipped cupboard took the plinth from its flagship');
 });
 
 test('a cupboard puts its star on a plinth and takes it off the shelves', () => {

@@ -13,11 +13,11 @@
 
 ## ✨ Highlights
 
-- **120 utility tools** across eight cupboards
+- **135 utility tools** across nine cupboards
 - **51 offline arcade and puzzle games**
 - **No account required** and mostly browser-powered
 - **Favorites and recently opened tools** saved in local browser storage
-- **Search, surprise picks, and 8 kitchen themes**
+- **Search, surprise picks, and 9 kitchen themes**
 - **Multiple languages** for the interface
 - **Keyboard-friendly controls, sound effects, and responsive layouts**
 - **Waffle AI** chat, image generation, web search, file analysis, and model settings
@@ -35,6 +35,7 @@
 | **English & Languages** | Translation, grammar, tone rewriting, summarizing, vocabulary, flashcards, conversation practice, and more |
 | **Music & Composing** | Drum sequencer, synth, chords, metronome, tuner, visualizers, SFX, and songwriter tools |
 | **Video & Editing** | Waffle Studio, teleprompter, subtitles, chroma key, timelapse, LUTs, frame grabbing, bitrate and exposure tools |
+| **Fidgets & Gimmicks** | Pop-it, bubble wrap, spinner, fidget cube, Newton's cradle, zen garden, gear train, sand timer, magnetic putty, and kaleidoscope |
 | **Games & Fun** | Offline arcade titles, puzzles, Fancade collection, and original games |
 
 ## 💻 CodeHub and runtimes
@@ -149,7 +150,7 @@ Browser and runtime smoke tests may require the Vite server or a successful prod
 Open the gear in the kitchen to customize:
 
 - Kitchen sounds
-- Eight kitchen themes
+- Nine kitchen themes
 - App language
 - Waffle AI text and image models
 - Execution/fallback mode

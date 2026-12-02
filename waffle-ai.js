@@ -9,6 +9,18 @@ import {
   openChatStore, createChatStore, makeThread, titleFrom, UNTITLED, MAX_THREADS, parseExport, importThreads
 } from './waffle-chat-store.js';
 import {
+  openAgentStore, createAgentStore, agentById, agentFace, agentHasPrompt,
+  makeAgentId, parseAgentExport, importAgents, WAFFLE_AGENT, MAX_AGENTS, AGENT_NAME_MAX,
+  AGENT_INSTRUCTIONS_MAX, AGENT_AVATAR_PX, AGENT_AVATAR_BUDGET, AGENT_EMOJI_PRESETS, AGENT_COLOR_PRESETS
+} from './waffle-agents.js';
+import {
+  BYOK_PROVIDERS, BYOK_MAX_TOKENS,
+  loadByok, saveByok, withEntry, withoutEntry, heldKeys, entryIsUsable,
+  byokProvider, sanitizeByokEntry, resolveByokSelection, byokModelId,
+  maskApiKey, redactSecrets, checkApiKey, checkBaseUrl,
+  listByokModels, streamByokChat, classifyByokFailure
+} from './waffle-byok.js';
+import {
   TEXT_MODELS,
   DEFAULT_TEXT_MODEL_ID,
   streamBrowserChat,
@@ -109,6 +121,36 @@ let railOpen = false;
 let persistTimer = 0;
 
 /**
+ * Agents, and the two pieces of state that make them do something.
+ *
+ * `agents` is the visitor's own list. Sir Waffle is not in it: he is what a chat
+ * belongs to when it belongs to nobody, which is why a thread with no `agentId` is
+ * his and why nothing here has to migrate a chat saved before agents existed.
+ *
+ * Who a conversation is *with* lives on the thread, not in a variable here, and
+ * that is the whole design. `chatThread.agentId` is what the system prompt reads,
+ * so an open conversation keeps its agent no matter what the rail is filtered to —
+ * picking a different agent to look at cannot retroactively change who answered
+ * the chat on screen. What the selection decides is narrower and more honest:
+ * which agent a *new* chat is stamped with, and which chats the rail shows.
+ *
+ * `railAgentFilter` is `'all'`, `''` for Sir Waffle, or an agent id. Empty string
+ * rather than null because it has to survive a `data-*` attribute round trip, and
+ * it cannot collide with an id: every id starts with `agent-`.
+ *
+ * `editingAgent` holds the draft the editor panel is working on, or `NEW_AGENT` for
+ * one that does not exist yet, or null when the panel is closed. Keeping the draft
+ * in state rather than reading the inputs on save means the panel can be
+ * re-rendered — after picking a face, say — without losing what was typed.
+ */
+let agentStore = null;
+let agentStoreDegraded = false;
+let agents = [];
+let railAgentFilter = 'all';
+let editingAgent = null;
+const NEW_AGENT = Symbol('new-agent');
+
+/**
  * The local llama.cpp server only hosts the models in SERVER_MODELS, so when a
  * browser-only model is selected and the chain wants a server attempt, this is
  * what it asks for. Named once because the swap is worth being explicit about:
@@ -198,17 +240,22 @@ export function keepsChatHistory() {
   return true;
 }
 
-/** Thrown by every AI entry point while paused, so callers can tell "locked" apart from "failed". */
 /**
  * Thrown for a model the table reserves but the kitchen cannot fetch yet.
  *
- * `arrivesIn` on a TEXT_MODELS entry is what marks one, and there is exactly one
- * today: Granite Code 0.5B, which CodeHub's AI Error Helper is pinned to and
- * which IBM's weights have not reached the kitchen for. A caller can catch this
- * by name and say "not yet" in its own words; everything else about the failure
- * machinery — the classifier, the source report, the retry chain — is for models
- * that exist and did not load, and running it here would report a 404 from a repo
- * nobody has as though the kitchen had broken something.
+ * `arrivesIn` on a TEXT_MODELS entry is what marks one. **No entry carries it
+ * today**, and that is a change rather than an oversight: this error is what kept
+ * CodeHub's AI Error Helper silently dead for four releases. The helper was pinned
+ * to a reserved model, this throw deliberately bypasses the classifier, the source
+ * report and the retry chain — because those exist for models that are real and
+ * did not load, and running them here would report a 404 from a repository nobody
+ * has as though the kitchen had broken something — and nothing was allowed to
+ * substitute for it. Every part of that was correct on its own. Together they made
+ * a feature that said nothing at all, next to a toggle that stayed on.
+ *
+ * So the machinery stays, and the reservation does not: a caller can still catch
+ * this by name and say "not yet" in its own words, but a surface that depends on a
+ * model now has to depend on one that exists.
  */
 export class WaffleModelPendingError extends Error {
   constructor(cfg) {
@@ -231,6 +278,7 @@ export function waffleModelPendingNoticeHTML(cfg) {
     </div>`;
 }
 
+/** Thrown by every AI entry point while paused, so callers can tell "locked" apart from "failed". */
 export class WaffleAiLockedError extends Error {
   constructor(message = WAFFLE_AI_LOCK_MESSAGE) {
     super(message);
@@ -726,6 +774,29 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     });
   }
 
+  // A key of your own goes at the FRONT of the same chain rather than replacing
+  // it. That is the whole design decision: when the key is out of credit, the host
+  // is down, or the model name is wrong, the browser engines still answer behind
+  // it, so a key that stops working costs you the bigger answer and not the
+  // feature. It is skipped for an image turn, because the request this sends
+  // carries text — a provider that could see the picture would still be shown
+  // nothing, and describing nothing confidently is the one failure this kitchen
+  // refuses to have.
+  const byokSelection = hasImages ? null : resolveByokSelection(loadByok());
+  if (byokSelection) {
+    attempts.unshift({
+      kind: 'byok',
+      id: byokSelection.id,
+      label: byokSelection.label,
+      providerLabel: byokSelection.provider.label,
+      wire: byokSelection.provider.wire
+      // No key in here, deliberately. This object is written to the telemetry log,
+      // rendered into the failure list, and passed through a report callback; the
+      // key is read at the moment it is used instead, so none of those three is
+      // ever one refactor away from holding a secret.
+    });
+  }
+
   // The whole chain, in order, written down before any of it runs. "Many models
   // just don't load" is unanswerable from a log that only records the attempt
   // that eventually threw: the attempts that were never made are the interesting
@@ -750,9 +821,12 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
       modelId: answeredBy,
       label: step.label || cfg.label,
       engine,
-      device: step.dev || (step.webgpu ? 'webgpu' : step.kind === 'wllama' ? 'wasm' : 'server'),
-      swapped: answeredBy !== cfg.id,
-      requested: cfg.label,
+      device: step.kind === 'byok' ? 'your key' : step.dev || (step.webgpu ? 'webgpu' : step.kind === 'wllama' ? 'wasm' : 'server'),
+      // Your own key answering is not a fallback — it is what was asked for.
+      // Marking it swapped would put "⚠ could not run on this device, this reply
+      // came from something else" above the answer you are paying for.
+      swapped: step.kind === 'byok' ? false : answeredBy !== cfg.id,
+      requested: step.kind === 'byok' ? step.label : cfg.label,
       failures
     });
     return text;
@@ -762,11 +836,13 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const step = attempts[i];
     const stepName = step.label || cfg.label;
-    const stepLabel = step.kind === 'wllama'
-      ? `${stepName} WLlama (${step.webgpu ? 'WebGPU' : 'CPU WASM'})`
-      : step.kind === 'browser'
-        ? `${stepName} ONNX (${step.dev.toUpperCase()})`
-        : 'Server llama.cpp';
+    const stepLabel = step.kind === 'byok'
+      ? `${stepName} · your key`
+      : step.kind === 'wllama'
+        ? `${stepName} WLlama (${step.webgpu ? 'WebGPU' : 'CPU WASM'})`
+        : step.kind === 'browser'
+          ? `${stepName} ONNX (${step.dev.toUpperCase()})`
+          : 'Server llama.cpp';
     if (i > 0) {
       onStatus?.({ state: 'loading', detail: `Switching to ${stepLabel}…` });
     }
@@ -775,7 +851,9 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     // and "still writing" both count as alive.
     const beatStatus = payload => { markInferenceBeat(); onStatus?.(payload); };
     const beatToken = (chunk, acc) => { markInferenceToken(); onToken?.(chunk, acc); };
-    const engineName = step.kind === 'server' ? 'node-llama.cpp' : step.kind === 'wllama' ? 'WLlama' : 'ONNX Runtime Web';
+    const engineName = step.kind === 'byok'
+      ? `${step.providerLabel} · your key`
+      : step.kind === 'server' ? 'node-llama.cpp' : step.kind === 'wllama' ? 'WLlama' : 'ONNX Runtime Web';
     const tAttempt = telNow();
     // One line per attempt, whether or not it survives. This is the detail that
     // turns "it didn't load" into "the GPU attempt died in 4 seconds with a
@@ -790,6 +868,26 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     });
     try {
       const text = await runBrowserInference(stepLabel, () => {
+        if (step.kind === 'byok') {
+          // Read here, at the moment it is used, and straight from storage rather
+          // than from the attempt: a key that was removed in another tab between
+          // building the chain and running it is a key that is not ours to send.
+          const sel = resolveByokSelection(loadByok(), step.id);
+          if (!sel) throw new Error('That key is no longer saved in this browser.');
+          return streamByokChat({
+            baseUrl: sel.entry.baseUrl,
+            apiKey: sel.entry.apiKey,
+            model: sel.model,
+            wire: sel.provider.wire,
+            messages: msgList,
+            systemPrompt,
+            maxTokens: Math.max(maxTokens, BYOK_MAX_TOKENS),
+            temperature,
+            signal,
+            onStatus: beatStatus,
+            onToken: beatToken
+          });
+        }
         if (step.kind === 'server') {
           return streamServerChat({ modelId: step.id, messages: msgList, systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken });
         }
@@ -809,17 +907,26 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     } catch (err) {
       if (err.name === 'AbortError' || signal?.aborted) throw err;
       const cls = classifyAiFailure(err);
+      // A provider's own error body is the one message this kitchen prints
+      // verbatim that it does not write, and a provider that echoes the
+      // Authorization header back in a 401 is not hypothetical. So a BYOK failure
+      // is scrubbed on the way to the log and to the screen, and carries the one
+      // thing the general classifier cannot know: which of the four key problems
+      // this is, and what to do about it.
+      const said = String(err?.message || err);
+      const safe = step.kind === 'byok' ? redactSecrets(said, heldKeys(loadByok())) : said;
+      const hint = step.kind === 'byok' ? classifyByokFailure(safe).hint : '';
       telWarn('ai', 'fallback attempt failed', {
         step: step.step || step.kind,
         attempt: i + 1,
         ms: elapsedMs(tAttempt),
         cls: cls?.kind || 'unknown',
         forced: step.forced ? 'yes' : 'no',
-        error: String(err?.message || err).slice(0, 200)
+        error: safe.slice(0, 200)
       });
       failures.push({
         step: stepLabel,
-        message: String(err?.message || err).slice(0, 300),
+        message: `${safe.slice(0, 300)}${hint ? ` — ${hint}` : ''}`,
         cls
       });
     }
@@ -876,6 +983,169 @@ async function fetchStatus() {
     modelState = { preCached: false, loaded: false, loading: false, serverReachable: false, available: [] };
   }
   updateStatusBadge();
+}
+
+
+/* ============================ bring your own key ============================ */
+
+/**
+ * Everything the settings panel needs to draw the BYOK section, with no key in it.
+ *
+ * Read fresh from storage on every call rather than cached in module state, for the
+ * reason the chat store re-reads on open: another tab can change it, and a panel
+ * that shows a key as saved when it is not — or the reverse — is worse than either
+ * being a moment stale. A `localStorage` read and a small parse is microseconds,
+ * so there is nothing to cache and a whole class of staleness not to have.
+ *
+ * The keys come back masked and the entries come back complete otherwise, because
+ * the panel has to show which provider is connected, when its model list was
+ * fetched, and what it is called — none of which is secret.
+ */
+export function byokSnapshot() {
+  const config = loadByok();
+  const selected = resolveByokSelection(config);
+  const fallbackId = getSelectedTextModel();
+  const fallback = TEXT_MODELS.find(m => m.id === fallbackId) || null;
+  return {
+    providers: BYOK_PROVIDERS,
+    selectedModel: config.selectedModel,
+    selected: selected
+      ? { id: selected.id, providerId: selected.provider.id, label: selected.label, model: selected.model }
+      : null,
+    entries: config.entries.map(e => ({
+      providerId: e.providerId,
+      label: byokProvider(e.providerId)?.label || e.providerId,
+      nickname: e.nickname,
+      baseUrl: e.baseUrl,
+      apiKeyMasked: maskApiKey(e.apiKey),
+      hasKey: Boolean(e.apiKey),
+      usable: entryIsUsable(e),
+      models: e.models,
+      modelsFetchedAt: e.modelsFetchedAt,
+      updatedAt: e.updatedAt
+    })),
+    // Named because the panel has to say what happens when the key does not work,
+    // and "the browser models answer" is only true of a model somebody can name.
+    fallbackLabel: fallback ? fallback.label : fallbackId
+  };
+}
+
+/** True when a provider of your own is selected and usable, and no image is involved. */
+export function byokIsSelected() {
+  return Boolean(resolveByokSelection(loadByok()));
+}
+
+/**
+ * Saves one provider. Returns `{ ok, reason, field }` rather than throwing, because
+ * every one of these failures is something a form shows next to the field it came
+ * from — and because the reason is written for the person reading it, not for a log.
+ */
+export function byokSaveEntry(draft) {
+  const providerId = String(draft?.providerId || '');
+  const preset = byokProvider(providerId);
+  if (!preset) {
+    return { ok: false, field: 'providerId', reason: 'Pick a provider from the list, or choose "Any OpenAI-compatible endpoint" and type the address in.' };
+  }
+  const config = loadByok();
+  const existing = config.entries.find(e => e.providerId === providerId) || null;
+
+  // An empty key field on an edit means "keep the one that is saved", not "remove
+  // it". Making somebody re-paste a secret to change a base URL is how keys end up
+  // in clipboards, in password managers twice, and in screenshots.
+  const apiKey = String(draft?.apiKey || '').trim() || existing?.apiKey || '';
+
+  const urlCheck = checkBaseUrl(draft?.baseUrl ?? preset.baseUrl ?? '');
+  if (!urlCheck.ok) return { ok: false, field: 'baseUrl', reason: urlCheck.reason };
+  const keyCheck = checkApiKey(apiKey);
+  if (!keyCheck.ok) return { ok: false, field: 'apiKey', reason: keyCheck.reason };
+
+  const entry = sanitizeByokEntry({
+    providerId,
+    baseUrl: urlCheck.url,
+    apiKey: keyCheck.key,
+    nickname: draft?.nickname,
+    // A model list already fetched is kept, so editing a nickname does not empty
+    // the picker and make somebody ask the provider again.
+    models: Array.isArray(draft?.models) ? draft.models : (existing?.models || []),
+    modelsFetchedAt: Number(draft?.modelsFetchedAt) || existing?.modelsFetchedAt || 0,
+    updatedAt: Date.now()
+  });
+  const saved = saveByok(withEntry(config, entry));
+  if (!saved) {
+    return {
+      ok: false,
+      field: 'apiKey',
+      reason: 'This browser would not keep the key — private windows and a full storage quota both do this. Nothing was saved, so the key is not sitting here half-written.'
+    };
+  }
+  // The saved entry comes back without the key in it. The panel has no use for the
+  // plain text and a caller that never receives a secret cannot log one.
+  return { ok: true, providerId, apiKeyMasked: maskApiKey(entry.apiKey), models: entry.models };
+}
+
+/** Takes a provider out, and turns BYOK off if the model in use was theirs. */
+export function byokRemoveEntry(providerId) {
+  const config = loadByok();
+  const saved = saveByok(withoutEntry(config, providerId));
+  if (!saved) return { ok: false, reason: 'This browser would not write the change, so the key is still here. Nothing was removed.' };
+  return { ok: true, selectedModel: withoutEntry(config, providerId).selectedModel };
+}
+
+/**
+ * Chooses the model that answers, or `''` to hand the kitchen back to its own.
+ *
+ * Refuses a model whose provider has no usable key rather than saving a selection
+ * that would fail on the next message: a picker that lets you choose something
+ * that cannot work is a picker that produces an error message instead of an answer.
+ */
+export function byokSelectModel(modelId) {
+  const config = loadByok();
+  const next = String(modelId || '').trim();
+  if (next && !resolveByokSelection(config, next)) {
+    return { ok: false, reason: 'That model needs a working key for its provider saved here first.' };
+  }
+  const saved = saveByok({ ...config, selectedModel: next });
+  if (!saved) return { ok: false, reason: 'This browser would not keep that choice.' };
+  return { ok: true, selectedModel: next };
+}
+
+/**
+ * Asks the provider which models it serves, and saves the answer.
+ *
+ * This is why no model name is hardcoded anywhere in this kitchen. A preset could
+ * carry a list, and it would be wrong within a month, and a wrong name in a picker
+ * produces a 404 that reads as "your key is broken" — which sends somebody to
+ * rotate a key that was never the problem.
+ */
+export async function byokFetchModels(providerId) {
+  const config = loadByok();
+  const entry = config.entries.find(e => e.providerId === providerId);
+  const preset = byokProvider(providerId);
+  if (!preset || !entryIsUsable(entry)) {
+    return { ok: false, models: [], reason: 'Save a key for that provider first, then ask it what it serves.' };
+  }
+  try {
+    const models = await listByokModels({ baseUrl: entry.baseUrl, apiKey: entry.apiKey, wire: preset.wire });
+    const saved = saveByok(withEntry(config, { ...entry, models, modelsFetchedAt: Date.now() }));
+    return {
+      ok: true,
+      models,
+      // The list arrived even if it could not be kept, so that is reported
+      // separately rather than turned into a failure to fetch.
+      kept: Boolean(saved),
+      reason: saved ? '' : 'The provider answered, but this browser would not keep the list — it will be asked again next time.'
+    };
+  } catch (err) {
+    // Scrubbed before it is returned: this text goes on screen, and the provider's
+    // own 401 body is exactly where an echoed Authorization header would be.
+    const said = redactSecrets(String(err?.message || err), heldKeys(config));
+    return { ok: false, models: [], reason: said, hint: classifyByokFailure(said).hint };
+  }
+}
+
+/** One model id, for the picker. Exported so the panel and the chain agree. */
+export function byokIdFor(providerId, model) {
+  return byokModelId(providerId, model);
 }
 
 export async function warmupWaffleAI() {
@@ -1412,9 +1682,9 @@ function renderMessages() {
       : '';
     return `
       <div class="waffle-msg ${isUser ? 'is-user' : 'is-bot'}">
-        ${isUser ? '' : `<span class="waffle-msg-avatar" aria-hidden="true">${waffleMascotSVG('waffle-mini-svg')}</span>`}
+        ${isUser ? '' : `<span class="waffle-msg-avatar" aria-hidden="true">${msgAvatarHTML()}</span>`}
         <div class="waffle-msg-bubble">
-          <div class="waffle-msg-author">${isUser ? 'You' : (m.authorLabel || 'Sir Waffle')}</div>
+          <div class="waffle-msg-author">${isUser ? 'You' : (m.authorLabel || assistantSignature())}</div>
           ${runtimeNote}
           ${fileNote}
           ${imgNote}
@@ -1618,7 +1888,7 @@ function offerCutOffRun() {
   const desktop = cut.model === 'klein-desktop';
   messages.push({
     role: 'assistant',
-    authorLabel: 'Sir Waffle',
+    authorLabel: assistantSignature(),
     imageCutOff: cut,
     content: [
       '🧇 That last picture never arrived. The tab was closed, crashed, or frozen by the system while the run was still going — from in here those look identical, and battery optimisation is the usual reason even with Chrome exempted, because the freeze is about the tab and not the app.',
@@ -1642,7 +1912,7 @@ async function runImageGeneration(promptText, displayPrompt = promptText, allowE
       displayContent: `\u{1F3A8} Generate: ${displayPrompt}`,
       content: displayPrompt
     });
-    messages.push({ role: 'assistant', authorLabel: 'Sir Waffle', content: IMAGE_GEN_PAUSE_MESSAGE });
+    messages.push({ role: 'assistant', authorLabel: assistantSignature(), content: IMAGE_GEN_PAUSE_MESSAGE });
     renderMessages();
     syncComposerState();
     return;
@@ -1657,7 +1927,7 @@ async function runImageGeneration(promptText, displayPrompt = promptText, allowE
   });
   messages.push({
     role: 'assistant',
-    authorLabel: `Sir Waffle · ${imgCfg.name}`,
+    authorLabel: `${assistantSignature()} · ${imgCfg.name}`,
     imagePrompt: displayPrompt,
     imageProgress: { stage: 'Preparing…', percent: 1, indeterminate: true, elapsedMs: 0, detail: '' },
     content: ''
@@ -1786,7 +2056,7 @@ async function runBackupDoor() {
   isGenerating = true;
   messages.push({
     role: 'assistant',
-    authorLabel: 'Sir Waffle',
+    authorLabel: assistantSignature(),
     content: `🧇 That is the door. Reading ${BACKUP_DOOR_FILE}…`
   });
   renderMessages();
@@ -1864,7 +2134,7 @@ async function sendMessage(rawText) {
   });
   messages.push({
     role: 'assistant',
-    authorLabel: `Sir Waffle · ${tCfg.label}`,
+    authorLabel: `${assistantSignature()} · ${tCfg.label}`,
     webSources: [],
     content: ''
   });
@@ -1942,11 +2212,21 @@ async function sendMessage(rawText) {
   // `undefined` still means "let the server use its own persona", which is the
   // same text built by the same function.
   const usesBrowserEngine = tCfg.kind === 'browser' || !modelState.serverReachable || !modelState.preCached;
-  const effectiveSystemPrompt = imageUrls.length
-    ? buildWaffleSystemPrompt({ vision: true, hasFile: Boolean(fileContext) })
-    : (usesBrowserEngine
-      ? buildWaffleSystemPrompt({ hasFile: Boolean(fileContext) })
-      : undefined);
+  const speakingAs = promptAgent();
+  // `undefined` means "use your own persona", and exactly one engine has one: the
+  // llama.cpp server, which builds it from this same function. For everything else
+  // it does not mean Sir Waffle, it means *nobody* — no name, no house rules, no
+  // attached-file rule. So every path that is not that server gets the prompt
+  // built here: the browser engines, a conversation that belongs to an agent, an
+  // image turn, and a provider of your own, which has never heard of this kitchen.
+  const goesSomewhereElse = usesBrowserEngine || Boolean(speakingAs) || imageUrls.length > 0 || byokIsSelected();
+  const effectiveSystemPrompt = goesSomewhereElse
+    ? buildWaffleSystemPrompt({
+      vision: imageUrls.length > 0,
+      hasFile: Boolean(fileContext),
+      agent: speakingAs
+    })
+    : undefined;
 
   try {
     const finalText = await streamWaffleChat({
@@ -1982,7 +2262,7 @@ async function sendMessage(rawText) {
             : String(rt.engine || 'runtime');
         const fails = Array.isArray(rt.failures) ? rt.failures : [];
         const failList = fails.map(f => `<li><strong>${esc(f.step)}</strong> — ${esc(f.message)}</li>`).join('');
-        messages[assistantIdx].authorLabel = `Sir Waffle · ${rt.label}`;
+        messages[assistantIdx].authorLabel = `${assistantSignature()} · ${rt.label}`;
         messages[assistantIdx].runtimeNote = [
           rt.swapped
             ? `⚠ <strong>${esc(rt.requested)}</strong> could not run on this device — this reply came from <strong>${esc(rt.label)}</strong> (${esc(engineLabel)}).`
@@ -2064,7 +2344,7 @@ function buildLockedOverlay() {
         <p class="waffle-ai-locked-copy">${esc(WAFFLE_AI_LOCK_MESSAGE)}</p>
         <ul class="waffle-ai-locked-list">
           <li>The chat, CodeHub&rsquo;s AI Error Diagnostics, and the AI writing helpers in English &amp; Languages are all paused together.</li>
-          <li>Everything else in the kitchen &mdash; all 120 utilities and all 51 games &mdash; works exactly as before, on your device, with no account.</li>
+          <li>Everything else in the kitchen &mdash; all 135 utilities and all 51 games &mdash; works exactly as before, on your device, with no account.</li>
           <li>Nothing was deleted. The models and runtimes stay in the build so they can be switched back on when they behave.</li>
         </ul>
         <button type="button" class="gbtn gbtn-primary" id="waffle-ai-locked-done">Back to the Kitchen</button>
@@ -2165,6 +2445,24 @@ async function ensureChatStore() {
   // another tab may have imported a file, and a rail that only ever shows what
   // this tab wrote is a rail that lies by omission.
   chatThreads = await chatStore.refresh();
+  // Agents live beside the chats and are opened with them, because the strip that
+  // shows them is part of the rail and a rail with no agents in it is a rail that
+  // has not finished loading.
+  await ensureAgentStore();
+
+  // Opening the kitchen shows every chat, whatever the strip was narrowed to last
+  // time. The strip is a view and not a preference: a rail that opens narrowed
+  // looks like the conversations it is hiding were lost, and which agent is
+  // selected is about to be re-decided by the next thing clicked anyway. A draft
+  // left open in the editor goes for the same reason — it is not worth keeping
+  // across a close, and a stale one is worse than none.
+  //
+  // Set here rather than in openWaffleAI's .then(), because the rail is painted at
+  // the end of this function and renderMessages() does not repaint it: a reset
+  // made after that render would change the state and leave the screen showing the
+  // old one.
+  railAgentFilter = 'all';
+  renderAgentEditor(true);
 
   // Reopen the last conversation — that is the entire point of saving it — but
   // only when nothing has been said on screen. Landing somebody on an older chat
@@ -2174,12 +2472,177 @@ async function ensureChatStore() {
   if (!saidSomething && newest) {
     chatThread = newest;
     messages = newest.messages.slice();
+
   } else if (!chatThread) {
     chatThread = makeThread();
   }
   updateSavingPill();
   renderThreadRail();
   return chatStore;
+}
+
+/**
+ * Opens the agent store, the same way `ensureChatStore` opens the chat one and for
+ * the same reasons: whichever backend this browser allows, re-read on every open
+ * rather than trusting this tab's copy, and say so when the answer was memory.
+ */
+async function ensureAgentStore() {
+  if (!keepsChatHistory()) return null;
+  if (!agentStore) {
+    const opened = await openAgentStore();
+    agentStore = createAgentStore(opened.backend);
+    if (opened.degraded && opened.kind === 'memory') {
+      // A memory backend means an agent somebody described will not survive the
+      // tab. The strip says so rather than letting a promise sit in a changelog.
+      agentStoreDegraded = true;
+    }
+  }
+  agents = await agentStore.refresh();
+  // A filter pointing at an agent that is gone — deleted here, or in another tab —
+  // falls back to showing everything rather than to an empty rail that looks like
+  // the conversations were lost.
+  if (railAgentFilter !== 'all' && railAgentFilter !== ''
+      && !agents.some(a => a.id === railAgentFilter)) railAgentFilter = 'all';
+  return agentStore;
+}
+
+/**
+ * Whose name goes on an answer.
+ *
+ * Every assistant bubble in a conversation is signed by whoever owns it, kitchen
+ * notices included. A thread with two faces in it — the agent answering and Sir
+ * Waffle delivering the notices — reads as two people, and it is one.
+ */
+function assistantSignature() {
+  const agent = currentAgent();
+  return agent.builtIn ? 'Sir Waffle' : agent.name;
+}
+
+/**
+ * The greeting, which is the first thing anybody reads in a new conversation and
+ * therefore the first place a wrong name would show.
+ *
+ * Sir Waffle's is the shipped constant, byte for byte. An agent's says what it is:
+ * a persona over the same kitchen, not a different AI with different abilities.
+ * Promising more than that is how somebody asks their study buddy to run a model
+ * the device cannot carry.
+ */
+function welcomeMessage(agent = currentAgent()) {
+  if (!agent || agent.builtIn) return WELCOME_MSG;
+  return {
+    role: 'assistant',
+    isWelcome: true,
+    authorLabel: agent.name,
+    content: [
+      `Hey there! I’m **${agent.name}**, an agent you made. The kitchen underneath is still the same one — same tools, same models, same honest answers about what this device can run.`,
+      '',
+      'Ask me anything, attach a file, `/search` the web, or `/imagine` a picture. Models and fallbacks are in ⚙ **Settings**, and the device pill in the header says what this hardware can run.'
+    ].join('\n')
+  };
+}
+
+/**
+ * The face beside an answer. Sir Waffle keeps the drawn mascot, which is the
+ * kitchen's own mark and what every conversation saved before agents existed has;
+ * an agent wears the face somebody chose for it, which is the point of choosing one.
+ */
+function msgAvatarHTML() {
+  const agent = currentAgent();
+  return agent.builtIn
+    ? waffleMascotSVG('waffle-mini-svg')
+    : agentFaceHTML(agent, 'waffle-ai-agent-face waffle-ai-msg-face');
+}
+
+/** The agent a brand-new chat would be stamped with. Never `'all'`. */
+function selectedAgentId() {
+  return railAgentFilter === 'all' ? '' : railAgentFilter;
+}
+
+/**
+ * The agent this conversation belongs to, resolved rather than trusted. A deleted
+ * agent answers as Sir Waffle, which is what `agentById` already does — so a chat
+ * whose agent was removed keeps working instead of addressing a prompt to nobody.
+ */
+function currentAgent() {
+  return agentById(agents, chatThread?.agentId);
+}
+
+/**
+ * One face, as markup. The picture wins when there is one; otherwise the glyph on
+ * its colour, which is why every agent has both.
+ *
+ * `img` carries an empty alt on purpose: the name beside it is the accessible
+ * label, and a second one reading "profile picture of Professor Pips" is a screen
+ * reader saying the same thing twice.
+ */
+function agentFaceHTML(agent, cls = 'waffle-ai-agent-face') {
+  const face = agentFace(agent);
+  const style = `--agent-face:${railEsc(face.color)}`;
+  if (face.photo) {
+    return `<span class="${cls} has-photo" style="${style}"><img src="${railEsc(face.photo)}" alt=""></span>`;
+  }
+  return `<span class="${cls}" style="${style}" aria-hidden="true">${railEsc(face.emoji)}</span>`;
+}
+
+/**
+ * Reads a picture file and shrinks it to the size an avatar is actually drawn at.
+ *
+ * Centre-cropped to a square first, because a rail chip is round and a letterboxed
+ * face in a circle looks like a mistake. Saved as JPEG at 0.82: avatars are 96 px
+ * of face, where the difference from a PNG is invisible and the difference in bytes
+ * is a factor of three, and those bytes are going into localStorage if IndexedDB
+ * was refused. Returns null on any failure at all — a picture that will not decode
+ * is not worth an error dialog over, and the glyph underneath is a perfectly good
+ * face.
+ */
+async function shrinkAvatarFile(file) {
+  if (!file || typeof document === 'undefined') return null;
+  try {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result || ''));
+      fr.onerror = () => reject(fr.error || new Error('could not read that file'));
+      fr.readAsDataURL(file);
+    });
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('that file is not a picture this browser can open'));
+      el.src = dataUrl;
+    });
+    const wide = img.naturalWidth || img.width;
+    const tall = img.naturalHeight || img.height;
+    const side = Math.min(wide, tall);
+    if (!side) return null;
+
+    /** Centre-crops to a square and encodes at one size and quality. */
+    const paint = (edge, quality) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = edge;
+      canvas.height = edge;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(img, (wide - side) / 2, (tall - side) / 2, side, side, 0, 0, edge, edge);
+      const out = canvas.toDataURL('image/jpeg', quality);
+      // A canvas that refused to encode hands back a stub or nothing at all, and
+      // storing either would leave an agent with a broken picture on its face.
+      return typeof out === 'string' && out.length > 512 ? out : null;
+    };
+
+    // The budget is enforced here, by re-encoding, rather than left to
+    // `sanitizeAvatar` — which would null the photo during the save and leave
+    // somebody who picked a picture looking at a glyph with no idea why. A 96 px
+    // JPEG at 0.82 is 5–15 KB for an ordinary face, so the fallbacks are for the
+    // unusual one: a very detailed photo, or a browser whose encoder runs large.
+    // A data URL is pure ASCII, so its length is its byte count.
+    for (const [edge, quality] of [[AGENT_AVATAR_PX, 0.82], [AGENT_AVATAR_PX, 0.68], [72, 0.68], [56, 0.6]]) {
+      const out = paint(edge, quality);
+      if (out && out.length <= AGENT_AVATAR_BUDGET) return out;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 function updateSavingPill() {
@@ -2233,28 +2696,391 @@ function persistThread(immediate = false) {
   persistTimer = setTimeout(write, 350);
 }
 
+/* ============================== agents ============================== */
+
+/**
+ * Which chip a thread belongs under.
+ *
+ * Resolved through `agentById` rather than read off the thread, and that is doing
+ * real work: an `agentId` can outlive its agent. It happens when an agent is
+ * deleted here, when one is deleted in another tab, and when an exported chat file
+ * is imported into a browser that never had the agent. Counting those threads
+ * under their stale id would hide them from every chip but "All" — a conversation
+ * that silently disappears from the list it is in is worse than one that moves to
+ * Sir Waffle, which is where it belongs once nobody else claims it.
+ */
+function threadAgentKey(thread) {
+  const agent = agentById(agents, thread?.agentId);
+  return agent.builtIn ? '' : agent.id;
+}
+
+/** The agent that goes into a prompt, or null when the conversation is Sir Waffle's. */
+function promptAgent() {
+  const agent = currentAgent();
+  // Sir Waffle is left out on purpose: he is the identity the prompt already opens
+  // with, and telling a model that it is a persona the visitor invented would be
+  // untrue, and would give a 350M model two names to keep straight.
+  return agent && !agent.builtIn && agentHasPrompt(agent) ? agent : null;
+}
+
+function selectAgentFilter(value) {
+  const next = value === 'all' ? 'all' : String(value || '');
+  if (next !== 'all' && next !== '' && !agents.some(a => a.id === next)) return;
+  if (next === railAgentFilter) return;
+  railAgentFilter = next;
+  playPop(next === 'all' ? 520 : 680);
+  renderAgentEditor(null);
+  renderAgentStrip();
+  renderThreadRail();
+}
+
+/**
+ * The strip of faces above the chat list. Three kinds of chip, in one row:
+ * "All chats", Sir Waffle, and one per agent the visitor made — the last with a
+ * pencil beside it, as a sibling rather than a child, because a button inside a
+ * button is not a thing a screen reader can make sense of.
+ */
+function renderAgentStrip() {
+  if (!overlayEl) return;
+  const strip = overlayEl.querySelector('#waffle-ai-agent-chips');
+  if (!strip) return;
+
+  const counts = new Map();
+  for (const t of chatThreads) {
+    const key = threadAgentKey(t);
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+
+  const slot = (face, value, { editable = false, id = '' } = {}) => {
+    const chipName = railEsc(agentFace(face).name);
+    const pressed = railAgentFilter === value;
+    const count = value === 'all' ? chatThreads.length : (counts.get(value) || 0);
+    const who = value === 'all' ? 'every chat' : `${chipName}'s chats`;
+    return `<span class="waffle-ai-agent-slot">
+        <button type="button" class="waffle-ai-agent-chip" data-agent-select="${railEsc(value)}" aria-pressed="${pressed ? 'true' : 'false'}" title="Show ${who}${value === 'all' ? '' : `, and send new chats to ${chipName}`}">
+          ${agentFaceHTML(face)}
+          <span class="waffle-ai-agent-chip-name">${chipName}</span>
+          <span class="waffle-ai-agent-chip-count" title="${count} chat${count === 1 ? '' : 's'}">${count}</span>
+        </button>
+        ${editable ? `<button type="button" class="waffle-ai-agent-chip-edit" data-agent-edit="${railEsc(id)}" aria-label="Edit ${chipName}" title="Edit ${chipName}">✎</button>` : ''}
+      </span>`;
+  };
+
+  strip.innerHTML = [
+    // "All" gets its own face rather than borrowing Sir Waffle's, because two
+    // waffle chips side by side — one meaning him and one meaning everybody — is a
+    // distinction nobody is going to guess at.
+    slot({ name: 'All chats', emoji: '☰', color: '#c9b79a' }, 'all'),
+    slot(WAFFLE_AGENT, ''),
+    ...agents.map(a => slot(a, a.id, { editable: true, id: a.id }))
+  ].join('');
+
+  strip.querySelectorAll('[data-agent-select]').forEach(btn => {
+    btn.addEventListener('click', () => selectAgentFilter(btn.dataset.agentSelect));
+  });
+  strip.querySelectorAll('[data-agent-edit]').forEach(btn => {
+    btn.addEventListener('click', () => openAgentEditor(btn.dataset.agentEdit));
+  });
+
+  const note = overlayEl.querySelector('#waffle-ai-agents-note');
+  if (note) {
+    note.textContent = agentStoreDegraded
+      ? 'not saved — this browser refused storage'
+      : `${agents.length} of ${MAX_AGENTS}`;
+    note.title = agentStoreDegraded
+      ? 'Agents live in memory only, so they go when this tab does. Export them if you want to keep them.'
+      : 'Kept in this browser, beside your chats';
+  }
+  const newBtn = overlayEl.querySelector('#waffle-ai-agent-new');
+  if (newBtn) {
+    newBtn.disabled = agents.length >= MAX_AGENTS;
+    newBtn.title = agents.length >= MAX_AGENTS
+      ? `This is as many agents as the strip holds — ${MAX_AGENTS}. Delete one to make another.`
+      : 'Make an agent: a name, a face, and how it should answer';
+  }
+}
+
+/**
+ * Opens the editor on an existing agent, or on a fresh draft.
+ *
+ * A new agent gets a face and a colour picked by how many agents there already
+ * are, so two made in a row do not arrive looking like each other. The id is
+ * minted here rather than on save so the panel has something stable to re-render
+ * against, and `sanitizeAgent` mints its own anyway if this one is ever rejected.
+ */
+function openAgentEditor(target) {
+  if (!agentStore) return;
+  if (target === NEW_AGENT) {
+    if (agents.length >= MAX_AGENTS) return;
+    editingAgent = {
+      id: makeAgentId(),
+      name: '',
+      emoji: AGENT_EMOJI_PRESETS[(agents.length + 1) % AGENT_EMOJI_PRESETS.length],
+      color: AGENT_COLOR_PRESETS[agents.length % AGENT_COLOR_PRESETS.length],
+      photo: null,
+      instructions: ''
+    };
+  } else {
+    const found = agents.find(a => a.id === target);
+    if (!found) return;
+    editingAgent = { ...found };
+  }
+  renderAgentEditor();
+  overlayEl?.querySelector('#waffle-ai-agent-name')?.focus();
+}
+
+/** Closes the panel. Passing anything else re-renders it, which is how a draft survives picking a face. */
+function renderAgentEditor(close = false) {
+  if (!overlayEl) return;
+  const panel = overlayEl.querySelector('#waffle-ai-agent-editor');
+  if (!panel) return;
+  if (close || !editingAgent) {
+    editingAgent = null;
+    panel.hidden = true;
+    panel.innerHTML = '';
+    return;
+  }
+  const draft = editingAgent;
+  const isNew = !agents.some(a => a.id === draft.id);
+  const chats = isNew ? 0 : chatThreads.filter(t => t.agentId === draft.id).length;
+  const nameLen = String(draft.name || '').length;
+  const noteLen = String(draft.instructions || '').length;
+
+  panel.hidden = false;
+  panel.innerHTML = `
+    <div class="waffle-ai-agent-preview">
+      ${agentFaceHTML(draft, 'waffle-ai-agent-face waffle-ai-agent-face-lg')}
+      <div>
+        <strong>${railEsc(draft.name || 'Unnamed agent')}</strong>
+        <span class="waffle-ai-agent-preview-sub">${isNew
+          ? 'New agent'
+          : `${chats} chat${chats === 1 ? '' : 's'} ${chats === 1 ? 'belongs' : 'belong'} to them`}</span>
+      </div>
+    </div>
+
+    <label class="gfield" for="waffle-ai-agent-name">
+      <span class="gfield-label">Name</span>
+      <span class="gfield-tray">
+        <input class="gfield-input" id="waffle-ai-agent-name" type="text" maxlength="${AGENT_NAME_MAX}"
+               value="${railEsc(draft.name || '')}" placeholder="Professor Pips" autocomplete="off">
+      </span>
+    </label>
+
+    <div class="gfield">
+      <span class="gfield-label">Face</span>
+      <div class="waffle-ai-agent-glyphs">
+        ${AGENT_EMOJI_PRESETS.map(g => `<button type="button" class="waffle-ai-agent-glyph${draft.emoji === g ? ' is-on' : ''}" data-agent-glyph="${railEsc(g)}" aria-pressed="${draft.emoji === g}" aria-label="Use ${railEsc(g)} as the face">${railEsc(g)}</button>`).join('')}
+      </div>
+      <div class="waffle-ai-agent-btns">
+        <button type="button" class="gbtn gbtn-mini" id="waffle-ai-agent-photo" title="Use a picture instead of a glyph — it is shrunk to 96 px and kept in this browser">🖼 Picture</button>
+        ${draft.photo ? '<button type="button" class="gbtn gbtn-mini" id="waffle-ai-agent-photo-clear" title="Go back to the glyph">✕ Remove</button>' : ''}
+        <input type="file" id="waffle-ai-agent-photo-in" accept="image/*" hidden>
+      </div>
+    </div>
+
+    <div class="gfield">
+      <span class="gfield-label">Colour</span>
+      <div class="waffle-ai-agent-swatches">
+        ${AGENT_COLOR_PRESETS.map(hue => `<button type="button" class="waffle-ai-agent-swatch${draft.color === hue ? ' is-on' : ''}" data-agent-color="${hue}" style="background:${hue}" aria-pressed="${draft.color === hue}" aria-label="Use ${hue}"></button>`).join('')}
+      </div>
+    </div>
+
+    <label class="gfield" for="waffle-ai-agent-note">
+      <span class="gfield-label">How should they answer? <span class="waffle-ai-agent-count">${noteLen}/${AGENT_INSTRUCTIONS_MAX}</span></span>
+      <span class="gfield-tray">
+        <textarea class="gfield-input waffle-ai-agent-note" id="waffle-ai-agent-note" rows="3" maxlength="${AGENT_INSTRUCTIONS_MAX}" placeholder="Explain things like a patient teacher. Never use jargon without defining it.">${railEsc(draft.instructions || '')}</textarea>
+      </span>
+    </label>
+
+    <div class="waffle-ai-agent-btns">
+      <button type="button" class="gbtn gbtn-primary" id="waffle-ai-agent-save">${isNew ? '＋ Make agent' : '✓ Save'}</button>
+      <button type="button" class="gbtn" id="waffle-ai-agent-cancel">Cancel</button>
+      ${isNew ? '' : '<button type="button" class="gbtn waffle-ai-danger" id="waffle-ai-agent-del" title="Delete the agent. Their chats stay.">🗑 Delete</button>'}
+    </div>
+    <p class="waffle-ai-agent-fine">${agentStoreDegraded
+      ? 'This browser would not keep agents, so they last as long as this tab. Export them from the strip if you want to keep them.'
+      : 'Kept in this browser beside your chats. Instructions go into the system prompt, so they change the manner and the name — not the house rules, and not what the model knows.'}</p>`;
+
+  const nameEl = panel.querySelector('#waffle-ai-agent-name');
+  nameEl?.addEventListener('input', () => {
+    draft.name = nameEl.value.slice(0, AGENT_NAME_MAX);
+    const strong = panel.querySelector('.waffle-ai-agent-preview strong');
+    if (strong) strong.textContent = draft.name || 'Unnamed agent';
+  });
+
+  const noteEl = panel.querySelector('#waffle-ai-agent-note');
+  noteEl?.addEventListener('input', () => {
+    draft.instructions = noteEl.value.slice(0, AGENT_INSTRUCTIONS_MAX);
+    const counter = panel.querySelector('.waffle-ai-agent-count');
+    if (counter) counter.textContent = `${draft.instructions.length}/${AGENT_INSTRUCTIONS_MAX}`;
+  });
+
+  // Picking a face or a colour re-renders the panel, which is safe only because
+  // the draft lives in state and both text fields have just written into it.
+  panel.querySelectorAll('[data-agent-glyph]').forEach(btn => {
+    btn.addEventListener('click', () => { draft.emoji = btn.dataset.agentGlyph; renderAgentEditor(); });
+  });
+  panel.querySelectorAll('[data-agent-color]').forEach(btn => {
+    btn.addEventListener('click', () => { draft.color = btn.dataset.agentColor; renderAgentEditor(); });
+  });
+
+  const photoIn = panel.querySelector('#waffle-ai-agent-photo-in');
+  panel.querySelector('#waffle-ai-agent-photo')?.addEventListener('click', () => photoIn?.click());
+  photoIn?.addEventListener('change', async () => {
+    const file = photoIn.files?.[0];
+    photoIn.value = '';
+    if (!file) return;
+    const small = await shrinkAvatarFile(file);
+    if (!small) {
+      alert('That picture could not be used, so the agent kept its glyph. A smaller or simpler one usually works.');
+      return;
+    }
+    draft.photo = small;
+    renderAgentEditor();
+  });
+  panel.querySelector('#waffle-ai-agent-photo-clear')?.addEventListener('click', () => {
+    draft.photo = null;
+    renderAgentEditor();
+  });
+
+  panel.querySelector('#waffle-ai-agent-save')?.addEventListener('click', () => commitAgentEditor());
+  panel.querySelector('#waffle-ai-agent-cancel')?.addEventListener('click', () => { playPop(420); renderAgentEditor(true); });
+  panel.querySelector('#waffle-ai-agent-del')?.addEventListener('click', () => deleteAgent(draft.id));
+}
+
+async function commitAgentEditor() {
+  if (!editingAgent || !agentStore) return;
+  const draft = editingAgent;
+  if (!String(draft.name || '').trim()) {
+    alert('Give the agent a name — it is what the conversation is addressed to.');
+    overlayEl?.querySelector('#waffle-ai-agent-name')?.focus();
+    return;
+  }
+  const { saved, agent, droppedPhoto } = await agentStore.save({ ...draft, updatedAt: Date.now() });
+  if (!saved) {
+    alert('That agent could not be saved on this device. The picture is the usual reason; try again without it.');
+    return;
+  }
+  agents = await agentStore.list();
+  // Select what was just made: the rail narrows to an empty list, which reads as
+  // "this agent has no chats yet, and the next one is theirs" rather than as a bug.
+  railAgentFilter = agent.id;
+  playSparkle();
+  renderAgentEditor(true);
+  renderThreadRail();
+  if (droppedPhoto) {
+    // The only thing worth interrupting for: the agent is there, and it is not
+    // wearing the face somebody chose for it.
+    alert('The agent was saved, but this browser would not keep the picture, so it has its glyph instead.');
+  }
+}
+
+async function deleteAgent(id) {
+  const found = agents.find(a => a.id === id);
+  if (!found || !agentStore) return;
+  const orphans = chatThreads.filter(t => t.agentId === id).length;
+  const question = orphans
+    ? `Delete ${found.name}? Their ${orphans} chat${orphans === 1 ? '' : 's'} stay on this device and move back to Sir Waffle.`
+    : `Delete ${found.name}?`;
+  if (!confirm(question)) return;
+  await agentStore.remove(id);
+  agents = await agentStore.list();
+  if (railAgentFilter === id) railAgentFilter = 'all';
+  renderAgentEditor(true);
+  // No thread is rewritten. Its `agentId` now points at nothing, and
+  // `threadAgentKey` resolves that to Sir Waffle on every read — so the chats move
+  // to him without a write per conversation, and an agent deleted in another tab
+  // behaves exactly the same way.
+  playPop(360);
+  renderAgentStrip();
+  renderThreadRail();
+}
+
+async function exportAgents() {
+  if (!agentStore) return;
+  try {
+    const json = await agentStore.exportJSON();
+    triggerFileDownload(json, `waffle-ai-agents-${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+    playSparkle();
+  } catch (err) {
+    alert(`Could not write the export: ${err.message}`);
+  }
+}
+
+async function importAgentsFile(file) {
+  if (!agentStore || !file) return;
+  try {
+    const parsed = parseAgentExport(await file.text());
+    const tally = await importAgents(agentStore, parsed.agents);
+    agents = await agentStore.list();
+    renderAgentStrip();
+    renderThreadRail();
+    playSparkle();
+    alert(`${tally.added} new, ${tally.updated} updated, ${tally.skipped} left alone${tally.overflow ? `, and ${tally.overflow} left out because the strip holds ${MAX_AGENTS}` : ''}.`);
+  } catch (err) {
+    alert(`That file could not be imported: ${err.message}`);
+  }
+}
+
 function renderThreadRail() {
   if (!overlayEl) return;
   const list = overlayEl.querySelector('#waffle-ai-thread-list');
   if (!list) return;
+  renderAgentStrip();
+
+  // The rail shows one agent's chats, or everybody's. Filtering hides rows rather
+  // than moving them, so nothing is ever deleted by being looked at.
+  const filtered = railAgentFilter === 'all'
+    ? chatThreads
+    : chatThreads.filter(t => threadAgentKey(t) === railAgentFilter);
+  const filterName = railAgentFilter === 'all'
+    ? ''
+    : agentFace(agentById(agents, railAgentFilter || null)).name;
+
   const empty = overlayEl.querySelector('#waffle-ai-rail-empty');
-  if (empty) empty.hidden = chatThreads.length > 0;
+  if (empty) {
+    empty.hidden = filtered.length > 0;
+    // Three different silences, and they mean three different things: nothing has
+    // ever been kept, this agent has nothing yet, or a filter matched nothing that
+    // is still here. Saying "nothing kept yet" for the second one is how a person
+    // starts checking whether their chats were deleted.
+    empty.textContent = railAgentFilter !== 'all'
+      ? `No chats with ${filterName} yet. The next one you start is theirs.`
+      : chatThreads.length
+        ? ''
+        : 'The griddle is cold. Ask something and the chat lands here.';
+  }
   const count = overlayEl.querySelector('#waffle-ai-rail-count');
   if (count) {
-    count.textContent = chatThreads.length
-      ? `${chatThreads.length} of ${MAX_THREADS} kept`
-      : 'Nothing kept yet';
+    // Same order of questions as the empty state above: is a filter on, and only
+    // then is there anything at all. "Nothing kept yet" is true of an agent with no
+    // chats and says nothing about which agent, and the count is the one line in
+    // the rail that is always visible, so it is the one that has to name the filter.
+    count.textContent = railAgentFilter !== 'all'
+      ? `${filtered.length} of ${chatThreads.length} · ${filterName}`
+      : chatThreads.length
+        ? `${chatThreads.length} of ${MAX_THREADS} kept`
+        : 'Nothing kept yet';
   }
 
-  list.innerHTML = chatThreads.map(t => `
+  list.innerHTML = filtered.map(t => {
+    const agent = agentById(agents, t.agentId);
+    // In the "All" view every row says who it belongs to, because that is the one
+    // view where the face alone is not enough — two agents can wear the same owl.
+    const who = railAgentFilter === 'all' && !agent.builtIn ? ` · ${railEsc(agent.name)}` : '';
+    return `
     <li class="waffle-ai-thread-row ${t.id === chatThread?.id ? 'is-current' : ''}">
-      <button type="button" class="waffle-ai-thread" data-open-thread="${railEsc(t.id)}">
-        <span class="waffle-ai-thread-title">${railEsc(t.title || UNTITLED)}</span>
-        <span class="waffle-ai-thread-when">${railEsc(t.messages?.length || 0)} msgs · ${railWhen(t.updatedAt)}</span>
+      <button type="button" class="waffle-ai-thread" data-open-thread="${railEsc(t.id)}" title="${railEsc(t.title || UNTITLED)} — with ${railEsc(agent.name)}">
+        ${agentFaceHTML(agent, 'waffle-ai-thread-face')}
+        <span class="waffle-ai-thread-text">
+          <span class="waffle-ai-thread-title">${railEsc(t.title || UNTITLED)}</span>
+          <span class="waffle-ai-thread-when">${railEsc(t.messages?.length || 0)} msgs · ${railWhen(t.updatedAt)}${who}</span>
+        </span>
       </button>
       <button type="button" class="waffle-ai-thread-rename" data-rename-thread="${railEsc(t.id)}" aria-label="Rename this chat" title="Rename">✎</button>
       <button type="button" class="waffle-ai-thread-del" data-del-thread="${railEsc(t.id)}" aria-label="Delete this chat" title="Delete">✕</button>
-    </li>`).join('');
+    </li>`;
+  }).join('');
 
   list.querySelectorAll('[data-open-thread]').forEach(btn => {
     btn.addEventListener('click', () => adoptThread(btn.dataset.openThread));
@@ -2273,7 +3099,11 @@ function adoptThread(id) {
   if (activeAbort) activeAbort.abort();
   isGenerating = false;
   chatThread = found;
-  messages = found.messages?.length ? found.messages.slice() : [WELCOME_MSG];
+  // And the rail agrees with the conversation you just opened: selecting a chat
+  // selects its agent. Resolved through threadAgentKey so a chat whose agent was
+  // deleted lands under Sir Waffle rather than under an id nothing answers to.
+  railAgentFilter = threadAgentKey(found);
+  messages = found.messages?.length ? found.messages.slice() : [welcomeMessage()];
   attachments = [];
   playPop(660);
   renderAttachments();
@@ -2327,8 +3157,13 @@ function startNewChat({ quiet = false } = {}) {
   isGenerating = false;
   clearTimeout(persistTimer);
   chatThread = makeThread();
+  // Stamped here, at the moment the thread is made, and never re-read from the
+  // strip afterwards. A conversation belongs to the agent it started with;
+  // selecting somebody else to look at must not change who is answering this one.
+  const belongsTo = selectedAgentId();
+  if (belongsTo) chatThread.agentId = belongsTo;
   chatSaving = chatStore?.kind === 'memory' ? 'unsupported' : 'idle';
-  messages = [WELCOME_MSG];
+  messages = [welcomeMessage()];
   attachments = [];
   if (!quiet) playBoing();
   renderAttachments();
@@ -2412,6 +3247,18 @@ function buildOverlay() {
           <button type="button" class="window-close-x waffle-ai-rail-x" id="waffle-ai-rail-close" aria-label="Hide saved chats">✕</button>
         </div>
         <button type="button" class="gbtn waffle-ai-new-chat" id="waffle-ai-new-chat" title="Start a new chat — this one stays in the rail">＋ New chat</button>
+        <div class="waffle-ai-agents" id="waffle-ai-agents">
+          <div class="waffle-ai-agents-head">
+            <strong>Agents</strong>
+            <span class="waffle-ai-agents-note" id="waffle-ai-agents-note"></span>
+            <button type="button" class="waffle-ai-agent-ic" id="waffle-ai-agent-new" aria-label="Make an agent" title="Make an agent: a name, a face, and how it should answer">＋</button>
+            <button type="button" class="waffle-ai-agent-ic" id="waffle-ai-agent-export" aria-label="Export agents" title="Download your agents as one .json file">⬇</button>
+            <button type="button" class="waffle-ai-agent-ic" id="waffle-ai-agent-import" aria-label="Import agents" title="Put a previously exported agent file back">⬆</button>
+            <input type="file" id="waffle-ai-agent-import-in" accept=".json,application/json" hidden>
+          </div>
+          <div class="waffle-ai-agent-chips" id="waffle-ai-agent-chips" role="group" aria-label="Filter chats by agent"></div>
+          <div class="waffle-ai-agent-editor" id="waffle-ai-agent-editor" hidden></div>
+        </div>
         <div class="waffle-ai-rail-scroll">
           <p class="waffle-ai-rail-empty" id="waffle-ai-rail-empty">The griddle is cold. Ask something and the chat lands here.</p>
           <ul class="waffle-ai-thread-list" id="waffle-ai-thread-list"></ul>
@@ -2584,6 +3431,21 @@ function buildOverlay() {
     setRailOpen(false);
   });
   wrap.querySelector('#waffle-ai-new-chat')?.addEventListener('click', () => startNewChat());
+  wrap.querySelector('#waffle-ai-agent-new')?.addEventListener('click', () => {
+    if (agents.length >= MAX_AGENTS) {
+      alert(`The strip holds ${MAX_AGENTS} agents. Delete one to make another.`);
+      return;
+    }
+    openAgentEditor(NEW_AGENT);
+  });
+  wrap.querySelector('#waffle-ai-agent-export')?.addEventListener('click', () => exportAgents());
+  const agentImportIn = wrap.querySelector('#waffle-ai-agent-import-in');
+  wrap.querySelector('#waffle-ai-agent-import')?.addEventListener('click', () => agentImportIn?.click());
+  agentImportIn?.addEventListener('change', () => {
+    const file = agentImportIn.files?.[0];
+    agentImportIn.value = '';
+    if (file) importAgentsFile(file);
+  });
   wrap.querySelector('#waffle-ai-export')?.addEventListener('click', () => exportChats());
   wrap.querySelector('#waffle-ai-clear-all')?.addEventListener('click', () => clearAllChats());
 

@@ -382,11 +382,19 @@ test('every AI feature inside tools is gated, not silently broken', () => {
   assert.match(diagnose, /if \(isWaffleAiLocked\(\)\) \{[\s\S]*?waffleAiLockedNoticeHTML\(\);[\s\S]*?return;/, 'CodeHub diagnostics show the notice instead of calling a model');
   assert.ok(codeSrc.includes('AI Error Diagnostics'), 'the diagnostics toggle is still wired');
   // 1.2.1 pinned the helper to one model. The pin is a named constant rather than
-  // a string at the call site, so the thing that decides is in one place.
-  assert.match(codeSrc, /const CODE_DIAGNOSTIC_MODEL_ID = 'granite-code-0\.5b';/, 'and it is pinned to Granite Code 0.5B');
+  // a string at the call site, so the thing that decides is in one place — and
+  // 1.3.5 is the proof that was worth it: the model the pin named had never been
+  // shipped by anybody, so the fix is one id in one place rather than a hunt
+  // through call sites.
+  assert.match(codeSrc, /const CODE_DIAGNOSTIC_MODEL_ID = 'granite-4\.0-h-350m';/, 'and it is pinned to the Granite IBM actually shipped');
   assert.match(codeSrc, /modelId: CODE_DIAGNOSTIC_MODEL_ID/, 'through the constant, at the call');
+  // Handled, not swallowed — and now unreachable on purpose. Nothing in the model
+  // table carries `arrivesIn` any more, so no helper can be handed a model that
+  // has not arrived. The branch stays because the behaviour was never the problem;
+  // reserving a model behind it was.
   assert.match(codeSrc, /err\.name === 'WaffleModelPending'/, 'a model that has not arrived is handled, not swallowed');
   assert.ok(!codeSrc.includes("'qwen2.5-coder-1.5b'"), 'and nothing still asks for the old one');
+  assert.ok(!codeSrc.includes("'granite-code-0.5b'"), 'nor for the one that never existed');
 
   const engSrc = fs.readFileSync('tools-english.js', 'utf8');
   assert.match(engSrc, /isWaffleAiLocked, waffleAiLockedNoticeHTML/);

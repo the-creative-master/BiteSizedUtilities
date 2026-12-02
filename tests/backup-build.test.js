@@ -13,7 +13,7 @@ import {
   APP_VERSION, TVBR, TVBR_CYCLE, APP_VERSION_EXTENDED, TVBR_LOG, CHANGELOG, appVersionLabel
 } from '../changelog.js';
 import { isBackupBuild, isPublicBuild } from '../build-mode.js';
-import { cupboards, allTools, backupToolAdditions, resolveTools } from '../catalog.js';
+import { cupboards, allTools, backupToolAdditions, backupCupboards, resolveTools, resolveCupboards } from '../catalog.js';
 
 /** Points `document` at a page whose <html> carries (or lacks) the flag. */
 function pageWith(dataset) {
@@ -382,24 +382,30 @@ test('backup.html is the only page that switches the extra build on', () => {
     'apart from the flag, the title, the description and the noindex tag, the two pages are the same document');
 });
 
-test('the public kitchen holds the shipped 120, and the test kitchen holds fifteen fidgets more', () => {
+test('the public kitchen and the test kitchen hold the same 135, because the fidgets shipped', () => {
   pageWith({});
   assert.equal(resolveTools(false), allTools, 'the public list is the shipped array itself');
-  assert.equal(resolveTools(false).length, 120);
+  assert.equal(resolveTools(false).length, 135);
   assert.ok(!resolveTools(false).some(t => t.backup), 'nothing on the public page is gated');
   assert.equal(backupToolAdditions.length, 0,
     '1.1.1 folded the layered studio into Art Studio, and nothing has been spliced beside a shipped tool since');
+  assert.equal(backupCupboards.length, 0,
+    'and 1.3.5 shipped the cupboard 1.4S2 grew in the test kitchen, so the list it grew in is empty again');
 
-  // 1.4S2 put gated surface back, as a cupboard rather than as an extra tile on
-  // somebody else's shelf — which is why the mechanism grew a second list. The
-  // public kitchen is unaffected either way; only the count on this side moves.
+  // The seam still has to work with nothing staged on either side of it, and that
+  // is worth pinning rather than assuming. `resolveTools(true)` rebuilds the list
+  // from the cupboards instead of returning `allTools`, so promoting a cupboard by
+  // moving its object between two lists still had to produce the same utilities,
+  // unflagged, in the same order — a move that quietly dropped a fidget or left it
+  // marked as an experiment would pass a count and fail this.
   const withBackup = resolveTools(true);
   assert.equal(withBackup.length, 135);
-  assert.equal(withBackup.filter(t => t.backup).length, 15, 'the fidgets cupboard is the only gated surface');
-  assert.deepEqual([...new Set(withBackup.filter(t => t.backup).map(t => t.cupboard))], ['fidgets'],
-    'and it is one whole cupboard, not odds and ends scattered across the shelves');
-  assert.equal(withBackup.filter(t => !t.backup).length, 120, 'every shipped utility is still there unchanged');
+  assert.equal(withBackup.filter(t => t.backup).length, 0, 'nothing is gated in either kitchen any more');
+  assert.deepEqual(withBackup.map(t => t.id), allTools.map(t => t.id),
+    'and the test kitchen resolves the same utilities in the same order');
+  assert.equal(resolveCupboards(true), cupboards, 'the cupboards resolve to the shipped array itself, both ways');
   assert.ok(cupboards.find(c => c.id === 'art'), 'the Art & Coloring cupboard still exists');
+  assert.ok(cupboards.find(c => c.id === 'fidgets'), 'and Fidgets & Gimmicks is a shipped cupboard now');
 
   const ui = fs.readFileSync('tools-text-art.js', 'utf8');
   assert.ok(ui.includes('artStudioLayers(ctx)'), 'Art Studio mounts the layered studio');
@@ -419,7 +425,15 @@ const SKIP_FILES = new Set(['package-lock.json']);
 const ALLOWED = new Map([
   ['art-studio-layers.js', 'the pre-rename project magic, so drawings saved before the rename still open'],
   ['tests/art-studio-layers.test.js', 'asserts that the pre-rename magic still opens'],
-  ['tests/backup-build.test.js', 'this file has to name the word in order to forbid it']
+  ['tests/backup-build.test.js', 'this file has to name the word in order to forbid it'],
+  // Google's OpenAI-compatible endpoint is genuinely at /v1beta/openai — that is
+  // Google's own API versioning, not this project talking about a second build, and
+  // it is the address a Gemini key is pointed at. Rewriting it to dodge the sweep
+  // would be a base URL that does not resolve, which is the one failure BYOK exists
+  // to avoid: a 404 from a wrong path reads to the person holding the key as "your
+  // key is broken".
+  ['waffle-byok.js', "Google's OpenAI-compatible base URL is literally /v1beta/openai"],
+  ['tests/waffle-byok.test.js', 'pins that base URL, so it has to write it down']
 ]);
 
 function* walk(dir) {
@@ -500,12 +514,16 @@ test('the tap gesture is gone, and nothing explains the door that replaced it', 
 
 test('the paused-AI notice quotes the current cabinet and keeps its promise', () => {
   const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
-  assert.match(aiSrc, /all 120 utilities and all 51 games/, 'the notice counts what the kitchen actually has');
+  assert.match(aiSrc, /all 135 utilities and all 51 games/, 'the notice counts what the kitchen actually has');
   assert.ok(!aiSrc.includes('all 45 games'), 'and not the number from launch day');
 
   const games = JSON.parse(fs.readFileSync('games/catalog.json', 'utf8'));
   assert.equal(games.length, 51, 'which is the real cabinet size');
-  assert.equal(allTools.length, 120, 'and the real tool count');
+  // The notice is the one place a visitor reads a count of the whole kitchen, and
+  // 1.3.5 moved it: fifteen fidgets stopped being an experiment and became a door.
+  // A notice that says 120 while the shelves hold 135 is a small lie in the one
+  // sentence that is trying to reassure somebody.
+  assert.equal(allTools.length, 135, 'and the real tool count');
 });
 
 /* ============================== the open build's own entry ============================== */

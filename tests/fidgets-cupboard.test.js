@@ -1,18 +1,22 @@
 /**
- * The Fidgets & Gimmicks cupboard: that it exists only where it is supposed to,
- * and that fifteen toys actually work when you poke them.
+ * The Fidgets & Gimmicks cupboard: that it ships where anybody can reach it, and
+ * that fifteen toys actually work when you poke them.
  *
- * Two different kinds of assertion live here on purpose. The catalogue half is
- * about a boundary the public kitchen must not notice: a whole new cupboard is
- * the first thing in this repo that could not be expressed as a backup *tool*,
- * so `backupToolAdditions` — whose `after` field names a shipped tool to sit
- * beside — was not enough, and `backupCupboards` had to be added and folded into
- * every place that resolves a shelf. If that folding misses a call site, the
- * symptom is not an error: it is a door with no name, no trim colour and no star,
- * because `cupboards.find()` answered `undefined` for it. So the public
- * invariants are pinned as identities, not just as counts — `resolveTools(false)`
- * has to hand back the *same array*, because anything else means the public
- * kitchen is doing per-render work it never used to do.
+ * Two different kinds of assertion live here on purpose. The catalogue half was
+ * written in 1.4S2, when this cupboard existed only in the snapshot kitchen and
+ * the interesting question was a boundary the public page must not notice. 1.3.5
+ * ships it, so that half has been inverted rather than deleted: a whole new
+ * cupboard was the first thing in this repo that could not be expressed as a
+ * backup *tool*, because `backupToolAdditions` names a shipped tool to sit beside
+ * and a new cupboard has nothing to sit beside. `backupCupboards` was added for
+ * it and folded into every place that resolves a shelf, and both the mechanism and
+ * the folding are still asserted here — with nothing staged in either list. The
+ * reason to keep pinning an empty mechanism is the failure it was built to avoid:
+ * if the folding misses a call site the symptom is not an error, it is a door with
+ * no name, no trim colour and no star, because `cupboards.find()` answered
+ * `undefined` for it. So the invariants are identities, not counts —
+ * `resolveTools(false)` has to hand back the *same array*, because anything else
+ * means the public kitchen is doing per-render work it never used to do.
  *
  * The toy half is behaviour, mounted in jsdom and driven. These are the bugs a
  * source pin cannot see: a turn counter derived from an angle that is taken
@@ -39,10 +43,10 @@ const CUPBOARD_NAME = 'Fidgets & Gimmicks';
 
 /* ==================== the catalogue boundary ==================== */
 
-test('the new cupboard is declared apart from the shipped eight, with fifteen utilities of its own', () => {
-  assert.equal(backupCupboards.length, 1, 'one backup cupboard, and it is this one');
-  const c = backupCupboards[0];
-  assert.equal(c.id, 'fidgets');
+test('the cupboard ships in the nine, with fifteen utilities of its own', () => {
+  assert.equal(backupCupboards.length, 0, 'nothing is staged in the snapshot kitchen any more');
+  const c = cupboards.find(x => x.id === 'fidgets');
+  assert.ok(c, 'the cupboard is a shipped one');
   assert.equal(c.name, CUPBOARD_NAME, 'the exact name, ampersand and all');
   assert.equal(c.tools.length, 15, 'fifteen fidgets, each its own utility');
   assert.equal(new Set(c.tools.map(t => t[0])).size, 15, 'and fifteen distinct ids');
@@ -51,37 +55,51 @@ test('the new cupboard is declared apart from the shipped eight, with fifteen ut
     'every one carries an id, a name and a blurb long enough to be one');
   assert.ok(c.star, 'it names a star, so its door opens onto a plinth like the other eight');
   assert.ok(c.tools.some(t => t[0] === c.star), 'and the star is one of its own tools');
-  assert.equal(cupboards.length, 8, 'the shipped list was not touched to get here');
-  assert.ok(!cupboards.some(x => x.id === 'fidgets'), 'the new cupboard is not in it');
+  // Every assertion above this line is word-for-word what 1.4S2 pinned, which is
+  // the point: promoting a cupboard means moving one object from `backupCupboards`
+  // to `cupboards`. Nothing about the shelf had to be rewritten to ship it — not
+  // the name, not the fifteen distinct toys, not the hand-chosen star — and if any
+  // of it had, the cupboard was not finished when it was called finished.
+  assert.equal(cupboards.length, 9, 'the shipped list grew by exactly the one door');
+  assert.equal(cupboards[cupboards.length - 1].id, 'fidgets',
+    'and it is last, before the games cabinet the kitchen adds itself');
 });
 
-test('the public kitchen resolves exactly what it always did, by identity and not just by count', () => {
-  assert.equal(allTools.length, 120);
+test('the public kitchen still resolves by identity, and the fidgets are on its shelf now', () => {
+  // The identity is the part that did not change, and it is the part worth keeping
+  // first: shipping a cupboard by editing a list must not have turned the public
+  // path into something that rebuilds per render.
+  assert.equal(allTools.length, 135);
   assert.equal(resolveTools(false), allTools, 'the same array object, so nothing per-render is rebuilt');
   assert.equal(resolveCupboards(false), cupboards, 'and the same cupboard list');
-  assert.equal(resolveCupboards(false).length, 8);
+  assert.equal(resolveCupboards(false).length, 9);
   assert.equal(resolveTools(false).filter(t => t.backup).length, 0, 'no utility claims to be an experiment');
-  assert.equal(resolveTools(false).some(t => t.cupboard === 'fidgets'), false, 'no fidget reaches the public shelf');
-  assert.equal(cupboardToolCount('fidgets', false), 0,
-    'asked without the backup flag, the cupboard does not exist rather than reporting fifteen tools nobody can open');
+  // These three were the opposite assertion in 1.4S2 — "no fidget reaches the
+  // public shelf" — and inverting them is the whole of the graduation.
+  assert.equal(resolveTools(false).filter(t => t.cupboard === 'fidgets').length, 15,
+    'all fifteen fidgets reach the public shelf');
+  assert.equal(cupboardToolCount('fidgets', false), 15,
+    'and asked without the backup flag the door reports fifteen tools a visitor can actually open');
+  assert.equal(cupboardToolCount('fidgets'), 15, 'with the flag defaulted, which is how the renderer asks');
 });
 
-test('the test kitchen gains fifteen utilities and one cupboard, and gains nothing else', () => {
-  const before = allTools.length;
+test('the test kitchen gains nothing, because there is nothing left to hide', () => {
   const tools = resolveTools(true);
-  assert.equal(tools.length, before + 15);
+  assert.equal(tools.length, allTools.length, 'the same count as the public kitchen');
+  assert.deepEqual(tools.map(t => t.id), allTools.map(t => t.id), 'the same utilities, in the same order');
   assert.equal(backupToolAdditions.length, 0, 'the older mechanism is still unused, and still splices nothing');
+  assert.equal(backupCupboards.length, 0, 'the newer one is empty again');
+  assert.equal(tools.filter(t => t.backup).length, 0,
+    'and nothing is flagged as an experiment anywhere: the one rule that separated a snapshot from a shipped utility has nothing left to separate');
   const fidgets = tools.filter(t => t.cupboard === 'fidgets');
   assert.equal(fidgets.length, 15);
-  assert.equal(tools.filter(t => t.backup).length, 15, 'every one of them is marked backup, so the one rule that separates an experiment from a shipped utility still covers the whole cupboard');
-  assert.equal(fidgets.filter(t => t.star).length, 1, 'exactly one star on the new shelf');
-  assert.equal(fidgets.find(t => t.star).id, backupCupboards[0].star);
+  assert.equal(fidgets.filter(t => t.star).length, 1, 'exactly one star on the shelf');
+  assert.equal(fidgets.find(t => t.star).id, cupboards.find(c => c.id === 'fidgets').star);
 
   const cups = resolveCupboards(true);
   assert.equal(cups.length, 9);
-  assert.equal(cups.slice(0, 8).map(c => c.id).join(','), cupboards.map(c => c.id).join(','),
-    'the eight arrive in their existing order, ahead of the new one');
-  assert.equal(cups[8].id, 'fidgets', 'and the new door is last, before the games cabinet the kitchen adds itself');
+  assert.equal(cups, cupboards, 'with nothing staged, the cupboard list resolves to the shipped array itself');
+  assert.equal(cups[8].id, 'fidgets', 'and the door is last, before the games cabinet the kitchen adds itself');
   assert.equal(cupboardToolCount('fidgets', true), 15, 'so the door advertises the right number');
 
   // A cupboard with two stars, or none, is a shelf the layout was never written
@@ -157,7 +175,7 @@ function open(id) {
 }
 
 test('every fidget mounts, uses the shared cozy panel, and cancels the frames it asked for', () => {
-  assert.deepEqual(FIDGET_IDS, backupCupboards[0].tools.map(t => t[0]),
+  assert.deepEqual(FIDGET_IDS, cupboards.find(c => c.id === 'fidgets').tools.map(t => t[0]),
     'the module and the catalogue list the same fifteen, in the same order');
 
   // Ten of the fifteen move on a frame loop and five are grids you click. Naming
@@ -490,18 +508,24 @@ test('the cupboard and all fifteen props are drawn, so no door or shelf slot fal
   }
 });
 
-test('the public page still has no route to any of it', async () => {
+test('the public page reaches the cupboard, and the flag no longer decides who does', async () => {
   const indexSrc = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8');
-  assert.ok(!indexSrc.includes('data-backup="1"'), 'index.html does not raise the backup flag');
-  assert.ok(!/fidget/i.test(indexSrc), 'and does not mention the cupboard at all');
-  // The flag is what decides, so check the decision itself rather than the markup.
+  assert.ok(!indexSrc.includes('data-backup="1"'), 'index.html still does not raise the backup flag');
+  // 1.4S2 pinned the opposite of this test: no route to any of it from the public
+  // page. Undoing that is what shipping means, so the assertions below are the old
+  // ones read backwards — same page, no flag, and the door is there.
   const { isBackupBuild, isPublicBuild } = await import('../build-mode.js');
   globalThis.document = { documentElement: { dataset: {} } };
   assert.equal(isBackupBuild(), false, 'the public page is not a backup build');
   assert.equal(isPublicBuild(), true);
   assert.equal(resolveTools(isBackupBuild()), allTools, 'so it resolves the shipped array');
-  assert.equal(resolveCupboards(isBackupBuild()).length, 8, 'and eight doors');
+  assert.equal(resolveCupboards(isBackupBuild()).length, 9, 'and nine doors, fidgets among them');
+  assert.ok(resolveCupboards(isBackupBuild()).some(c => c.id === 'fidgets'),
+    'the door is on the public page without asking for anything');
+  assert.equal(resolveTools(isBackupBuild()).filter(t => t.cupboard === 'fidgets').length, 15,
+    'with all fifteen utilities behind it');
   globalThis.document = { documentElement: { dataset: { backup: '1' } } };
   assert.equal(isBackupBuild(), true);
-  assert.equal(resolveCupboards(isBackupBuild()).length, 9, 'while the test kitchen gets the ninth');
+  assert.equal(resolveCupboards(isBackupBuild()).length, 9,
+    'and the test kitchen resolves the same nine — the flag still works, it just has nothing left to withhold');
 });

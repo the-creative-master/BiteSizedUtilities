@@ -61,11 +61,16 @@ test('the table keeps the models the menu stopped offering', () => {
   // report if somebody has one stored.
   const gone = TEXT_MODELS.filter(m => !OFFERED_TEXT_MODEL_IDS.includes(m.id)).map(m => m.id).sort();
   assert.deepEqual(gone, [
-    'deepseek-r1-1.5b', 'gemma2-2b', 'granite-code-0.5b', 'llama3.2-1b', 'llama3.2-3b',
+    'deepseek-r1-1.5b', 'gemma2-2b', 'granite-4.0-h-350m', 'llama3.2-1b', 'llama3.2-3b',
     'minicpm-2b', 'qwen2.5-0.8b-placeholder', 'qwen2.5-3b', 'qwen2.5-coder-1.5b', 'qwen3.5-0.8b', 'smollm2-135m'
   ].filter(x => !x.includes('placeholder')), 'off the public menu, and still readable by id');
   assert.equal(TEXT_MODELS.length, 18,
-    'the ten 1.2 shipped, plus Falcon 3 1B, the reserved Granite, the four the test kitchen grew into, and the two 1.3.1 added');
+    'the ten 1.2 shipped, plus Falcon 3 1B, the Granite CodeHub waits on, the four the test kitchen grew into, and the two 1.3.1 added');
+  // 1.3.5 replaces an entry rather than adding one, and the count is the proof:
+  // the reserved "Granite Code 0.5B" became the real Granite 4.0 H-350M. Nothing
+  // grew, so no stored preference, no pre-cache budget and no source report had to
+  // learn a nineteenth id — the slot the phantom held is the slot the real model
+  // took.
   // Coming off a menu is not coming out of the table, and 1.3.1 is the clearest
   // case yet: the model that left is still loadable, still routes photos, and is
   // still what a visitor's stored preference resolves to.
@@ -84,27 +89,42 @@ test('the table keeps the models the menu stopped offering', () => {
 
   // 1.3 TVBR 4 opened the seam between the kitchens again, so "off the public
   // menu" and "on no menu at all" are different lists for the first time since
-  // 1.2.6: four models are in the test kitchen and nowhere else. One of the five
-  // that are on neither is reserved for CodeHub's error diagnostics and its
-  // weights have not arrived: it must not be pickable and must not be
-  // downloadable, and both fall out of it being on neither list.
-  // "On no menu" and "not used" are different things, and 1.3.1 is the first
-  // time the list has to say so: Qwen 3.5 0.8B is pickable nowhere, and the
+  // 1.2.6: four models are in the test kitchen and nowhere else.
+  // "On no menu" and "not used" are different things, and 1.3.1 was the first
+  // release this list had to say so: Qwen 3.5 0.8B is pickable nowhere, and the
   // kitchen still routes every attached photo to it when the projector path
-  // cannot run. The other five are genuinely dormant.
+  // cannot run. 1.3.5 puts a second model in that position, and a more
+  // embarrassing one. Granite 4.0 H-350M is on no menu because CodeHub's
+  // diagnostics are pinned to it: a picker must not offer it, a stored preference
+  // must never resolve to it, and the pre-cache budget must not fetch it for
+  // somebody who never opened CodeHub — while the helper that names it by id runs
+  // on it every time somebody hits an error. Before this release the model in
+  // that slot had no weights at all, so "on no menu" and "unusable" were the same
+  // fact. They are not now, and the difference is the whole release. The other
+  // four are genuinely dormant.
   const reserved = TEXT_MODELS.filter(m => !ALL_OFFERED_TEXT_MODEL_IDS.includes(m.id)).map(m => m.id).sort();
   assert.deepEqual(reserved, [
-    'deepseek-r1-1.5b', 'granite-code-0.5b', 'llama3.2-1b', 'qwen2.5-0.8b', 'qwen2.5-coder-1.5b', 'qwen3.5-0.8b', 'smollm2-135m'
+    'deepseek-r1-1.5b', 'granite-4.0-h-350m', 'llama3.2-1b', 'qwen2.5-0.8b', 'qwen2.5-coder-1.5b', 'qwen3.5-0.8b', 'smollm2-135m'
   ].filter(x => x !== 'qwen2.5-0.8b'), 'on neither menu');
   assert.deepEqual(reserved.filter(x => x !== 'qwen3.5-0.8b'), [
-    'deepseek-r1-1.5b', 'granite-code-0.5b', 'llama3.2-1b', 'qwen2.5-coder-1.5b', 'smollm2-135m'
+    'deepseek-r1-1.5b', 'granite-4.0-h-350m', 'llama3.2-1b', 'qwen2.5-coder-1.5b', 'smollm2-135m'
   ], 'on no menu at all, in either kitchen');
   assert.deepEqual(gone.filter(id => !reserved.includes(id)).sort(), [
     'gemma2-2b', 'llama3.2-3b', 'minicpm-2b', 'qwen2.5-3b'
   ], 'and exactly the four the test kitchen offers are on one menu and not the other');
-  const granite = TEXT_MODELS.find(m => m.id === 'granite-code-0.5b');
-  assert.equal(granite.arrivesIn, 'a later update', 'it says when it is coming instead of guessing a repo');
-  assert.equal(granite.hfGgufRepo, undefined, 'and there is no repo to be wrong about');
+  // The reservation is gone, and these four assertions are the apology in the
+  // form a test can hold: the model CodeHub waits on has a repository, a size read
+  // off that repository, and nothing left that says "later".
+  const granite = TEXT_MODELS.find(m => m.id === 'granite-4.0-h-350m');
+  assert.ok(granite, 'the diagnostics model is the real Granite 4.0 H-350M');
+  assert.equal(granite.arrivesIn, undefined, 'and it no longer says it is arriving in a later update');
+  assert.equal(granite.hfGgufRepo, 'ibm-granite/granite-4.0-h-350m-GGUF',
+    'it names IBM\u2019s own repository instead of a path nobody could check');
+  assert.equal(granite.ggufMB, 213, 'priced from that tree: under a third of the 700 MB the 1.5B coder cost');
+  assert.deepEqual(TEXT_MODELS.filter(m => m.arrivesIn).map(m => m.id), [],
+    'nothing in the table is waiting for weights any more — the one entry that was is the mistake 1.3.5 fixes');
+  assert.ok(!TEXT_MODELS.some(m => m.id === 'granite-code-0.5b'),
+    'and the model IBM never shipped is not left behind under its old id');
 });
 
 test('the two kitchens offer different menus again, and the seam between them still works', () => {
@@ -415,13 +435,20 @@ test('the two new decisions about size say where their numbers came from', () =>
   // its prose. Four entries were checked against their repositories' own trees in
   // bytes, and they carry `sizeSource` saying so — a field a test can count and a
   // fit check can trust, rather than a comment that goes stale the first time the
-  // number under it is edited.
-  assert.equal(src.split("sizeSource: 'measured'").length - 1, 4,
-    'and the four that were measured say that in a field');
+  // number under it is edited. 1.3.5 adds a fifth, and it is the one where the
+  // number is doing the most work: 213 MB is the entire argument for pinning
+  // diagnostics to this model rather than the 700 MB one it replaced.
+  assert.equal(src.split("sizeSource: 'measured'").length - 1, 5,
+    'and the five that were measured say that in a field');
   assert.deepEqual(
     TEXT_MODELS.filter(m => m.sizeSource === 'measured').map(m => m.id).sort(),
-    ['minicpm-v-4.6', 'qwen2.5-1.5b', 'smollm2-360m', 'smollm3-3b'],
-    'they are the four whose repositories were read');
+    ['granite-4.0-h-350m', 'minicpm-v-4.6', 'qwen2.5-1.5b', 'smollm2-360m', 'smollm3-3b'],
+    'they are the five whose repositories were read');
+  // The newest of the five is also the only one whose size was checked against the
+  // runtime that has to load it, not just against the repository that serves it.
+  assert.match(fs.readFileSync('tools-code.js', 'utf8'),
+    /const CODE_DIAGNOSTIC_MODEL_ID = 'granite-4\.0-h-350m';/,
+    'and the helper is pinned to the measured model by id');
   assert.ok(TEXT_MODELS.filter(m => m.sizeSource).every(m => m.sizeSource === 'measured'),
     'and the field has no second value: an unmeasured size says nothing at all');
 

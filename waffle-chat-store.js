@@ -133,6 +133,14 @@ export function sanitizeThread(thread) {
     updatedAt: Number(thread.updatedAt) || Date.now(),
     messages,
     ...(thread.modelId ? { modelId: String(thread.modelId) } : {}),
+    // Which agent this conversation belongs to, carried the same way `modelId`
+    // is: present when it is one of the visitor's, absent when it is Sir Waffle.
+    // Absent rather than a sentinel id, so a thread saved before agents existed
+    // reads as a default one instead of pointing at an agent nobody has. A stale
+    // id — an agent that was deleted — resolves to the default at render time and
+    // is deliberately not rewritten here: the chats are the visitor's, and a
+    // storage function quietly reassigning them is not a thing it should do.
+    ...(thread.agentId ? { agentId: String(thread.agentId) } : {}),
     ...(thread.imagesDroppedForSpace ? { imagesDroppedForSpace: true } : {}),
     // A title somebody typed is kept as typed: without this flag the next save
     // would rename the thread from its first message all over again.
@@ -162,7 +170,12 @@ export function memoryBackend(seed = []) {
   };
 }
 
-export function localStorageBackend(storage = globalThis.localStorage, key = CHAT_LS_KEY) {
+/**
+ * @param {number} limit  how many rows to keep. Threads cap at MAX_THREADS; the
+ *   agent store passes its own, and a backend with the number hard-coded could
+ *   only ever serve one kind of row.
+ */
+export function localStorageBackend(storage = globalThis.localStorage, key = CHAT_LS_KEY, limit = MAX_THREADS) {
   const read = () => {
     try {
       const rows = JSON.parse(storage.getItem(key) || '[]');
@@ -177,7 +190,7 @@ export function localStorageBackend(storage = globalThis.localStorage, key = CHA
     async put(thread) {
       const rows = read().filter(t => t.id !== thread.id);
       rows.push(thread);
-      write(byRecency(rows).slice(0, MAX_THREADS));
+      write(byRecency(rows).slice(0, limit));
       return thread;
     },
     async remove(id) { write(read().filter(t => t.id !== id)); },
@@ -193,29 +206,40 @@ function idbRequest(req) {
   });
 }
 
-export function indexedDbBackend(idbFactory = globalThis.indexedDB, name = CHAT_DB_NAME) {
+/**
+ * The database name, the store inside it and the version are parameters rather
+ * than constants so the agent store can open its own database with this exact
+ * logic — upgrade handler, blocked-tab error, transaction helper — instead of a
+ * second copy of it that drifts. The defaults are what threads have always used.
+ */
+export function indexedDbBackend(
+  idbFactory = globalThis.indexedDB,
+  name = CHAT_DB_NAME,
+  storeName = CHAT_STORE_NAME,
+  version = CHAT_DB_VERSION
+) {
   if (!idbFactory) return null;
   let dbPromise = null;
   const open = () => {
     if (!dbPromise) {
       dbPromise = new Promise((resolve, reject) => {
         let req;
-        try { req = idbFactory.open(name, CHAT_DB_VERSION); } catch (e) { return reject(e); }
+        try { req = idbFactory.open(name, version); } catch (e) { return reject(e); }
         req.onupgradeneeded = () => {
           const db = req.result;
-          if (!db.objectStoreNames.contains(CHAT_STORE_NAME)) {
-            const store = db.createObjectStore(CHAT_STORE_NAME, { keyPath: 'id' });
+          if (!db.objectStoreNames.contains(storeName)) {
+            const store = db.createObjectStore(storeName, { keyPath: 'id' });
             store.createIndex('updatedAt', 'updatedAt');
           }
         };
         req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error || new Error('could not open the chat database'));
-        req.onblocked = () => reject(new Error('the chat database is blocked by another tab'));
+        req.onerror = () => reject(req.error || new Error(`could not open the ${name} database`));
+        req.onblocked = () => reject(new Error(`the ${name} database is blocked by another tab`));
       }).catch(e => { dbPromise = null; throw e; });
     }
     return dbPromise;
   };
-  const tx = async mode => (await open()).transaction(CHAT_STORE_NAME, mode).objectStore(CHAT_STORE_NAME);
+  const tx = async mode => (await open()).transaction(storeName, mode).objectStore(storeName);
   return {
     kind: 'indexedDB',
     async list() { return byRecency((await idbRequest(await tx('readonly').then(s => s.getAll()))) || []); },

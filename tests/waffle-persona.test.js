@@ -5,7 +5,9 @@ import fs from 'node:fs';
 import {
   WAFFLE_IDENTITY,
   WAFFLE_IDENTITY_GUARD,
+  WAFFLE_HOUSE_RULES,
   WAFFLE_ATTACHED_FILE_RULE,
+  agentPromptBlock,
   buildWaffleSystemPrompt,
   isWafflePersona,
   stripModelScaffolding
@@ -207,16 +209,19 @@ test('all three engines clean through the one helper', () => {
   assert.match(server, /stripModelScaffolding\(reply \|\| fullText \|\| ''\)/, 'and the server cleans its final text');
 
   assert.match(browser, /import \{ stripModelScaffolding \} from '\.\/waffle-persona\.js';/);
-  assert.equal(fs.readFileSync('waffle-persona.js', 'utf8').split('export function').length - 1, 3,
-    'the module exports the builder, the recogniser and the cleaner');
+  assert.equal(fs.readFileSync('waffle-persona.js', 'utf8').split('export function').length - 1, 4,
+    'the module exports the builder, the recogniser, the cleaner and the agent block');
 });
 
 test('the chat persona is built, not inlined, and the narrow tools get no biography', () => {
   const ui = fs.readFileSync('waffle-ai.js', 'utf8');
-  assert.match(ui, /buildWaffleSystemPrompt\(\{ hasFile: Boolean\(fileContext\) \}\)/,
-    'the turn knows whether it carries a file');
-  assert.match(ui, /buildWaffleSystemPrompt\(\{ vision: true, hasFile: Boolean\(fileContext\) \}\)/,
-    'and so does a turn that carries an image as well');
+  // One call site rather than two branches. There used to be a plain turn and a
+  // vision turn, each spelling its own options, and an agent made that a third
+  // fact to keep in step by hand — so the branches went and the options stayed.
+  assert.match(ui, /buildWaffleSystemPrompt\(\{\s*vision: imageUrls\.length > 0,\s*hasFile: Boolean\(fileContext\),\s*agent: speakingAs\s*\}\)/,
+    'the turn says what it is carrying: the image, the file and the agent');
+  assert.equal(ui.split('buildWaffleSystemPrompt(').length - 1, 1,
+    'and says it once, so a later option cannot be added to one branch and not the other');
   assert.ok(!ui.includes('You are a helpful, accurate assistant. Answer clearly in Markdown.'),
     'the old inline persona is gone');
 
@@ -248,16 +253,122 @@ test('the persona is built inside the turn that knows what it is carrying', () =
   assert.ok(send.length > 1000, 'that is the whole function, not a fragment');
 
   const declares = send.indexOf('const fileContext = nonImageFiles.map(');
-  const builds = send.indexOf('buildWaffleSystemPrompt({ hasFile: Boolean(fileContext) })');
+  const speaks = send.indexOf('const speakingAs = promptAgent();');
+  const builds = send.indexOf('buildWaffleSystemPrompt({');
   const uses = send.indexOf('systemPrompt: effectiveSystemPrompt');
   assert.ok(declares > -1, 'the turn computes what was attached');
-  assert.ok(builds > declares, 'the persona is built after that, so the name is in scope');
+  assert.ok(speaks > declares, 'and works out who is answering');
+  assert.ok(builds > speaks, 'the persona is built after both, so the names are in scope');
   assert.ok(uses > builds, 'and the engine is handed the result');
 
-  // The image branch has to carry the same information: a message can hold a
-  // photo and a document at once.
-  const vision = send.indexOf('buildWaffleSystemPrompt({ vision: true, hasFile: Boolean(fileContext) })');
-  assert.ok(vision > declares && vision < uses, 'the vision turn does too');
+  // A message can hold a photo, a document and an agent at once, and all three
+  // have to reach the same call.
+  const call = send.slice(builds, uses);
+  assert.match(call, /vision: imageUrls\.length > 0/, 'the image does');
+  assert.match(call, /hasFile: Boolean\(fileContext\)/, 'so does the file');
+  assert.match(call, /agent: speakingAs/, 'and so does the agent');
+
+  // The server path must not fall back to "no prompt". It used to: `undefined`
+  // means the server uses its own standing persona, which is Sir Waffle's, so an
+  // agent would have been silently ignored on every chat that left the browser.
+  //
+  // 1.3.5 adds a third engine with no standing persona of its own — a provider you
+  // bring a key for — and the condition grew a name to cover it. So the pin names
+  // each reason rather than the whole expression: what it protects is "every engine
+  // that is not the llama.cpp server gets the persona built here", and that is four
+  // facts, not one string that has to be re-typed every time a fifth appears.
+  const gate = send.slice(speaks, builds);
+  assert.match(gate, /usesBrowserEngine/, 'the browser engines get it');
+  assert.match(gate, /speakingAs/, 'a chat with an agent on it sends a persona even when the server is answering');
+  assert.match(gate, /imageUrls\.length/, 'and so does a turn carrying a photo');
+  assert.match(gate, /byokIsSelected\(\)/, 'and a provider of your own, which has never heard of this kitchen');
+  assert.match(gate, /effectiveSystemPrompt =/, 'the one name every branch of it assigns');
+  assert.doesNotMatch(gate, /effectiveSystemPrompt = undefined/, 'and no branch skips the persona outright');
+});
+
+test('an agent is added to the persona, and an empty one changes nothing at all', () => {
+  const base = buildWaffleSystemPrompt();
+  const agent = { name: 'Professor Pips', instructions: 'Explain things slowly, and never use a word without defining it.' };
+  const withAgent = buildWaffleSystemPrompt({ agent });
+
+  assert.match(withAgent, /^You are Sir Waffle/, 'the kitchen identity still opens the prompt');
+  assert.equal(isWafflePersona(withAgent), true, 'so the server still recognises it as ours and does not repeat the language rule');
+  assert.ok(withAgent.endsWith(WAFFLE_IDENTITY_GUARD), 'and the leak guard is still the last thing the model reads');
+
+  // After the house rules, and the block says so. A persona is exactly the kind
+  // of instruction a small model reads as "the rules above were an example", so
+  // which of the two wins is stated rather than left to the ordering.
+  const at = withAgent.indexOf('For this conversation you are Professor Pips');
+  assert.ok(at > withAgent.indexOf(WAFFLE_HOUSE_RULES[WAFFLE_HOUSE_RULES.length - 1]),
+    'it comes after the last house rule');
+  assert.ok(at < withAgent.indexOf(WAFFLE_IDENTITY_GUARD), 'and before the guard');
+  assert.match(withAgent, /It does not change any rule above it/, 'which is said out loud');
+  for (const rule of WAFFLE_HOUSE_RULES) {
+    assert.ok(withAgent.includes(rule), `house rule still present: ${rule.slice(0, 32)}`);
+  }
+
+  // The name goes in first and last, the two positions a small model keeps.
+  assert.ok(withAgent.lastIndexOf('Professor Pips') > withAgent.indexOf('Professor Pips'),
+    'the name is at both ends of the block');
+  assert.ok(withAgent.includes(`The visitor's instructions for Professor Pips are: ${agent.instructions}`),
+    'and the instructions travel verbatim, so sanitising them is the store\'s job and not this one');
+
+  // Somebody who made an agent and left it blank gets Sir Waffle, byte for byte.
+  // There is then no second prompt to keep in step with the first.
+  for (const empty of [null, undefined, {}, { name: '', instructions: '' }, { name: '   ', instructions: '\n\t' }]) {
+    assert.equal(buildWaffleSystemPrompt({ agent: empty }), base, JSON.stringify(empty));
+    assert.equal(agentPromptBlock(empty), '');
+  }
+  assert.equal(agentPromptBlock('not an object'), '');
+
+  // A name with no instructions is still an agent, and an agent with no name is
+  // still described — neither half is required for the other to matter.
+  assert.match(buildWaffleSystemPrompt({ agent: { name: 'Owl' } }), /you are Owl, a persona the visitor created/);
+  assert.ok(!buildWaffleSystemPrompt({ agent: { name: 'Owl' } }).includes("instructions for Owl are:"),
+    'and it does not invent an instruction sentence for an agent that has none');
+  assert.match(
+    buildWaffleSystemPrompt({ agent: { instructions: 'Be brief.' } }),
+    /you are the agent the visitor described/,
+    'a nameless draft still gets a subject to refer to'
+  );
+});
+
+test('the server takes the whole persona the browser can build, not the first 1500 of it', async () => {
+  const { WAFFLE_SYSTEM_PROMPT_MAX, WAFFLE_SYSTEM_PROMPT } = await import('../waffle-ai-server.js');
+  const { AGENT_NAME_MAX, AGENT_INSTRUCTIONS_MAX } = await import('../waffle-agents.js');
+
+  // The longest thing the client can send: every option on, and an agent at both
+  // of its caps. Measured rather than estimated, because the two files that decide
+  // it are not the file that enforces the ceiling.
+  const worst = buildWaffleSystemPrompt({
+    vision: true,
+    hasFile: true,
+    agent: { name: 'N'.repeat(AGENT_NAME_MAX), instructions: 'I'.repeat(AGENT_INSTRUCTIONS_MAX) }
+  });
+  assert.ok(worst.length <= WAFFLE_SYSTEM_PROMPT_MAX,
+    `the worst-case persona is ${worst.length} characters and the server takes ${WAFFLE_SYSTEM_PROMPT_MAX}`);
+
+  // And the reason length is the wrong thing to check on its own: truncation cuts
+  // from the end, which is where the two rules that stop a small model misbehaving
+  // are. Both have to survive the trip.
+  const taken = worst.slice(0, WAFFLE_SYSTEM_PROMPT_MAX);
+  assert.ok(taken.includes(WAFFLE_ATTACHED_FILE_RULE), 'the attached-file rule arrives whole');
+  assert.ok(taken.endsWith(WAFFLE_IDENTITY_GUARD), 'and so does the guard, still last');
+
+  // A typical agent conversation with a file, which is the case that was actually
+  // being truncated: 1702 characters against a 1500 ceiling.
+  const typical = buildWaffleSystemPrompt({ hasFile: true, agent: { name: 'Professor Pips', instructions: 'Explain slowly.' } });
+  assert.ok(typical.length < WAFFLE_SYSTEM_PROMPT_MAX, `a typical agent turn is ${typical.length}`);
+  assert.ok(typical.includes(WAFFLE_ATTACHED_FILE_RULE) && typical.endsWith(WAFFLE_IDENTITY_GUARD));
+
+  // The ceiling is still a ceiling: it exists to stop a runaway client prompt, so
+  // it is not allowed to become "whatever anybody sends".
+  assert.ok(WAFFLE_SYSTEM_PROMPT_MAX <= 8000, `${WAFFLE_SYSTEM_PROMPT_MAX} is a limit and not an open door`);
+  assert.ok(WAFFLE_SYSTEM_PROMPT_MAX > WAFFLE_SYSTEM_PROMPT.length, 'and it is above the standing persona it was sized around');
+
+  const serverSrc = fs.readFileSync('waffle-ai-server.js', 'utf8');
+  assert.match(serverSrc, /slice\(0, WAFFLE_SYSTEM_PROMPT_MAX\)/, 'the slice uses the constant, not a number of its own');
+  assert.ok(!serverSrc.includes('slice(0, 1500)'), 'and the old ceiling is gone');
 });
 
 test('the fence cleaning cannot be reached by a prompt injection that renames the markers', () => {

@@ -10,7 +10,10 @@ import { mountMusic } from './tools-music.js';
 import { mountVideo } from './tools-video.js';
 import { mountFidgets } from './tools-fidgets.js';
 import { mountGames } from './games.js';
-import { openWaffleAI, warmupWaffleAI, isWaffleAiLocked, WAFFLE_AI_LOCK_MESSAGE } from './waffle-ai.js';
+import {
+  openWaffleAI, warmupWaffleAI, isWaffleAiLocked, WAFFLE_AI_LOCK_MESSAGE,
+  byokSnapshot, byokSaveEntry, byokRemoveEntry, byokSelectModel, byokFetchModels, byokIdFor
+} from './waffle-ai.js';
 import { isBackupBuild } from './build-mode.js';
 import {
   traceToolMount, formatTelemetryLog, telemetryCount, clearTelemetry, subscribeTelemetry,
@@ -125,10 +128,11 @@ const CUPBOARD_THEME = {
 };
 
 // Backup-only surface (see `backupToolAdditions` and `backupCupboards` in
-// catalog.js). The public kitchen resolves to the identical eight cupboards and
-// the identical 120-tool array it always used; only backup.html asks for the
-// extras, which are either spliced in beside the tool each one is an upgrade of
-// or arrive as a cupboard of their own.
+// catalog.js). Both are empty as of 1.3.5 — the fifteen fidgets that used them
+// graduated into `cupboards` — so the public kitchen and the snapshot kitchen now
+// resolve to the identical nine-cupboard, 135-tool array, by identity and not
+// just by count. The flag stays read here rather than passed down, because the
+// moment something is staged again both paths have to keep answering separately.
 const BACKUP_BUILD = isBackupBuild();
 
 // Every door the kitchen can open, including the ones only this build has. Read
@@ -238,6 +242,8 @@ app.innerHTML = `
           </div>
           <div class="settings-sub-label">Chat AI Model</div>
           <div class="waffle-pill-grid" id="settings-ai-text-list"></div>
+          <div class="settings-sub-label">Your Own Key (BYOK)</div>
+          <div class="waffle-byok" id="settings-byok"></div>
           <div class="settings-sub-label">Image AI Model</div>
           <div class="waffle-pill-grid" id="settings-ai-image-list"></div>
           <div class="settings-sub-label">Fallback / Runtime Mode</div>
@@ -1093,6 +1099,260 @@ async function startPrecache(modelId) {
   }
 }
 
+
+/* ------------------------- bring your own key ------------------------- */
+
+/**
+ * Which provider's form is open, and the model name typed into the picker.
+ *
+ * Panel state rather than storage: a half-filled key is not something to persist,
+ * and a form that comes back filled in after a reload is a secret sitting in a
+ * text field nobody is looking at.
+ */
+let byokFormFor = '';
+let byokKeyVisible = false;
+
+/**
+ * The BYOK panel.
+ *
+ * Drawn as one function over a snapshot rather than as a set of incremental DOM
+ * edits, because everything in it changes together: saving a key changes which
+ * models can be picked, picking a model changes the line that says what is
+ * answering, and a failed fetch changes the note under the button that caused it.
+ */
+function renderByokPanel() {
+  const host = $('#settings-byok');
+  if (!host) return;
+  const snap = byokSnapshot();
+
+  const whenFetched = stamp => {
+    if (!stamp) return 'no model list yet';
+    const mins = Math.round((Date.now() - stamp) / 60000);
+    if (mins < 1) return 'list fetched just now';
+    if (mins < 60) return `list fetched ${mins} min ago`;
+    if (mins < 1440) return `list fetched ${Math.round(mins / 60)} h ago`;
+    return `list fetched ${Math.round(mins / 1440)} d ago`;
+  };
+
+  const row = e => {
+    const rowPreset = snap.providers.find(p => p.id === e.providerId);
+    return `
+      <div class="waffle-byok-row ${e.usable ? '' : 'is-incomplete'}">
+        <div class="waffle-byok-row-head">
+          <strong>${esc(e.nickname || e.label)}</strong>
+          ${e.nickname ? `<span class="waffle-byok-alias">(${esc(e.label)})</span>` : ''}
+          <code class="waffle-byok-key" title="Stored in this browser only">${esc(e.apiKeyMasked || 'no key saved')}</code>
+        </div>
+        <div class="waffle-byok-row-sub">
+          <code>${esc(e.baseUrl || 'no endpoint')}</code> · ${e.models.length} model${e.models.length === 1 ? '' : 's'} · ${esc(whenFetched(e.modelsFetchedAt))}
+        </div>
+        ${e.usable ? '' : '<p class="waffle-byok-warn">Incomplete — an endpoint and a key are both needed before this can answer.</p>'}
+        <div class="waffle-byok-btns">
+          <button type="button" class="gbtn gbtn-mini" data-byok-fetch="${esc(e.providerId)}" ${e.usable ? '' : 'disabled'} title="Ask this provider which models it serves">⟳ Fetch models</button>
+          <button type="button" class="gbtn gbtn-mini" data-byok-edit="${esc(e.providerId)}" title="Change the endpoint, the name, or the key">✎ Edit</button>
+          <button type="button" class="gbtn gbtn-mini waffle-byok-danger" data-byok-remove="${esc(e.providerId)}" title="Delete the key from this browser">🗑 Remove</button>
+        </div>
+        ${e.models.length ? `
+          <div class="waffle-byok-models">
+            ${e.models.map(m => {
+              const chipModelId = byokIdFor(e.providerId, m);
+              const isPicked = snap.selectedModel === chipModelId;
+              return `<button type="button" class="gbtn gbtn-chip waffle-byok-model ${isPicked ? 'selected' : ''}" data-byok-use="${esc(chipModelId)}" aria-pressed="${isPicked}" title="${isPicked ? 'This is what answers now' : 'Answer with this model'}">${esc(m)}</button>`;
+            }).join('')}
+          </div>` : ''}
+        <div class="waffle-byok-models waffle-byok-models-manual">
+          <input class="gfield-input" type="text" data-byok-model-typed="${esc(e.providerId)}" placeholder="or type a model name this provider serves" maxlength="120" aria-label="Model name for ${esc(e.label)}">
+          <button type="button" class="gbtn gbtn-mini" data-byok-use-typed="${esc(e.providerId)}">Use it</button>
+        </div>
+        ${rowPreset?.note ? `<p class="waffle-byok-note">${esc(rowPreset.note)}</p>` : ''}
+      </div>`;
+  };
+
+  const formFor = byokFormFor ? snap.providers.find(p => p.id === byokFormFor) : null;
+  const editing = formFor ? (snap.entries.find(e => e.providerId === formFor.id) || null) : null;
+  const notYetAdded = snap.providers.filter(p => !snap.entries.some(e => e.providerId === p.id));
+
+  host.innerHTML = `
+    <p class="waffle-byok-lede">
+      Waffle AI runs its own models on your device, and that stays the default: no
+      account, no key, no bill. This is the other door — paste a key for a provider
+      you already have and the same chat, the same CodeHub error helper and the same
+      writing tools ask that provider instead. It goes to the front of the fallback
+      chain, not in place of it, so if your key runs out or the host is down the
+      models on this device still answer behind it.
+    </p>
+    <p class="waffle-byok-honesty">
+      <strong>Where your key goes.</strong> Into this browser's storage, in plain
+      text, and from there only to the endpoint you name. Never to this project —
+      there is no server here to send it to, this is a static site. Clearing site
+      data removes it, and anybody else using this browser profile can read it, so
+      this is not the place for a key you cannot afford to rotate. It is never
+      written to a log or an error message, and there is deliberately no export: the
+      chat and agent files you can download hold no keys, because a JSON file on a
+      disk is where a key goes to leak.
+    </p>
+
+    <div class="waffle-byok-now">
+      ${snap.selected
+        ? `<span>Answering with <strong>${esc(snap.selected.label)}</strong>, on your key.</span>
+           <button type="button" class="gbtn gbtn-mini" data-byok-off title="Hand the kitchen back to its own models">Use this device's models</button>`
+        : `<span>Answering with <strong>${esc(snap.fallbackLabel)}</strong>, on this device.</span>`}
+    </div>
+
+    ${snap.entries.length ? `<div class="waffle-byok-rows">${snap.entries.map(row).join('')}</div>` : ''}
+
+    ${formFor ? `
+      <div class="waffle-byok-form">
+        <strong>${editing ? 'Edit' : 'Add'} ${esc(formFor.label)}</strong>
+        <label class="gfield">
+          <span class="gfield-label">Endpoint</span>
+          <span class="gfield-tray">
+            <input class="gfield-input" type="text" id="byok-base" value="${esc(editing?.baseUrl || formFor.baseUrl || '')}" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false">
+          </span>
+        </label>
+        <label class="gfield">
+          <span class="gfield-label">API key ${editing?.hasKey ? '<span class="waffle-byok-kept">(saved — leave blank to keep it)</span>' : ''}</span>
+          <span class="gfield-tray waffle-byok-keytray">
+            <input class="gfield-input" type="${byokKeyVisible ? 'text' : 'password'}" id="byok-key" placeholder="${editing?.hasKey ? '••••••••••••' : 'paste your key'}" autocomplete="off" spellcheck="false">
+            <button type="button" class="gbtn gbtn-mini" id="byok-show" title="${byokKeyVisible ? 'Hide it' : 'Show what you pasted'}">${byokKeyVisible ? '🙈' : '👁'}</button>
+          </span>
+        </label>
+        <label class="gfield">
+          <span class="gfield-label">A name for it <span class="waffle-byok-kept">(optional)</span></span>
+          <span class="gfield-tray">
+            <input class="gfield-input" type="text" id="byok-nick" value="${esc(editing?.nickname || '')}" placeholder="Work key" maxlength="40" autocomplete="off">
+          </span>
+        </label>
+        ${formFor.note ? `<p class="waffle-byok-note">${esc(formFor.note)}</p>` : ''}
+        ${formFor.home ? `<p class="waffle-byok-note">Keys come from <a href="${esc(formFor.home)}" target="_blank" rel="noopener noreferrer">${esc(formFor.home.replace(/^https?:\/\//, ''))}</a>.</p>` : ''}
+        <div class="waffle-byok-btns">
+          <button type="button" class="gbtn gbtn-primary gbtn-mini" id="byok-save">Save key</button>
+          <button type="button" class="gbtn gbtn-mini" id="byok-cancel">Cancel</button>
+        </div>
+        <p class="waffle-byok-reason" id="byok-reason" hidden></p>
+      </div>` : `
+      <div class="waffle-byok-add">
+        <span class="waffle-byok-add-label">Add a provider</span>
+        <div class="waffle-byok-btns">
+          ${notYetAdded.map(p => `<button type="button" class="gbtn gbtn-chip" data-byok-add="${esc(p.id)}" title="${esc(p.baseUrl || 'type the endpoint in')}">${esc(p.label)}</button>`).join('')}
+        </div>
+      </div>`}
+  `;
+
+  // --- wiring -------------------------------------------------------------
+  const say = (text, bad = true) => {
+    const el = host.querySelector('#byok-reason');
+    if (!el) { if (bad) alert(text); return; }
+    el.textContent = text;
+    el.hidden = !text;
+    el.classList.toggle('is-bad', bad);
+  };
+
+  host.querySelectorAll('[data-byok-add]').forEach(btn => {
+    btn.addEventListener('click', () => { byokFormFor = btn.dataset.byokAdd; byokKeyVisible = false; playPop(600); renderSettingsModal(); });
+  });
+  host.querySelectorAll('[data-byok-edit]').forEach(btn => {
+    btn.addEventListener('click', () => { byokFormFor = btn.dataset.byokEdit; byokKeyVisible = false; playPop(600); renderSettingsModal(); });
+  });
+  host.querySelector('#byok-cancel')?.addEventListener('click', () => { byokFormFor = ''; playPop(420); renderSettingsModal(); });
+  host.querySelector('#byok-show')?.addEventListener('click', () => {
+    // Showing a key you just pasted is a real need — a typo in a password field is
+    // invisible — and it is why this is a toggle rather than a plain text input.
+    //
+    // It flips the field in place instead of re-rendering the panel. Re-rendering
+    // rebuilds the form from what is saved, and a key typed into a form that has not
+    // been saved yet is not saved, so a re-render here threw away the thing the
+    // person was looking at. One attribute and one label is all this needs.
+    const keyField = host.querySelector('#byok-key');
+    if (!keyField) return;
+    byokKeyVisible = !byokKeyVisible;
+    const caret = keyField.selectionStart;
+    keyField.type = byokKeyVisible ? 'text' : 'password';
+    const eye = host.querySelector('#byok-show');
+    if (eye) {
+      eye.textContent = byokKeyVisible ? '🙈' : '👁';
+      eye.title = byokKeyVisible ? 'Hide it' : 'Show what you pasted';
+    }
+    keyField.focus();
+    if (caret !== null) { try { keyField.setSelectionRange(caret, caret); } catch { /* nothing to place */ } }
+  });
+
+  host.querySelector('#byok-save')?.addEventListener('click', () => {
+    const endpointDraft = host.querySelector('#byok-base')?.value ?? '';
+    const pastedKey = host.querySelector('#byok-key')?.value ?? '';
+    const nicknameDraft = host.querySelector('#byok-nick')?.value ?? '';
+    const result = byokSaveEntry({ providerId: byokFormFor, baseUrl: endpointDraft, apiKey: pastedKey, nickname: nicknameDraft });
+    if (!result.ok) { say(result.reason); playPop(300); return; }
+    byokFormFor = '';
+    byokKeyVisible = false;
+    playSparkle();
+    renderSettingsModal();
+  });
+
+  host.querySelectorAll('[data-byok-remove]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const whichProvider = btn.dataset.byokRemove;
+      const savedEntry = snap.entries.find(e => e.providerId === whichProvider);
+      const whoseKey = savedEntry?.nickname || savedEntry?.label || whichProvider;
+      const answeringWithIt = snap.selected && snap.selected.providerId === whichProvider;
+      if (!confirm(`Delete the ${whoseKey} key from this browser?${answeringWithIt ? ` ${snap.selected.label} is answering right now, so the models on this device take over.` : ''}`)) return;
+      const result = byokRemoveEntry(whichProvider);
+      if (!result.ok) { alert(result.reason); return; }
+      playPop(360);
+      renderSettingsModal();
+    });
+  });
+
+  host.querySelectorAll('[data-byok-use]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const result = byokSelectModel(btn.dataset.byokUse);
+      if (!result.ok) { alert(result.reason); return; }
+      playSparkle();
+      renderSettingsModal();
+    });
+  });
+
+  host.querySelector('[data-byok-off]')?.addEventListener('click', () => {
+    byokSelectModel('');
+    playPop(520);
+    renderSettingsModal();
+  });
+
+  host.querySelectorAll('[data-byok-use-typed]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const whichProvider = btn.dataset.byokUseTyped;
+      const typedField = host.querySelector(`[data-byok-model-typed="${whichProvider}"]`);
+      const typedModel = String(typedField?.value || '').trim();
+      if (!typedModel) { typedField?.focus(); return; }
+      const result = byokSelectModel(byokIdFor(whichProvider, typedModel));
+      if (!result.ok) { alert(result.reason); return; }
+      playSparkle();
+      renderSettingsModal();
+    });
+  });
+
+  host.querySelectorAll('[data-byok-fetch]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const whichProvider = btn.dataset.byokFetch;
+      // Held here rather than looked up again: the panel is replaced by the
+      // re-render below, so the button that was pressed is not the one in the DOM
+      // by the time the provider answers.
+      btn.disabled = true;
+      btn.textContent = '⟳ Asking…';
+      const result = await byokFetchModels(whichProvider);
+      if (!result.ok) {
+        alert(`${result.reason}${result.hint ? `\n\n${result.hint}` : ''}`);
+        btn.disabled = false;
+        btn.textContent = '⟳ Fetch models';
+        return;
+      }
+      if (result.reason) alert(result.reason);
+      playSparkle();
+      renderSettingsModal();
+    });
+  });
+}
+
 function renderSettingsModal() {
   syncSoundUI();
   const themeList = $('#settings-theme-list');
@@ -1147,6 +1407,8 @@ function renderSettingsModal() {
       });
     });
   }
+
+  renderByokPanel();
 
   const imgList = $('#settings-ai-image-list');
   if (imgList && isImageGenPaused()) {

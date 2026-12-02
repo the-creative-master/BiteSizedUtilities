@@ -1,0 +1,794 @@
+/**
+ * Bring your own key: talk to a provider you already pay, from this kitchen.
+ *
+ * Everything else in Waffle AI runs a model on the device that asked. That is the
+ * right default and it stays the default — no account, no key, no bill, and a
+ * 350M model that answers on a tablet with no signal. But it is also a ceiling:
+ * the biggest thing this kitchen can run is the biggest thing your device can
+ * hold, and a CPU-only phone is not holding a 70B.
+ *
+ * So this is the other door. Paste a key for a provider you already have, and the
+ * same chat, the same persona, the same CodeHub error helper and the same English
+ * tools all ask that provider instead. It is deliberately *not* a separate mode
+ * with its own UI: a BYOK answer is one more attempt at the front of the same
+ * fallback chain, so when your key runs out, is rate-limited, or the host is down,
+ * the browser engines still answer behind it. A key that stops working should cost
+ * you an answer from a bigger model, not the feature.
+ *
+ * ---------------------------------------------------------------------------
+ * What is preset, and what is not
+ * ---------------------------------------------------------------------------
+ *
+ * The presets below carry a **base URL and a wire format and nothing else**. No
+ * model names.
+ *
+ * That is a deliberate absence and it is worth explaining, because the obvious
+ * design is a list of models per provider. 1.2.1 shipped CodeHub's error helper
+ * pinned to a model whose weights had never been published, and the honest
+ * machinery around it — refuse to substitute, report the source, retry the chain —
+ * turned that into four releases of a feature that said nothing at all. The bug was
+ * not the machinery. It was a name written down from memory and shipped as fact.
+ *
+ * Provider model lineups change monthly and I cannot check any of them from here,
+ * so the list is fetched from the provider instead: `GET {base}/models`, which
+ * every OpenAI-compatible host answers and Anthropic answers too. A model that
+ * does not appear can still be typed in by hand. What ships is therefore only the
+ * part that is stable enough to be worth hardcoding — where the endpoint is, and
+ * which of two request shapes it speaks — and both of those are editable, because
+ * a preset is a starting point and not a claim.
+ *
+ * ---------------------------------------------------------------------------
+ * Where the key goes
+ * ---------------------------------------------------------------------------
+ *
+ * Into `localStorage`, in this browser, in plain text. There is no server here to
+ * hold it: this is a static site. That is a real limitation and it is stated in
+ * the UI rather than buried in a comment, along with the two things that follow
+ * from it — clearing site data removes the key, and anybody else using this
+ * browser profile can read it.
+ *
+ * What is guaranteed instead is where it does *not* go. It is never uploaded to
+ * this project, never written to the telemetry log, never put in an error message,
+ * and there is no export: the chat and agent files you can download hold no keys,
+ * because a JSON file on a disk is where a key goes to leak. `redactSecrets`
+ * scrubs anything that reaches a screen or a log, and a test holds it to that.
+ *
+ * DOM-free and Node-free, like `waffle-persona.js` and `waffle-agents.js` beside
+ * it, so every rule here is run rather than read.
+ */
+
+/** Where the config lives. Versioned in the key, not in the value. */
+export const BYOK_LS_KEY = 'waffle-ai-byok-v1';
+
+/**
+ * The two request shapes this speaks.
+ *
+ * One is enough for almost everything — OpenAI's `/chat/completions` shape has
+ * become the wire format the rest of the industry agreed on, which is why a
+ * provider list this long needs only two entries. Anthropic is the exception worth
+ * carrying: it is a major provider, its shape is different in three places at once
+ * (a system field instead of a system message, `x-api-key` instead of a bearer
+ * token, and a version header it will not answer without), and asking somebody to
+ * find an OpenAI-compatible proxy for it is asking them to add a third party to a
+ * conversation that already has two.
+ */
+export const BYOK_WIRE_OPENAI = 'openai';
+export const BYOK_WIRE_ANTHROPIC = 'anthropic';
+
+/**
+ * The presets. A base URL, a wire format, and a homepage to check both against.
+ *
+ * `local` marks the ones on this device: they are the only hosts allowed to be
+ * reached over plain http, because `http://localhost` is not a network and
+ * `http://anything-else` is a key sent in the clear.
+ */
+export const BYOK_PROVIDERS = [
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.openai.com/v1',
+    home: 'https://platform.openai.com',
+    note: 'The endpoint the rest of the industry copied, so this is the shape everything else here is checked against.'
+  },
+  {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://openrouter.ai/api/v1',
+    home: 'https://openrouter.ai',
+    note: 'One key for a great many providers, and it lists every model it can reach — which makes it the best place to see what a BYOK picker can hold.'
+  },
+  {
+    id: 'groq',
+    label: 'Groq',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.groq.com/openai/v1',
+    home: 'https://console.groq.com',
+    note: 'Fast enough that a stream arrives quicker than you can read it, which is a different experience from this kitchen\'s own models.'
+  },
+  {
+    id: 'anthropic',
+    label: 'Anthropic',
+    wire: BYOK_WIRE_ANTHROPIC,
+    baseUrl: 'https://api.anthropic.com/v1',
+    home: 'https://console.anthropic.com',
+    note: 'The other wire format. Called straight from a browser it needs the direct-access header, which this sends.'
+  },
+  {
+    id: 'google',
+    label: 'Google Gemini',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    home: 'https://aistudio.google.com',
+    note: 'Gemini has its own API shape and also an OpenAI-compatible one. This is the compatible one, so it needs no special case here.'
+  },
+  {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.deepseek.com/v1',
+    home: 'https://platform.deepseek.com'
+  },
+  {
+    id: 'mistral',
+    label: 'Mistral',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.mistral.ai/v1',
+    home: 'https://console.mistral.ai'
+  },
+  {
+    id: 'together',
+    label: 'Together AI',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.together.xyz/v1',
+    home: 'https://api.together.xyz'
+  },
+  {
+    id: 'fireworks',
+    label: 'Fireworks',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.fireworks.ai/inference/v1',
+    home: 'https://fireworks.ai'
+  },
+  {
+    id: 'cerebras',
+    label: 'Cerebras',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.cerebras.ai/v1',
+    home: 'https://cloud.cerebras.ai'
+  },
+  {
+    id: 'xai',
+    label: 'xAI',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.x.ai/v1',
+    home: 'https://console.x.ai'
+  },
+  {
+    id: 'ollama',
+    label: 'Ollama on this device',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'http://localhost:11434/v1',
+    home: 'https://ollama.com',
+    local: true,
+    note: 'For a model too big for the browser but not for the machine — a 70B on a desktop, answering a phone on the same desk.'
+  },
+  {
+    id: 'lmstudio',
+    label: 'LM Studio on this device',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'http://localhost:1234/v1',
+    home: 'https://lmstudio.ai',
+    local: true
+  },
+  {
+    id: 'llamacpp',
+    label: 'llama.cpp server on this device',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'http://localhost:8080/v1',
+    home: 'https://github.com/ggml-org/llama.cpp',
+    local: true,
+    note: 'The same server this kitchen can already talk to when something is hosting it. Here you are the host.'
+  },
+  {
+    id: 'custom',
+    label: 'Any OpenAI-compatible endpoint',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: '',
+    home: '',
+    custom: true,
+    note: 'A proxy, a company gateway, a box under your desk. Anything that answers POST {base}/chat/completions.'
+  }
+];
+
+/** A preset by id, or null. Never a guess: an unknown provider is nobody. */
+export function byokProvider(id) {
+  return BYOK_PROVIDERS.find(p => p.id === id) || null;
+}
+
+/**
+ * What a remote model is allowed to write.
+ *
+ * The browser models are capped at 560–680 tokens because a 350M model on a
+ * CPU-only tablet has a device budget and a reader's patience. A model on somebody
+ * else's hardware has neither constraint, and telling a 70B to stop at 560 tokens
+ * because a 350M needed that is leaving the answer short for no reason at all.
+ */
+export const BYOK_MAX_TOKENS = 1400;
+
+export const BYOK_MODEL_MAX = 120;
+export const BYOK_KEY_MAX = 400;
+export const BYOK_MODELS_KEPT = 40;
+
+/* ------------------------------------------------------------------ *
+ * Validation
+ * ------------------------------------------------------------------ */
+
+/**
+ * Whether a base URL may be used, and if not, the sentence that says why.
+ *
+ * https anywhere, and http only for a host on this device. The rule is about where
+ * a key travels: `http://localhost` never leaves the machine, while
+ * `http://anything-else` puts a bearer token on a network in the clear, and the
+ * person who typed it will not be told that by anybody else.
+ *
+ * Returns `{ ok, url, reason }` rather than throwing, because every one of these
+ * is something a form has to show next to the field it came from.
+ */
+export function checkBaseUrl(value, { allowLocalHttp = true } = {}) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return { ok: false, url: '', reason: 'That endpoint is empty.' };
+  let parsed;
+  try { parsed = new URL(raw); } catch {
+    return { ok: false, url: '', reason: 'That is not a URL. It needs to start with https:// (or http:// for a server on this device).' };
+  }
+  const host = parsed.hostname.toLowerCase();
+  const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || host.endsWith('.localhost');
+  if (parsed.protocol !== 'https:' && !(allowLocalHttp && isLocal && parsed.protocol === 'http:')) {
+    return {
+      ok: false,
+      url: '',
+      reason: isLocal
+        ? 'A server on this device can be reached over http://, but nothing else can: your key would cross a network in the clear.'
+        : 'That endpoint is not https. Your key would be sent in the clear, so it is refused.'
+    };
+  }
+  // A URL with a password in it is a key in a place nobody expects to find one,
+  // and it would land in every log line that prints the host.
+  if (parsed.username || parsed.password) {
+    return { ok: false, url: '', reason: 'That URL has a username or password embedded in it. Put the key in the key field, where it is treated as one.' };
+  }
+  // Trailing slash stripped so `${base}/chat/completions` cannot produce `//chat`.
+  const url = parsed.toString().replace(/\/+$/, '');
+  return { ok: true, url, reason: '' };
+}
+
+/**
+ * A key is kept if it looks like one and is not obviously something else.
+ *
+ * Deliberately loose about *shape*: every provider invents its own prefix and
+ * length, and a validator that guessed at them would refuse real keys — which is
+ * the same class of mistake as inventing a model name, only more annoying. What it
+ * does refuse is the things that are never a key: a URL, a sentence with spaces in
+ * it, a placeholder somebody left in the field, and anything long enough to be a
+ * paste of the wrong clipboard.
+ */
+export function checkApiKey(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return { ok: false, key: '', reason: 'That key is empty.' };
+  if (raw.length > BYOK_KEY_MAX) return { ok: false, key: '', reason: `That is ${raw.length} characters. A key is not that long — this looks like the wrong thing was pasted.` };
+  if (/\s/.test(raw)) return { ok: false, key: '', reason: 'That has a space in it, so it is a sentence rather than a key.' };
+  if (/^https?:\/\//i.test(raw)) return { ok: false, key: '', reason: 'That is a URL. It goes in the endpoint field; the key goes here.' };
+  if (/^(your[-_ ]?|paste[-_ ]?|xxx+|sk-xxx+|<.*>|\.\.\.)/i.test(raw)) {
+    return { ok: false, key: '', reason: 'That still looks like the placeholder. Paste the real key from your provider.' };
+  }
+  if (raw.length < 8) return { ok: false, key: '', reason: 'That is too short to be a key.' };
+  return { ok: true, key: raw, reason: '' };
+}
+
+/**
+ * Everything but the ends of a key, for the one place a key is shown: the row that
+ * says which provider is connected.
+ *
+ * Four characters at each end is enough to recognise a key you have in two places
+ * and not enough to reconstruct one. A screenshot of this screen, a shared
+ * browser, and a screen-reader user reading the row aloud are all reasons the
+ * middle does not exist.
+ */
+export function maskApiKey(key) {
+  const raw = String(key ?? '');
+  if (!raw) return '';
+  if (raw.length <= 8) return '•'.repeat(raw.length);
+  return `${raw.slice(0, 4)}${'•'.repeat(Math.min(12, raw.length - 8))}${raw.slice(-4)}`;
+}
+
+/**
+ * The shapes a secret arrives in, so that none of them reach a screen or a log.
+ *
+ * Applied to error text rather than to the fields we control, because the field we
+ * do not control is the interesting one: a provider that echoes the Authorization
+ * header back in a 401 body is not hypothetical, and this kitchen prints provider
+ * error messages verbatim, on purpose, because "it said 401" is more useful than
+ * "it failed".
+ */
+const SECRET_PATTERNS = [
+  /(bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi,
+  /(x-api-key["']?\s*[:=]\s*["']?)[A-Za-z0-9._~+/=-]{8,}/gi,
+  /(api[-_]?key["']?\s*[:=]\s*["']?)[A-Za-z0-9._~+/=-]{8,}/gi,
+  /\bsk-[A-Za-z0-9._~+/=-]{16,}\b/g,
+  /\bsk-or-v1-[A-Za-z0-9._~+/=-]{16,}\b/g,
+  /\bgsk_[A-Za-z0-9]{16,}\b/g
+];
+
+/** Take anything that looks like a key out of a string that is about to be shown. */
+export function redactSecrets(text, knownKeys = []) {
+  let out = String(text ?? '');
+  for (const pattern of SECRET_PATTERNS) {
+    out = out.replace(pattern, (...args) => {
+      // Only a string here is a captured prefix. A pattern with no group hands
+      // this callback the match offset instead, and an offset is truthy.
+      const head = typeof args[1] === 'string' ? args[1] : '';
+      return head ? `${head}[redacted]` : '[redacted key]';
+    });
+  }
+  // And the keys we actually hold, whatever shape they are. A provider prefix this
+  // list has never seen is still a key, and this is the branch that catches it.
+  for (const key of knownKeys) {
+    const raw = String(key || '');
+    if (raw.length >= 8) out = out.split(raw).join('[redacted key]');
+  }
+  return out;
+}
+
+/**
+ * What a model is called once it is on the menu.
+ *
+ * Namespaced, so a BYOK model can never collide with a browser one and so the two
+ * can be told apart from the id alone — which matters because the browser half of
+ * this kitchen decides what to do from an id in about six places.
+ */
+export function byokModelId(providerId, model) {
+  return `byok:${providerId}:${String(model ?? '').trim()}`;
+}
+
+export function isByokModelId(id) {
+  return typeof id === 'string' && id.startsWith('byok:');
+}
+
+/**
+ * Reads a model id back apart.
+ *
+ * Split three ways on purpose rather than on the first two colons: a model name can
+ * contain a colon (`provider:model` is a tag convention on the local servers), so
+ * everything after the second colon is the model, intact.
+ */
+export function parseByokModelId(id) {
+  if (!isByokModelId(id)) return null;
+  const rest = id.slice('byok:'.length);
+  const cut = rest.indexOf(':');
+  if (cut < 1) return null;
+  const providerId = rest.slice(0, cut);
+  const model = rest.slice(cut + 1);
+  if (!model) return null;
+  return { providerId, model, id };
+}
+
+/* ------------------------------------------------------------------ *
+ * The stored config
+ * ------------------------------------------------------------------ */
+
+function trimModelList(list) {
+  const seen = new Set();
+  const out = [];
+  for (const entry of Array.isArray(list) ? list : []) {
+    const id = String(entry ?? '').trim().slice(0, BYOK_MODEL_MAX);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= BYOK_MODELS_KEPT) break;
+  }
+  return out;
+}
+
+/**
+ * One provider's saved config, from whatever was handed in.
+ *
+ * The key is validated rather than trusted and is stored only when it passes, so a
+ * half-filled form cannot leave a provider that looks connected and is not. Note
+ * what is *not* here: no model names, because those belong to the provider.
+ */
+export function sanitizeByokEntry(input, { now = Date.now() } = {}) {
+  const src = input && typeof input === 'object' ? input : {};
+  const preset = byokProvider(String(src.providerId ?? ''));
+  const urlCheck = checkBaseUrl(src.baseUrl ?? preset?.baseUrl ?? '');
+  const keyCheck = checkApiKey(src.apiKey);
+  return {
+    // An unknown provider id is refused rather than kept: it would render as a row
+    // with no label, no homepage and no wire format, which is a provider that
+    // cannot be used and cannot be explained.
+    providerId: preset ? preset.id : '',
+    baseUrl: urlCheck.ok ? urlCheck.url : '',
+    apiKey: keyCheck.ok ? keyCheck.key : '',
+    /** A label of your own, for two keys to the same provider. Never required. */
+    nickname: String(src.nickname ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 40),
+    /** The models this provider listed, cached so the picker is not empty offline. */
+    models: trimModelList(src.models),
+    modelsFetchedAt: Number(src.modelsFetchedAt) || 0,
+    enabled: src.enabled !== false && Boolean(preset) && urlCheck.ok && keyCheck.ok,
+    updatedAt: Number(src.updatedAt) || now
+  };
+}
+
+/** True when an entry can actually be used: a provider, an endpoint and a key. */
+export function entryIsUsable(entry) {
+  return Boolean(entry && entry.providerId && entry.baseUrl && entry.apiKey && entry.enabled !== false);
+}
+
+export function emptyByokConfig() {
+  return { version: 1, entries: [], selectedModel: '' };
+}
+
+/**
+ * The whole config, from whatever localStorage is holding.
+ *
+ * Tolerant on read and strict on write, because the read has to survive a file
+ * somebody hand-edited, an older version, and a browser that hands back junk — and
+ * a config that fails to parse must produce "no keys" rather than a crash in the
+ * settings panel, which is the one place you would go to fix it.
+ */
+export function parseByokConfig(text) {
+  const blank = emptyByokConfig();
+  if (typeof text !== 'string' || !text.trim()) return blank;
+  let doc;
+  try { doc = JSON.parse(text); } catch { return blank; }
+  if (!doc || typeof doc !== 'object') return blank;
+  const entries = (Array.isArray(doc.entries) ? doc.entries : [])
+    .map(e => sanitizeByokEntry(e))
+    .filter(e => e.providerId)
+    // Two rows for one provider is a configuration that cannot be selected
+    // between, so the newest one wins and the other is dropped on read.
+    .filter((e, i, all) => all.findIndex(x => x.providerId === e.providerId) === i)
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const selected = typeof doc.selectedModel === 'string' ? doc.selectedModel.trim() : '';
+  return { version: 1, entries, selectedModel: isByokModelId(selected) ? selected : '' };
+}
+
+export function loadByok(storage = globalThis.localStorage) {
+  try { return parseByokConfig(storage?.getItem?.(BYOK_LS_KEY)); } catch { return emptyByokConfig(); }
+}
+
+/**
+ * Writes the config. Returns what was written, or null if the browser refused.
+ *
+ * A refusal is reported rather than swallowed, because the alternative is a form
+ * that says "saved" over a key that is not there — which is the same failure this
+ * release is apologising for elsewhere, in a different colour.
+ */
+export function saveByok(config, storage = globalThis.localStorage) {
+  const clean = parseByokConfig(JSON.stringify(config ?? emptyByokConfig()));
+  const text = JSON.stringify(clean);
+  try {
+    if (typeof storage?.setItem !== 'function') return null;
+    storage.setItem(BYOK_LS_KEY, text);
+    // Read it back. A private window, a full quota, or a shim that swallows writes
+    // all accept the call and keep nothing, and the alternative to checking is a
+    // form that says "saved" over a key that is not there — the same failure this
+    // release apologises for elsewhere, wearing a different face.
+    return storage.getItem?.(BYOK_LS_KEY) === text ? clean : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Puts one entry into a config, replacing any older one for the same provider. */
+export function withEntry(config, entry) {
+  const clean = sanitizeByokEntry(entry);
+  if (!clean.providerId) return config;
+  const entries = (config?.entries || []).filter(e => e.providerId !== clean.providerId);
+  entries.unshift(clean);
+  return { ...(config || emptyByokConfig()), version: 1, entries };
+}
+
+/** Takes a provider out, and un-selects its model if that was the one in use. */
+export function withoutEntry(config, providerId) {
+  const entries = (config?.entries || []).filter(e => e.providerId !== providerId);
+  const selected = parseByokModelId(config?.selectedModel);
+  return {
+    ...(config || emptyByokConfig()),
+    version: 1,
+    entries,
+    selectedModel: selected && selected.providerId === providerId ? '' : (config?.selectedModel || '')
+  };
+}
+
+/** All the keys currently held, for `redactSecrets`. Never for anything else. */
+export function heldKeys(config) {
+  return (config?.entries || []).map(e => e.apiKey).filter(Boolean);
+}
+
+/**
+ * The entry a model id points at, and the model name inside it.
+ *
+ * The one place selection is resolved, so "which key am I about to use" has one
+ * answer rather than one per call site.
+ */
+export function resolveByokSelection(config, modelId = config?.selectedModel) {
+  const parsed = parseByokModelId(modelId);
+  if (!parsed) return null;
+  const entry = (config?.entries || []).find(e => e.providerId === parsed.providerId);
+  if (!entryIsUsable(entry)) return null;
+  const preset = byokProvider(entry.providerId);
+  if (!preset) return null;
+  return {
+    provider: preset,
+    entry,
+    model: parsed.model,
+    id: parsed.id,
+    label: `${entry.nickname || preset.label} · ${parsed.model}`
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * The wire
+ * ------------------------------------------------------------------ */
+
+/**
+ * Reads a `text/event-stream` body and hands back each `data:` payload.
+ *
+ * Shared by both wire formats, because the framing is identical and only the JSON
+ * inside it differs. The details that are easy to get wrong and are handled here:
+ * events split across chunk boundaries, a `\r\n` line ending, several `data:`
+ * lines belonging to one event, and comment lines that start with `:` — which is
+ * how a provider keeps a connection warm, and which a naive reader parses as JSON
+ * and then fails on.
+ */
+export async function* readSseData(body, signal) {
+  if (!body) return;
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    for (;;) {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      // Split on a blank line, which is the event boundary, and keep the tail:
+      // it is the beginning of an event that has not finished arriving.
+      let cut;
+      while ((cut = buffer.search(/\r?\n\r?\n/)) >= 0) {
+        const rawEvent = buffer.slice(0, cut);
+        buffer = buffer.slice(cut).replace(/^\r?\n\r?\n/, '');
+        const data = rawEvent
+          .split(/\r?\n/)
+          .filter(line => line.startsWith('data:'))
+          .map(line => line.slice(5).replace(/^ /, ''))
+          .join('\n');
+        if (data) yield data;
+      }
+    }
+    const tail = buffer.split(/\r?\n/)
+      .filter(line => line.startsWith('data:'))
+      .map(line => line.slice(5).replace(/^ /, ''))
+      .join('\n');
+    if (tail) yield tail;
+  } finally {
+    try { reader.releaseLock(); } catch { /* already released */ }
+  }
+}
+
+/** The `[DONE]` sentinel, and any payload that is not JSON. */
+function parseChunk(data) {
+  const text = String(data ?? '').trim();
+  if (!text || text === '[DONE]') return null;
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+/**
+ * A provider's own words about why it said no, read out of the response rather
+ * than thrown away.
+ *
+ * Both shapes nest the message and both are tried, because the useful half of a
+ * 401 is the sentence that says whether the key is wrong, expired, or unpaid — and
+ * a bare "401" makes somebody check all three.
+ */
+export function describeHttpError(status, body) {
+  const text = String(body ?? '').slice(0, 600);
+  let parsed = null;
+  try { parsed = JSON.parse(text); } catch { /* not JSON; the raw text is the message */ }
+  const message = parsed?.error?.message || parsed?.error || parsed?.message || '';
+  const detail = String(message || text).trim();
+  const headline = status === 401
+    ? 'That key was refused (401).'
+    : status === 403
+      ? 'That key is not allowed to do this (403).'
+      : status === 404
+        ? 'Nothing answers at that endpoint (404). Check the base URL — most providers want the path to end in /v1.'
+        : status === 429
+          ? 'That provider is rate-limiting this key (429).'
+          : `The provider answered ${status}.`;
+  // Redacted here rather than at the call site: this is the function that turns a
+  // provider's body into something a person reads, and a body is exactly where an
+  // echoed Authorization header would turn up.
+  const said = redactSecrets(detail).slice(0, 300);
+  return said ? `${headline} It said: ${said}` : headline;
+}
+
+/**
+ * Asks a provider which models it serves.
+ *
+ * This is the reason no model name is hardcoded anywhere in this file. Both wire
+ * formats answer `GET {base}/models` with `{ data: [{ id }] }`, and a provider that
+ * does not is handled by typing the model in by hand.
+ */
+export async function listByokModels({ baseUrl, apiKey, wire = BYOK_WIRE_OPENAI, signal, fetchImpl = fetch } = {}) {
+  const url = checkBaseUrl(baseUrl);
+  if (!url.ok) throw new Error(url.reason);
+  const key = checkApiKey(apiKey);
+  if (!key.ok) throw new Error(key.reason);
+  const headers = wire === BYOK_WIRE_ANTHROPIC
+    ? { 'x-api-key': key.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }
+    : { Authorization: `Bearer ${key.key}` };
+  const res = await fetchImpl(`${url.url}/models`, { headers, signal });
+  if (!res?.ok) throw new Error(describeHttpError(res?.status ?? 0, await res?.text?.().catch(() => '')));
+  const doc = await res.json().catch(() => null);
+  const rows = Array.isArray(doc?.data) ? doc.data : Array.isArray(doc?.models) ? doc.models : [];
+  const ids = trimModelList(rows.map(r => (typeof r === 'string' ? r : r?.id)).filter(Boolean));
+  if (!ids.length) throw new Error('That provider answered, but listed no models. Type the model name in by hand.');
+  return ids;
+}
+
+/**
+ * Streams one answer from a provider.
+ *
+ * Calls `onToken(chunk, everythingSoFar)` as text arrives and returns the whole
+ * thing, which is the contract every other engine in this kitchen already keeps —
+ * so a BYOK answer goes through the same markdown rendering, the same scaffolding
+ * cleanup, the same watchdog and the same failure reporting as a local one, and
+ * nothing downstream has to know which it got.
+ */
+export async function streamByokChat({
+  baseUrl, apiKey, model, wire = BYOK_WIRE_OPENAI,
+  messages = [], systemPrompt, maxTokens = 800, temperature = 0.7,
+  signal, onStatus, onToken, fetchImpl = fetch
+} = {}) {
+  const url = checkBaseUrl(baseUrl);
+  if (!url.ok) throw new Error(url.reason);
+  const key = checkApiKey(apiKey);
+  if (!key.ok) throw new Error(key.reason);
+  const modelId = String(model ?? '').trim().slice(0, BYOK_MODEL_MAX);
+  if (!modelId) throw new Error('No model was named. Pick one from the list, or type the name in.');
+
+  const turns = (Array.isArray(messages) ? messages : [])
+    .filter(m => m && typeof m.content === 'string' && m.content.trim())
+    .map(m => ({ role: m.role === 'assistant' ? 'assistant' : m.role === 'system' ? 'system' : 'user', content: m.content }));
+  if (!turns.length) throw new Error('There was nothing to send.');
+
+  const isAnthropic = wire === BYOK_WIRE_ANTHROPIC;
+  let endpoint;
+  let headers;
+  let body;
+  if (isAnthropic) {
+    // Anthropic takes the system prompt as its own field, not as a message, and
+    // refuses a request whose first turn is not from the user.
+    endpoint = `${url.url}/messages`;
+    headers = {
+      'content-type': 'application/json',
+      'x-api-key': key.key,
+      'anthropic-version': '2023-06-01',
+      // Required for a browser to call Anthropic directly at all. The header says
+      // as much in its own name, and the alternative is asking somebody to put a
+      // proxy between this page and their own key.
+      'anthropic-dangerous-direct-browser-access': 'true'
+    };
+    const systemTurns = turns.filter(t => t.role === 'system').map(t => t.content);
+    const system = [systemPrompt, ...systemTurns].filter(s => typeof s === 'string' && s.trim()).join('\n\n');
+    body = {
+      model: modelId,
+      max_tokens: Math.max(1, Math.min(8192, Math.round(maxTokens) || 800)),
+      temperature: Number.isFinite(temperature) ? temperature : 0.7,
+      stream: true,
+      ...(system ? { system } : {}),
+      messages: turns.filter(t => t.role !== 'system').map(t => ({ role: t.role === 'assistant' ? 'assistant' : 'user', content: t.content }))
+    };
+  } else {
+    endpoint = `${url.url}/chat/completions`;
+    headers = { 'content-type': 'application/json', Authorization: `Bearer ${key.key}` };
+    body = {
+      model: modelId,
+      stream: true,
+      max_tokens: Math.max(1, Math.min(32768, Math.round(maxTokens) || 800)),
+      temperature: Number.isFinite(temperature) ? temperature : 0.7,
+      messages: [
+        ...(typeof systemPrompt === 'string' && systemPrompt.trim() ? [{ role: 'system', content: systemPrompt }] : []),
+        ...turns
+      ]
+    };
+  }
+
+  onStatus?.({ state: 'loading', detail: `Asking ${modelId}…` });
+  const res = await fetchImpl(endpoint, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+    signal
+  });
+  if (!res?.ok) {
+    const said = await res?.text?.().catch(() => '');
+    throw new Error(redactSecrets(describeHttpError(res?.status ?? 0, said), [key.key]));
+  }
+  if (!res.body) {
+    // No stream to read. Some proxies buffer the whole answer and hand it back with
+    // no body, which is still an answer, so it is read rather than reported broken.
+    const doc = await res.json().catch(() => null);
+    const whole = isAnthropic
+      ? (doc?.content || []).map(c => c?.text || '').join('')
+      : doc?.choices?.[0]?.message?.content || '';
+    if (!whole) throw new Error('The provider answered with nothing readable in it.');
+    onToken?.(whole, whole);
+    return whole;
+  }
+
+  let full = '';
+  let sawAny = false;
+  for await (const data of readSseData(res.body, signal)) {
+    const chunk = parseChunk(data);
+    if (!chunk) continue;
+    sawAny = true;
+    // A provider can decline mid-stream — a content filter, a budget, a context
+    // window — and it says so in a field of its own. Surfacing that beats an
+    // answer that quietly stops halfway through a sentence.
+    const refusal = isAnthropic
+      ? null
+      : chunk.choices?.[0]?.delta?.refusal || chunk.choices?.[0]?.message?.refusal;
+    if (refusal) throw new Error(redactSecrets(`The provider declined to answer: ${refusal}`, [key.key]));
+    const piece = isAnthropic
+      ? (chunk.type === 'content_block_delta' ? chunk.delta?.text || '' : '')
+      : chunk.choices?.[0]?.delta?.content ?? chunk.choices?.[0]?.message?.content ?? '';
+    if (piece) {
+      full += piece;
+      onToken?.(piece, full);
+    }
+    if (isAnthropic && chunk.type === 'error') {
+      throw new Error(redactSecrets(`The provider stopped mid-answer: ${chunk.error?.message || 'unknown reason'}`, [key.key]));
+    }
+  }
+  if (!full) {
+    throw new Error(sawAny
+      ? 'The provider streamed something, but no text came with it — a reasoning-only model will do that, and this kitchen has nowhere to put the reasoning.'
+      : 'The provider closed the stream without sending anything.');
+  }
+  return full;
+}
+
+/**
+ * Turns one provider error into the reason a person can act on.
+ *
+ * The fallback chain already classifies its own failures, and this is the one class
+ * it cannot see: a key that is wrong, out of credit, or pointed at the wrong host.
+ * Each of those is a different thing to do next, and "Failed to fetch" is all three
+ * of them at once.
+ */
+export function classifyByokFailure(message) {
+  const text = String(message ?? '');
+  if (/\(401\)|invalid.{0,20}(api )?key|incorrect api key|unauthoriz/i.test(text)) {
+    return { kind: 'auth', hint: 'Check the key against your provider\'s dashboard. A key that was rotated still looks like a key.' };
+  }
+  if (/\(403\)|not allowed|permission|region/i.test(text)) {
+    return { kind: 'forbidden', hint: 'That key is not permitted to call this endpoint — a spend limit, a region block, or a model your account cannot reach.' };
+  }
+  if (/\(404\)|not found|no such model|does not exist/i.test(text)) {
+    return { kind: 'missing', hint: 'Either the base URL is wrong — most providers want it to end in /v1 — or that model name is not one this provider serves. Re-fetch the list.' };
+  }
+  if (/\b429\b|rate.?limit|quota|insufficient.{0,20}(credit|balance)|billing/i.test(text)) {
+    return { kind: 'quota', hint: 'That provider is rate-limiting or out of credit on this key. The browser models below will still answer.' };
+  }
+  if (/failed to fetch|networkerror|load failed|err_name_not_resolved|offline/i.test(text)) {
+    return { kind: 'network', hint: 'The provider could not be reached at all. A local server needs to be running; a remote one needs this device to be online, and the host has to allow a browser to call it.' };
+  }
+  if (/declined|content.{0,12}(filter|policy)/i.test(text)) {
+    return { kind: 'refused', hint: 'The provider declined the request under its own content policy. Nothing here can override that.' };
+  }
+  return { kind: 'unknown', hint: 'The provider did not say why. Its own message is above.' };
+}

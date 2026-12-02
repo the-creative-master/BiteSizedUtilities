@@ -264,20 +264,51 @@ export const TEXT_MODELS = [
     desc: 'Falcon 3 1B in-browser, 3–6 bit (~460 MB at Q3_K_L) — GGUF only, no ONNX route'
   },
   {
-    id: 'granite-code-0.5b',
-    label: 'Granite Code 0.5B',
-    badge: 'Code diagnostics · arriving later',
+    id: 'granite-4.0-h-350m',
+    label: 'Granite 4.0 H-350M',
+    badge: 'Code diagnostics · Q4_K_M / 213 MB',
     kind: 'browser',
-    // Reserved, not shipped. CodeHub's AI Error Helper is pinned to this model
-    // and to nothing else, and IBM's Granite weights are not in the kitchen yet.
-    // There is deliberately no repo here to guess at: an invented hfGgufRepo
-    // would fail as a 404 from Hugging Face and read as a broken model rather
-    // than a model that has not arrived. `arrivesIn` is what the helper reads to
-    // say so plainly. When Granite lands, fill in hfGgufRepo / hfGgufQuant /
-    // ggufQuants / ggufMB, delete arrivesIn, and nothing else has to change.
-    arrivesIn: 'a later update',
-    ggufFile: 'granite-code-0.5b.gguf',
-    desc: 'Reserved for CodeHub code diagnostics — Granite models arrive in a later update'
+    evidence: 'repo',
+    sizeSource: 'measured',
+    // The model CodeHub's diagnostics were always meant to run on, and the reason
+    // this entry used to say "arriving later": 1.2.1 pinned the helper to
+    // "Granite Code 0.5B", which IBM never shipped. Granite 4.0 is the line that
+    // actually arrived (October 2025), and H-350M is its smallest member that can
+    // read code — IBM's own card lists "Code related tasks" and Fill-In-the-Middle
+    // completion among its capabilities, at HumanEval pass@1 38 and MBPP 49.
+    //
+    // GGUF-only, like falcon3-1b, and for a sharper reason than "no ONNX build
+    // exists". One does: onnx-community/granite-4.0-h-350m-ONNX. But it publishes
+    // a single merged onnx/model_q4.onnx, while this kitchen asks transformers.js
+    // for the split pair {embed_tokens, decoder_model_merged} — so pointing hfId
+    // at it would fail on every device that tried the ONNX steps first, which is
+    // the falcon3 mistake in a new costume. Notice that onnx-community tagged the
+    // *dense* Granite 4.0 builds "-ONNX-web" and transformers.js, and did not tag
+    // this hybrid one either way.
+    //
+    // The GGUF route is not a guess, it is checked: `strings` over the vendored
+    // wllama WASM shows /source/llama.cpp/src/models/granite-hybrid.cpp compiled
+    // in, the `granitehybrid` arch registered, and mamba-base.cpp beside it. That
+    // last one matters more than it looks. This model is a hybrid — 28 of its 32
+    // layers are Mamba and only 4 are attention, counted off `layer_types` in IBM's
+    // config.json rather than from a family description — so decoding costs roughly
+    // nothing per token compared with a dense transformer, and there is no KV
+    // cache growing over a long error log. On the CPU-only tablet that the 700 MB
+    // model was too heavy for, that is the difference between a diagnosis and a
+    // progress bar.
+    hfGgufRepo: 'ibm-granite/granite-4.0-h-350m-GGUF',
+    hfGgufQuant: 'Q4_K_M',
+    ggufQuants: ['Q3_K_M', 'Q4_K_M', 'Q5_K_M', 'Q6_K'],
+    ggufFile: 'granite-4.0-h-350m.gguf',
+    // Read off IBM's own repository tree, not worked out from a parameter count:
+    // granite-4.0-h-350m-Q4_K_M.gguf is 222,662,560 bytes, which is 212.3 MiB.
+    // Q3_K_M beside it is 180 MiB and Q8_0 is 349, so the whole offered range
+    // fits inside what the kitchen already downloads without asking. Against the
+    // 700 MB that made the 1.5B coder untenable this is under a third — a helper
+    // that used to be the most expensive thing in the kitchen is now the
+    // cheapest model in it that can read code.
+    ggufMB: 213,
+    desc: 'IBM Granite 4.0 H-350M for CodeHub diagnostics (~213 MB at Q4_K_M) — GGUF only, and 28 of its 32 layers are Mamba so it stays quick on a CPU-only tablet'
   },
   {
     id: 'llama3.2-1b',

@@ -38,6 +38,25 @@ export const SERVER_MODELS = {
  */
 export const WAFFLE_SYSTEM_PROMPT = buildWaffleSystemPrompt();
 
+/**
+ * How much of a browser-supplied persona this server will take.
+ *
+ * This was 1500, which was a sensible ceiling for an 868-character persona plus a
+ * tool's task prompt, and which silently undid the rule above: the longest persona
+ * the browser can now build is 3068 characters — the standing 868, plus a vision
+ * rule, plus the attached-file rule, plus an agent at the 28-character name and
+ * 1200-character instruction caps `waffle-agents.js` allows. A *typical* agent
+ * conversation with a file attached is already 1702, over the old cap.
+ *
+ * Truncating from the end is the worst way to be wrong here, because the end is
+ * where the attached-file rule and the identity guard live — the two rules that
+ * exist precisely because a small model otherwise wraps "hello" in file markers and
+ * works waffles into unrelated answers. So the ceiling is measured against what the
+ * client can actually send, with headroom, and a test in tests/waffle-persona.test.js
+ * fails if either number moves without the other.
+ */
+export const WAFFLE_SYSTEM_PROMPT_MAX = 4000;
+
 let llamaInstance = null;
 let modelInstance = null;
 let contextInstance = null;
@@ -173,7 +192,7 @@ function buildChatHistory(messages, customSystemPrompt) {
   const userText = cleaned[lastUserIdx].content.trim();
   const hasSpeakHint = /\(Speak in [^)]+\)\s*$/i.test(userText);
   const baseSys = (typeof customSystemPrompt === 'string' && customSystemPrompt.trim())
-    ? customSystemPrompt.trim().slice(0, 1500)
+    ? customSystemPrompt.trim().slice(0, WAFFLE_SYSTEM_PROMPT_MAX)
     : WAFFLE_SYSTEM_PROMPT;
   const langGuard = hasSpeakHint
     ? ' Follow the requested output language at the end of the prompt.'

@@ -4,9 +4,9 @@
 
 **BiteSizedUtilities** is a cozy, browser-first collection of calculators, coding tools, text utilities, art tools, science experiments, music tools, video editors, and offline arcade games. It is presented as a 2.5D kitchen: open a cupboard, pick a toy, and get started.
 
-[![Version](https://img.shields.io/badge/Version-1.3.2-red)](#)
+[![Version](https://img.shields.io/badge/Version-1.3.5-red)](#)
 [![Built for the web](https://img.shields.io/badge/Built%20for-the%20web-orange)](#)
-[![Utilities](https://img.shields.io/badge/Utilities-120-green)](#)
+[![Utilities](https://img.shields.io/badge/Utilities-135-green)](#)
 [![Games](https://img.shields.io/badge/Games-51-purple)](#)
 
 ---
@@ -20,7 +20,8 @@
 - **Search, surprise picks, and 9 kitchen themes**
 - **Multiple languages** for the interface
 - **Keyboard-friendly controls, sound effects, and responsive layouts**
-- **Waffle AI** chat, image generation, web search, file analysis, and model settings
+- **Waffle AI** chat, image generation, web search, file analysis, named agents, and model settings
+- **Bring your own key** for any OpenAI-compatible provider, or Anthropic's, or a local server
 - **Art, music, video, code, and game experiences** that work directly in the browser
 
 ## 🗂️ The kitchen
@@ -77,8 +78,22 @@ Waffle AI is the assistant built into the kitchen:
 - Downloadable chat replies, Markdown, DOCX, source code, and images
 - On-device model pre-caching
 - Runtime and device diagnostics
+- **Agents** you name yourself: a face, instructions of up to 1200 characters, and conversations that belong to them
+- **Your own API key**, if you have one, answering ahead of the on-device models
 
-The project includes settings for text and image models, execution mode, quantization, smart prompts, and AI temperature.
+The project includes settings for text and image models, execution mode, quantization, smart prompts, AI temperature, agents, and a key of your own.
+
+### Agents
+
+An agent is a name, an emoji or colour or photo, and a set of instructions. A conversation belongs to the agent it was started with, and the chat rail can be filtered to one. Sir Waffle is the default: he is not stored, so a conversation with no agent on it is his, and deleting an agent returns its conversations to him rather than orphaning them. Agents live in their own browser store, export to their own JSON file, and are capped at 24.
+
+### Bring your own key
+
+Settings, under AI Models, has a row for a key of your own. Fifteen provider presets are offered, most of them OpenAI-compatible, plus Anthropic's own wire, plus any endpoint that answers `POST {base}/chat/completions` — a proxy, a gateway, or a server such as Ollama, LM Studio or llama.cpp on your own machine.
+
+Model names are never hardcoded. The list is fetched from the provider with `GET {base}/models`, and a name can be typed in by hand where an endpoint has no list. Your key is tried **first**, ahead of the on-device models, so a key that runs out of credit or a host that is down still gets an answer from this device behind it. A turn carrying an image does not go to your key, because that request carries text only.
+
+Plain `http` is accepted only for `localhost`, `127.0.0.1`, `[::1]` and `*.localhost`. Everywhere else the endpoint must be `https`.
 
 ## 🚀 Run locally
 
@@ -139,6 +154,10 @@ Browser and runtime smoke tests may require the Vite server or a successful prod
 | `games.js` / `games/` | Arcade catalog and offline game assets |
 | `runtimes/` | Code execution runtimes and runtime documentation |
 | `waffle-ai.js` | Waffle AI chat and assistant interface |
+| `waffle-agents.js` | Agent records, their store, and their export format |
+| `waffle-persona.js` | The system prompt every engine is handed |
+| `waffle-byok.js` | Bring-your-own-key providers, validation, and the two wire formats |
+| `waffle-chat-store.js` | Conversation persistence, shared by chats and agents |
 | `waffle-browser-ai.js` | Browser model selection and inference fallbacks |
 | `waffle-image-gen.js` | Browser image-generation integrations |
 | `style.css` | 2.5D kitchen, cupboard, and modal styling |
@@ -153,6 +172,7 @@ Open the gear in the kitchen to customize:
 - Nine kitchen themes
 - App language
 - Waffle AI text and image models
+- Your own API key, and which of its models answers
 - Execution/fallback mode
 - Quantization and model pre-caching
 - Device and WebGPU information
@@ -182,5 +202,9 @@ Please include clear reproduction steps, expected behavior, actual behavior, and
 ## 🔒 Privacy
 
 This is a mostly static, client-side project. Favorites, recent tools, preferences, and settings are stored in browser storage. Waffle AI features may read user-selected files and make network requests to model or search providers when used.
+
+If you add a key of your own, it is stored **in plain text in this browser's storage** and sent only to the endpoint you name — there is no server belonging to this project for it to be sent to, and it is not part of any export. It is masked on screen, kept out of logs and error messages, and scrubbed out of anything a provider says before that reaches a screen or a log. Clearing site data removes it, and anyone else using the same browser profile can read it, so it is not the place for a key you cannot afford to rotate. Nothing about the kitchen requires one.
+
+Conversations and agents are stored in this browser and can be exported as JSON. Neither export contains a key.
 
 See the project UI and source for the specific model, provider, and data-storage behavior before using AI features.

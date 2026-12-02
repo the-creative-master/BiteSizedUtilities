@@ -46,8 +46,10 @@ const {
   byokSnapshot, byokIsSelected, byokSaveEntry, byokRemoveEntry,
   byokSelectModel, byokFetchModels, byokIdFor
 } = await import('../waffle-ai.js');
-const { BYOK_LS_KEY, BYOK_PROVIDERS, loadByok } = await import('../waffle-byok.js');
-const { getSelectedTextModel, TEXT_MODELS } = await import('../waffle-browser-ai.js');
+const { BYOK_LS_KEY, BYOK_PROVIDERS, BYOK_MAX_TOKENS, loadByok } = await import('../waffle-byok.js');
+const {
+  getSelectedTextModel, TEXT_MODELS, defaultReplyTokens, setAiSamplingField, resetAiSampling
+} = await import('../waffle-browser-ai.js');
 
 const KEY = 'sk-proj-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789';
 const OTHER = 'gsk_' + 'C'.repeat(30);
@@ -354,14 +356,36 @@ test('a BYOK turn gets the persona, because a provider has never heard of this k
 });
 
 test('a BYOK turn is allowed a longer answer than a local one', () => {
-  // The browser models are capped at 560-680 tokens because a 350M model on a
-  // CPU-only tablet has a device budget and a reader's patience. A model on somebody
-  // else's hardware has neither constraint, and telling a 70B to stop at 560 tokens
-  // because a 350M needed that is leaving the answer short for no reason at all.
-  const use = aiSrc.slice(aiSrc.indexOf("if (step.kind === 'byok') {"), aiSrc.indexOf("if (step.kind === 'byok') {") + 900);
-  assert.match(use, /maxTokens: Math\.max\(maxTokens, BYOK_MAX_TOKENS\)/,
-    'the cap is raised, and never lowered below what was asked for');
-  assert.match(use, /temperature,/, 'and the temperature the visitor chose is still theirs');
+  // A turn on this device asks for 520 tokens, or 320 when the context is tight,
+  // because a 350M model on a CPU-only tablet has a device budget and a reader's
+  // patience. A model on somebody else's hardware has neither constraint, and
+  // telling a 70B to stop at 520 because a 350M needed that leaves the answer short
+  // for no reason at all.
+  const at = aiSrc.indexOf("if (step.kind === 'byok') {");
+  const use = aiSrc.slice(at, at + 2200);   // the comment above the call is longer than it looks
+  assert.match(use, /maxTokens: defaultReplyTokens\(BYOK_MAX_TOKENS\)/,
+    'the default is raised through the same helper every local engine uses');
+  assert.doesNotMatch(use, /Math\.max\(maxTokens, BYOK_MAX_TOKENS\)/,
+    'and not by taking a maximum, which would override a budget somebody chose');
+  assert.match(use, /temperature,/, 'the temperature the visitor chose is still theirs');
   assert.match(use, /signal,/, 'so stopping the answer still stops it');
   assert.match(use, /onToken: beatToken/, 'and the token beats still feed the stall watchdog');
+});
+
+test('the reply-token budget in Settings reaches a key of your own too', () => {
+  // The budget is applied *inside* each local engine, by a call to
+  // defaultReplyTokens. A path that does not make that call is a path where the
+  // control does nothing at all — and the slider would have been dead on exactly
+  // the path where a longer answer costs the visitor least.
+  resetAiSampling();
+  assert.equal(defaultReplyTokens(BYOK_MAX_TOKENS), BYOK_MAX_TOKENS,
+    'untouched, a remote model gets the longer default');
+  assert.ok(BYOK_MAX_TOKENS > 520, 'which is longer than the 520 a local turn asks for');
+
+  setAiSamplingField('replyTokens', 200);
+  assert.equal(defaultReplyTokens(BYOK_MAX_TOKENS), 200,
+    'and a person who moved it to 200 gets 200, not 1400');
+  setAiSamplingField('replyTokens', 1024);
+  assert.equal(defaultReplyTokens(BYOK_MAX_TOKENS), 1024, 'or to the top of the slider, and gets that');
+  resetAiSampling();
 });

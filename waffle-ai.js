@@ -30,6 +30,7 @@ import {
   getSelectedExecutionMode,
   getSmartPromptEnabled,
   getAiTemperature,
+  defaultReplyTokens,
   detectDeviceDiagnostics,
   rankBrowserAttempts,
   runtimeStepAvailable,
@@ -881,7 +882,13 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
             wire: sel.provider.wire,
             messages: msgList,
             systemPrompt,
-            maxTokens: Math.max(maxTokens, BYOK_MAX_TOKENS),
+            // `defaultReplyTokens` is the same call every local engine makes: it
+            // returns the budget from Settings if somebody moved it, and the
+            // argument only when nobody has. So a deliberate 200 is still 200 here,
+            // and an untouched turn gets the longer answer a remote model can
+            // afford. Passing `maxTokens` straight through would have ignored the
+            // control; taking the maximum of the two would have overridden it.
+            maxTokens: defaultReplyTokens(BYOK_MAX_TOKENS),
             temperature,
             signal,
             onStatus: beatStatus,

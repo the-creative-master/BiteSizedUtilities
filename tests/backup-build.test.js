@@ -24,8 +24,8 @@ function pageWith(dataset) {
 
 test('the public kitchen reports a plain release version and knows nothing about TVBR', () => {
   pageWith({});
-  assert.equal(APP_VERSION, '1.3.2');
-  assert.equal(appVersionLabel(), '1.3.2', 'index.html says 1.3.2 and nothing else');
+  assert.equal(APP_VERSION, '1.3.5');
+  assert.equal(appVersionLabel(), '1.3.5', 'index.html says 1.3.5 and nothing else');
   assert.equal(isBackupBuild(), false);
   assert.equal(isPublicBuild(), true);
   // Both spellings: the label is TVBR now, but six shipped builds read TVAR, and
@@ -54,7 +54,7 @@ test('the public kitchen reports a plain release version and knows nothing about
 
 test('with a snapshot open, the backup kitchen reports it and the public kitchen does not', () => {
   pageWith({ backup: '1' });
-  // 1.3.2 is what the public kitchen says. This build is the second snapshot of
+  // 1.3.5 is what the public kitchen says. This build is the second snapshot of
   // the open cycle, so it says so — and the two labels are allowed to disagree,
   // which is the whole reason the cycle is its own constant instead of
   // APP_VERSION. A new cycle restarts the counter at 1 rather than counting on
@@ -74,9 +74,14 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   // unusual case. This one is the ordinary one: the counter moves to 2 and the
   // cycle stays where the build below it put it, because 1.4 has still not
   // shipped and the public kitchen is still on 1.3.2.
-  assert.equal(TVBR, 2, 'a second snapshot of the open cycle');
+  //
+  // 1.3.5 then shipped on top of that without touching either number, which is the
+  // fourth public release to arrive while a cycle was open and the rule for all
+  // four is the same one: shipping part of an open cycle does not close it. The
+  // counter is still 2 and the cycle is still 1.4, and the public kitchen moved.
+  assert.equal(TVBR, 2, 'a second snapshot of the open cycle, and still the newest one');
   assert.equal(TVBR_CYCLE, '1.4', 'and the cycle did not move with it, because nothing shipped to close it');
-  assert.equal(APP_VERSION, '1.3.2', 'nor did the release the public kitchen reports');
+  assert.equal(APP_VERSION, '1.3.5', 'while the release the public kitchen reports did');
   assert.equal(appVersionLabel(), '1.4S2', 'so this kitchen reports the snapshot instead');
   // The template still owns the spelling, and from this cycle the spelling is a
   // snapshot rather than a statement about where the build sits relative to a
@@ -251,7 +256,7 @@ test('TVBR entries reset with each release and are rendered only in the backup b
   assert.match(src, /export const APP_VERSION_EXTENDED = `\$\{TVBR_CYCLE\}S\$\{TVBR\}`;/,
     'the extended label is derived, so bumping TVBR is a one-character change — and the spelling lives in this one template, which is why the constants can stay named TVBR through two relabellings');
   assert.match(src, /export const TVBR_CYCLE = '1\.4';/,
-    'from the cycle it belongs to, which is a literal naming a release *line*: APP_VERSION is 1.3.2 and deriving from it would announce 1.3.2S1, a build that has never existed, exactly as 1.2.12 derived would have announced 1.2.12 TVAR 3');
+    'from the cycle it belongs to, which is a literal naming a release *line*: APP_VERSION is 1.3.5 and deriving from it would announce 1.3.5S1, a build that has never existed, exactly as 1.2.12 derived would have announced 1.2.12 TVAR 3');
   assert.match(src, /A public release that ships \*part\* of an open cycle does not close it/,
     'and the rule for a partial release is written down where the constants live, because 1.2.10 was the first one, 1.2.11 the second and 1.2.12 the third');
   assert.match(src, /Reset to 0 when that/, 'the reset rule is written down where the counter lives');

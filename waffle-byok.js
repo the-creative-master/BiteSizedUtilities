@@ -208,12 +208,19 @@ export function byokProvider(id) {
 }
 
 /**
- * What a remote model is allowed to write.
+ * What a remote model is asked for, when nobody has asked for a number.
  *
- * The browser models are capped at 560–680 tokens because a 350M model on a
- * CPU-only tablet has a device budget and a reader's patience. A model on somebody
- * else's hardware has neither constraint, and telling a 70B to stop at 560 tokens
- * because a 350M needed that is leaving the answer short for no reason at all.
+ * A turn on this device asks for 520 tokens, or 320 when the context is tight,
+ * because a 350M model on a CPU-only tablet has a device budget and a reader's
+ * patience. A model on somebody else's hardware has neither constraint, and
+ * telling a 70B to stop at 520 tokens because a 350M needed that is leaving the
+ * answer short for no reason at all.
+ *
+ * This is a *default*, not a ceiling. Settings has a reply-token budget from 64 to
+ * 1024, and a person who moved it moved it deliberately, so `defaultReplyTokens()`
+ * is what reads it and this number is only the fallback handed to that call —
+ * otherwise the control would quietly do nothing on exactly the path where a longer
+ * answer is cheapest.
  */
 export const BYOK_MAX_TOKENS = 1400;
 

@@ -39,7 +39,7 @@ import { isBackupBuild } from './build-mode.js';
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.3.2';
+export const APP_VERSION = '1.3.5';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -49,16 +49,24 @@ export const APP_VERSION = '1.3.2';
 // 0 means no test version is open, which is the state right after a release:
 // appVersionLabel() reads it and both kitchens report the release itself.
 //
-// It is 2 because a second snapshot of the open 1.4 cycle is what this is. This
-// is the ordinary case the comment above describes — the counter moves and the
-// cycle stays — and the build below it was the unusual one: 1.4S1 opened 1.4, so
-// it moved the counter and the cycle together. The public kitchen stays exactly
-// where it was, on 1.3.2, because nothing in an open snapshot reaches it, and
-// that is more true of this one than of the last: the second thing in it is a
-// whole cupboard the public page has no route to at all.
+// It is 2 because a second snapshot of the open 1.4 cycle is what this is, and it
+// stays 2 through the release below: 1.3.5 shipped agents, an apology, keys of your
+// own and the fidget cupboard, and not one of them is part of the 1.4 cycle this
+// counter belongs to. That is the fourth public release to ship while a cycle was
+// open — 1.2.10, 1.2.11 and 1.2.12 were the other three — and the rule for all
+// four is the one written below, that shipping part of an open cycle does not close
+// it. Resetting here would announce that 1.4 had shipped, which it has not.
+//
+// The counter moved and the cycle stayed, which is the ordinary case. The build
+// below it was the unusual one: 1.4S1 opened 1.4, so it moved both together.
+//
+// A cupboard that was staged in the test kitchen has since graduated into the
+// public one, so the two kitchens resolve to the same shelf today. That is a fact
+// about the catalogue rather than about this counter, and it is pinned in
+// tests/fidgets-cupboard.test.js.
 //
 // A cycle restarts the counter at 1 rather than counting on from the last one.
-// 1.3 closed at TVAR 1; 1.4 opened at S1 and this is S2.
+// 1.3 closed at TVAR 1; 1.4 opened at S1 and the last snapshot of it is S2.
 export const TVBR = 2;
 
 /**
@@ -864,6 +872,99 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.3.5',
+    // The date this was published, taken from the machine that published it rather
+    // than carried over from the entry below. It sits two days after the last
+    // commit on the release it follows, so the list stays in the order things
+    // actually happened instead of the order they were typed.
+    date: 'December 2, 2026',
+    title: 'Waffle AI gets agents you can name, CodeHub\u2019s error helper works at last and says whose fault it was, a key of your own can answer instead of this device, and the fifteen fidgets move into the public kitchen',
+    groups: [
+      {
+        label: '\u{1F9C7} A conversation belongs to somebody now',
+        items: [
+          'Waffle AI has agents: faces you make yourself, each with a name, an emoji or a colour or a photo, and instructions of up to 1200 characters. A chat belongs to the agent it was started with, the rail can be filtered to one of them, and a new chat starts as whoever you are looking at.',
+          'Sir Waffle is not an entry in a table. He is the absence of one \u2014 a chat with no agent on it is his \u2014 which is why nothing had to be migrated, why a chat whose agent was deleted comes back to him rather than going nowhere, and why deleting an agent can tell you how many conversations that will happen to.',
+          'The persona is built inside the turn that knows what it is carrying, so an agent\u2019s instructions reach the model in the same prompt as the house rules, the attached-file rule and the identity guard \u2014 in that order, with the guard last, because the guard is the part a small model is most likely to read as an example of the rules above it.',
+          'A ceiling was quietly undoing all of that. The server cut the system prompt at 1500 characters; a prompt carrying an agent and a file measured 1702, and the worst case this client can build measured 3068, so the attached-file rule and the identity guard were being sliced off the end of every one of them. The ceiling is 4000 now, chosen by measuring what the client can produce rather than by picking a round number, and the test recomputes that worst case and asserts both rules survive it.',
+          'An avatar is re-encoded down a ladder of sizes until one fits inside 48 KB, instead of being checked against a limit and silently thrown away at save time. A photo you chose is a photo that appears. Twenty-four agents at that budget is 1.1 MiB, against the roughly 5 MiB a browser origin gives.',
+          'Agents are stored apart from the conversations, and export to a file of their own. That file holds no keys, and neither does the conversation export, for a reason given below.'
+        ]
+      },
+      {
+        label: '\u{1F647} CodeHub\u2019s error helper works, and it says it was ours',
+        items: [
+          'The helper that explains a runtime error and offers a fix has answered \u201cnot yet\u201d for four releases. The model behind it was announced, and never shipped. Every person who hit it got a shrug.',
+          'It runs now, on IBM Granite 4.0 H-350M. That is a repository IBM actually publishes \u2014 ibm-granite/granite-4.0-h-350m-GGUF \u2014 at Q4_K_M, 213 MB read off that repository\u2019s own file tree in bytes rather than computed from a parameter count. It is under a third of the download the 1.5B coder it replaced would have cost, and it needs nothing bought, installed, configured or signed up for.',
+          'Three earlier notes reserved this job for \u201cGranite Code 0.5B\u201d, which was never a model anybody could download. Those notes are left exactly as they were written, because they were true of the release that carried them and rewriting them would make the record say something that did not happen. This entry supersedes them.',
+          'The first time the helper runs it now says so out loud. The explanation of four releases of \u201cnot yet\u201d existed, as a comment in the source, where nobody who pressed the button could read it. It is a card in the helper: that this was ours, that it was not your code and not your device, and that nothing was ever on you to fix.',
+          'It shows once, and the flag that remembers it is a literal rather than the release number, so the next release does not apologise to everybody all over again. A note that comes back is a note people stop reading. If this browser will not keep the flag, the card shows again rather than the helper failing to open.',
+          'The card is built without writing markup from a string, in a kitchen where most panels do write markup that way, because the copy is the part that has to be exactly right and a test now reads it off the mounted element.'
+        ]
+      },
+      {
+        label: '\u{25C9} A ninth cupboard, and fifteen things to do with your hands',
+        items: [
+          'Fidgets & Gimmicks is public: Pop-It, Bubble Wrap, Fidget Spinner, Fidget Cube, Infinite Bubble, Stress Ball, Newton\u2019s Cradle, Zen Garden, Satisfying Clicker, Gear Train, Switch Board, Spinner Ring, Sand Timer, Magnetic Putty and Kaleidoscope. The kitchen is nine cupboards and 135 utilities.',
+          'They were built in the test kitchen first and graduated as one cupboard rather than as fifteen separate arrivals, which is what the staging lists exist for: a shelf can be opened, played with and thrown away where a mistake costs nobody anything, and then moved across whole.',
+          'Both staging lists are empty as a result, and that is pinned rather than assumed. The test kitchen now resolves to the identical array as the public one \u2014 by identity, not merely by count \u2014 so whatever is staged there next cannot quietly change what the public page resolves to.',
+          'None of them reaches a network, asks for a permission, or holds an account, and all of them use the kitchen\u2019s own sound effects and the same cozy panel every other utility opens in.',
+          'They keep no state between visits. A best sheet of bubble wrap or a clicker combo lives as long as the tab does and no longer, because a fidget with a saved score in it has stopped being a fidget and started being a leaderboard.',
+          'Nineteen tests drive them in a DOM: every one mounts, cancels the animation frames it asked for, and refuses an unknown id rather than falling through to another cupboard. Pop-It pushes a bubble through and flips, the cradle moves only its two end balls and hands momentum across the middle three, the spinner decays under friction, the sand timer runs down from whichever half is full.'
+        ]
+      },
+      {
+        label: '\u{1F511} A key of your own can answer instead',
+        items: [
+          'Settings, under AI Models, has a row for your own key. Paste one for a provider you already have and the same chat, the same error helper and the same writing tools ask that provider instead of this device. Nothing else about the kitchen changes, and nothing about it is required: the models that run here are still the default, with no account and no bill.',
+          'Fifteen presets, most of them OpenAI-compatible because that is the shape almost every provider answers now, plus Anthropic\u2019s own wire, plus any endpoint at all that answers a chat-completions request \u2014 a proxy, a company gateway, a box under your desk. Ollama, LM Studio and llama.cpp server are on the list as local.',
+          'No model name is written down anywhere in this. The list is fetched from the provider, and a name can be typed in by hand for one that has no list endpoint. A name hardcoded today is a 404 next month, and a 404 reads to the person holding the key as \u201cyour key is broken\u201d \u2014 which sends them off to rotate a key that was never the problem.',
+          'It goes at the front of the fallback chain that already exists, rather than in place of it. If the key runs out of credit, or the host is down, or the model name is wrong, the models on this device still answer behind it. A key that stops working costs you the bigger answer and not the feature.',
+          'A turn carrying a photo does not go to your key at all. The request this path sends is text, so a provider that could see the picture would be shown none of it, and describing nothing confidently is the one failure this kitchen refuses to have.',
+          'An answer from your key is allowed to be longer. A turn here asks for 520 tokens, or 320 when the context is tight, because a 350M model on a CPU-only tablet has a device budget and a reader\u2019s patience; a model on somebody else\u2019s hardware has neither. The reply-token budget in Settings still wins if you moved it, on this path as on every other.',
+          'A failure from a provider is sorted into the four things that can actually be wrong with a key \u2014 refused, not permitted, out of credit, unreachable \u2014 and each comes with what to do about it, because \u201cthe provider answered 429\u201d on its own is a number and not an instruction.'
+        ]
+      },
+      {
+        label: '\u{1F6E1}\u{FE0F} What is done with the key, and what is not',
+        items: [
+          'This is the only place in the kitchen that holds somebody else\u2019s secret, so it got the most testing and the least cleverness. The key is stored in this browser, in plain text, and sent only to the endpoint you named. There is no server here to send it to; this is a static site.',
+          'Plain http is refused everywhere except this machine, so a key cannot cross whatever network you are on in the clear. A URL with a password embedded in it is refused outright, and a trailing slash is taken off so no endpoint ends up with a double one.',
+          'On screen the key shows its first and last four characters and nothing between. It is never rendered into markup as plain text, and it is never placed in the object that describes an attempt \u2014 that object goes to the log, to the failure list and through a callback, so the key is read at the moment it is used instead, and a key removed in another tab in the meantime is not sent.',
+          'Anything a provider says is scrubbed on the way to a log or a screen. A provider that echoes the Authorization header back inside a 401 body is not a hypothetical, and a provider\u2019s own error text is the one thing here printed verbatim that this kitchen did not write.',
+          'A write the browser accepts and does not keep is reported as a failure rather than as saved. Private windows and a full storage quota both do that. A form saying \u201csaved\u201d over a key that is not there is the same failure this release apologises for above, wearing a different face.',
+          'Editing a provider without retyping the key keeps the key, and the field says so. Being made to paste a secret again in order to change a nickname is how keys end up in clipboards, in a password manager twice, and in screenshots.',
+          'There is deliberately no export of keys, and no import of them. The conversation and agent files you can download hold none, because a JSON file sitting on a disk is where a key goes to leak. Clearing site data removes it, and anybody else using this browser profile can read it, so this is not the place for a key you cannot afford to rotate. The panel says all of that where you paste it, not in a help page.'
+        ]
+      },
+      {
+        label: '\u{1F9EA} Sixty-eight tests, and two real bugs they found',
+        items: [
+          'The suite is 722 tests, of which 696 pass and 26 fail, and all 26 are the same browser-only failures that were there before this release: the code runtimes and the service-worker page, which need a real Chromium and a real worker rather than a DOM.',
+          'The settings panel for a key of your own is lifted out of the app source and clicked in a real DOM, because nothing else in the suite can reach it \u2014 the app file opens with a stylesheet import that only a bundler understands. That is awkward, and it is the reason the panel has a test at all: it found that showing the key you had just pasted re-rendered the form from what was saved, and what had been typed into a form that was not yet saved was not saved, so the key you were looking at disappeared.',
+          'It also found a control that did nothing. The reply-token budget in Settings is applied inside each local engine, so the new path did not apply it at all and the slider was dead on exactly the route where a longer answer costs the visitor least.',
+          'A model name arriving from a provider is rendered as text and never as markup. That list comes off the network from an endpoint you named, which is one step removed from trusted, and the panel writes markup \u2014 so the line between a strange model name and script running in the kitchen is one escaping call, and it is a test now rather than a habit.',
+          'The stream reader is tested against the awkward shapes rather than the tidy one: an event split across two network reads, CRLF line endings, two data lines inside one event, a comment line, and a provider that closes the stream without a final blank line. Splitting an event across reads is what a network does ordinarily, and a reader that only handles the tidy case loses the last word of an answer.',
+          'The apology card is mounted for real inside CodeHub and asserted line by line, including that the model it names exists in the registry, that its size is measured rather than computed, and that it carries no promise of a later release. That last check is the one that would have caught this four releases ago.'
+        ]
+      },
+      {
+        label: '\u{26A0}\u{FE0F} What is still rough',
+        items: [
+          'Neither the agent screen nor the key panel has been rendered in a real browser. Both have been driven in a DOM, which catches a name that is not in scope and a button that does nothing, and does not catch a layout that will not fit a phone.',
+          'Granite 4.0 H-350M has never actually been loaded here. It is pinned to a repository that publishes it, at a size measured from that repository\u2019s own file tree, and no download of it has completed on this device. That is the same class of claim 1.3.2 took the word \u201cRecommended\u201d off a model for, and it is stated rather than hidden.',
+          'No provider has been reached from the key panel. Every request it builds is tested against a stub answering in the shape that provider documents, and a real key has not been spent on one.',
+          'A reasoning-only model still answers with nothing, and a provider\u2019s reasoning-only model can now do it too. The failure is named rather than shown as a blank reply, and it is still a failure.',
+          'Whether ONNX Runtime loads is still a reasoned fix rather than an observed one, for the same reason as 1.3.2: it has not been watched working.',
+          'Thirteen of the eighteen entries in the model table still carry sizes computed from parameter counts rather than measured from a file. They are labelled as arithmetic where they are shown.',
+          'SmolLM3 3B is still over the budget the one real device log this kitchen has, at every quantisation its range allows.',
+          'Two screens still share one 80-line log with no filter and no search, so a busy turn can push the line you wanted out of the buffer before you read it. The games cupboard still has no log button and is not instrumented.',
+          'None of the fifteen fidgets has been opened in a real browser either. They are driven in a DOM, which is enough to prove a spinner decays and a cradle conserves momentum, and not enough to prove any of them looks right or runs at sixty frames on a phone.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.3.2',
     // The date this release was actually published, read off the release itself

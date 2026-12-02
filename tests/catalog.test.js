@@ -4,8 +4,11 @@ import fs from 'node:fs';
 import { cupboards, allTools } from '../catalog.js';
 import { toolPropSVG, gamePropSVG } from '../icons-25d.js';
 
-test('Math & Numbers cupboard contains exact 15 utilities and the other seven cupboards (including English, Music & Composing, and Videography & Editing) contain 15 each', () => {
-  assert.equal(cupboards.length, 8);
+test('Math & Numbers cupboard contains exact 15 utilities and the other eight cupboards (including English, Music & Composing, Videography & Editing, and Fidgets & Gimmicks) contain 15 each', () => {
+  // 1.3.5 is the release the ninth cupboard arrives in for real: Fidgets &
+  // Gimmicks was built in the 1.4S2 snapshot kitchen and graduated here, so
+  // `cupboards` grew and `backupCupboards` went empty in the same commit.
+  assert.equal(cupboards.length, 9);
   const math = cupboards.find(c => c.id === 'math');
   assert.ok(math);
   assert.deepEqual(
@@ -41,19 +44,26 @@ test('Math & Numbers cupboard contains exact 15 utilities and the other seven cu
   assert.ok(video, 'Videography & Editing cupboard exists');
   assert.equal(video.star, 'waffle-studio');
 
+  const fidgets = cupboards.find(c => c.id === 'fidgets');
+  assert.ok(fidgets, 'Fidgets & Gimmicks cupboard exists');
+  assert.equal(fidgets.name, 'Fidgets & Gimmicks');
+  assert.equal(fidgets.star, 'pop-it', 'and its plinth is the pop-it, chosen by hand when the cupboard shipped');
+  assert.deepEqual(fidgets.tools.map(t => t[0]).slice(0, 3),
+    ['pop-it', 'bubble-wrap', 'fidget-spinner'], 'fifteen deep, pop-it first');
+
   for (const c of cupboards) {
     if (c.id !== 'math') assert.equal(c.tools.length, 15, c.name);
   }
-  assert.equal(allTools.length, 120);
+  assert.equal(allTools.length, 135);
 });
 
-test('every single one of the 120 utilities has its own unique 2.5D SVG icon', () => {
+test('every single one of the 135 utilities has its own unique 2.5D SVG icon', () => {
   const svgs = allTools.map(t => toolPropSVG(t.id));
-  assert.equal(new Set(svgs).size, 120, 'Every tool across all cupboards must have a distinct SVG');
+  assert.equal(new Set(svgs).size, 135, 'Every tool across all cupboards must have a distinct SVG');
 });
 
 test('tool identifiers are unique and every cupboard has its star', () => {
-  assert.equal(new Set(allTools.map(t => t.id)).size, 120);
+  assert.equal(new Set(allTools.map(t => t.id)).size, 135);
   for (const c of cupboards) assert.ok(c.tools.some(t => t[0] === c.star));
 });
 
@@ -65,6 +75,7 @@ test('all utility identifiers have implementation dispatch cases', () => {
   const engSrc = fs.readFileSync('tools-english.js', 'utf8');
   const musicSrc = fs.readFileSync('tools-music.js', 'utf8');
   const videoSrc = fs.readFileSync('tools-video.js', 'utf8');
+  const fidgetsSrc = fs.readFileSync('tools-fidgets.js', 'utf8');
   for (const t of allTools) {
     const source = t.cupboard === 'math'
       ? mathSrc
@@ -78,7 +89,9 @@ test('all utility identifiers have implementation dispatch cases', () => {
               ? musicSrc
               : t.cupboard === 'video'
                 ? videoSrc
-                : textArtSrc;
+                : t.cupboard === 'fidgets'
+                  ? fidgetsSrc
+                  : textArtSrc;
     assert.ok(source.includes(t.id), t.id);
   }
 });
@@ -145,10 +158,13 @@ test('CodeHub runtimes (Luau, Haskell, Ruby, PHP, SQL, C++, Clojure, Prolog, Was
   for (const file of vendoredFiles) assert.ok(fs.existsSync(file), `${file} exists`);
   // 1.2.1 pinned CodeHub's diagnostics to one small model instead of borrowing
   // the largest one in the kitchen, which on a CPU-only tablet meant a ~700 MB
-  // download before it could say anything.
-  assert.ok(codeSrc.includes("'granite-code-0.5b'") && codeSrc.includes('AI Error Diagnostics'),
-    'CodeHub uses Granite Code 0.5B for AI error diagnostics');
+  // download before it could say anything. The model it named was never shipped by
+  // anybody, so the pin pointed at nothing for four releases and the helper could
+  // only apologise. 1.3.5 points it at the Granite IBM actually released.
+  assert.ok(codeSrc.includes("'granite-4.0-h-350m'") && codeSrc.includes('AI Error Diagnostics'),
+    'CodeHub uses Granite 4.0 H-350M for AI error diagnostics');
   assert.ok(!codeSrc.includes("'qwen2.5-coder-1.5b'"), 'and no longer borrows the coder model');
+  assert.ok(!codeSrc.includes("'granite-code-0.5b'"), 'nor the 0.5B that was never released');
   assert.ok(!appSrc.includes('await import('), 'app.js uses static imports for instant loading');
 });
 
@@ -202,16 +218,19 @@ test('Waffle AI chatbot, streaming code boxes, DOCX creation/parsing, single Waf
   const browserAiSrc = fs.readFileSync('waffle-browser-ai.js', 'utf8');
   assert.ok(browserAiSrc.includes('Qwen3_5ForCausalLM') && browserAiSrc.includes('decoder_model_merged'), 'Qwen 3.5 0.8B uses Qwen3_5ForCausalLM with split ONNX dtype');
   assert.ok(TEXT_MODELS.some(m => m.id === 'qwen2.5-coder-1.5b'), 'Qwen 2.5 Coder 1.5B available');
-  // GGUF-only on purpose: no ONNX build exists to point at, and a guessed repo
-  // costs a failed attempt on the device before the runtime that would have
-  // worked gets its turn. falcon3-1b set the precedent; 1.3.1 adds two more,
-  // both with repositories read rather than reconstructed.
-  const GGUF_ONLY = new Set(['falcon3-1b', 'minicpm-v-4.6', 'smollm3-3b']);
+  // GGUF-only on purpose: a guessed repo costs a failed attempt on the device
+  // before the runtime that would have worked gets its turn. falcon3-1b set the
+  // precedent; 1.3.1 adds two more, both with repositories read rather than
+  // reconstructed. 1.3.5 adds the diagnostics model, and its case is the sharpest
+  // of the four: an ONNX build of Granite 4.0 H-350M does exist, but it publishes
+  // one merged model_q4.onnx while this kitchen asks transformers.js for the split
+  // embed_tokens / decoder_model_merged pair, so naming it would fail on every
+  // device that tried the ONNX steps first.
+  const GGUF_ONLY = new Set(['falcon3-1b', 'granite-4.0-h-350m', 'minicpm-v-4.6', 'smollm3-3b']);
   for (const m of TEXT_MODELS) {
-    // Three kinds of exception, all deliberate and all documented where they are
-    // written: the GGUF-only models above; and granite-code-0.5b, reserved for
-    // CodeHub's diagnostics, whose weights have not arrived and which therefore
-    // names no source at all rather than a wrong one.
+    // Two kinds of exception, both deliberate and both documented where they are
+    // written: the GGUF-only models above, and the reserved entry that used to sit
+    // beside them — see the `arrivesIn` assertion below for why that is gone.
     if (GGUF_ONLY.has(m.id)) {
       assert.ok(!m.hfId && m.hfGgufRepo && m.ggufFile, `${m.id} is GGUF-only on purpose`);
       if (m.id === 'minicpm-v-4.6') {
@@ -224,13 +243,22 @@ test('Waffle AI chatbot, streaming code boxes, DOCX creation/parsing, single Waf
       if (m.id === 'smollm3-3b') {
         assert.equal(m.hfGgufRepo, 'bartowski/HuggingFaceTB_SmolLM3-3B-GGUF', 'imatrix quants of the HuggingFaceTB original');
       }
+      if (m.id === 'granite-4.0-h-350m') {
+        assert.equal(m.hfGgufRepo, 'ibm-granite/granite-4.0-h-350m-GGUF', 'from IBM, not a mirror');
+        assert.equal(m.hfGgufQuant, 'Q4_K_M', 'leading with the quant its size is quoted at');
+        assert.equal(m.sizeSource, 'measured', 'and that size was read off the tree, not computed from parameters');
+        assert.ok(m.ggufMB <= 300,
+          'small enough to be the point: the 700 MB download is why the 1.5B coder lost this job');
+      }
       continue;
     }
-    if (m.arrivesIn) {
-      assert.equal(m.id, 'granite-code-0.5b', 'exactly one entry is waiting for weights');
-      assert.ok(!m.hfId && !m.hfGgufRepo, 'and it invents no source to fail against');
-      continue;
-    }
+    // No entry may wait for weights. This used to be an exception rather than a
+    // prohibition — granite-code-0.5b carried `arrivesIn` and named no source at
+    // all, which was honest and still shipped a feature that did not work: the
+    // toggle beside it stayed on and looked live, and everybody who hit an error
+    // in CodeHub got an apology instead of a diagnosis. Restoring a reservation
+    // means rewriting this line on purpose and saying why the model will arrive.
+    assert.ok(!m.arrivesIn, `${m.id} is not waiting for weights that may never arrive`);
     assert.ok(m.hfId && m.hfGgufRepo, `${m.id} has its own browser ONNX (hfId) and GGUF (hfGgufRepo) fallback so it never falls back to a different model`);
   }
   assert.ok(!/attempts\.push\(\{\s*kind:\s*'browser',\s*id:\s*'qwen3\.5-0\.8b',\s*dev:\s*'webgpu'\s*\}\)/.test(uiSrc), 'Text chat fallback does not force server models onto qwen3.5-0.8b');

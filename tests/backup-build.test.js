@@ -13,7 +13,7 @@ import {
   APP_VERSION, TVBR, TVBR_CYCLE, APP_VERSION_EXTENDED, TVBR_LOG, CHANGELOG, appVersionLabel
 } from '../changelog.js';
 import { isBackupBuild, isPublicBuild } from '../build-mode.js';
-import { cupboards, allTools, backupToolAdditions, resolveTools } from '../catalog.js';
+import { cupboards, allTools, backupToolAdditions, backupCupboards, resolveTools, resolveCupboards } from '../catalog.js';
 
 /** Points `document` at a page whose <html> carries (or lacks) the flag. */
 function pageWith(dataset) {
@@ -24,8 +24,8 @@ function pageWith(dataset) {
 
 test('the public kitchen reports a plain release version and knows nothing about TVBR', () => {
   pageWith({});
-  assert.equal(APP_VERSION, '1.3.2');
-  assert.equal(appVersionLabel(), '1.3.2', 'index.html says 1.3.2 and nothing else');
+  assert.equal(APP_VERSION, '1.3.5');
+  assert.equal(appVersionLabel(), '1.3.5', 'index.html says 1.3.5 and nothing else');
   assert.equal(isBackupBuild(), false);
   assert.equal(isPublicBuild(), true);
   // Both spellings: the label is TVBR now, but six shipped builds read TVAR, and
@@ -54,7 +54,7 @@ test('the public kitchen reports a plain release version and knows nothing about
 
 test('with a snapshot open, the backup kitchen reports it and the public kitchen does not', () => {
   pageWith({ backup: '1' });
-  // 1.3.2 is what the public kitchen says. This build is the second snapshot of
+  // 1.3.5 is what the public kitchen says. This build is the second snapshot of
   // the open cycle, so it says so — and the two labels are allowed to disagree,
   // which is the whole reason the cycle is its own constant instead of
   // APP_VERSION. A new cycle restarts the counter at 1 rather than counting on
@@ -74,9 +74,14 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   // unusual case. This one is the ordinary one: the counter moves to 2 and the
   // cycle stays where the build below it put it, because 1.4 has still not
   // shipped and the public kitchen is still on 1.3.2.
-  assert.equal(TVBR, 2, 'a second snapshot of the open cycle');
+  //
+  // 1.3.5 then shipped on top of that without touching either number, which is the
+  // fourth public release to arrive while a cycle was open and the rule for all
+  // four is the same one: shipping part of an open cycle does not close it. The
+  // counter is still 2 and the cycle is still 1.4, and the public kitchen moved.
+  assert.equal(TVBR, 2, 'a second snapshot of the open cycle, and still the newest one');
   assert.equal(TVBR_CYCLE, '1.4', 'and the cycle did not move with it, because nothing shipped to close it');
-  assert.equal(APP_VERSION, '1.3.2', 'nor did the release the public kitchen reports');
+  assert.equal(APP_VERSION, '1.3.5', 'while the release the public kitchen reports did');
   assert.equal(appVersionLabel(), '1.4S2', 'so this kitchen reports the snapshot instead');
   // The template still owns the spelling, and from this cycle the spelling is a
   // snapshot rather than a statement about where the build sits relative to a
@@ -251,7 +256,7 @@ test('TVBR entries reset with each release and are rendered only in the backup b
   assert.match(src, /export const APP_VERSION_EXTENDED = `\$\{TVBR_CYCLE\}S\$\{TVBR\}`;/,
     'the extended label is derived, so bumping TVBR is a one-character change — and the spelling lives in this one template, which is why the constants can stay named TVBR through two relabellings');
   assert.match(src, /export const TVBR_CYCLE = '1\.4';/,
-    'from the cycle it belongs to, which is a literal naming a release *line*: APP_VERSION is 1.3.2 and deriving from it would announce 1.3.2S1, a build that has never existed, exactly as 1.2.12 derived would have announced 1.2.12 TVAR 3');
+    'from the cycle it belongs to, which is a literal naming a release *line*: APP_VERSION is 1.3.5 and deriving from it would announce 1.3.5S1, a build that has never existed, exactly as 1.2.12 derived would have announced 1.2.12 TVAR 3');
   assert.match(src, /A public release that ships \*part\* of an open cycle does not close it/,
     'and the rule for a partial release is written down where the constants live, because 1.2.10 was the first one, 1.2.11 the second and 1.2.12 the third');
   assert.match(src, /Reset to 0 when that/, 'the reset rule is written down where the counter lives');
@@ -382,24 +387,30 @@ test('backup.html is the only page that switches the extra build on', () => {
     'apart from the flag, the title, the description and the noindex tag, the two pages are the same document');
 });
 
-test('the public kitchen holds the shipped 120, and the test kitchen holds fifteen fidgets more', () => {
+test('the public kitchen and the test kitchen hold the same 135, because the fidgets shipped', () => {
   pageWith({});
   assert.equal(resolveTools(false), allTools, 'the public list is the shipped array itself');
-  assert.equal(resolveTools(false).length, 120);
+  assert.equal(resolveTools(false).length, 135);
   assert.ok(!resolveTools(false).some(t => t.backup), 'nothing on the public page is gated');
   assert.equal(backupToolAdditions.length, 0,
     '1.1.1 folded the layered studio into Art Studio, and nothing has been spliced beside a shipped tool since');
+  assert.equal(backupCupboards.length, 0,
+    'and 1.3.5 shipped the cupboard 1.4S2 grew in the test kitchen, so the list it grew in is empty again');
 
-  // 1.4S2 put gated surface back, as a cupboard rather than as an extra tile on
-  // somebody else's shelf — which is why the mechanism grew a second list. The
-  // public kitchen is unaffected either way; only the count on this side moves.
+  // The seam still has to work with nothing staged on either side of it, and that
+  // is worth pinning rather than assuming. `resolveTools(true)` rebuilds the list
+  // from the cupboards instead of returning `allTools`, so promoting a cupboard by
+  // moving its object between two lists still had to produce the same utilities,
+  // unflagged, in the same order — a move that quietly dropped a fidget or left it
+  // marked as an experiment would pass a count and fail this.
   const withBackup = resolveTools(true);
   assert.equal(withBackup.length, 135);
-  assert.equal(withBackup.filter(t => t.backup).length, 15, 'the fidgets cupboard is the only gated surface');
-  assert.deepEqual([...new Set(withBackup.filter(t => t.backup).map(t => t.cupboard))], ['fidgets'],
-    'and it is one whole cupboard, not odds and ends scattered across the shelves');
-  assert.equal(withBackup.filter(t => !t.backup).length, 120, 'every shipped utility is still there unchanged');
+  assert.equal(withBackup.filter(t => t.backup).length, 0, 'nothing is gated in either kitchen any more');
+  assert.deepEqual(withBackup.map(t => t.id), allTools.map(t => t.id),
+    'and the test kitchen resolves the same utilities in the same order');
+  assert.equal(resolveCupboards(true), cupboards, 'the cupboards resolve to the shipped array itself, both ways');
   assert.ok(cupboards.find(c => c.id === 'art'), 'the Art & Coloring cupboard still exists');
+  assert.ok(cupboards.find(c => c.id === 'fidgets'), 'and Fidgets & Gimmicks is a shipped cupboard now');
 
   const ui = fs.readFileSync('tools-text-art.js', 'utf8');
   assert.ok(ui.includes('artStudioLayers(ctx)'), 'Art Studio mounts the layered studio');
@@ -419,7 +430,15 @@ const SKIP_FILES = new Set(['package-lock.json']);
 const ALLOWED = new Map([
   ['art-studio-layers.js', 'the pre-rename project magic, so drawings saved before the rename still open'],
   ['tests/art-studio-layers.test.js', 'asserts that the pre-rename magic still opens'],
-  ['tests/backup-build.test.js', 'this file has to name the word in order to forbid it']
+  ['tests/backup-build.test.js', 'this file has to name the word in order to forbid it'],
+  // Google's OpenAI-compatible endpoint is genuinely at /v1beta/openai — that is
+  // Google's own API versioning, not this project talking about a second build, and
+  // it is the address a Gemini key is pointed at. Rewriting it to dodge the sweep
+  // would be a base URL that does not resolve, which is the one failure BYOK exists
+  // to avoid: a 404 from a wrong path reads to the person holding the key as "your
+  // key is broken".
+  ['waffle-byok.js', "Google's OpenAI-compatible base URL is literally /v1beta/openai"],
+  ['tests/waffle-byok.test.js', 'pins that base URL, so it has to write it down']
 ]);
 
 function* walk(dir) {
@@ -500,12 +519,16 @@ test('the tap gesture is gone, and nothing explains the door that replaced it', 
 
 test('the paused-AI notice quotes the current cabinet and keeps its promise', () => {
   const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
-  assert.match(aiSrc, /all 120 utilities and all 51 games/, 'the notice counts what the kitchen actually has');
+  assert.match(aiSrc, /all 135 utilities and all 51 games/, 'the notice counts what the kitchen actually has');
   assert.ok(!aiSrc.includes('all 45 games'), 'and not the number from launch day');
 
   const games = JSON.parse(fs.readFileSync('games/catalog.json', 'utf8'));
   assert.equal(games.length, 51, 'which is the real cabinet size');
-  assert.equal(allTools.length, 120, 'and the real tool count');
+  // The notice is the one place a visitor reads a count of the whole kitchen, and
+  // 1.3.5 moved it: fifteen fidgets stopped being an experiment and became a door.
+  // A notice that says 120 while the shelves hold 135 is a small lie in the one
+  // sentence that is trying to reassure somebody.
+  assert.equal(allTools.length, 135, 'and the real tool count');
 });
 
 /* ============================== the open build's own entry ============================== */

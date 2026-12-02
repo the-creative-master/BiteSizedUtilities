@@ -70,39 +70,7 @@ export const cupboards = [
   ['dof-focal-calc','DoF & Focal Length Lab','Sensor bokeh visualizer & hyperfocal math'],
   ['exposure-triangle','Exposure & Shutter Lab','ISO, aperture, 180° shutter & ND stop calc'],
   ['audio-loudness-sync','Audio Slate & Sync Tool','SMPTE beep leader, LUFS meter & WAV sync']
-]}
-];
-export const allTools=cupboards.flatMap(c=>c.tools.map(([id,name,description])=>({id,name,description,cupboard:c.id,star:id===c.star,icon:c.icon,color:c.color})));
-
-/**
- * Backup-only utilities.
- *
- * These are NOT part of `cupboards` or `allTools`, so the public kitchen stays
- * exactly 120 utilities and every count, icon and dispatch invariant that
- * tests/catalog.test.js pins keeps holding. `resolveTools(true)` splices them
- * into their cupboard, and only `backup.html` (data-backup="1") ever asks for that.
- *
- * Each entry names the shipped tool it sits next to, so the experiment appears
- * right after the thing it is an upgrade of instead of at the end of a shelf.
- */
-export const backupToolAdditions=[
-];
-
-/**
- * Backup-only cupboards — a whole shelf, not an extra utility on one.
- *
- * `backupToolAdditions` above can only splice a tool into a cupboard that
- * already exists: its `after` field names a shipped tool to sit next to. A new
- * cupboard has nothing to sit next to, so it gets its own list, and it is kept
- * separate from `cupboards` for the same reason — the public kitchen must keep
- * resolving to the eight cupboards and 120 utilities it has always had, with
- * `resolveTools(false)` handing back the identical `allTools` array.
- *
- * The star of one of these cupboards is chosen by hand rather than inherited,
- * because there is no shipped tool to promote and a door with no plinth on it
- * looks unfinished.
- */
-export const backupCupboards=[
+]},
 {id:'fidgets',name:'Fidgets & Gimmicks',short:'15 things to do with your hands',icon:'◉',color:'#f2d9c2',trim:'#c98550',star:'pop-it',tools:[
   ['pop-it','Pop-It','Push thirty silicone bubbles through, then flip the side'],
   ['bubble-wrap','Bubble Wrap','A sheet that refills itself once you have finished it'],
@@ -120,6 +88,52 @@ export const backupCupboards=[
   ['magnetic-putty','Magnetic Putty','Pull it, poke it, watch it slump back'],
   ['kaleidoscope','Kaleidoscope','Four palettes, adjustable mirrors, going round']
 ]}
+];
+export const allTools=cupboards.flatMap(c=>c.tools.map(([id,name,description])=>({id,name,description,cupboard:c.id,star:id===c.star,icon:c.icon,color:c.color})));
+
+/**
+ * Backup-only utilities.
+ *
+ * These are NOT part of `cupboards` or `allTools`, so the public kitchen stays
+ * exactly what has shipped and every count, icon and dispatch invariant that
+ * tests/catalog.test.js pins keeps holding. `resolveTools(true)` splices them
+ * into their cupboard, and only `backup.html` (data-backup="1") ever asks for that.
+ *
+ * Empty since 1.3.5. The fifteen fidgets that first used this list graduated into
+ * `cupboards` along with their cupboard, and nothing has been staged here since.
+ * `resolveTools(true)` therefore returns the identical `allTools` array today, by
+ * identity and not just by count — which the test suite pins, so the next thing
+ * staged here cannot quietly change what the public page resolves to.
+ *
+ * Each entry names the shipped tool it sits next to, so the experiment appears
+ * right after the thing it is an upgrade of instead of at the end of a shelf.
+ */
+export const backupToolAdditions=[
+];
+
+/**
+ * Backup-only cupboards — a whole shelf, not an extra utility on one.
+ *
+ * `backupToolAdditions` above can only splice a tool into a cupboard that
+ * already exists: its `after` field names a shipped tool to sit next to. A new
+ * cupboard has nothing to sit next to, so it gets its own list, and it is kept
+ * separate from `cupboards` for the same reason — the public kitchen resolves to
+ * only what has shipped, with `resolveTools(false)` handing back the identical
+ * `allTools` array.
+ *
+ * The star of one of these cupboards is chosen by hand rather than inherited,
+ * because there is no shipped tool to promote and a door with no plinth on it
+ * looks unfinished.
+ *
+ * Empty as of 1.3.5, and left in place rather than removed on purpose: the one
+ * cupboard this list ever held, Fidgets & Gimmicks, was promoted into `cupboards`
+ * when it shipped. The next snapshot that needs a shelf of its own should not
+ * have to reinvent the mechanism, nor rediscover that `backupToolAdditions`
+ * cannot express one. Promoting a cupboard out of this list is the whole of the
+ * work — the icons, the theme, the mount dispatch and the route are written
+ * against the cupboard's id and never cared which list it came from.
+ */
+export const backupCupboards=[
 ];
 
 /**

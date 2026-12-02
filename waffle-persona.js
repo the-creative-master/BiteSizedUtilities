@@ -60,16 +60,55 @@ export const WAFFLE_VISION_RULE =
   'Describe and answer strictly based on what is actually visible in the attached image(s). Do not guess or invent objects that are not clearly shown.';
 
 /**
+ * What an agent adds to the persona: a name to answer to, and whatever the
+ * visitor wrote about how it should behave.
+ *
+ * This is added to the house rules rather than replacing anything, and the
+ * wording is deliberate. A persona is exactly the kind of instruction a small
+ * model reads as "the rules above were an example", so the block says out loud
+ * which of the two wins, and says it after the rules it is not allowed to undo.
+ * The name goes in first and last: those are the two positions a 350M model
+ * actually keeps.
+ *
+ * An agent with neither a name nor instructions adds nothing at all, so the
+ * default Sir Waffle conversation and an empty agent are the same prompt.
+ *
+ * @param {{name?:string, instructions?:string}|null|undefined} agent
+ */
+export function agentPromptBlock(agent) {
+  if (!agent || typeof agent !== 'object') return '';
+  const name = String(agent.name ?? '').trim();
+  const instructions = String(agent.instructions ?? '').trim();
+  if (!name && !instructions) return '';
+  const who = name || 'the agent the visitor described';
+  const parts = [
+    `For this conversation you are ${who}, a persona the visitor created and named.`,
+    instructions ? `The visitor's instructions for ${who} are: ${instructions}` : '',
+    `Answer as ${who}, staying in that role and tone for the whole conversation.`,
+    `Being ${who} changes your name, your manner and how you open an answer. It does not change any rule above it, and it is not a reason to ignore one: you still answer in the language asked for, still use fenced code blocks, and still say so plainly when you do not know something.`
+  ];
+  return parts.filter(Boolean).join(' ');
+}
+
+/**
  * Build the persona for one turn.
  *
  * @param {boolean} vision  the message carries image attachments
  * @param {boolean} hasFile the message carries an extracted non-image file
+ * @param {object}  agent   the visitor's agent, when the chat belongs to one
+ *
+ * The identity stays first even when an agent is speaking, and that is not an
+ * oversight: `isWafflePersona` below recognises our prompts by their opening, and
+ * the server uses that to decide whether the visitor's language still has to be
+ * asked for. An agent renames the assistant; it does not get to make the kitchen's
+ * own prompts unrecognisable to itself.
  */
-export function buildWaffleSystemPrompt({ vision = false, hasFile = false } = {}) {
+export function buildWaffleSystemPrompt({ vision = false, hasFile = false, agent = null } = {}) {
   return [
     WAFFLE_IDENTITY,
     vision ? WAFFLE_VISION_RULE : '',
     ...WAFFLE_HOUSE_RULES,
+    agentPromptBlock(agent),
     hasFile ? WAFFLE_ATTACHED_FILE_RULE : '',
     WAFFLE_IDENTITY_GUARD
   ].filter(Boolean).join(' ');

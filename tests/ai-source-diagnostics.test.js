@@ -465,12 +465,15 @@ test('facts are cached per model so one failure does not become six API calls', 
 
 test('every model in the table can be diagnosed without producing junk', async () => {
   assert.ok(TEXT_MODELS.length >= 9, 'the whole model table is covered');
-  // One entry has no source to check: Granite Code 0.5B is reserved for CodeHub's
-  // diagnostics and its weights have not arrived, so it carries `arrivesIn`
-  // instead of a repo. Diagnosing it would mean inventing a URL to fail against.
+  // Every entry has a source to check now. The one that did not was Granite Code
+  // 0.5B, reserved for CodeHub's diagnostics, carrying `arrivesIn` instead of a
+  // repo because there was no repo to name — diagnosing it would have meant
+  // inventing a URL to fail against. 1.3.5 replaces it with the Granite IBM
+  // actually shipped, so this loop covers the whole table and the empty list below
+  // is the difference between the two states: an entry nobody can diagnose is a
+  // feature nobody can use.
   const reserved = TEXT_MODELS.filter(m => !m.hfGgufRepo);
-  assert.deepEqual(reserved.map(m => m.id), ['granite-code-0.5b'], 'exactly one entry is waiting for weights');
-  assert.match(reserved[0].arrivesIn, /later update/, 'and it says when');
+  assert.deepEqual(reserved.map(m => m.id), [], 'nothing in the table is waiting for weights');
   for (const model of TEXT_MODELS.filter(m => m.hfGgufRepo)) {
     clearModelSourceFactsCache();
     const facts = await fetchModelSourceFacts(model, {

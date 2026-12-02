@@ -11,17 +11,73 @@ import { getAppLanguage } from './i18n.js';
  *
  * Code diagnostics used to run on Qwen 2.5 Coder 1.5B, the largest model in the
  * kitchen, which on a CPU-only tablet meant a ~700 MB download and a wait long
- * enough to look broken. Granite Code 0.5B is what it runs on from 1.2.1: small
- * enough to load on the devices that actually hit a syntax error, and trained for
- * this rather than borrowed for it.
+ * enough to look broken. So 1.2.1 pinned them to Granite Code 0.5B instead:
+ * small enough to load on the devices that actually hit a syntax error, and
+ * trained for this rather than borrowed for it.
  *
- * The weights are not here yet — the entry in TEXT_MODELS carries `arrivesIn`
- * instead of a repo — so the helper says that plainly and stops. It does not
- * substitute another model, because "only Granite" is the whole point of pinning
- * it: an answer from a different model looks exactly like an answer from this
- * one, and the testing that decided the pin would mean nothing.
+ * That reasoning was sound and the pin was still a mistake, because it shipped a
+ * feature pointed at weights that had not arrived. The entry carried `arrivesIn`
+ * instead of a repository, so the honest thing happened — the helper said "not
+ * yet" and stopped, and refused to substitute another model, because an answer
+ * from a different model looks exactly like an answer from the pinned one and the
+ * testing that chose the pin would have meant nothing. Being honest about it is
+ * not the same as working: the toggle beside it stayed on and looked like a
+ * feature, and everybody who hit an error in CodeHub got an apology instead of a
+ * diagnosis, for four releases.
+ *
+ * And it was ours to fix, not the visitor's: there is no key to buy, no account
+ * to make, no setting to find and nothing to install. Somebody opened CodeHub,
+ * made a mistake in a loop, and got a shrug instead of an answer.
+ *
+ * Granite 4.0 H-350M is the same idea with weights behind it — and with the same
+ * name on the tin, which is the part worth being exact about. IBM never shipped a
+ * "Granite Code 0.5B"; what they shipped, in October 2025, is Granite 4.0, whose
+ * own card lists "Code related tasks" and Fill-In-the-Middle completion among its
+ * capabilities at HumanEval pass@1 38 and MBPP 49. H-350M is the smallest member
+ * of that family that can still read code, and it is 212 MB at Q4_K_M measured
+ * off IBM's repository tree rather than estimated from a parameter count. That is
+ * under a third of the download that moved the 1.5B coder off this job, and it is
+ * now the cheapest model in the kitchen that can do it.
+ *
+ * It is also fast in the way that matters here, and not only because it is small.
+ * Twenty-eight of its thirty-two layers are Mamba and four are attention — counted
+ * off `layer_types` in IBM's own config.json, at positions 11, 14, 18 and 29 — so a token
+ * costs roughly the same to produce at the end of a long error log as at the start
+ * of one, and there is no KV cache growing underneath it. The vendored runtime was
+ * checked rather than assumed: wllama's WASM carries granite-hybrid.cpp, the
+ * `granitehybrid` arch, and mamba-base.cpp beside it.
+ *
+ * The pin stays, because pinning was right — a helper that quietly swapped models
+ * would make the size it was chosen for meaningless. What changed is that the
+ * pinned model exists, is downloadable, is supported by the runtime we ship, and
+ * is small enough that the apology is not needed twice.
  */
-const CODE_DIAGNOSTIC_MODEL_ID = 'granite-code-0.5b';
+const CODE_DIAGNOSTIC_MODEL_ID = 'granite-4.0-h-350m';
+
+/**
+ * The apology, and the flag that says it has been read.
+ *
+ * Everything above this line is a comment, and a comment is not an apology: the
+ * people who hit this were not reading source. For four releases the AI Error
+ * Helper answered nothing at all while the toggle beside it stayed on, so the
+ * first time it runs after this update it says what happened, who it happened to,
+ * and that nothing is being asked of them in return.
+ *
+ * Shown once and dismissed forever, rather than on every run, because a note that
+ * comes back is a note people stop reading — and because the second time somebody
+ * opens this panel they are here to fix a loop, not to be told again that we
+ * broke it. Stored against a literal rather than the app version so that the next
+ * release does not quietly show it to everybody all over again.
+ */
+const APOLOGY_SEEN_KEY = 'codehub-ai-apology-seen';
+
+function apologySeen() {
+  try { return localStorage.getItem(APOLOGY_SEEN_KEY) === '1'; } catch { return false; }
+}
+
+function markApologySeen() {
+  try { localStorage.setItem(APOLOGY_SEEN_KEY, '1'); } catch {}
+}
 
 const runtimeBase = () => new URL('runtimes/', document.baseURI);
 
@@ -280,7 +336,21 @@ export function mountCode(id, root) {
     });
     applyFixBtn.hidden = true;
     const aiActions = gEl('div', { class: 'gtabs codehub-ai-actions' }, applyFixBtn);
-    aiBox.append(aiHead, aiBody, aiActions);
+
+    // Built with textContent throughout, via gEl: this is a paragraph somebody
+    // reads, not markup, and it sits in the same card as the model's answer.
+    const apologyDismiss = gameBtn('Got it', 'chip', () => {
+      markApologySeen();
+      apology.hidden = true;
+    });
+    const apology = gEl('div', { class: 'codehub-ai-apology', hidden: apologySeen() },
+      gEl('strong', { class: 'codehub-ai-apology-head' }, '🙇 We broke this, and it is on us.'),
+      gEl('p', {}, 'For four releases this helper said “not yet” and stopped. We had pinned it to a model that was announced and never shipped, and the machinery did exactly what it was built to do — refuse to substitute anything, so the testing that chose the model would still mean something. What that added up to was a feature that answered nothing, next to a toggle that stayed switched on. If you made a mistake in a loop here and got a shrug, that was us. It was not your code, and it was not your device.'),
+      gEl('p', {}, 'It runs now, on a model that exists: IBM Granite 4.0 H-350M, 213 MB, chosen because it can actually read code and because it is under a third of the download that moved the last one off this job. There is nothing to buy, install, configure or sign up for, and nothing was ever on you to fix.'),
+      apologyDismiss
+    );
+
+    aiBox.append(aiHead, apology, aiBody, aiActions);
 
     let stage = null, stageTimer = null, runId = 0, aiAbort = null, lastErrorText = '';
 
@@ -307,8 +377,16 @@ export function mountCode(id, root) {
         : editor.value;
       if (!source.trim()) return;
 
-      // Waffle AI is paused, so diagnostics say so plainly instead of spinning
-      // up a model that cannot answer.
+      // If Waffle AI is ever paused again, diagnostics say so plainly instead of
+      // spinning up a model that cannot answer. It is not paused today.
+      //
+      // The `WaffleModelPending` branch below this one is kept for the same
+      // reason, and it is now dead code on purpose: no entry in TEXT_MODELS
+      // carries `arrivesIn` any more, because the only one that did was the
+      // mistake this release is apologising for. The branch stays so that if a
+      // model is ever reserved again the helper says "not yet" instead of
+      // reporting a broken kitchen — the behaviour was right, the reservation
+      // behind it was not.
       if (isWaffleAiLocked()) {
         aiAbort?.abort();
         aiAbort = null;

@@ -7,6 +7,7 @@ import { mountTextArt } from '../tools-text-art.js';
 import { mountEnglish } from '../tools-english.js';
 import { mountMusic } from '../tools-music.js';
 import { mountVideo } from '../tools-video.js';
+import { mountFidgets } from '../tools-fidgets.js';
 
 function makeDOMShim() {
   class FakeEvent {
@@ -156,9 +157,14 @@ function makeDOMShim() {
   return { FakeElement };
 }
 
-test('all 120 utilities across all 8 cupboards render with cozy 2.5D game UI and zero default HTML select/range/checkbox/color controls', () => {
+test('all 135 utilities across all 9 cupboards render with cozy 2.5D game UI and zero default HTML select/range/checkbox/color controls', () => {
   const { FakeElement } = makeDOMShim();
-  assert.equal(allTools.length, 120);
+  // 1.3.5 ships Fidgets & Gimmicks, so this sweep covers fifteen more mounts than
+  // it did in 1.3.2 — and it covers them under this shim rather than under jsdom,
+  // which is a different question from the one tests/fidgets-cupboard.test.js
+  // asks. That suite drives them; this one only insists that each of them mounts,
+  // uses the shared cozy panel, and reaches for no default browser control.
+  assert.equal(allTools.length, 135);
 
   for (const t of allTools) {
     const root = new FakeElement('div');
@@ -168,6 +174,7 @@ test('all 120 utilities across all 8 cupboards render with cozy 2.5D game UI and
     else if (t.cupboard === 'english') ok = mountEnglish(t.id, root);
     else if (t.cupboard === 'music') ok = mountMusic(t.id, root);
     else if (t.cupboard === 'video') ok = mountVideo(t.id, root);
+    else if (t.cupboard === 'fidgets') ok = mountFidgets(t.id, root);
     else ok = mountTextArt(t.id, root);
 
     assert.ok(ok, `${t.cupboard}/${t.id} should mount cleanly`);

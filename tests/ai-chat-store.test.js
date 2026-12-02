@@ -11,6 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   UNTITLED, MAX_THREADS, THREAD_IMAGE_BUDGET, CHAT_EXPORT_KIND, CHAT_EXPORT_KIND as KIND,
+  CHAT_DB_NAME, CHAT_DB_VERSION, CHAT_STORE_NAME, CHAT_LS_KEY,
   makeThread, makeThreadId, sizeOf, titleFrom, sanitizeMessage, sanitizeThread, stripImages, byRecency,
   memoryBackend, localStorageBackend, indexedDbBackend, openChatStore, createChatStore,
   parseExport, importThreads
@@ -238,6 +239,90 @@ test('a file that is not a chat export is refused, with a reason worth reading',
   assert.throws(() => parseExport(`{"kind":"${KIND}"}`), /no threads/);
   assert.throws(() => parseExport(`{"kind":"${KIND}","threads":[{"nope":true}]}`), /held no conversations/);
   assert.throws(() => parseExport(null), /empty/);
+});
+
+test('a conversation remembers whose it is, and one that predates agents does not have to', () => {
+  // Present when it is one of the visitor's agents, absent when it is Sir Waffle's
+  // — carried exactly the way `modelId` is. A sentinel id instead would mean every
+  // chat saved before agents existed pointed at an agent nobody has.
+  const plain = sanitizeThread({ id: 't-1', messages: [user('hi')] });
+  assert.ok(!('agentId' in plain), 'a default chat carries no agentId at all');
+
+  const theirs = sanitizeThread({ id: 't-2', agentId: 'agent-owl', messages: [user('hi')] });
+  assert.equal(theirs.agentId, 'agent-owl');
+
+  for (const nothing of ['', null, undefined, 0, false]) {
+    assert.ok(!('agentId' in sanitizeThread({ id: 't-3', agentId: nothing, messages: [user('hi')] })),
+      `${JSON.stringify(nothing)} is absence, not an id`);
+  }
+  assert.equal(sanitizeThread({ id: 't-4', agentId: 42, messages: [user('hi')] }).agentId, '42',
+    'and a number is stringified rather than dropped');
+
+  // A stale id — an agent deleted here, in another tab, or never imported — is
+  // kept as it is. Rewriting it here would be a storage function quietly
+  // reassigning somebody's conversation, and it would also be wrong the moment the
+  // agent came back via an import.
+  const orphan = sanitizeThread({ id: 't-5', agentId: 'agent-deleted', messages: [user('hi')] });
+  assert.equal(orphan.agentId, 'agent-deleted', 'the store does not decide who a chat belongs to');
+  assert.equal(sanitizeThread(orphan).agentId, 'agent-deleted', 'and re-saving does not change its mind');
+});
+
+test('an agentId survives the round trip, including the trip through a full localStorage', async () => {
+  const storage = fakeStorage();
+  const store = createChatStore(localStorageBackend(storage));
+  await store.save({ ...makeThread(31), agentId: 'agent-owl', messages: [user('whose chat is this'), bot('yours')] }, { now: 31 });
+  await store.save({ ...makeThread(32), messages: [user('and this one'), bot('mine')] }, { now: 32 });
+
+  const rows = JSON.parse(storage.getItem(CHAT_LS_KEY));
+  assert.equal(rows.length, 2);
+  assert.equal(rows.find(r => r.agentId)?.agentId, 'agent-owl', 'it is what was written to disk');
+  assert.equal(rows.filter(r => 'agentId' in r).length, 1, 'and only the one chat has it');
+
+  // An agent id can never be mistaken for a thread id, which matters because both
+  // live in the same rail and both are looked up by string.
+  assert.ok(rows.every(r => r.id.startsWith('chat-')), `thread ids start with chat- (${rows[0].id})`);
+  assert.ok(!rows.some(r => r.id === 'agent-owl'), 'so the agent id is not one of them');
+
+  // A reload is a new store over the same storage.
+  const reopened = createChatStore(localStorageBackend(storage));
+  const back = await reopened.list();
+  assert.equal(back.filter(t => t.agentId === 'agent-owl').length, 1, 'the agent came back with the conversation');
+  assert.equal(back.filter(t => !t.agentId).length, 1, 'and the other one is still nobody in particular');
+
+  // Through IndexedDB too, which is the path that ships.
+  const idb = createChatStore(indexedDbBackend(fakeIndexedDb()));
+  await idb.save({ ...makeThread(33), agentId: 'agent-owl', messages: [user('remember me'), bot('remembered')] }, { now: 33 });
+  assert.equal((await idb.list())[0].agentId, 'agent-owl');
+
+  // And through an export, which is how an agent's conversations reach a browser
+  // that has never met the agent.
+  const doc = JSON.parse(await idb.exportJSON());
+  assert.equal(doc.threads[0].agentId, 'agent-owl', 'the file carries it');
+});
+
+test('the backends take the numbers they are given, so one set of logic serves two kinds of row', () => {
+  // The agent store opens its own database and its own key with this exact code.
+  // A backend with the limit or the store name hard-coded could only ever serve
+  // threads, and the second copy of the logic would drift.
+  const storage = fakeStorage();
+  const small = localStorageBackend(storage, 'waffle-test-small', 3);
+  const big = localStorageBackend(storage, 'waffle-test-big', MAX_THREADS);
+
+  for (let i = 0; i < 6; i++) {
+    small.put({ id: `s-${i}`, updatedAt: i });
+    big.put({ id: `b-${i}`, updatedAt: i });
+  }
+  assert.equal((storage.getItem('waffle-test-small') ? JSON.parse(storage.getItem('waffle-test-small')) : []).length, 3,
+    'the limit is the one it was given');
+  assert.equal(JSON.parse(storage.getItem('waffle-test-big')).length, 6, 'and a different backend on the same storage is not affected by it');
+  assert.notEqual(MAX_THREADS, 3, 'which is not the default');
+
+  // Two databases, two object stores, one implementation.
+  const chats = indexedDbBackend(fakeIndexedDb(), CHAT_DB_NAME, CHAT_STORE_NAME, CHAT_DB_VERSION);
+  const agents = indexedDbBackend(fakeIndexedDb(), 'waffle-ai-agents', 'agents', 1);
+  assert.equal(chats.kind, 'indexedDB');
+  assert.equal(agents.kind, 'indexedDB');
+  assert.notEqual(chats, agents, 'and they are two backends, not one shared handle');
 });
 
 test('the helpers are safe about what they are handed', () => {

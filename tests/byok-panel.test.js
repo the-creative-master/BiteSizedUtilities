@@ -1,0 +1,376 @@
+/**
+ * The BYOK settings panel, drawn and clicked in a real DOM.
+ *
+ * Nothing else in the test suite can reach `app.js` — it opens with `import
+ * './style.css'`, which only a bundler understands — so this file lifts the one
+ * function that renders the panel out of the source and runs it against jsdom, with
+ * the real `esc()` from `app.js` and the real BYOK functions from `waffle-ai.js`.
+ *
+ * That is worth the awkwardness for a specific reason. A template literal with a
+ * name that is not in scope parses cleanly, survives `node --check`, survives every
+ * module test, and throws a ReferenceError the first time a person opens the panel.
+ * 1.3.5 shipped one of those in the agent rail and only a DOM test caught it. The
+ * panel below is the last place in this release where that could hide.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { JSDOM } from 'jsdom';
+
+const dom = new JSDOM('<!DOCTYPE html><html lang="en" data-backup="1"><body><div id="settings-byok"></div></body></html>', {
+  url: 'https://the-creative-master.github.io/BiteSizedUtilities/backup.html',
+  pretendToBeVisual: true
+});
+const { window } = dom;
+for (const key of ['document', 'localStorage', 'sessionStorage', 'CustomEvent', 'Event', 'HTMLElement', 'Node', 'requestAnimationFrame', 'cancelAnimationFrame']) {
+  if (window[key] !== undefined) globalThis[key] = window[key];
+}
+globalThis.getComputedStyle = window.getComputedStyle.bind(window);
+globalThis.window = window;
+Object.defineProperty(globalThis, 'navigator', { value: window.navigator, configurable: true });
+
+let fetchPlan = [];
+globalThis.fetch = async () => (fetchPlan.shift() || { ok: false, status: 501, json: async () => ({}), text: async () => '' });
+const spoken = [];
+let confirmAnswer = true;
+globalThis.alert = text => spoken.push(['alert', String(text)]);
+globalThis.confirm = text => { spoken.push(['confirm', String(text)]); return confirmAnswer; };
+
+const {
+  byokSnapshot, byokSaveEntry, byokRemoveEntry, byokSelectModel, byokFetchModels, byokIdFor
+} = await import('../waffle-ai.js');
+const { BYOK_LS_KEY, loadByok } = await import('../waffle-byok.js');
+
+/* ------------------------- lift the panel out of app.js ------------------------- */
+
+const appSrc = fs.readFileSync('app.js', 'utf8');
+
+const escLine = appSrc.split('\n').find(line => line.startsWith('const esc = '));
+assert.ok(escLine, 'app.js still defines its own escaper, and this test uses that one, not a copy');
+
+const START = '/* ------------------------- bring your own key ------------------------- */';
+const END = 'function renderSettingsModal() {';
+const from = appSrc.indexOf(START);
+const to = appSrc.indexOf(END);
+assert.ok(from > -1 && to > from, 'the panel is still sitting in front of renderSettingsModal');
+const panelSrc = appSrc.slice(from, to);
+assert.ok(panelSrc.includes('function renderByokPanel()'), 'and this really lifted the whole function');
+assert.ok(panelSrc.length > 3000, `all of it (${panelSrc.length} characters)`);
+
+/** Sound effects and the re-render, counted rather than performed. */
+const sounds = [];
+let renders = 0;
+const panel = new Function(
+  '$', 'byokSnapshot', 'byokIdFor', 'byokSaveEntry', 'byokRemoveEntry',
+  'byokSelectModel', 'byokFetchModels', 'playPop', 'playSparkle', 'renderSettingsModal',
+  `${escLine}\n${panelSrc}\nreturn {
+    draw: renderByokPanel,
+    closeForm: () => { byokFormFor = ''; byokKeyVisible = false; }
+  };`
+)(
+  sel => window.document.querySelector(sel),
+  byokSnapshot, byokIdFor, byokSaveEntry, byokRemoveEntry, byokSelectModel, byokFetchModels,
+  pitch => sounds.push(['pop', pitch]),
+  () => sounds.push(['sparkle']),
+  () => { renders += 1; panel.draw(); }
+);
+
+const host = () => window.document.querySelector('#settings-byok');
+const $$ = sel => [...window.document.querySelectorAll(sel)];
+const draw = () => { panel.draw(); };
+const click = el => {
+  assert.ok(el, 'the control being clicked exists');
+  el.dispatchEvent(new window.Event('click', { bubbles: true }));
+};
+const text = () => host().textContent.replace(/\s+/g, ' ');
+const settle = async (ms = 10) => new Promise(r => setTimeout(r, ms));
+
+const KEY = 'sk-proj-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789';
+
+/** Every test starts from no key, no open form, and no noise from the last one. */
+function reset() {
+  window.localStorage.removeItem(BYOK_LS_KEY);
+  fetchPlan = [];
+  spoken.length = 0;
+  sounds.length = 0;
+  renders = 0;
+  confirmAnswer = true;
+  panel.closeForm();
+  host().innerHTML = '';
+  window.document.title = '';
+}
+
+/** Types into a field the way a person does, and says so. */
+function typeInto(selector, value) {
+  const field = host().querySelector(selector);
+  assert.ok(field, `${selector} is in the panel`);
+  field.value = value;
+  field.dispatchEvent(new window.Event('input', { bubbles: true }));
+  return field;
+}
+
+/* ---------------------------------- tests ---------------------------------- */
+
+test('the panel opens with the honest version of what this is', () => {
+  reset();
+  draw();
+  const copy = text();
+  assert.match(copy, /no account, no key, no bill/, 'it says what the default costs');
+  assert.match(copy, /front of the fallback chain/, 'and what happens to the key when it stops working');
+  assert.match(copy, /Where your key goes/, 'with a section that says where the key goes');
+  assert.match(copy, /plain\s*text/, 'including that it is not encrypted');
+  assert.match(copy, /no export/, 'and that it is deliberately not in any download');
+  assert.match(copy, /Answering with/, 'with a line naming what is answering right now');
+  assert.ok(host().querySelectorAll('[data-byok-add]').length >= 12, 'and every provider is offered as a button');
+});
+
+test('a key can be pasted, saved, and comes back as a row with no key in it', () => {
+  reset();
+  draw();
+  click(host().querySelector('[data-byok-add="openai"]'));
+
+  const form = host().querySelector('.waffle-byok-form');
+  assert.ok(form, 'the form opens');
+  assert.equal(host().querySelector('#byok-base').value, 'https://api.openai.com/v1',
+    'with the endpoint this provider actually uses already in it');
+  assert.equal(host().querySelector('#byok-key').type, 'password',
+    'and the key field hidden by default, because the screen may not be the only reader');
+
+  typeInto('#byok-key', KEY);
+  typeInto('#byok-nick', 'Work key');
+  click(host().querySelector('#byok-save'));
+
+  assert.equal(host().querySelectorAll('.waffle-byok-row').length, 1, 'one row now exists');
+  assert.match(text(), /Work key/, 'named the way it was saved');
+  assert.match(text(), /sk-p/, 'with the ends of the key visible');
+  assert.equal(host().innerHTML.includes(KEY), false,
+    'and the key itself is nowhere in the markup — it goes through innerHTML');
+  assert.ok(sounds.some(s => s[0] === 'sparkle'), 'and saving says so');
+  assert.equal(host().querySelector('.waffle-byok-form'), null, 'the form closed itself');
+  assert.equal(loadByok().entries.length, 1, 'with the key really in storage');
+});
+
+test('a bad endpoint is refused next to the field, not in a dialogue', () => {
+  reset();
+  draw();
+  click(host().querySelector('[data-byok-add="openai"]'));
+  typeInto('#byok-base', 'http://api.openai.com/v1');
+  typeInto('#byok-key', KEY);
+  click(host().querySelector('#byok-save'));
+
+  const reason = host().querySelector('#byok-reason');
+  assert.ok(reason && !reason.hidden, 'the reason is on screen, in the form');
+  assert.match(reason.textContent, /not https/, 'and it is the https rule, in words');
+  assert.equal(reason.classList.contains('is-bad'), true, 'marked as a refusal rather than a note');
+  assert.equal(spoken.length, 0, 'with no alert — the person is still looking at the field');
+  assert.equal(host().querySelectorAll('.waffle-byok-row').length, 0, 'and nothing was saved');
+});
+
+test('a placeholder pasted into the key field is caught before a request goes out', () => {
+  reset();
+  draw();
+  click(host().querySelector('[data-byok-add="openai"]'));
+  typeInto('#byok-key', 'your-key-here');
+  click(host().querySelector('#byok-save'));
+  assert.match(host().querySelector('#byok-reason').textContent, /placeholder/,
+    'the README example is named for what it is');
+  assert.equal(host().querySelectorAll('.waffle-byok-row').length, 0);
+});
+
+test('the eye toggle shows what was pasted and hides it again', () => {
+  reset();
+  draw();
+  click(host().querySelector('[data-byok-add="openai"]'));
+  typeInto('#byok-key', KEY);
+  // A typo in a password field is invisible, so being able to look is a real need.
+  click(host().querySelector('#byok-show'));
+  assert.equal(host().querySelector('#byok-key').type, 'text', 'it shows');
+  assert.equal(host().querySelector('#byok-key').value, KEY, 'with the whole thing intact after the re-render');
+  click(host().querySelector('#byok-show'));
+  assert.equal(host().querySelector('#byok-key').type, 'password', 'and hides again');
+});
+
+test('a provider answers with its models and they become pickable chips', async () => {
+  reset();
+  draw();
+  byokSaveEntry({ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: KEY });
+  fetchPlan = [{ ok: true, status: 200, json: async () => ({ data: [{ id: 'gpt-4o-mini' }, { id: 'gpt-4o' }] }), text: async () => '' }];
+  draw();
+
+  const chips = () => $$('[data-byok-use]');
+  assert.deepEqual(chips().length, 0, 'no chips before the list arrives');
+  click(host().querySelector('[data-byok-fetch="openai"]'));
+  await settle(30);
+  draw();
+
+  assert.equal(chips().length, 2, 'two models, from the provider, none of them hardcoded here');
+  assert.deepEqual(chips().map(c => c.textContent.trim()), ['gpt-4o-mini', 'gpt-4o']);
+  assert.match(text(), /list fetched just now/, 'and it says when they arrived');
+
+  click(chips()[0]);
+  assert.match(text(), /Answering with OpenAI · gpt-4o-mini/, 'picking one says what answers now');
+  assert.equal(byokSnapshot().selectedModel, 'byok:openai:gpt-4o-mini');
+  assert.equal(chips()[0].getAttribute('aria-pressed'), 'true', 'and the chip says it is the one');
+});
+
+test('a model name from a provider is rendered as text, never as markup', () => {
+  reset();
+  // A model list comes off the network from an endpoint the visitor named, which is
+  // one step removed from trusted: a proxy, a company gateway, or a provider with a
+  // bad day can put anything in an id. This panel writes innerHTML, so this is the
+  // line between a funny model name and script running in the kitchen.
+  byokSaveEntry({ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: KEY, models: [] });
+  const hostile = '<img src=x onerror="document.title=\'pwned\'">';
+  const cfg = loadByok();
+  window.localStorage.setItem(BYOK_LS_KEY, JSON.stringify({
+    ...cfg,
+    entries: cfg.entries.map(e => ({ ...e, models: [hostile, 'gpt-4o & "friends"'] }))
+  }));
+  draw();
+
+  assert.equal(window.document.querySelector('img'), null, 'no element was created out of a model name');
+  assert.equal(window.document.title, '', 'and nothing ran');
+  const chips = $$('[data-byok-use]');
+  assert.equal(chips.length, 2, 'both models are still offered');
+  assert.equal(chips[0].textContent, hostile, 'with the name readable, angle brackets and all');
+  assert.match(chips[1].textContent, /gpt-4o & "friends"/, 'and an ampersand and quotes survive too');
+});
+
+test('handing the kitchen back to its own models is one click and says so', () => {
+  reset();
+  byokSaveEntry({ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: KEY });
+  byokSelectModel(byokIdFor('openai', 'gpt-4o-mini'));
+  draw();
+  assert.match(text(), /on your key/);
+
+  click(host().querySelector('[data-byok-off]'));
+  assert.match(text(), /on this device/, 'the line flips back');
+  assert.equal(byokSnapshot().selected, null);
+  assert.equal(loadByok().entries.length, 1, 'and the key stays saved — this is not a delete');
+});
+
+test('removing a key asks first, and names what it is about to take away', () => {
+  reset();
+  byokSaveEntry({ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: KEY, nickname: 'Work key' });
+  byokSelectModel(byokIdFor('openai', 'gpt-4o-mini'));
+  draw();
+
+  confirmAnswer = false;
+  click(host().querySelector('[data-byok-remove="openai"]'));
+  assert.equal(spoken[0][0], 'confirm', 'it asks');
+  assert.match(spoken[0][1], /Work key/, 'naming the key by the name it was given');
+  assert.match(spoken[0][1], /answering right now/, 'and that it is the one answering');
+  assert.equal(loadByok().entries.length, 1, 'and saying no keeps it');
+
+  confirmAnswer = true;
+  click(host().querySelector('[data-byok-remove="openai"]'));
+  assert.deepEqual(byokSnapshot().entries, [], 'saying yes takes it out');
+  assert.match(text(), /on this device/, 'and the kitchen goes back to its own models');
+  assert.equal(window.localStorage.getItem(BYOK_LS_KEY).includes(KEY), false,
+    'with the key gone from storage rather than orphaned in it');
+});
+
+test('a provider saved with no key shows as incomplete rather than as working', () => {
+  reset();
+  // Somebody who typed a provider in and closed the tab before pasting the key comes
+  // back to a row that says what is missing, not to a panel that forgot they started.
+  const cfg = loadByok();
+  window.localStorage.setItem(BYOK_LS_KEY, JSON.stringify({
+    ...cfg,
+    entries: [{ providerId: 'groq', baseUrl: 'https://api.groq.com/openai/v1', apiKey: '', nickname: '', models: [], modelsFetchedAt: 0, enabled: false, updatedAt: Date.now() }]
+  }));
+  draw();
+  const row = host().querySelector('.waffle-byok-row');
+  assert.ok(row, 'the row is there');
+  assert.equal(row.classList.contains('is-incomplete'), true, 'and it looks different');
+  assert.match(text(), /Incomplete/, 'says so');
+  assert.equal(host().querySelector('[data-byok-fetch="groq"]').disabled, true,
+    'with the fetch button off, because there is nothing to fetch with');
+  assert.equal($$('[data-byok-use]').length, 0, 'and no model can be picked from it');
+});
+
+test('every control in the panel is wired to something', () => {
+  reset();
+  byokSaveEntry({ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: KEY, models: ['gpt-4o-mini'], nickname: 'Wired' });
+  byokSelectModel(byokIdFor('openai', 'gpt-4o-mini'));
+  draw();
+
+  // A button that renders and does nothing is the failure this catches, and it is
+  // invisible to every other kind of test: the markup is right, the source parses,
+  // and nothing throws. So every data attribute the panel puts on screen has to have
+  // a matching listener attached to it in the source that follows.
+  const rendered = new Set();
+  for (const el of [host(), ...host().querySelectorAll('*')]) {
+    for (const name of el.getAttributeNames()) {
+      if (name.startsWith('data-byok-')) rendered.add(name.slice('data-byok-'.length));
+    }
+  }
+  assert.ok(rendered.size >= 5, `the panel really rendered its controls (${[...rendered].join(', ')})`);
+  for (const el of [host(), ...host().querySelectorAll('*')]) {
+    for (const name of el.getAttributeNames()) {
+      if (!name.startsWith('data-byok-')) continue;
+      const kind = name.slice('data-byok-'.length);
+      if (el.tagName === 'BUTTON') {
+        // A button is a control, so it has to have a listener on it.
+        assert.ok(panelSrc.includes(`querySelectorAll('[data-byok-${kind}]')`)
+          || panelSrc.includes(`querySelector('[data-byok-${kind}]')`),
+          `the ${kind} button is on screen and has a listener wired to it`);
+      } else {
+        // A field is read by whichever button acts on it, not listened to itself.
+        // The panel reads a field with `[data-byok-x="${providerId}"]`, so the
+        // attribute name appears there followed by an equals sign.
+        assert.ok(panelSrc.includes('[data-byok-' + kind + '='),
+          `the ${kind} field is read by the control next to it`);
+      }
+    }
+  }
+
+  // And the wiring really runs: click each one and watch something happen.
+  const before = renders;
+  click(host().querySelector('[data-byok-edit="openai"]'));
+  assert.ok(renders > before, 'edit re-renders the panel');
+  assert.ok(host().querySelector('.waffle-byok-form'), 'and opens a form');
+  assert.equal(host().querySelector('#byok-base').value, 'https://api.openai.com/v1', 'pre-filled with what is saved');
+  assert.equal(host().querySelector('#byok-key').value, '', 'and never pre-filled with the key');
+  assert.match(host().querySelector('.waffle-byok-form').textContent, /leave blank to keep it/,
+    'with the reason a blank key field is not an empty one');
+  click(host().querySelector('#byok-cancel'));
+  assert.equal(host().querySelector('.waffle-byok-form'), null, 'and cancel closes it without saving');
+});
+
+test('a provider whose list cannot be fetched says why, in a dialogue, and stays usable', async () => {
+  reset();
+  byokSaveEntry({ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: KEY });
+  fetchPlan = [{ ok: false, status: 401, text: async () => JSON.stringify({ error: { message: `Incorrect API key provided: ${KEY}.` } }), json: async () => ({}) }];
+  draw();
+
+  click(host().querySelector('[data-byok-fetch="openai"]'));
+  await settle(30);
+  draw();
+
+  const said = spoken.filter(s => s[0] === 'alert').map(s => s[1]).join('\n');
+  assert.match(said, /401/, 'the status is reported');
+  assert.match(said, /dashboard/, 'with what to do about it');
+  assert.equal(said.includes(KEY), false, 'and the key the provider echoed back is not repeated here');
+  assert.equal(host().querySelector('[data-byok-fetch="openai"]').disabled, false,
+    'the button works again, so it can be tried once the key is fixed');
+  assert.equal(host().querySelector('[data-byok-fetch="openai"]').textContent, '⟳ Fetch models',
+    'and it stopped saying it was asking');
+});
+
+test('a typed-in model name is offered even when no list ever arrived', () => {
+  reset();
+  // This is the path for a provider whose /models sits behind a login, and for a
+  // server on the visitor's own desk that has one model and no list endpoint at all.
+  byokSaveEntry({ providerId: 'llamacpp', baseUrl: 'http://localhost:8080/v1', apiKey: 'llama-server-does-not-check-0' });
+  draw();
+  assert.equal($$('[data-byok-use]').length, 0, 'no chips, because no list');
+  const field = host().querySelector('[data-byok-model-typed="llamacpp"]');
+  assert.ok(field, 'but there is still a field to type into');
+  assert.match(field.placeholder, /type a model name/, 'which says what it is for');
+
+  typeInto('[data-byok-model-typed="llamacpp"]', '  my-local-model:q8  ');
+  click(host().querySelector('[data-byok-use-typed="llamacpp"]'));
+  assert.equal(byokSnapshot().selected.model, 'my-local-model:q8', 'trimmed, with the tag intact');
+  assert.match(text(), /Answering with/, 'and the panel says what answers now');
+});

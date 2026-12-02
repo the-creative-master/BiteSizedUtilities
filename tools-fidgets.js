@@ -23,9 +23,10 @@
  *     GPU or a compositor. So they are elements with transforms, which is also
  *     why they stay crisp at any window size.
  *
- * Snapshot-kitchen only, along with the cupboard that holds them — see
- * `backupCupboards` in catalog.js. The public kitchen still resolves to the same
- * eight cupboards and 120 utilities it always had.
+ * Built in the 1.4S2 snapshot kitchen and shipped in 1.3.5, so they are in
+ * `cupboards` in catalog.js now and every visitor gets the door. Nothing here
+ * needed to change to graduate: the mounts were written against the cupboard's
+ * id, not against a flag.
  */
 import { gEl, gameBtn, gameTabs, gameSlider, statBox } from './ui-kit.js';
 import { playPop, playSquish, playBoing, playSparkle } from './sfx.js';

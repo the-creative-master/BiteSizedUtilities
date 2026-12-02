@@ -57,9 +57,14 @@ function seededRandom(start = 0.42) {
 
 /* ============================== catalogue & gating ============================== */
 
-test('the shipped catalogue is untouched: 8 cupboards, 120 utilities, 15 in Art & Coloring', () => {
-  assert.equal(cupboards.length, 8);
-  assert.equal(allTools.length, 120);
+test('the shipped catalogue is untouched: 9 cupboards, 135 utilities, 15 in Art & Coloring', () => {
+  // 1.3.5 promotes Fidgets & Gimmicks out of the snapshot kitchen, so the shipped
+  // catalogue is one cupboard and fifteen utilities bigger than when this suite was
+  // written. The numbers here are incidental to the claim the suite is actually
+  // about — Art & Coloring is fifteen deep, and the beta layered studio never
+  // became a tile of its own — and only those two numbers moved.
+  assert.equal(cupboards.length, 9);
+  assert.equal(allTools.length, 135);
   const art = cupboards.find(c => c.id === 'art');
   assert.equal(art.tools.length, 15);
   assert.ok(!allTools.some(t => t.id === LAYERS_STUDIO_ID), 'the beta studio is not a shipped utility');
@@ -69,16 +74,19 @@ test('the shipped catalogue is untouched: 8 cupboards, 120 utilities, 15 in Art 
 
 test('resolveTools(false) is the identical shipped array, and the layered studio adds no tile of its own', () => {
   assert.equal(resolveTools(false), allTools, 'the public kitchen must not get a copy or a re-sort');
-  assert.equal(resolveTools(false).length, 120);
+  assert.equal(resolveTools(false).length, 135);
   const withExtras = resolveTools(true);
-  // The layered studio became Art Studio in 1.1.1, so it added no tile. The test
-  // kitchen is fifteen tools larger than the public one now, but that is the
-  // Fidgets & Gimmicks cupboard from 1.4S2 and nothing else — Art & Coloring is
-  // fifteen either way, which is the claim this suite is actually about.
+  // The layered studio became Art Studio in 1.1.1, so it added no tile. And as of
+  // 1.3.5 nothing is gated anywhere: the Fidgets & Gimmicks cupboard that 1.4S2
+  // grew in the test kitchen shipped, so both kitchens resolve to the same fifteen
+  // per cupboard. `resolveTools(true)` still rebuilds rather than handing back
+  // `allTools` — the flag is read here and not passed down, so the moment something
+  // is staged again the two paths answer separately — which is why this pins the
+  // ids in order rather than asserting identity it would not get.
   assert.equal(withExtras.length, 135);
-  assert.equal(withExtras.filter(t => t.backup).length, 15, 'every gated tool is one of the fidgets');
-  assert.ok(withExtras.filter(t => t.backup).every(t => t.cupboard === 'fidgets'),
-    'and they are all on the one cupboard, so no shipped shelf gained a tile');
+  assert.deepEqual(withExtras.map(t => t.id), allTools.map(t => t.id),
+    'the test kitchen resolves the same utilities, in the same order');
+  assert.equal(withExtras.filter(t => t.backup).length, 0, 'and nothing in either kitchen is gated');
   assert.equal(withExtras.filter(t => t.cupboard === 'art').length, 15);
   assert.ok(!withExtras.some(t => t.id === LAYERS_STUDIO_ID), 'the layered studio is not a separate tile in either kitchen');
   assert.equal(new Set(withExtras.map(t => t.id)).size, 135, 'and no id is duplicated to get there');

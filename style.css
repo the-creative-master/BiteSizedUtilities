@@ -1132,6 +1132,93 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   color: var(--ink);
 }
 
+/* ---- 1.4S3: the cabinet remembers, sorts, and can be walked with the keys ---- */
+
+/* Shelf order. Buttons, not a <select>: this project uses no <select> anywhere and
+   one tray is not the place to start. */
+.arcade-sort-tray { align-items: center; }
+.arcade-sort-chip {
+  min-height: 34px;
+  padding: 5px 11px;
+  font-size: 11.5px;
+  font-weight: 900;
+  background: var(--parchment);
+}
+.arcade-sort-chip.is-active { background: var(--sage); }
+
+.arcade-fav-tab { font-weight: 900; }
+
+/* The star sits on the slot beside the cartridge rather than inside it, because a
+   button inside a button is not valid HTML and the two are separate acts. */
+.arcade-fav-star {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  z-index: 3;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: rgba(255, 248, 232, 0.92);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(35, 16, 6, 0.34);
+}
+.arcade-fav-star:hover { transform: translateY(-1px); }
+.arcade-fav-star:active { transform: translateY(1px); box-shadow: 0 1px 0 rgba(35, 16, 6, 0.34); }
+.arcade-fav-star.is-starred {
+  background: #ffe17d;
+  box-shadow: 0 3px 0 rgba(35, 16, 6, 0.34), 0 0 10px rgba(255, 225, 125, 0.95);
+}
+
+/* How many times this browser opened it. Reads "played here", never "popular". */
+.arcade-playcount-pill {
+  margin-top: 3px;
+  background: rgba(35, 16, 6, 0.08);
+  border: 2px dashed var(--ink);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 10px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+/* What is stored, and the button that removes it. */
+.arcade-history-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  background: var(--cream);
+  border: var(--outline-thin);
+  border-radius: 18px;
+}
+.arcade-history-note {
+  margin: 0;
+  flex: 1 1 320px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--ink);
+  opacity: 0.82;
+}
+.arcade-clear-history { flex: 0 0 auto; }
+.arcade-clear-history:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* The empty shelf. Its suggestions are generated from the catalog, so they cannot
+   drift into naming a game that is not there. */
+.empty-shelf-line { margin: 0 0 6px; font-size: 15px; font-weight: 900; color: var(--ink); }
+.empty-shelf-hint { margin: 0 0 12px; font-size: 12.5px; font-weight: 700; color: var(--ink); opacity: 0.78; }
+.empty-shelf .gbtn { margin: 0 auto; }
+
 .arcade-player-window {
   margin: 4px 0 12px;
   max-width: 100%;
@@ -1451,6 +1538,24 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .gslider-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; pointer-events: none; }
 .gslider-thumb { position: absolute; top: 50%; width: 32px; height: 32px; margin-left: -16px; margin-top: -16px; border-radius: 50%; background: var(--butter); border: var(--outline-thin); box-shadow: 0 4px 0 #c99d38; }
 .preset-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* 1.4S4: Waffle Studio's timeline. The strip is the sequence made visible — one bar
+   per clip, positioned and sized from the same model that decides what the playhead
+   shows, so a bar cannot disagree with the frame on the canvas. Bars are buttons in
+   all but the tag: clicking one selects that clip's trim. */
+.studio-timeline-block { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.studio-timeline { position: relative; height: 46px; border-radius: 12px; background: var(--cream); border: var(--outline-thin); box-shadow: inset 0 4px 0 #ead5b0; overflow: hidden; }
+.studio-timeline-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 12px; text-align: center; font-family: var(--display); font-size: 13px; color: var(--ink-soft); }
+.studio-timeline-bar { position: absolute; top: 5px; bottom: 5px; min-width: 12px; border-radius: 9px; background: var(--sage); border: 2.5px solid var(--ink); box-shadow: 0 3px 0 rgba(79, 47, 35, 0.28); cursor: pointer; overflow: hidden; }
+.studio-timeline-bar.is-selected { background: var(--butter); }
+.studio-timeline-bar.is-overlap { background: repeating-linear-gradient(135deg, var(--sage) 0 6px, #cfe0c6 6px 12px); }
+.studio-timeline-bar-label { display: block; padding: 1px 6px; font-family: var(--display); font-size: 11px; line-height: 1.5; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.studio-timeline-head { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: #b3261e; pointer-events: none; }
+.studio-clip-controls { display: flex; flex-direction: column; gap: 8px; }
+.studio-clip-head { font-family: var(--display); font-size: 14px; color: var(--ink); }
+.studio-clip-note { font-family: var(--display); font-size: 12.5px; color: var(--ink-soft); }
+.studio-clip-note:not(:empty) { padding: 6px 10px; border-radius: 10px; background: #fff3d6; border: 2.5px solid #e0b457; color: var(--ink); }
+.studio-export-note { font-family: var(--display); font-size: 12.5px; line-height: 1.55; color: var(--ink-soft); }
 
 /* 1. Calculator */
 .calc-shell { max-width: 440px; margin: 0 auto; width: 100%; background: #e88972; box-shadow: 0 10px 0 #b35943, 0 18px 26px rgba(79, 47, 35, 0.22); }

@@ -6,5 +6,22 @@
   "coffeescript": "2.7.0",
   "sql.js": "1.16.0",
   "fengari": "0.1.5",
-  "@everruns/bashkit-wasm": "0.21.0"
+  "@everruns/bashkit-wasm": "0.21.0",
+  "tau-prolog": "0.3.4",
+  "handlebars": "4.7.10",
+  "dart-sass": "1.108.2",
+  "opal": "1.7.3",
+  "jscpp": "unknown",
+  "tcl-js": "unknown",
+  "scittle": "unknown",
+  "jshc": "unknown",
+  "wabt": "unknown",
+  "luau": "unknown",
+  "jq-web": "unknown",
+  "marked": "unknown",
+  "ejs": "unknown",
+  "js-yaml": "unknown",
+  "smol-toml": "unknown",
+  "fast-xml-parser": "unknown",
+  "php-wasm": "unknown"
 }

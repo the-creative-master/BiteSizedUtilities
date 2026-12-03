@@ -1,5 +1,13 @@
 import { gEl, gameBtn, gameTabs, gameToggle, gameSlider, gameColorPicker, gameFilePill, gameField, statBox, copyToClipboard } from './ui-kit.js';
 import { createDocxBytes, triggerFileDownload } from './file-tools-client.js';
+import {
+  MIN_EXPORT_MS, MAX_EXPORT_MS, EXPORT_FPS_OPTIONS, DEFAULT_EXPORT_FPS, EMPTY_TIMELINE_SECONDS,
+  createClip, updateClip, removeClip, clipLength, clipAt, timelineDuration, seekPlan,
+  scrubberRange, timelineTracks, pickCodec, exportPlan, audioPlan, exportFilename, isClip
+} from './studio-timeline.js';
+
+/** Local alias, so the name reads as a shape check where it is used. */
+const isClipShape = isClip;
 
 // 1. STAR UTILITY: WAFFLE STUDIO (Full Multi-Layer Photo & Video Editor + NLE)
 function mountWaffleStudio(root) {
@@ -36,16 +44,31 @@ function mountWaffleStudio(root) {
   ];
   let selectedId = 'title-1';
 
-  // Video Timeline State
+  // Video Timeline State.
+  //
+  // There is no shared trimIn/trimOut pair any more. Each clip in `videoClips`
+  // carries its own `start`, `trimIn`, `trimOut` and source `duration`, and the
+  // timeline is a sequence built from them — see studio-timeline.js for why the pair
+  // had to go. A clip and its layer are the same object, which is convenient and one
+  // trap: the model answers *new* objects so it cannot mutate a caller's array, so
+  // every timing change is validated through the model and the checked numbers are
+  // then copied back onto the object the canvas and the layer stack are holding.
+  // Replacing the object instead would leave the canvas drawing a layer the timeline
+  // no longer knows about.
   let videoClips = [];
   let isPlaying = false;
   let timelineTime = 0;
-  let trimIn = 0;
-  let trimOut = 10;
   let playSpeed = 1;
   let rafId = null;
   let lastFrameTs = 0;
   let recorder = null;
+  let recTimer = null;
+  let recStartedAt = 0;
+  let recPlanMs = 0;
+  let exportFps = DEFAULT_EXPORT_FPS;
+  let audioCtx = null;
+  let audioDest = null;
+  const objectUrls = [];
 
   const layersListEl = gEl('div', { style: { display: 'grid', gap: '6px', marginTop: '8px' } });
   const clipStat = statBox('Studio Canvas', '960×540 · 3 Layers');
@@ -73,8 +96,23 @@ function mountWaffleStudio(root) {
     return `brightness(${grade.brightness}%) contrast(${grade.contrast}%) saturate(${grade.saturate}%) blur(${grade.blur}px)${extra}`;
   }
 
+  /**
+   * Which clip is on the canvas right now, or null in a gap.
+   *
+   * One clip, chosen by the model: `clipAt` answers "who owns the playhead", which at
+   * a handover is the incoming clip rather than both. The seek plan asks a different
+   * question — "which clips have a frame at this position" — and at a boundary the
+   * answer to that is two, because both have one. Drawing both would composite the
+   * outgoing clip underneath the incoming one at every single handover, which is
+   * invisible while both are opaque and wrong the moment one is not.
+   */
+  function showingClip() {
+    return clipAt(videoClips, timelineTime);
+  }
+
   function renderFrame() {
     const w = canvas.width, h = canvas.height;
+    const showing = showingClip();
     ctx.save();
     ctx.clearRect(0, 0, w, h);
     ctx.filter = applyFilterStr();
@@ -100,7 +138,12 @@ function mountWaffleStudio(root) {
         ctx.translate(layer.x, layer.y);
         ctx.rotate(((layer.rot || 0) * Math.PI) / 180);
         ctx.drawImage(layer.img, -dw / 2, -dh / 2, dw, dh);
-      } else if (layer.kind === 'video' && layer.video && layer.video.readyState >= 2) {
+      } else if (layer.kind === 'video' && layer.video && layer.video.readyState >= 2
+        && layer === showing) {
+        // Gated on the playhead rather than always drawn: in a sequence a clip that
+        // has not been reached yet, or has already finished, is not on the canvas.
+        // Without this the first clip's last frame stayed frozen underneath every
+        // later one for the whole recording.
         const vw = layer.video.videoWidth || w;
         const vh = layer.video.videoHeight || h;
         const baseScale = Math.min(w / vw, h / vh);
@@ -168,6 +211,10 @@ function mountWaffleStudio(root) {
           if (i > 0) { [layers[i], layers[i - 1]] = [layers[i - 1], layers[i]]; refreshLayerStack(); renderFrame(); }
         }),
         layer.kind !== 'backdrop' ? gameBtn('✕', 'danger', () => {
+          // A video layer is also a timeline clip, so removing it from the stack has
+          // to remove it from the sequence and give back its object URL. Going through
+          // the one helper means the layer row and the clip controls cannot disagree.
+          if (layer.kind === 'video') { dropClip(layer.id); return; }
           const i = layers.indexOf(layer);
           if (i >= 0) layers.splice(i, 1);
           if (selectedId === layer.id) selectedId = layers[layers.length - 1]?.id || null;
@@ -177,6 +224,44 @@ function mountWaffleStudio(root) {
       );
     }));
     clipStat.set(`${canvas.width}×${canvas.height} · ${layers.length} Layers`);
+    // Selecting a layer is what decides which clip's trim is on show, and the strip
+    // marks the selected one, so both follow the stack rather than being told
+    // separately at each of the five places selection can change.
+    renderClipControls();
+    renderStrip();
+  }
+
+  /**
+   * Take a clip off the timeline and its layer off the stack, and give back the
+   * object URL it was made from.
+   *
+   * The URL is the part that is easy to lose: `URL.createObjectURL` keeps the whole
+   * video file alive for the lifetime of the document, so a session of adding and
+   * removing clips holds every one of them in memory. Each is recorded when it is
+   * made and revoked here, and any still outstanding are revoked on disposal.
+   */
+  function dropClip(clipId) {
+    const wanted = String(clipId);
+    const gone = videoClips.find(vc => String(vc.id) === wanted) || null;
+    if (gone && gone.video) { try { gone.video.pause(); } catch { /* already stopped */ } }
+    // Ripples, like a trim does: taking a clip out of a sequence closes it up. The
+    // two behaving differently would be the surprising thing, and a gap somebody wants
+    // is still available by moving a clip by hand, which never ripples.
+    videoClips = removeClip(videoClips, wanted, true).clips;
+    const idx = layers.findIndex(l => String(l.id) === wanted);
+    if (idx >= 0) layers.splice(idx, 1);
+    const url = gone ? gone.objectUrl : null;
+    if (url) {
+      const at = objectUrls.indexOf(url);
+      if (at >= 0) objectUrls.splice(at, 1);
+      try { URL.revokeObjectURL(url); } catch { /* nothing to give back */ }
+    }
+    if (String(selectedId) === wanted) selectedId = layers.length ? layers[layers.length - 1].id : null;
+    if (timelineTime > timelineSpan()) timelineTime = Math.max(0, timelineSpan());
+    refreshLayerStack();
+    syncScrubber();
+    seekAll(timelineTime);
+    renderFrame();
   }
 
   // Canvas pointer interactions (Drag Layer / Brush / Eraser)
@@ -248,40 +333,261 @@ function mountWaffleStudio(root) {
     img.src = URL.createObjectURL(file);
   });
 
+  /* ---------------------------------------------------------- the timeline */
+
+  const timeStat = statBox('Timeline', '0.0s · no clips');
+  const stripEl = gEl('div', { class: 'studio-timeline', role: 'img', 'aria-label': 'Timeline: each clip as a bar along the sequence' });
+  const clipControlsEl = gEl('div', { class: 'studio-clip-controls' });
+
+  function timelineSpan() {
+    return timelineDuration(videoClips);
+  }
+
+  function playheadPct() {
+    const span = timelineSpan();
+    if (!span) return 0;
+    return Math.max(0, Math.min(100, (timelineTime / span) * 100));
+  }
+
+  function describeTimeline() {
+    const span = timelineSpan();
+    if (!videoClips.length) return `0.0s · no clips · ${EMPTY_TIMELINE_SECONDS}s of still canvas`;
+    const sound = audioPlan(videoClips);
+    return `${span.toFixed(1)}s · ${videoClips.length} clip${videoClips.length === 1 ? '' : 's'} · ${sound.note}`;
+  }
+
+  /**
+   * Seek every clip for one playhead position, from the model's plan.
+   *
+   * The plan answers `null` for a clip that is not showing, and those are left alone
+   * rather than seeked: a clip parked outside its window keeps the frame it holds, so
+   * scrubbing back is instant, and nothing writes a currentTime to an element that
+   * has no business moving.
+   */
+  function seekAll(seconds) {
+    const plan = seekPlan(videoClips, seconds);
+    for (const entry of plan) {
+      if (entry.sourceTime === null) continue;
+      const found = videoClips.find(vc => String(vc.id) === entry.id);
+      if (!found || !found.video) continue;
+      const limit = Number(found.video.duration);
+      found.video.currentTime = Number.isFinite(limit) && limit > 0
+        ? Math.min(limit, entry.sourceTime)
+        : entry.sourceTime;
+    }
+  }
+
   const timeScrubber = gameSlider({
-    label: 'Playhead Scrubber', min: 0, max: 10, step: 0.1, value: 0, unit: 's',
+    label: 'Playhead Scrubber', min: 0, max: EMPTY_TIMELINE_SECONDS, step: 0.1, value: 0, unit: 's',
     onChange: v => {
       timelineTime = v;
-      videoClips.forEach(vc => { if (vc.video) vc.video.currentTime = Math.min(vc.video.duration || 10, v); });
+      seekAll(v);
       renderFrame();
+      renderStrip();
     }
   });
+
+  /**
+   * Re-range the scrubber to the timeline.
+   *
+   * `setRange` rather than a rebuild, because rebuilding throws away focus, an
+   * in-progress drag and the pointer capture that goes with it — and the range
+   * changes every time a clip is added, trimmed or removed. The old scrubber was
+   * built with max: 10 and every write went through Math.min(10, …), so a
+   * thirty-second clip could not be scrubbed past ten seconds and its badge read
+   * 10.0 s while playback carried on beyond it.
+   */
+  function syncScrubber() {
+    const range = scrubberRange(videoClips);
+    timeScrubber.setRange(range.min, range.max, range.step);
+    if (timelineTime > range.max) {
+      timelineTime = range.max;
+      seekAll(timelineTime);
+    }
+    timeScrubber.value = timelineTime;
+    return range;
+  }
+
+  function renderStrip() {
+    const bars = timelineTracks(videoClips);
+    stripEl.replaceChildren();
+    if (!bars.length) {
+      stripEl.append(gEl('div', { class: 'studio-timeline-empty', text: 'No clips on the timeline yet. Add a video and it lands here, end to end.' }));
+    } else {
+      for (const bar of bars) {
+        const isSel = String(selectedId) === String(bar.id);
+        const el = gEl('div', {
+          class: 'studio-timeline-bar' + (bar.overlaps ? ' is-overlap' : '') + (isSel ? ' is-selected' : ''),
+          style: { left: `${bar.leftPct}%`, width: `${bar.widthPct}%` },
+          title: `${bar.label} · ${bar.start.toFixed(1)}s to ${bar.end.toFixed(1)}s on the timeline`,
+          'aria-label': `${bar.label}, ${bar.start.toFixed(1)} to ${bar.end.toFixed(1)} seconds`
+        }, gEl('span', { class: 'studio-timeline-bar-label', text: bar.label }));
+        const jump = () => { selectedId = bar.id; refreshLayerStack(); renderClipControls(); renderStrip(); };
+        el.addEventListener('click', jump);
+        stripEl.append(el);
+      }
+      stripEl.append(gEl('div', { class: 'studio-timeline-head', style: { left: `${playheadPct()}%` } }));
+    }
+    timeStat.set(describeTimeline());
+  }
+
+  /**
+   * Validate a timing change through the model, then copy the checked numbers back
+   * onto the object the canvas is holding — see the note on `videoClips` above.
+   */
+  function applyClipTiming(clipId, patch, ripple) {
+    const result = updateClip(videoClips, clipId, patch, ripple);
+    // Every clip the model touched, not just the edited one. A ripple answers new
+    // objects for the clips it moved as well, and copying back only the edited one
+    // computes the ripple and then throws it away — the array the canvas and the
+    // strip read still has the old positions in it.
+    for (const checked of result.clips) {
+      if (!isClipShape(checked)) continue;
+      const live = videoClips.find(x => String(x.id) === String(checked.id));
+      if (!live || live === checked) continue;
+      live.start = checked.start;
+      live.trimIn = checked.trimIn;
+      live.trimOut = checked.trimOut;
+      if (checked.duration) live.duration = checked.duration;
+    }
+    return result.note;
+  }
+
+  /** Per-clip trim and position. Rebuilt per selection, because each clip's source
+   *  duration is a different range and a slider's range is fixed at construction. */
+  function renderClipControls() {
+    clipControlsEl.replaceChildren();
+    const sel = videoClips.find(vc => String(vc.id) === String(selectedId));
+    if (!sel) {
+      clipControlsEl.append(gEl('div', { class: 'studio-clip-note', text: 'Select a clip on the timeline to trim it, move it along the sequence, or take it off.' }));
+      return;
+    }
+    const dur = Number(sel.duration) > 0 ? Number(sel.duration) : Math.max(1, Number(sel.trimOut));
+    const span = timelineSpan();
+    const moveMax = Math.max(dur, span + clipLength(sel), EMPTY_TIMELINE_SECONDS);
+
+    const note = gEl('div', { class: 'studio-clip-note' });
+    const say = message => { note.textContent = message || ''; };
+
+    const inSlider = gameSlider({
+      label: 'Clip In Point', min: 0, max: dur, step: 0.1, value: sel.trimIn, unit: 's',
+      onChange: v => {
+        // Trimming ripples: in a sequence, what came after a clip follows it.
+        say(applyClipTiming(sel.id, { trimIn: v }, true));
+        afterTimingChange();
+      }
+    });
+    const outSlider = gameSlider({
+      label: 'Clip Out Point', min: 0, max: dur, step: 0.1, value: sel.trimOut, unit: 's',
+      onChange: v => {
+        say(applyClipTiming(sel.id, { trimOut: v }, true));
+        afterTimingChange();
+      }
+    });
+    const startSlider = gameSlider({
+      label: 'Position on Timeline', min: 0, max: moveMax, step: 0.1, value: sel.start, unit: 's',
+      onChange: v => {
+        // Moving a clip does not ripple: placing one somewhere is a choice about
+        // exactly where it goes, and dragging everything else with it would make a
+        // deliberate gap impossible to leave.
+        say(applyClipTiming(sel.id, { start: v }, false));
+        afterTimingChange();
+      }
+    });
+
+    clipControlsEl.append(
+      gEl('strong', { class: 'studio-clip-head', text: `${sel.name} · ${clipLength(sel).toFixed(1)}s of a ${dur.toFixed(1)}s source` }),
+      inSlider.el, outSlider.el, startSlider.el, note,
+      gEl('div', { class: 'tool-row', style: { gap: '8px', flexWrap: 'wrap' } },
+        gameBtn('⤴ Move to End', '', () => {
+          say(applyClipTiming(sel.id, { start: timelineSpan() }));
+          startSlider.value = sel.start;
+          afterTimingChange();
+        }),
+        gameBtn('🗑 Remove Clip', 'chip', () => { dropClip(sel.id); })
+      )
+    );
+  }
+
+  /** One place for "the timeline changed shape", so no control can forget a step. */
+  function afterTimingChange() {
+    syncScrubber();
+    renderStrip();
+    seekAll(timelineTime);
+    renderFrame();
+  }
 
   const addVideoPill = gameFilePill('🎬 Add Video Clip', 'video/*', false, files => {
     const file = files?.[0];
     if (!file) return;
     const video = document.createElement('video');
-    video.src = URL.createObjectURL(file);
+    const url = URL.createObjectURL(file);
+    objectUrls.push(url);
+    video.src = url;
     video.muted = false;
     video.playsInline = true;
     video.onloadedmetadata = () => {
       studioMode = 'video';
-      trimIn = 0;
-      trimOut = Math.max(1, Math.round((video.duration || 10) * 10) / 10);
-      const id = `vid-${Date.now()}`;
+      const clipId = `vid-${Date.now()}`;
+      // Built through the model with the timeline it is joining, so its `start` is
+      // the end of what is already there. The old code reset two globals to this
+      // clip's duration instead, which discarded the trim on every clip before it.
+      const made = createClip({ id: clipId, name: file.name.slice(0, 18), duration: video.duration || 0 }, videoClips);
+
+      // Audio is taken off the element if the browser will hand it over, because
+      // `canvas.captureStream()` carries no audio track at all: every clip used to
+      // play with sound in the page and every export came out silent.
+      let stream = null;
+      try {
+        if (typeof video.captureStream === 'function') stream = video.captureStream();
+        else if (typeof video.mozCaptureStream === 'function') stream = video.mozCaptureStream();
+      } catch { stream = null; }
+      let track = null;
+      try { track = stream && typeof stream.getAudioTracks === 'function' ? stream.getAudioTracks()[0] || null : null; } catch { track = null; }
+
       const layer = {
-        id, kind: 'video', name: file.name.slice(0, 18), visible: true,
-        opacity: 100, blend: 'source-over', x: canvas.width / 2, y: canvas.height / 2, scale: 1, rot: 0, video
+        id: clipId, kind: 'video', name: made.name, visible: true,
+        opacity: 100, blend: 'source-over', x: canvas.width / 2, y: canvas.height / 2, scale: 1, rot: 0, video,
+        start: made.start, trimIn: made.trimIn, trimOut: made.trimOut, duration: made.duration,
+        objectUrl: url, stream, audio: track, audioRouted: false
       };
       layers.splice(layers.length - 1, 0, layer);
       videoClips.push(layer);
-      selectedId = id;
-      video.currentTime = 0;
+      selectedId = clipId;
+      video.currentTime = made.trimIn;
       video.onseeked = () => renderFrame();
       refreshLayerStack();
+      renderClipControls();
+      syncScrubber();
+      renderStrip();
       renderFrame();
+      if (made.trimNote) clipStat.set(`${made.name}: ${made.trimNote}`);
     };
   });
+
+  /**
+   * Play the clip the playhead is inside and pause the rest, acting only when that
+   * changes.
+   *
+   * Starting every clip at once is what made two clips run over each other from the
+   * same source time instead of one following the other. Doing the comparison per
+   * frame rather than once at the play button matters because the active clip changes
+   * while the timeline runs, and calling play()/pause() on every frame would fight
+   * the element's own state machine sixty times a second.
+   */
+  let playingClipId = null;
+  function syncPlayback() {
+    const showing = showingClip();
+    const wanted = showing ? String(showing.id) : null;
+    if (wanted === playingClipId) return;
+    for (const vc of videoClips) {
+      if (!vc.video) continue;
+      vc.video.playbackRate = playSpeed;
+      if (String(vc.id) === wanted) vc.video.play().catch(() => {});
+      else vc.video.pause();
+    }
+    playingClipId = wanted;
+  }
 
   // Playback Loop for Video Timeline
   const tickVideo = ts => {
@@ -289,27 +595,31 @@ function mountWaffleStudio(root) {
     const dt = lastFrameTs ? (ts - lastFrameTs) / 1000 : 0.016;
     lastFrameTs = ts;
     timelineTime += dt * playSpeed;
-    if (timelineTime > trimOut) {
-      timelineTime = trimIn;
-      videoClips.forEach(vc => { if (vc.video) vc.video.currentTime = trimIn; });
+    const span = timelineSpan();
+    // Loops at the end of the *timeline*, which is the furthest end of any clip on
+    // it, rather than at a global out point that belonged to whichever clip was added
+    // last. With no clips there is nothing to loop over, so playback just stops.
+    if (span > 0 && timelineTime >= span) {
+      timelineTime = 0;
+      seekAll(0);
+    } else {
+      seekAll(timelineTime);
     }
-    timeScrubber.value = Math.min(10, Math.round(timelineTime * 10) / 10);
+    if (isPlaying) syncPlayback();
+    timeScrubber.value = timelineTime;
     renderFrame();
+    renderStrip();
     rafId = requestAnimationFrame(tickVideo);
   };
 
   const playVideoBtn = gameBtn('▶ Play Timeline', 'primary', () => {
     isPlaying = !isPlaying;
     playVideoBtn.textContent = isPlaying ? '⏹ Pause' : '▶ Play Timeline';
+    if (!isPlaying) playingClipId = null;
     if (isPlaying) {
       lastFrameTs = 0;
-      videoClips.forEach(vc => {
-        if (vc.video) {
-          vc.video.playbackRate = playSpeed;
-          vc.video.currentTime = timelineTime;
-          vc.video.play().catch(() => {});
-        }
-      });
+      seekAll(timelineTime);
+      syncPlayback();
       rafId = requestAnimationFrame(tickVideo);
     } else {
       if (rafId) cancelAnimationFrame(rafId);
@@ -317,27 +627,127 @@ function mountWaffleStudio(root) {
     }
   });
 
-  const exportWebmBtn = gameBtn('🎬 Export .webm Video', '', () => {
-    if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
-      clipStat.set('MediaRecorder unavailable — use Export PNG instead.');
+  /* ------------------------------------------------------------- exporting */
+
+  function ensureAudioGraph() {
+    if (audioDest) return audioDest;
+    const Ctor = typeof AudioContext !== 'undefined' ? AudioContext
+      : (typeof webkitAudioContext !== 'undefined' ? webkitAudioContext : null);
+    if (!Ctor) return null;
+    try {
+      audioCtx = new Ctor();
+      audioDest = audioCtx.createMediaStreamDestination();
+    } catch {
+      audioCtx = null;
+      audioDest = null;
+      return null;
+    }
+    return audioDest;
+  }
+
+  /** Route every clip that has an audio track into the recording destination. */
+  function routeAudio() {
+    const dest = ensureAudioGraph();
+    if (!dest || !audioCtx) return 0;
+    let routed = 0;
+    for (const vc of videoClips) {
+      // `vc.audio` and not `vc.stream`: a clip whose stream carries no audio track has
+      // nothing to route, and routing it anyway made `routed` non-zero for a silent
+      // timeline — which the export line then read as "this file has sound in it".
+      if (!vc.stream || !vc.audio || vc.audioRouted) continue;
+      try {
+        audioCtx.createMediaStreamSource(vc.stream).connect(dest);
+        vc.audioRouted = true;
+        routed += 1;
+      } catch { /* a track this browser will not route is not worth stopping for */ }
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return routed;
+  }
+
+  const stopExportBtn = gameBtn('⏹ Stop Recording', 'chip', () => {
+    if (recTimer) { clearTimeout(recTimer); recTimer = null; }
+    if (recorder && recorder.state === 'recording') recorder.stop();
+  });
+  stopExportBtn.hidden = true;
+
+  const exportVideoBtn = gameBtn('🎬 Export Video', 'primary', () => {
+    const supports = typeof MediaRecorder !== 'undefined' && typeof canvas.captureStream === 'function';
+    if (!supports) {
+      clipStat.set('MediaRecorder or canvas capture is unavailable here — use Export PNG instead.');
       return;
     }
-    const stream = canvas.captureStream(30);
+    // Probed rather than assumed: Chrome and Firefox answer yes to WebM/VP9, Safari
+    // answers no to WebM and yes to MP4, and a browser that supports neither makes no
+    // file at all — which has to be said instead of handing back a zero-byte download.
+    const codec = pickCodec(mime => MediaRecorder.isTypeSupported(mime));
+    if (!codec) {
+      clipStat.set('This browser supports no recordable container, so there is no video to export. Export PNG still works.');
+      return;
+    }
+
+    const plan = exportPlan({ clips: videoClips, fps: exportFps });
+    const sound = audioPlan(videoClips);
+    const routed = codec.audioCapable ? routeAudio() : 0;
+
+    const stream = canvas.captureStream(plan.fps);
+    let mixed = stream;
+    try {
+      const tracks = stream.getVideoTracks().slice();
+      if (audioDest && audioDest.stream && typeof audioDest.stream.getAudioTracks === 'function') {
+        tracks.push(...audioDest.stream.getAudioTracks());
+      }
+      if (tracks.length) mixed = new MediaStream(tracks);
+    } catch { mixed = stream; }
+
     const chunks = [];
-    recorder = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm' });
-    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-    recorder.onstop = () => {
-      const blob = new Blob(chunks, { type: 'video/webm' });
-      triggerFileDownload(blob, 'waffle-studio-edit.webm', 'video/webm');
-      clipStat.set('Exported waffle-studio-edit.webm!');
+    try {
+      recorder = new MediaRecorder(mixed, { mimeType: codec.mimeType });
+    } catch {
+      recorder = new MediaRecorder(mixed);
+    }
+    recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onerror = () => {
+      clipStat.set('The recording failed part way through. Nothing was written.');
+      stopExportBtn.hidden = true;
+      exportVideoBtn.disabled = false;
     };
-    const recLenMs = Math.max(1500, Math.min(15000, (trimOut - trimIn) * 1000));
-    timelineTime = trimIn;
+    recorder.onstop = () => {
+      stopExportBtn.hidden = true;
+      exportVideoBtn.disabled = false;
+      const blob = new Blob(chunks, { type: codec.mimeType.split(';')[0] });
+      const filename = exportFilename(codec);
+      if (!blob.size) {
+        clipStat.set(`The recorder produced no bytes for ${codec.label}. Nothing was written.`);
+        return;
+      }
+      triggerFileDownload(blob, filename, blob.type);
+      const heard = codec.audioCapable && routed > 0 ? sound.note : 'silent — this browser or these clips gave no audio track to record';
+      clipStat.set(`Exported ${filename} · ${(blob.size / 1048576).toFixed(1)} MB · ${plan.seconds.toFixed(1)}s at ${plan.fps} fps · ${heard}`);
+    };
+
+    recPlanMs = plan.ms;
+    recStartedAt = Date.now();
+    timelineTime = 0;
+    seekAll(0);
     if (!isPlaying) playVideoBtn.click();
-    recorder.start();
-    clipStat.set(`Recording ${(recLenMs / 1000).toFixed(1)}s WebM…`);
-    setTimeout(() => { if (recorder && recorder.state === 'recording') recorder.stop(); }, recLenMs);
+    exportVideoBtn.disabled = true;
+    stopExportBtn.hidden = false;
+    // A timeslice rather than one blob at the end, so the progress line can be honest
+    // about how far through it is and a very long export is not one huge allocation.
+    recorder.start(250);
+    clipStat.set(plan.note
+      ? `Recording ${plan.seconds.toFixed(1)}s of ${codec.label}… ${plan.note}`
+      : `Recording ${plan.seconds.toFixed(1)}s of ${codec.label} at ${plan.fps} fps…`);
+    recTimer = setTimeout(() => {
+      recTimer = null;
+      if (recorder && recorder.state === 'recording') recorder.stop();
+    }, plan.ms);
   });
+
+  const fpsTabs = gameTabs(EXPORT_FPS_OPTIONS.map(o => [String(o.fps), o.label]), String(exportFps), v => {
+    exportFps = Number(v);
+  }, 'Export Frame Rate').el;
 
   textInput.addEventListener('input', () => {
     const sel = layers.find(l => l.id === selectedId);
@@ -348,6 +758,7 @@ function mountWaffleStudio(root) {
   });
 
   refreshLayerStack();
+  syncScrubber();
   renderFrame();
 
   const panel = gEl('div', { class: 'game-panel' },
@@ -366,7 +777,8 @@ function mountWaffleStudio(root) {
           canvas.toBlob(b => { if (b) triggerFileDownload(b, 'waffle-studio-photo.png', 'image/png'); }, 'image/png');
         }
       }),
-      exportWebmBtn
+      exportVideoBtn,
+      stopExportBtn
     ),
     gEl('div', { class: 'tool-row', style: { gap: '8px', flexWrap: 'wrap', marginTop: '8px' } },
       gameTabs([['move', '✋ Move Layer'], ['brush', '🖌 Paint Brush'], ['eraser', '🧽 Eraser']], toolMode, v => { toolMode = v; canvas.style.cursor = v === 'move' ? 'grab' : 'crosshair'; }, 'Active Tool').el,
@@ -374,11 +786,18 @@ function mountWaffleStudio(root) {
     ),
     canvas,
     clipStat.el,
+    gEl('div', { class: 'studio-timeline-block' },
+      timeStat.el,
+      stripEl,
+      timeScrubber.el,
+      clipControlsEl,
+      gEl('div', { class: 'studio-export-note', text: `A recording is assembled in this tab\u2019s memory before it becomes a file, so the longest export offered is ${Math.round(MAX_EXPORT_MS / 1000)}s and the shortest ${MIN_EXPORT_MS}ms. The frame rate is a choice, the container is whatever this browser can actually record, and the line after an export says which one it used and whether it carried any sound.` })
+    ),
     gEl('div', { class: 'tool-row', style: { gap: '8px', flexWrap: 'wrap', marginTop: '8px' } },
       playVideoBtn,
-      gameTabs([['0.5', '0.5×'], ['1', '1×'], ['1.5', '1.5×'], ['2', '2×']], '1', v => { playSpeed = Number(v); }, 'Speed').el
+      gameTabs([['0.5', '0.5×'], ['1', '1×'], ['1.5', '1.5×'], ['2', '2×']], '1', v => { playSpeed = Number(v); }, 'Speed').el,
+      fpsTabs
     ),
-    timeScrubber.el,
     gameField('Text Layer Content', textInput),
     gameTabs(['Original', 'Cine Teal-Orange', 'Portra Warm', 'Noir B&W', 'Faded Film'], 'Original', v => {
       grade.preset = v;
@@ -412,7 +831,19 @@ function mountWaffleStudio(root) {
   return () => {
     isPlaying = false;
     if (rafId) cancelAnimationFrame(rafId);
+    // A recording left running behind a closed window would keep a MediaRecorder, a
+    // capture stream and an audio graph alive with nothing on screen to stop them.
+    if (recTimer) { clearTimeout(recTimer); recTimer = null; }
+    if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch { /* already stopped */ } }
+    recorder = null;
     videoClips.forEach(vc => vc.video?.pause());
+    // Every object URL made for a clip is given back. Without this a session of
+    // adding and removing videos holds each whole file alive for the life of the page.
+    for (const url of objectUrls) { try { URL.revokeObjectURL(url); } catch { /* nothing to give back */ } }
+    objectUrls.length = 0;
+    if (audioCtx && audioCtx.state !== 'closed') { try { audioCtx.close(); } catch { /* already closed */ } }
+    audioCtx = null;
+    audioDest = null;
   };
 }
 

@@ -1,0 +1,628 @@
+/**
+ * The cabinet, driven for real.
+ *
+ * These mount `mountGames` into a jsdom document, feed it the actual
+ * `games/catalog.json`, and click things. The point is that a shelf is a pile of
+ * assertions about data the shelf does not own: how many games there are, which
+ * titles exist, what the search box promises. Those drift, and only driving the real
+ * mount against the real catalog catches it.
+ *
+ * The search case is the one that found a real bug. The box invited people to type
+ * "Bloons TD"; the catalog title is "Bloons Tower Defense" and the id is
+ * `bloons-TD`, so matching on space-joined fields found nothing at all. Suggestions
+ * that come out of the data cannot go stale, and that is now asserted too.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { JSDOM } from 'jsdom';
+
+import { mountGames, gameCount } from '../games.js';
+import { GAMES_HISTORY_KEY, HISTORY_RECENT_MAX } from '../games-play-history.js';
+
+const CATALOG = JSON.parse(fs.readFileSync('games/catalog.json', 'utf8'));
+const GAMES = Array.isArray(CATALOG) ? CATALOG : CATALOG.games;
+const TITLES = new Set(GAMES.map(g => g.title));
+const IDS = new Set(GAMES.map(g => g.id));
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/** A jsdom window with the globals this cabinet touches, plus a stubbed fetch that
+ *  serves the real catalog. `innerWidth` is settable so the resize path can be
+ *  driven rather than reasoned about. */
+function makeDom({ width = 1200 } = {}) {
+  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+    url: 'https://example.test/arcade/',
+    pretendToBeVisual: true
+  });
+  const { window } = dom;
+
+  for (const key of ['MutationObserver', 'Worker', 'Blob', 'URL', 'File', 'FileReader',
+    'Image', 'DOMParser', 'getComputedStyle', 'Event', 'CustomEvent', 'KeyboardEvent',
+    'MouseEvent', 'Node', 'Element', 'HTMLElement', 'requestAnimationFrame',
+    'cancelAnimationFrame']) {
+    if (window[key] !== undefined && globalThis[key] === undefined) globalThis[key] = window[key];
+  }
+  // AbortController has to come off the window: the global one and the window one are
+  // not the same constructor, and code that mixes them throws.
+  globalThis.AbortController = window.AbortController;
+  globalThis.AbortSignal = window.AbortSignal;
+
+  // Node 22 exposes `navigator` (and `localStorage`) as getter-only globals, so a
+  // plain assignment throws. defineProperty replaces the descriptor instead.
+  const defineGlobal = (name, value) => {
+    Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
+  };
+  defineGlobal('window', window);
+  defineGlobal('document', window.document);
+  defineGlobal('navigator', window.navigator);
+  defineGlobal('localStorage', window.localStorage);
+  defineGlobal('HTMLElement', window.HTMLElement);
+  defineGlobal('Element', window.Element);
+  defineGlobal('Node', window.Node);
+  defineGlobal('Event', window.Event);
+
+  Object.defineProperty(window, 'innerWidth', { value: width, writable: true, configurable: true });
+
+  let fetches = 0;
+  globalThis.fetch = async () => {
+    fetches += 1;
+    return { ok: true, status: 200, json: async () => CATALOG };
+  };
+
+  return { dom, window, root: window.document.getElementById('root'), fetchCount: () => fetches };
+}
+
+/** Everything the tests need out of a mounted cabinet. */
+async function mount(width = 1200) {
+  const env = makeDom({ width });
+  const dispose = await mountGames(env.root);
+  const $ = sel => Array.from(env.root.querySelectorAll(sel));
+  const cards = () => $('.arcade-cartridge');
+  const cardIds = () => cards().map(c => c.dataset.gameId);
+  const banners = () => $('.arcade-section-banner').map(b => b.textContent);
+  const chip = label => $('.gtab').find(b => b.textContent.startsWith(label));
+  const chipCount = label => Number(chip(label)?.textContent.split('·')[1]?.trim());
+  const starFor = id => $(`.arcade-fav-star`).find(s => s.dataset.favId === id);
+  const cardFor = id => cards().find(c => c.dataset.gameId === id);
+  const click = el => el.dispatchEvent(new env.window.MouseEvent('click', { bubbles: true }));
+  const key = (el, k) => el.dispatchEvent(new env.window.KeyboardEvent('keydown', { key: k, bubbles: true }));
+  const statusText = () => $('.arcade-status')[0]?.textContent ?? '';
+  return { ...env, dispose, $, cards, cardIds, banners, chip, chipCount, starFor, cardFor, click, key, statusText };
+}
+
+test('the whole catalog reaches the shelf', async t => {
+  const c = await mount();
+
+  await t.test('every valid game is a cartridge, and the count is exported', () => {
+    assert.equal(c.cards().length, GAMES.length);
+    assert.equal(gameCount, GAMES.length, 'gameCount is set from what was actually accepted');
+    assert.deepEqual(new Set(c.cardIds()), IDS, 'no id is missing and none is invented');
+  });
+
+  await t.test('each genre chip counts by the rule it filters on', () => {
+    const genres = ['Action', 'Puzzle', 'Casual', 'Fancade'];
+    assert.equal(c.chipCount('All'), GAMES.length);
+    for (const g of genres) {
+      const expected = GAMES.filter(x => x.category === g
+        || (Array.isArray(x.tags) && x.tags.map(tag => String(tag).toLowerCase()).includes(g.toLowerCase()))).length;
+      assert.equal(c.chipCount(g), expected, `${g} chip`);
+    }
+    // Not asserted to sum to 51, because they are filters and not a partition: a
+    // Casual game tagged Puzzle is behind both chips. What has to hold is that no
+    // game is unreachable.
+    const reached = new Set();
+    for (const g of genres) {
+      c.click(c.chip(g));
+      for (const id of c.cardIds()) reached.add(id);
+    }
+    c.click(c.chip('All'));
+    assert.equal(reached.size, GAMES.length, 'every game is behind at least one genre chip');
+    assert.equal(c.cards().length, GAMES.length, 'and All is back to the whole cabinet');
+  });
+
+  await t.test('no "Other" chip exists while every category is recognised', () => {
+    assert.equal(c.chip('Other'), undefined,
+      'a permanent "Other · 0" would describe nothing; the chip appears only when a game needs it');
+  });
+
+  await t.test('the status line reports only what is known', () => {
+    assert.equal(c.statusText(), `${GAMES.length} offline games ready to play`,
+      'with nothing starred and nothing played, nothing else is claimed');
+  });
+
+  await t.test('the catalog is fetched once and cached', async () => {
+    const before = c.fetchCount();
+    const second = await mountGames(c.root);
+    assert.equal(c.fetchCount(), before, 'a second mount serves from the module cache');
+    second();
+  });
+
+  await t.test('disposing removes the shelf', () => {
+    c.dispose();
+    assert.equal(c.root.querySelector('.arcade-shelf-shell'), null);
+  });
+});
+
+test('search matches what the box invites you to type', async t => {
+  const c = await mount();
+  const search = c.root.querySelector('.arcade-search-tray input');
+  const type = value => {
+    search.value = value;
+    search.dispatchEvent(new c.window.Event('input', { bubbles: true }));
+  };
+
+  await t.test('"Bloons TD" finds the Bloons games', () => {
+    // This is the bug. The title is "Bloons Tower Defense" and the id is
+    // `bloons-TD`, so neither field contains "bloons td" with a space in it.
+    type('Bloons TD');
+    const found = c.cardIds();
+    assert.ok(found.length >= 1, 'the phrase the placeholder suggests must find something');
+    assert.ok(found.every(id => id.includes('bloons')), `only Bloons games, got ${found.join(', ')}`);
+  });
+
+  await t.test('a hyphenated id and a spaced title agree', () => {
+    type('bloons-td');
+    const byId = c.cardIds().length;
+    type('Bloons TD');
+    assert.equal(c.cardIds().length, byId, 'separators are folded, so both spellings match the same games');
+  });
+
+  await t.test('the placeholder names games that exist', () => {
+    const named = search.placeholder.replace(/…$/, '').replace(/^Search /, '').split(',').map(x => x.trim());
+    for (const name of named) {
+      type(name);
+      assert.ok(c.cards().length > 0, `the placeholder suggests "${name}", and that search finds nothing`);
+    }
+  });
+
+  await t.test('titles, tags and ids all match', () => {
+    type('2048');
+    assert.ok(c.cardIds().includes('2048'), 'by title');
+    type('fancade');
+    assert.ok(c.cards().length > 0, 'by tag or category');
+  });
+
+  await t.test('the genre filter and the search combine', () => {
+    type('');
+    c.click(c.chip('Puzzle'));
+    const puzzle = c.cardIds();
+    assert.ok(puzzle.length > 0 && puzzle.length < GAMES.length);
+    type('a');
+    assert.ok(c.cardIds().every(id => puzzle.includes(id)), 'searching inside a genre narrows it, never widens it');
+    c.click(c.chip('All'));
+  });
+
+  await t.test('a search with no results suggests only real titles', () => {
+    type('zzzznotagame');
+    assert.equal(c.cards().length, 0);
+    const empty = c.root.querySelector('.empty-shelf');
+    assert.ok(empty, 'an empty shelf is shown');
+    assert.match(empty.textContent, /zzzznotagame/, 'and it repeats what was typed');
+
+    const suggested = Array.from(empty.querySelectorAll('.empty-shelf-hint'))
+      .flatMap(p => [...p.textContent.matchAll(/"([^"]+)"/g)].map(m => m[1]));
+    assert.ok(suggested.length >= 1, 'it offers something to try');
+    for (const title of suggested) {
+      assert.ok(TITLES.has(title), `"${title}" is suggested by the empty shelf but is not in the catalog`);
+    }
+
+    const reset = empty.querySelector('button');
+    assert.ok(reset, 'and a way back to the whole cabinet');
+    c.click(reset);
+    assert.equal(c.cards().length, GAMES.length, 'which restores every game');
+    assert.equal(search.value, '', 'and clears the box');
+  });
+
+  c.dispose();
+});
+
+test('shelves can be ordered, and the order is the one the chip promises', async t => {
+  const c = await mount();
+  const sortChip = label => c.$('.arcade-sort-chip').find(b => b.textContent === label);
+  const titlesOnShelf = () => c.$('.arcade-cartridge .object-label').map(l => l.textContent);
+
+  await t.test('four orders are offered, and featured is the starting one', () => {
+    const labels = c.$('.arcade-sort-chip').map(b => b.textContent);
+    assert.deepEqual(labels, ['Featured first', 'A to Z', 'Recently played', 'Most played']);
+    assert.equal(sortChip('Featured first').getAttribute('aria-pressed'), 'true');
+    for (const other of ['A to Z', 'Recently played', 'Most played']) {
+      assert.equal(sortChip(other).getAttribute('aria-pressed'), 'false');
+    }
+  });
+
+  await t.test('A to Z really is alphabetical', () => {
+    c.click(sortChip('A to Z'));
+    const titles = titlesOnShelf();
+    const sorted = [...titles].sort((a, b) => a.localeCompare(b));
+    assert.deepEqual(titles, sorted);
+    assert.deepEqual(c.banners(), ['✦ EVERY GAME, A TO Z'], 'one shelf, named after the order');
+    assert.equal(sortChip('A to Z').getAttribute('aria-pressed'), 'true');
+    assert.equal(sortChip('Featured first').getAttribute('aria-pressed'), 'false');
+  });
+
+  await t.test('featured first puts the featured games on the top shelf', () => {
+    c.click(sortChip('Featured first'));
+    const banners = c.banners();
+    assert.deepEqual(banners, ['★ FAN FAVORITES & FANCADE', '✦ MORE ARCADE & PUZZLES']);
+    const top = c.$('.arcade-section')[0];
+    for (const card of Array.from(top.querySelectorAll('.arcade-cartridge'))) {
+      assert.ok(GAMES.find(g => g.id === card.dataset.gameId).featured, `${card.dataset.gameId} is on the featured shelf`);
+    }
+  });
+
+  await t.test('an order with nothing to order says so instead of pretending', () => {
+    c.click(sortChip('Most played'));
+    assert.deepEqual(c.banners(), ['▣ MOST PLAYED HERE'], 'the chip still reads as selected');
+    assert.equal(c.cards().length, 0,
+      'all 51 under a "most played" banner when every count is zero would claim an ordering that has not happened');
+    const note = c.root.querySelector('.arcade-nothing-yet');
+    assert.ok(note, 'with the reason underneath');
+    assert.match(note.textContent, /Nothing has been played/);
+    assert.match(c.statusText(), new RegExp(`^${GAMES.length} offline games`), 'the count line is unaffected');
+
+    c.click(sortChip('Recently played'));
+    assert.match(c.root.querySelector('.arcade-nothing-yet').textContent, /Nothing has been opened/);
+    c.click(sortChip('Featured first'));
+    assert.equal(c.root.querySelector('.arcade-nothing-yet'), null);
+  });
+
+  c.dispose();
+});
+
+test('starring a game is kept, and says so honestly', async t => {
+  const c = await mount();
+  const target = GAMES[0].id;
+
+  await t.test('the star starts unstared and the chip starts at zero', () => {
+    assert.equal(c.chipCount('★ Favourites'), 0);
+    assert.equal(c.starFor(target).textContent, '☆');
+    assert.equal(c.starFor(target).getAttribute('aria-pressed'), 'false');
+  });
+
+  await t.test('clicking it stars the game and raises the count', () => {
+    c.click(c.starFor(target));
+    assert.equal(c.chipCount('★ Favourites'), 1);
+    const star = c.starFor(target);
+    assert.equal(star.textContent, '★');
+    assert.equal(star.getAttribute('aria-pressed'), 'true');
+    assert.match(star.getAttribute('aria-label'), /Remove/, 'the label describes the next act, not the last one');
+    assert.ok(c.root.querySelector('.arcade-fav-star.is-starred'),
+      'the star carries its state in a class as well as in aria-pressed, so the CSS can show it');
+    assert.equal(c.root.querySelectorAll('.arcade-fav-star.is-starred').length, 1, 'and only that one');
+  });
+
+  await t.test('starring did not open the game', () => {
+    assert.equal(c.root.querySelector('.arcade-player-window').hidden, true,
+      'the star sits beside the cartridge and must not launch it');
+  });
+
+  await t.test('the Favourites shelf shows exactly the starred games', () => {
+    c.click(c.chip('★ Favourites'));
+    assert.deepEqual(c.cardIds(), [target]);
+    assert.match(c.statusText(), /1 starred/);
+    c.click(c.chip('All'));
+  });
+
+  await t.test('unstarring removes it', () => {
+    c.click(c.starFor(target));
+    assert.equal(c.chipCount('★ Favourites'), 0);
+    assert.equal(c.starFor(target).textContent, '☆');
+  });
+
+  await t.test('the star is on disk, not just in memory', () => {
+    c.click(c.starFor(target));
+    const stored = JSON.parse(c.window.localStorage.getItem(GAMES_HISTORY_KEY));
+    assert.deepEqual(stored.favourites, [target]);
+  });
+
+  c.dispose();
+});
+
+test('a fresh mount of the cabinet reads back what the last one stored', async () => {
+  // Same window and same storage, which is what a reload is. Mounting a second jsdom
+  // instead would hand the test a fresh localStorage and measure nothing at all.
+  const env = makeDom();
+  const target = GAMES[0].id;
+
+  const first = await mountGames(env.root);
+  const starOf = id => Array.from(env.root.querySelectorAll('.arcade-fav-star')).find(s => s.dataset.favId === id);
+  const favChipCount = () => {
+    const chip = Array.from(env.root.querySelectorAll('.gtab')).find(b => b.textContent.startsWith('★ Favourites'));
+    return Number(chip.textContent.split('·')[1].trim());
+  };
+
+  starOf(target).dispatchEvent(new env.window.MouseEvent('click', { bubbles: true }));
+  const played = GAMES.find(g => !g.age).id;
+  env.root.querySelector(`[data-game-id="${played}"]`)
+    .dispatchEvent(new env.window.MouseEvent('click', { bubbles: true }));
+  assert.equal(favChipCount(), 1);
+  first();
+
+  const second = await mountGames(env.root);
+  assert.equal(favChipCount(), 1, 'the star came back');
+  assert.equal(starOf(target).textContent, '★');
+  assert.equal(starOf(target).getAttribute('aria-pressed'), 'true');
+  const pill = env.root.querySelector(`[data-game-id="${played}"] .arcade-playcount-pill`);
+  assert.ok(pill, 'and so did the play count');
+  assert.equal(pill.textContent, '▸ played 1×');
+  assert.ok(env.root.querySelectorAll('.arcade-section-banner').length >= 1);
+  const banners = Array.from(env.root.querySelectorAll('.arcade-section-banner')).map(b => b.textContent);
+  assert.ok(banners.some(b => b.startsWith('⟲ RECENTLY PLAYED')), `recent shelf came back: ${banners.join(' | ')}`);
+  second();
+});
+
+test('opening a game is what makes it recently played', async t => {
+  const c = await mount();
+  const first = GAMES.find(g => !g.age).id;
+  const second = GAMES.find(g => !g.age && g.id !== first).id;
+
+  await t.test('no recent shelf before anything is opened', () => {
+    assert.ok(!c.banners().some(b => b.includes('RECENTLY PLAYED')));
+    assert.ok(!c.statusText().includes('played from this browser'));
+  });
+
+  await t.test('opening a game records the play', () => {
+    c.click(c.cardFor(first));
+    assert.equal(c.root.querySelector('.arcade-player-window').hidden, false, 'the player opened');
+    const stored = JSON.parse(c.window.localStorage.getItem(GAMES_HISTORY_KEY));
+    assert.deepEqual(stored.recent, [first]);
+    assert.equal(stored.plays[first], 1);
+  });
+
+  await t.test('the cartridge now carries its own count', () => {
+    const pill = c.cardFor(first).querySelector('.arcade-playcount-pill');
+    assert.ok(pill, 'a count pill appears');
+    assert.equal(pill.textContent, '▸ played 1×');
+    assert.match(pill.title, /from this browser/, 'it claims only what this browser knows');
+  });
+
+  await t.test('a recently played shelf appears, and the status line says so', () => {
+    assert.ok(c.banners().some(b => b.startsWith('⟲ RECENTLY PLAYED')), c.banners().join(' | '));
+    assert.match(c.statusText(), /1 played from this browser/);
+  });
+
+  await t.test('opening a second game puts it first without duplicating', () => {
+    c.click(c.cardFor(second));
+    const stored = JSON.parse(c.window.localStorage.getItem(GAMES_HISTORY_KEY));
+    assert.deepEqual(stored.recent, [second, first], 'most recent first');
+    assert.equal(stored.recent.length, 2);
+  });
+
+  await t.test('re-opening the first moves it back to the front', () => {
+    c.click(c.cardFor(first));
+    assert.deepEqual(JSON.parse(c.window.localStorage.getItem(GAMES_HISTORY_KEY)).recent, [first, second]);
+    assert.equal(JSON.parse(c.window.localStorage.getItem(GAMES_HISTORY_KEY)).plays[first], 2);
+  });
+
+  await t.test('the Recently played order follows that list', () => {
+    c.click(c.$('.arcade-sort-chip').find(b => b.textContent === 'Recently played'));
+    assert.deepEqual(c.cardIds().slice(0, 2), [first, second]);
+    assert.deepEqual(c.banners(), ['⟲ RECENTLY PLAYED'], 'and it is not drawn twice');
+  });
+
+  await t.test('Most played puts the twice-opened game first', () => {
+    c.click(c.$('.arcade-sort-chip').find(b => b.textContent === 'Most played'));
+    assert.equal(c.cardIds()[0], first);
+  });
+
+  await t.test('Escape closes the player', () => {
+    c.click(c.cardFor(first));
+    assert.equal(c.root.querySelector('.arcade-player-window').hidden, false);
+    c.key(c.window.document, 'Escape');
+    assert.equal(c.root.querySelector('.arcade-player-window').hidden, true, 'Escape closes it');
+  });
+
+  await t.test('the close button closes it too', () => {
+    c.click(c.cardFor(first));
+    c.click(c.root.querySelector('.window-close-x'));
+    assert.equal(c.root.querySelector('.arcade-player-window').hidden, true);
+  });
+
+  c.dispose();
+});
+
+test('the recent list is capped, so a long session cannot grow it without end', async t => {
+  const c = await mount();
+  for (let i = 0; i < HISTORY_RECENT_MAX + 5; i++) {
+    const game = GAMES[i % GAMES.length];
+    c.click(c.cardFor(game.id));
+  }
+  const stored = JSON.parse(c.window.localStorage.getItem(GAMES_HISTORY_KEY));
+  assert.ok(stored.recent.length <= HISTORY_RECENT_MAX, `held ${stored.recent.length}`);
+  assert.equal(new Set(stored.recent).size, stored.recent.length, 'with no duplicates');
+  c.dispose();
+});
+
+test('clearing the history is offered, works, and says what it did', async t => {
+  const c = await mount();
+  const note = c.root.querySelector('.arcade-history-note');
+  const clear = c.root.querySelector('.arcade-clear-history');
+
+  await t.test('what is stored is disclosed before anything is stored', () => {
+    assert.match(note.textContent, /this browser only/, 'it says where the data lives');
+    assert.match(note.textContent, /no account, no upload/, 'and that it does not leave');
+    assert.equal(clear.disabled, false);
+  });
+
+  await t.test('after a play, clearing removes the count and the shelf', () => {
+    const target = GAMES.find(g => !g.age).id;
+    c.click(c.cardFor(target));
+    assert.ok(c.root.querySelector('.arcade-playcount-pill'));
+
+    c.click(clear);
+    const stored = JSON.parse(c.window.localStorage.getItem(GAMES_HISTORY_KEY));
+    assert.deepEqual(stored.recent, []);
+    assert.deepEqual(stored.plays, {});
+    assert.deepEqual(stored.favourites, []);
+    assert.equal(c.root.querySelector('.arcade-playcount-pill'), null, 'the count pill is gone from the shelf');
+    assert.ok(!c.banners().some(b => b.includes('RECENTLY PLAYED')), 'and so is the recent shelf');
+    assert.match(note.textContent, /^Cleared\./, 'the note reports the clear rather than staying silent');
+  });
+
+  await t.test('when storage is unavailable the button is disabled and the note says why', async () => {
+    const env = makeDom();
+    // Removing storage entirely is what a browser set to block site data does.
+    Object.defineProperty(env.window, 'localStorage', {
+      get() { throw new Error('blocked'); },
+      configurable: true
+    });
+    Object.defineProperty(globalThis, 'localStorage', { value: undefined, writable: true, configurable: true });
+    const dispose = await mountGames(env.root);
+    const note2 = env.root.querySelector('.arcade-history-note');
+    const clear2 = env.root.querySelector('.arcade-clear-history');
+    assert.equal(clear2.disabled, true, 'there is nothing to clear');
+    assert.match(note2.textContent, /no usable local storage/);
+    assert.match(env.root.querySelector('.arcade-status').textContent, /nothing is remembered/);
+    dispose();
+  });
+
+  c.dispose();
+});
+
+test('the surprise button respects the shelf and does not repeat itself', async t => {
+  const c = await mount();
+  const surprise = c.$('.gbtn-primary').find(b => b.textContent.includes('Surprise'));
+
+  await t.test('it opens a game', () => {
+    c.click(surprise);
+    assert.equal(c.root.querySelector('.arcade-player-window').hidden, false);
+  });
+
+  await t.test('ten surprises in a row never offer the same game twice running', () => {
+    const seen = [];
+    for (let i = 0; i < 10; i++) {
+      c.click(surprise);
+      const id = c.root.querySelector('.arcade-launcher-title').textContent;
+      seen.push(id);
+    }
+    for (let i = 1; i < seen.length; i++) {
+      assert.notEqual(seen[i], seen[i - 1], 'a surprise that repeats itself looks broken rather than random');
+    }
+  });
+
+  await t.test('inside a genre it only offers that genre', () => {
+    c.click(c.chip('Puzzle'));
+    for (let i = 0; i < 6; i++) {
+      c.click(surprise);
+      const title = c.root.querySelector('.arcade-launcher-title').textContent;
+      const game = GAMES.find(g => g.title === title);
+      assert.ok(game.category === 'Puzzle' || (game.tags || []).some(t => t.toLowerCase() === 'puzzle'),
+        `${title} is not a Puzzle game`);
+    }
+  });
+
+  c.dispose();
+});
+
+test('the shelf is walked with the keys, and re-laid-out when the window changes', async t => {
+  const c = await mount(1200);
+
+  await t.test('three across on a wide window', () => {
+    const firstRow = c.root.querySelector('.shelf-objects-grid');
+    assert.ok(firstRow.className.includes('shelf-cols-3'), firstRow.className);
+  });
+
+  await t.test('arrow keys move along the shelf', () => {
+    const cards = c.cards();
+    cards[0].focus();
+    assert.equal(c.window.document.activeElement, cards[0]);
+    c.key(cards[0], 'ArrowRight');
+    assert.equal(c.window.document.activeElement.dataset.gameId, cards[1].dataset.gameId);
+    c.key(c.window.document.activeElement, 'ArrowDown');
+    assert.equal(c.window.document.activeElement.dataset.gameId, cards[4].dataset.gameId,
+      'down moves a whole row of three');
+    c.key(c.window.document.activeElement, 'Home');
+    assert.equal(c.window.document.activeElement.dataset.gameId, cards[0].dataset.gameId);
+    c.key(c.window.document.activeElement, 'End');
+    assert.equal(c.window.document.activeElement.dataset.gameId, cards[cards.length - 1].dataset.gameId);
+  });
+
+  await t.test('an arrow past the end does nothing rather than throwing', () => {
+    const cards = c.cards();
+    cards[cards.length - 1].focus();
+    c.key(cards[cards.length - 1], 'ArrowRight');
+    assert.equal(c.window.document.activeElement.dataset.gameId, cards[cards.length - 1].dataset.gameId);
+  });
+
+  await t.test('narrowing the window re-lays-out to two across', async () => {
+    Object.defineProperty(c.window, 'innerWidth', { value: 480, writable: true, configurable: true });
+    c.window.dispatchEvent(new c.window.Event('resize'));
+    await wait(260);                        // the relayout is debounced at 180ms
+    const grid = c.root.querySelector('.shelf-objects-grid');
+    assert.ok(grid.className.includes('shelf-cols-2'), grid.className);
+  });
+
+  await t.test('disposing stops the relayout from touching a removed shelf', async () => {
+    c.dispose();
+    Object.defineProperty(c.window, 'innerWidth', { value: 1200, writable: true, configurable: true });
+    c.window.dispatchEvent(new c.window.Event('resize'));
+    await wait(260);
+    assert.equal(c.root.querySelector('.arcade-shelf-shell'), null, 'nothing was rebuilt after disposal');
+  });
+});
+
+test('the age warning still stands between the shelf and the game', async t => {
+  // Covered in depth by tests/games-age-gate.test.js. This is the regression guard
+  // for the overhaul: the star and the play count were added to the same cartridge,
+  // and neither may become a route round the gate.
+  const c = await mount();
+  const rated = GAMES.find(g => g.age);
+  assert.ok(rated, 'the catalog still has its rated game');
+
+  await t.test('the rating is visible on the shelf, before opening', () => {
+    const pill = c.cardFor(rated.id).querySelector('.arcade-age-pill');
+    assert.ok(pill, 'the cartridge carries the pill');
+    assert.match(pill.textContent, new RegExp(rated.age.replace('+', '\\+')));
+  });
+
+  await t.test('opening it gates every route in', () => {
+    c.click(c.cardFor(rated.id));
+    const player = c.root.querySelector('.arcade-player-window');
+    assert.ok(player.querySelector('.arcade-age-gate'), 'the gate is up');
+    assert.equal(player.querySelector('.window-head-actions').hidden, true, 'header links are dark');
+    assert.equal(player.querySelector('.arcade-launcher-card').hidden, true, 'and so is the launcher');
+  });
+
+  // stop() empties the player, so the close button only exists while it is open.
+  // Clicking a null was the failure here, not the cabinet.
+  const closePlayer = () => {
+    const x = c.root.querySelector('.window-close-x');
+    if (x) c.click(x);
+    assert.equal(c.root.querySelector('.arcade-player-window').hidden, true);
+  };
+
+  await t.test('starring it does not open it', () => {
+    closePlayer();
+    c.click(c.starFor(rated.id));
+    assert.equal(c.root.querySelector('.arcade-player-window').hidden, true);
+    assert.equal(c.chipCount('★ Favourites'), 1);
+  });
+
+  await t.test('entering the gate leaves no play count behind', () => {
+    // The gate promises "nothing here is remembered", and a running tally of how
+    // often the one adult-rated game was opened is the trace that promise rules out.
+    closePlayer();
+    c.window.localStorage.removeItem(GAMES_HISTORY_KEY);
+    c.click(c.cardFor(rated.id));
+    c.click(c.root.querySelector('.arcade-age-actions .gbtn-primary'));   // "I am 16+. Open it."
+    assert.equal(c.root.querySelector('.arcade-age-gate'), null, 'the gate was answered');
+
+    const stored = c.window.localStorage.getItem(GAMES_HISTORY_KEY);
+    const plays = stored ? (JSON.parse(stored).plays ?? {}) : {};
+    assert.equal(plays[rated.id], undefined, 'opening a rated game is not counted');
+    assert.equal(c.cardFor(rated.id).querySelector('.arcade-playcount-pill'), null,
+      'and no count pill appears on its cartridge');
+    assert.ok(!c.statusText().includes('played from this browser'), 'nor in the count line');
+  });
+
+  await t.test('an unrated game is still counted, so the rule is about the rating', () => {
+    const plain = GAMES.find(g => !g.age);
+    closePlayer();
+    c.click(c.cardFor(plain.id));
+    const stored = JSON.parse(c.window.localStorage.getItem(GAMES_HISTORY_KEY));
+    assert.equal(stored.plays[plain.id], 1, 'the exception is the rating, not the recording');
+  });
+
+  c.dispose();
+});

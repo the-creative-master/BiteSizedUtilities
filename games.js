@@ -1,6 +1,44 @@
 /** 2.5D Offline Arcade — 51 Games (offline cabinet + four originals + two MIT guests + Roper Fancade) */
 import { gamePropSVG } from './icons-25d.js';
 import { playPop, playSquish, playSparkle } from './sfx.js';
+import {
+  loadHistory, recordPlay, toggleFavourite, clearHistory, historyAvailable,
+  recentKnown, favouritesKnown, distinctPlays, GAMES_HISTORY_KEY
+} from './games-play-history.js';
+
+/**
+ * Shelf orders. Buttons rather than a `<select>`, because this project does not use
+ * `<select>` anywhere and one control is not the place to make an exception.
+ */
+const SORT_MODES = [
+  ['featured', 'Featured first'],
+  ['alpha', 'A to Z'],
+  ['recent', 'Recently played'],
+  ['played', 'Most played']
+];
+
+/** The banner a single-shelf order gets. 'featured' keeps its own two shelves. */
+const SORT_BANNERS = {
+  alpha: '✦ EVERY GAME, A TO Z',
+  recent: '⟲ RECENTLY PLAYED',
+  played: '▣ MOST PLAYED HERE'
+};
+
+/** How many recently played games get their own shelf before the rest. */
+const RECENT_SHELF_MAX = 12;
+
+/**
+ * Search text, normalised.
+ *
+ * The hyphen matters. The catalog ids are hyphenated (`bloons-TD`) while the titles
+ * are not (`Bloons Tower Defense`), so the search box used to invite people to type
+ * "Bloons TD" and then find nothing, because no field contained that phrase with a
+ * space in it. Folding separators to spaces on both sides of the comparison makes
+ * the invitation true.
+ */
+function searchKey(text) {
+  return String(text ?? '').toLocaleLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
 
 export let gameCount = 0;
 let cachedCatalog = null;
@@ -24,6 +62,34 @@ export async function mountGames(root) {
     return el;
   };
 
+  // Remembered state, declared before anything is built, because the history row and
+  // the sort chips read it while they are being constructed. It is loaded once and
+  // then kept in memory: a write that does not read back still has to leave this
+  // session working, so the cabinet goes on counting plays and only stops promising
+  // that they will survive a reload.
+  let history = loadHistory();
+  let historySaved = true;
+  const canRemember = historyAvailable();
+
+  let sortMode = 'featured';
+  let lastSurpriseId = null;
+  let columns = shelfColumns();
+
+  /** Two up on a narrow screen, three otherwise. Read at render time and re-read on
+   *  resize, because a tablet turned sideways is a different width than it was. */
+  function shelfColumns() {
+    const width = typeof window !== 'undefined' ? window.innerWidth : 0;
+    return typeof width === 'number' && width > 0 && width <= 640 ? 2 : 3;
+  }
+
+  function knownIds() {
+    return new Set(valid.map(g => g.id));
+  }
+
+  function starIds() {
+    return new Set(favouritesKnown(history, knownIds()));
+  }
+
   const topBar = make('div', '', 'arcade-top-bar');
   const searchWrap = make('div', '', 'gfield-tray arcade-search-tray');
   const search = make('input', '', 'gfield-input');
@@ -32,9 +98,32 @@ export async function mountGames(root) {
   search.setAttribute('aria-label', 'Search games');
   searchWrap.append(search);
 
+  const sortTray = make('div', '', 'gtabs arcade-sort-tray');
+  sortTray.setAttribute('role', 'group');
+  sortTray.setAttribute('aria-label', 'Shelf order');
+  for (const [value, label] of SORT_MODES) {
+    const chip = make('button', label, 'gbtn gtab arcade-sort-chip');
+    chip.type = 'button';
+    chip.dataset.sort = value;
+    chip.classList.toggle('is-active', value === 'featured');
+    chip.setAttribute('aria-pressed', String(value === 'featured'));
+    chip.addEventListener('click', () => {
+      if (sortMode === value) return;
+      playPop(500);
+      sortMode = value;
+      for (const other of sortTray.children) {
+        const on = other.dataset.sort === value;
+        other.classList.toggle('is-active', on);
+        other.setAttribute('aria-pressed', String(on));
+      }
+      render();
+    });
+    sortTray.append(chip);
+  }
+
   const random = make('button', '✦ Surprise Game', 'gbtn gbtn-primary');
   random.type = 'button';
-  topBar.append(searchWrap, random);
+  topBar.append(searchWrap, sortTray, random);
 
   const filterBar = make('div', '', 'gtabs arcade-filters');
   const status = make('p', 'Loading the offline arcade…', 'arcade-status');
@@ -46,10 +135,77 @@ export async function mountGames(root) {
   player.setAttribute('aria-label', 'Game player');
 
   const shelvesHost = make('div', '', 'arcade-shelves-host');
+
+  // Storing anything about a visitor earns a sentence saying so and a way to undo
+  // it. Both live at the bottom of the cabinet rather than in a settings screen
+  // nobody opens, because the thing being described happens here.
+  const historyRow = make('div', '', 'arcade-history-row');
+  const historyNote = make('p', '', 'arcade-history-note');
+  historyNote.textContent = canRemember
+    ? 'Stars and play counts are kept in this browser only, under one key — no account, no upload, nothing leaves the page.'
+    : 'This browser has no usable local storage, so stars and play counts will not be remembered after a reload.';
+  const clearBtn = make('button', 'Clear play history', 'gbtn gbtn-chip arcade-clear-history');
+  clearBtn.type = 'button';
+  clearBtn.disabled = !canRemember;
+  clearBtn.addEventListener('click', () => {
+    playPop(400);
+    const result = clearHistory();
+    history = result.history;
+    historySaved = result.saved;
+    render();
+    historyNote.textContent = result.saved
+      ? 'Cleared. Nothing is remembered any more, and the shelves are back to their starting order.'
+      : 'This browser would not let the stored value be removed, so the counts may still be there after a reload.';
+  });
+  historyRow.append(historyNote, clearBtn);
+
   const credits = make('a', 'Game credits & catalog list', 'gbtn gbtn-chip');
   credits.href = assetURL('games/ATTRIBUTION.md');
 
-  shell.append(topBar, filterBar, status, player, shelvesHost, credits);
+  shell.append(topBar, filterBar, status, player, shelvesHost, historyRow, credits);
+
+  // ---- keyboard: arrow keys walk the shelf, Escape closes the player ----
+  // Roving with the arrows rather than relying on Tab alone, because a shelf of 51
+  // cartridges is a long way to tab across and the grid is two-dimensional.
+  function onShelfKeydown(event) {
+    const cards = Array.from(shelvesHost.querySelectorAll('.arcade-cartridge'));
+    if (!cards.length) return;
+    const at = cards.indexOf(document.activeElement);
+    if (at < 0) return;
+    let to = -1;
+    switch (event.key) {
+      case 'ArrowRight': to = at + 1; break;
+      case 'ArrowLeft': to = at - 1; break;
+      case 'ArrowDown': to = at + columns; break;
+      case 'ArrowUp': to = at - columns; break;
+      case 'Home': to = 0; break;
+      case 'End': to = cards.length - 1; break;
+      default: return;
+    }
+    if (to < 0 || to >= cards.length) return;
+    event.preventDefault();
+    cards[to].focus();
+  }
+
+  function onDocKeydown(event) {
+    if (event.key === 'Escape' && !player.hidden) stop();
+  }
+
+  // ---- resize: the shelf is two or three across, and turning a tablet sideways
+  // changes which. Without this the column count stayed whatever it was at mount.
+  let resizeTimer = 0;
+  function onResize() {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (shell.parentNode !== root) return;
+      if (shelfColumns() === columns) return;   // nothing to relayout
+      render();
+    }, 180);
+  }
+
+  shelvesHost.addEventListener('keydown', onShelfKeydown);
+  document.addEventListener('keydown', onDocKeydown);
+  window.addEventListener('resize', onResize);
 
   let selectedGenre = 'All';
   let visibleGames = [];
@@ -61,8 +217,11 @@ export async function mountGames(root) {
 
   function genre(game) {
     if (game.category && genres.includes(game.category)) return game.category;
-    if (Array.isArray(game.tags) && game.tags.includes('fancade')) return 'Fancade';
-    return 'Action';
+    if (Array.isArray(game.tags) && game.tags.map(t => searchKey(t)).includes('fancade')) return 'Fancade';
+    // A category this file does not recognise — or a missing one — becomes 'Other'
+    // rather than being quietly shelved as Action. A wrong shelf reads like a fact
+    // about the game; an extra one reads like what it is.
+    return 'Other';
   }
 
   for (const g of genres) {
@@ -79,19 +238,53 @@ export async function mountGames(root) {
     filterBar.append(b);
   }
 
+  // Favourites are not a genre, so the chip says what it is rather than joining the
+  // genre row as though the catalog had a category called Favourites.
+  const favChip = make('button', '★ Favourites · 0', 'gbtn gtab arcade-fav-tab');
+  favChip.type = 'button';
+  favChip.dataset.genre = 'Favourites';
+  favChip.addEventListener('click', () => {
+    playPop(560);
+    selectedGenre = 'Favourites';
+    renderFilters();
+    render();
+  });
+  filterBar.append(favChip);
+
+  function countFor(g) {
+    if (g === 'All') return valid.length;
+    if (g === 'Favourites') return starIds().size;
+    if (g === 'Other') return valid.filter(x => genre(x) === 'Other').length;
+    return valid.filter(x => genre(x) === g
+      || (Array.isArray(x.tags) && x.tags.map(t => searchKey(t)).includes(searchKey(g)))).length;
+  }
+
   function renderFilters() {
-    const counts = Object.fromEntries(genres.map(g => [
-      g,
-      g === 'All'
-        ? valid.length
-        : valid.filter(x => genre(x) === g || (Array.isArray(x.tags) && x.tags.map(t => t.toLowerCase()).includes(g.toLowerCase()))).length
-    ]));
     for (const b of filterBar.children) {
       const g = b.dataset.genre;
-      b.textContent = `${g} · ${counts[g]}`;
+      if (!g) continue;
+      const label = g === 'Favourites' ? '★ Favourites' : g;
+      b.textContent = `${label} · ${countFor(g)}`;
       b.classList.toggle('is-active', g === selectedGenre);
       b.setAttribute('aria-pressed', String(g === selectedGenre));
     }
+  }
+
+  /** An 'Other' chip exists only when a game actually needs one, so the row does not
+   *  carry a permanent "Other · 0" that describes nothing. */
+  function ensureOtherChip() {
+    if (!countFor('Other')) return;
+    if (filterBar.querySelector('[data-genre="Other"]')) return;
+    const b = make('button', 'Other · 0', 'gbtn gtab');
+    b.type = 'button';
+    b.dataset.genre = 'Other';
+    b.addEventListener('click', () => {
+      playPop(540);
+      selectedGenre = 'Other';
+      renderFilters();
+      render();
+    });
+    filterBar.append(b);
   }
 
   function stop() {
@@ -104,7 +297,31 @@ export async function mountGames(root) {
 
   function launch(game, button) {
     playSparkle();
-    activeCard = button;
+
+    // Recorded before the game opens, not after it closes: there is no reliable
+    // "closed" event for a game that navigated the tab away.
+    //
+    // Except for a game carrying an age rating, which is never recorded at all. The
+    // gate in front of it promises "nothing here is remembered", and a running count
+    // of how often somebody opened the one adult-rated game in the cabinet is exactly
+    // the trace that promise rules out — most of all on a device a child also uses.
+    // Starring one is still allowed, because that is a deliberate act rather than a
+    // record of a tap.
+    if (game.age) {
+      activeCard = button;
+    } else {
+      const recorded = recordPlay(game.id, history);
+      if (!recorded.rejected) {
+        history = recorded.history;
+        if (!recorded.saved) historySaved = false;
+      }
+      // The shelf is redrawn so the play count and the recent shelf appear at once.
+      // Redrawing replaces the cartridge that was clicked, so the card to return
+      // focus to on close has to be found again in the new shelf rather than kept
+      // from the old one — a detached node silently refuses focus.
+      render();
+      activeCard = shelvesHost.querySelector(`[data-game-id="${game.id}"]`) ?? button;
+    }
     player.replaceChildren();
     player.hidden = false;
 
@@ -215,19 +432,23 @@ export async function mountGames(root) {
   random.addEventListener('click', () => {
     const source = visibleGames.length ? visibleGames : valid;
     if (!source.length) return;
-    const g = source[Math.floor(Math.random() * source.length)];
+    // Every game except the one just offered, unless that would leave nothing. A
+    // surprise that repeats itself looks broken rather than random.
+    const pool = source.length > 1 ? source.filter(g => g.id !== lastSurpriseId) : source;
+    const g = pool[Math.floor(Math.random() * pool.length)];
+    lastSurpriseId = g.id;
     const btn = shelvesHost.querySelector(`[data-game-id="${g.id}"]`);
     launch(g, btn);
   });
 
-  function renderShelfSection(heading, gamesList) {
+  function renderShelfSection(heading, gamesList, stars) {
     if (!gamesList.length) return null;
     const sec = make('div', '', 'arcade-section');
     const h = make('div', '', 'arcade-section-banner');
     h.textContent = heading;
     sec.append(h);
 
-    const perShelf = window.innerWidth <= 640 ? 2 : 3;
+    const perShelf = columns;
     for (let i = 0; i < gamesList.length; i += perShelf) {
       const row = gamesList.slice(i, i + perShelf);
       const shelfRow = make('div', '', 'wooden-shelf-row');
@@ -244,6 +465,15 @@ export async function mountGames(root) {
         const label = make('span', game.title, 'object-label');
         const tag = make('span', genre(game), 'arcade-genre-pill');
         btn.append(tile, label, tag);
+
+        const plays = history.plays[game.id] ?? 0;
+        if (plays > 0) {
+          // A count of one's own plays, from this browser. It says "played here" and
+          // not "popular", because nothing about other people is known.
+          const count = make('span', `▸ played ${plays}×`, 'arcade-playcount-pill');
+          count.title = `Opened ${plays} time${plays === 1 ? '' : 's'} from this browser`;
+          btn.append(count);
+        }
         if (game.age) {
           // On the shelf, before anything is opened. Somebody browsing the
           // cabinet should be able to see which game is not for a child without
@@ -254,6 +484,28 @@ export async function mountGames(root) {
         }
         btn.addEventListener('click', () => launch(game, btn));
         slot.append(btn);
+
+        // The star sits beside the cartridge, not inside it: a button inside a button
+        // is not valid HTML, and the two are separate acts anyway.
+        const starred = stars.has(game.id);
+        const star = make('button', starred ? '★' : '☆', 'arcade-fav-star');
+        star.type = 'button';
+        star.dataset.favId = game.id;
+        star.classList.toggle('is-starred', starred);
+        star.setAttribute('aria-pressed', String(starred));
+        star.setAttribute('aria-label', `${starred ? 'Remove' : 'Save'} ${game.title} ${starred ? 'from' : 'as a'} favourite`);
+        star.title = starred ? 'Remove from favourites' : 'Save as a favourite';
+        star.addEventListener('click', event => {
+          event.stopPropagation();
+          const result = toggleFavourite(game.id, history);
+          if (!result.rejected) {
+            history = result.history;
+            if (!result.saved) historySaved = false;
+          }
+          playPop(result.favourited ? 680 : 420);
+          render();
+        });
+        slot.append(star);
         grid.append(slot);
       }
       const plank = make('div', '', 'wooden-plank');
@@ -278,38 +530,156 @@ export async function mountGames(root) {
     gameCount = valid.length;
 
     render = () => {
-      const query = search.value.trim().toLocaleLowerCase();
-      const shown = valid.filter(g => (
-        selectedGenre === 'All'
-        || genre(g) === selectedGenre
-        || (Array.isArray(g.tags) && g.tags.map(t => t.toLowerCase()).includes(selectedGenre.toLowerCase()))
-      ) && [g.title, g.description, g.category, ...(g.tags || []), g.id].join(' ').toLocaleLowerCase().includes(query));
+      const query = searchKey(search.value);
+      const stars = starIds();
+
+      const shown = valid.filter(g => {
+        if (selectedGenre === 'Favourites') {
+          if (!stars.has(g.id)) return false;
+        } else if (selectedGenre !== 'All'
+          && genre(g) !== selectedGenre
+          && !(Array.isArray(g.tags) && g.tags.map(t => searchKey(t)).includes(selectedGenre.toLocaleLowerCase()))) {
+          return false;
+        }
+        if (!query) return true;
+        return searchKey([g.title, g.description, g.category, ...(g.tags || []), g.id].join(' ')).includes(query);
+      });
       visibleGames = shown;
+      columns = shelfColumns();
       shelvesHost.replaceChildren();
       renderFilters();
 
-      const featured = shown.filter(g => g.featured);
-      const rest = shown.filter(g => !g.featured);
+      const ordered = orderShelf(shown, stars);
 
-      if (featured.length) shelvesHost.append(renderShelfSection('★ FAN FAVORITES & FANCADE', featured));
-      if (rest.length) shelvesHost.append(renderShelfSection('✦ MORE ARCADE & PUZZLES', rest));
-
-      if (!shown.length) {
-        const empty = make('div', '', 'empty-shelf');
-        empty.textContent = 'No games matched that search! Try "Bloons", "Drive Mad", "Retro Bowl", or "2048".';
-        shelvesHost.append(empty);
+      // Recently played gets its own shelf unless that is already the order being
+      // shown, where it would just be the same games twice.
+      const recent = recentKnown(history, knownIds())
+        .map(id => shown.find(g => g.id === id))
+        .filter(Boolean);
+      if (recent.length && sortMode !== 'recent') {
+        shelvesHost.append(renderShelfSection(`⟲ RECENTLY PLAYED · ${recent.length}`, recent.slice(0, RECENT_SHELF_MAX), stars));
       }
 
-      status.textContent = `${shown.length} offline games ready to play`;
+      if (sortMode === 'featured') {
+        const featured = ordered.filter(g => g.featured);
+        const rest = ordered.filter(g => !g.featured);
+        if (featured.length) shelvesHost.append(renderShelfSection('★ FAN FAVORITES & FANCADE', featured, stars));
+        if (rest.length) shelvesHost.append(renderShelfSection('✦ MORE ARCADE & PUZZLES', rest, stars));
+      } else if (sortMode === 'recent' && !recent.length) {
+        shelvesHost.append(nothingYet(SORT_BANNERS.recent,
+          'Nothing has been opened from this browser yet, so there is no recent shelf to show. Open a game and it will appear here.'));
+      } else if (sortMode === 'played' && !distinctPlays(history)) {
+        // Drawing all 51 under "MOST PLAYED HERE" when every count is zero would be a
+        // banner describing an ordering that has not happened. Say so instead.
+        shelvesHost.append(nothingYet(SORT_BANNERS.played,
+          'Nothing has been played from this browser yet, so there is nothing to order. Open a game and the counts will start here, and stay here.'));
+      } else if (ordered.length) {
+        shelvesHost.append(renderShelfSection(SORT_BANNERS[sortMode], ordered, stars));
+      }
+
+      if (!shown.length) shelvesHost.append(emptyShelf(query));
+
+      status.textContent = statusLine(shown, stars);
     };
 
+    /** Puts the shown games in the order the selected chip promises. */
+    function orderShelf(list, stars) {
+      const byTitle = (a, b) => String(a.title).localeCompare(String(b.title));
+      if (sortMode === 'alpha') return [...list].sort(byTitle);
+      if (sortMode === 'played') {
+        return [...list].sort((a, b) => (history.plays[b.id] ?? 0) - (history.plays[a.id] ?? 0) || byTitle(a, b));
+      }
+      if (sortMode === 'recent') {
+        const rank = new Map(recentKnown(history, knownIds()).map((id, i) => [id, i]));
+        const at = g => (rank.has(g.id) ? rank.get(g.id) : Number.MAX_SAFE_INTEGER);
+        return [...list].sort((a, b) => at(a) - at(b) || byTitle(a, b));
+      }
+      // Featured first, then anything starred, then alphabetically, so the shelf is
+      // stable rather than reshuffling on every render.
+      return [...list].sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0)
+        || (stars.has(b.id) ? 1 : 0) - (stars.has(a.id) ? 1 : 0)
+        || byTitle(a, b));
+    }
+
+    /** A shelf whose order has nothing to order yet. Same banner, so the chip still
+     *  reads as selected, with the reason underneath it. */
+    function nothingYet(banner, message) {
+      const sec = make('div', '', 'arcade-section');
+      const head = make('div', '', 'arcade-section-banner');
+      head.textContent = banner;
+      const note = make('div', '', 'empty-shelf arcade-nothing-yet');
+      note.append(make('p', message, 'empty-shelf-line'));
+      sec.append(head, note);
+      return sec;
+    }
+
+    /**
+     * The empty shelf.
+     *
+     * Its suggestions are taken from the catalog rather than typed into this file.
+     * The old wording named four games by hand, and one of them — "Bloons TD" — was
+     * not a title in the catalog at all, so the cabinet suggested a search that
+     * returned nothing. A suggestion list that can drift from the data it describes
+     * is a list that should be generated.
+     */
+    function emptyShelf(query) {
+      const empty = make('div', '', 'empty-shelf');
+      const picks = [...valid]
+        .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0))
+        .slice(0, 4)
+        .map(g => g.title);
+      const line = make('p', '', 'empty-shelf-line');
+      line.textContent = query
+        ? `No games matched "${search.value.trim()}".`
+        : 'Nothing is on this shelf yet.';
+      empty.append(line);
+      if (picks.length) {
+        const hint = make('p', '', 'empty-shelf-hint');
+        hint.textContent = `Try ${picks.map(t => `"${t}"`).join(', ')} — those are in the cabinet.`;
+        empty.append(hint);
+      }
+      if (query || selectedGenre !== 'All') {
+        const reset = make('button', 'Show every game again', 'gbtn gbtn-chip');
+        reset.type = 'button';
+        reset.addEventListener('click', () => {
+          playPop(480);
+          search.value = '';
+          selectedGenre = 'All';
+          render();
+          search.focus();
+        });
+        empty.append(reset);
+      }
+      return empty;
+    }
+
+    /**
+     * The count line. It reports only what is known, and when a play could not be
+     * written back it says so instead of letting the shelf imply a memory that is
+     * not there.
+     */
+    function statusLine(shown, stars) {
+      const parts = [`${shown.length} offline game${shown.length === 1 ? '' : 's'} ready to play`];
+      if (stars.size) parts.push(`${stars.size} starred`);
+      const played = distinctPlays(history);
+      if (played) parts.push(`${played} played from this browser`);
+      if (!canRemember) parts.push('this browser has no local storage, so nothing is remembered');
+      else if (!historySaved) parts.push('could not be written back, so this session only');
+      return parts.join(' · ');
+    }
+
     search.addEventListener('input', render);
+    ensureOtherChip();
     render();
   } catch (error) {
     status.textContent = `Unable to load the offline arcade: ${error.message}.`;
   }
 
   return () => {
+    clearTimeout(resizeTimer);
+    shelvesHost.removeEventListener('keydown', onShelfKeydown);
+    document.removeEventListener('keydown', onDocKeydown);
+    window.removeEventListener('resize', onResize);
     player.replaceChildren();
     if (shell.parentNode === root) shell.remove();
   };

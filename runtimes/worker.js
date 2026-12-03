@@ -255,6 +255,14 @@ self.onmessage=async({data:d})=>{emitted=0;try{const {op,code='',input='',option
  case'json':value=JSON.parse(code);out(JSON.stringify(value,null,2));break;
  case'brainfuck':brain(code,input);break;case'boolfuck':brain(code.replace(/[^<>+,;\[\]]/g,''),input,true);break;
  case'ook':{const tokens=code.match(/Ook[.!?]/g)||[];need(tokens.length%2===0,'Ook needs pairs of Ook tokens');const map={'Ook.Ook?':'>','Ook?Ook.':'<','Ook.Ook.':'+','Ook!Ook!':'-','Ook!Ook.':'.','Ook.Ook!':',','Ook!Ook?':'[','Ook?Ook!':']'};let bf='';for(let i=0;i<tokens.length;i+=2){const c=map[tokens[i]+tokens[i+1]];need(c,'Invalid Ook pair');bf+=c;}brain(bf,input);break;}
+ case'java':{
+   // Not a JVM. A lexer, a parser and a tree-walking interpreter for a stated slice
+   // of the language, in the same category as basic/forth/lisp below. The slice and
+   // its three deliberate divergences are documented at the top of java-subset.js.
+   const {runJavaSubset}=await import(new URL('./java-subset.js',self.location.href).href);
+   runJavaSubset(code,{onOutput:t=>out(t.replace(/\n$/,'')),input});
+   break;
+ }
  case'whitespace':whitespace(code,input);break;case'befunge':befunge(code,input);break;case'basic':basic(code,input);break;case'forth':forth(code);break;case'lisp':case'scheme':case'racket':lisp(code);break;
  case'regex':{need(code.length<=100000,'Regex text limit: 100,000 characters');const flags=options.flags||'',pattern=options.pattern||'';need(pattern.length<=10000,'Pattern limit exceeded');const re=new RegExp(pattern,flags);const matches=[];let m;while((m=re.exec(code))){matches.push({index:m.index,match:m[0],groups:m.slice(1),named:m.groups??null});if(matches.length>=1000)break;if(!re.global&&!re.sticky)break;if(m[0]===''){const p=re.lastIndex;re.lastIndex+=re.unicode&&code.codePointAt(p)>65535?2:1;}}value={matches,capped:matches.length===1000};if(options.replace)value.replaced=code.replace(new RegExp(pattern,flags),options.replacement||'');break;}
  case'js-format':importScripts(V+'prettier.js',V+'prettier-babel.js',V+'prettier-estree.js',V+'prettier-typescript.js');value=await prettier.format(code,{parser:options.typescript?'typescript':'babel',plugins:prettierPlugins,tabWidth:2,semi:true});break;

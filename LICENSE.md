@@ -3,12 +3,9 @@ Version 1.0
 
 Copyright (c) 2026 [Copyright Holder]
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of the Software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Permission is conditionally granted, free of charge, to any person obtaining a copy
+of the Software and associated documentation files (the "Software"), to use and
+reuse the Original Code as permitted below, subject to the following conditions:
 
 1. DEFINITIONS
 
@@ -119,7 +116,7 @@ furnished to do so, subject to the following conditions:
 6.2. All Derived Works must include a clear and conspicuous notice
      stating:
 
-     "Contains code derived from [PROJECT NAME] under the TCL License v1.0."
+     "Contains code derived from [PROJECT NAME] under the TCM License v1.0."
 
 7. NO MISREPRESENTATION
 
@@ -127,7 +124,7 @@ furnished to do so, subject to the following conditions:
      Copyright Holder to endorse or promote a Derived Work without
      prior written permission.
 
-7.2. You shall not claim that a Derived Work is the Original Project
+7.2. You shall not claim that a Derived Work is the Original Project or
      is affiliated with, sponsored by, or endorsed by the
      Copyright Holder.
 
@@ -158,4 +155,4 @@ INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
 DAMAGES ARISING FROM THE USE OF THE SOFTWARE, EVEN IF ADVISED
 OF THE POSSIBILITY OF SUCH DAMAGES.
 
-END OF TCL LICENSE v1.0
+END OF TCM LICENSE v1.0

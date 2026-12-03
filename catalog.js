@@ -55,7 +55,7 @@ export const cupboards = [
   ['lyrics-rhymepad','Songwriter Lyric Pad','Syllable counter, bar ruler & rhyme tags']
 ]},
 {id:'video',name:'Videography & Editing',short:'Waffle Studio & 14 pro cinema tools',icon:'🎬',color:'#b8d8f8',trim:'#5589c4',star:'waffle-studio',tools:[
-  ['waffle-studio','Waffle Studio','Multi-layer Photo & Video NLE + WebM export'],
+  ['waffle-studio','Waffle Studio','Multi-layer Photo & Video NLE + clip timeline'],
   ['storyboard-board','Storyboard & Shot List','Sketch panels, camera moves & shoot sheet'],
   ['teleprompter','Studio Teleprompter','Smooth scroll, WPM speed & mirror mode'],
   ['subtitle-studio','SRT & VTT Subtitle Editor','Live video captions, shift timing & export'],

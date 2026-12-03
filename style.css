@@ -1539,6 +1539,24 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .gslider-thumb { position: absolute; top: 50%; width: 32px; height: 32px; margin-left: -16px; margin-top: -16px; border-radius: 50%; background: var(--butter); border: var(--outline-thin); box-shadow: 0 4px 0 #c99d38; }
 .preset-row { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* 1.4S4: Waffle Studio's timeline. The strip is the sequence made visible — one bar
+   per clip, positioned and sized from the same model that decides what the playhead
+   shows, so a bar cannot disagree with the frame on the canvas. Bars are buttons in
+   all but the tag: clicking one selects that clip's trim. */
+.studio-timeline-block { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.studio-timeline { position: relative; height: 46px; border-radius: 12px; background: var(--cream); border: var(--outline-thin); box-shadow: inset 0 4px 0 #ead5b0; overflow: hidden; }
+.studio-timeline-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 12px; text-align: center; font-family: var(--display); font-size: 13px; color: var(--ink-soft); }
+.studio-timeline-bar { position: absolute; top: 5px; bottom: 5px; min-width: 12px; border-radius: 9px; background: var(--sage); border: 2.5px solid var(--ink); box-shadow: 0 3px 0 rgba(79, 47, 35, 0.28); cursor: pointer; overflow: hidden; }
+.studio-timeline-bar.is-selected { background: var(--butter); }
+.studio-timeline-bar.is-overlap { background: repeating-linear-gradient(135deg, var(--sage) 0 6px, #cfe0c6 6px 12px); }
+.studio-timeline-bar-label { display: block; padding: 1px 6px; font-family: var(--display); font-size: 11px; line-height: 1.5; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.studio-timeline-head { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: #b3261e; pointer-events: none; }
+.studio-clip-controls { display: flex; flex-direction: column; gap: 8px; }
+.studio-clip-head { font-family: var(--display); font-size: 14px; color: var(--ink); }
+.studio-clip-note { font-family: var(--display); font-size: 12.5px; color: var(--ink-soft); }
+.studio-clip-note:not(:empty) { padding: 6px 10px; border-radius: 10px; background: #fff3d6; border: 2.5px solid #e0b457; color: var(--ink); }
+.studio-export-note { font-family: var(--display); font-size: 12.5px; line-height: 1.55; color: var(--ink-soft); }
+
 /* 1. Calculator */
 .calc-shell { max-width: 440px; margin: 0 auto; width: 100%; background: #e88972; box-shadow: 0 10px 0 #b35943, 0 18px 26px rgba(79, 47, 35, 0.22); }
 .calc-top-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }

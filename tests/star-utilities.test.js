@@ -234,13 +234,28 @@ test('the public notes name the stars the catalogue actually has', () => {
 });
 
 test('the public notes quote a description that is really on the plinth', () => {
-  // The entry makes the case for a bigger tile by quoting one. If the catalogue
-  // copy changes and the note does not, the note is quoting something no visitor
-  // will ever read.
+  // The entry makes the case for a bigger tile by quoting one, so the quote has to be
+  // a string somebody can actually find. Both halves are pinned here rather than one,
+  // and they are different strings on purpose.
+  //
+  // Waffle Studio's plinth copy moved in 1.4S4, when the export container became
+  // something the browser is asked about rather than something the tool declares, so
+  // "+ WebM export" stopped being true of every visitor. The 1.2.10 note still quotes
+  // the old wording, and it is not rewritten to suit the present: it is a record of
+  // what a visitor read when it shipped, which is the same rule the numbers in the
+  // test below follow. Asserting only that the note quotes today's copy would have
+  // forced a rewrite of history; asserting only the old quote would have let the
+  // plinth drift unnoticed. Pinning both catches either mistake.
   const video = cupboards.find(c => c.id === 'video');
   const star = video.tools.find(([id]) => id === video.star);
   const text = CHANGELOG[6].groups.map(g => g.items.join(' ')).join(' ');
-  assert.ok(text.includes(star[2]), `Waffle Studio's description is quoted verbatim: "${star[2]}"`);
+  assert.equal(CHANGELOG[6].version, '1.2.10', 'the note being read is the 1.2.10 one');
+  assert.equal(star[2], 'Multi-layer Photo & Video NLE + clip timeline',
+    "today's plinth copy, pinned so the next change to it is a decision rather than a drift");
+  assert.ok(text.includes('Multi-layer Photo & Video NLE + WebM export'),
+    'and the 1.2.10 note still quotes the copy verbatim as it stood when it shipped');
+  assert.ok(star[2].length <= 'Multi-layer Photo & Video NLE + WebM export'.length + 4,
+    `the note's argument was that this copy has to fit a forty-pixel label, so it does not grow: ${star[2].length} chars`);
   const art = cupboards.find(c => c.id === 'art');
   const artStar = art.tools.find(([id]) => id === art.star);
   assert.equal(artStar[1], 'Art Studio');

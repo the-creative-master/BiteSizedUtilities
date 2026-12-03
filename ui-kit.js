@@ -157,17 +157,54 @@ export function gameSlider({ label, min = 0, max = 100, step = 1, value = 50, un
   track.addEventListener('pointerup', () => { if (dragging) { dragging = false; playPop(520); } });
   track.addEventListener('keydown', e => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); update(val - step); }
-    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); update(val + step); }
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); update(val + step); }
+    // Home and End are part of what role="slider" means, and without them there is no
+    // keyboard way to reach either end of a range that is two minutes long.
+    else if (e.key === 'Home') { e.preventDefault(); update(min); }
+    else if (e.key === 'End') { e.preventDefault(); update(max); }
   });
   minus.addEventListener('click', () => { playPop(460); update(val - step); });
   plus.addEventListener('click', () => { playPop(560); update(val + step); });
   render();
 
+  /**
+   * Re-range the slider in place.
+   *
+   * 1.4S4. `min`, `max` and `step` are destructured parameters, so they are
+   * reassignable bindings, and every closure here — `snap`, `render`, `fromClientX`,
+   * the keydown handler — reads them live. That is the whole point: a scrubber whose
+   * range changes as the thing it scrubs grows cannot be rebuilt, because rebuilding
+   * throws away focus, an in-progress drag and the pointer capture that goes with it.
+   *
+   * Deliberately does not call `onChange`. Moving the ends of a range is not the
+   * person moving the value, and emitting here would fire a seek on every clip added.
+   * The value is clamped into the new range, and whether it moved is reported so a
+   * caller that cares can react.
+   */
+  function setRange(nextMin, nextMax, nextStep) {
+    const lo = Number(nextMin);
+    const hi = Number(nextMax);
+    if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return { ok: false, changed: false };
+    const before = val;
+    min = lo;
+    max = hi;
+    if (nextStep !== undefined) {
+      const st = Number(nextStep);
+      if (Number.isFinite(st) && st > 0) step = st;
+    }
+    track.setAttribute('aria-valuemin', String(min));
+    track.setAttribute('aria-valuemax', String(max));
+    val = snap(val);
+    render();
+    return { ok: true, changed: val !== before, value: val, min, max, step };
+  }
+
   return {
     el: wrap,
     get value() { return String(val); },
     set value(v) { update(Number(v), false); },
-    get num() { return val; }
+    get num() { return val; },
+    setRange
   };
 }
 

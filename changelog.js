@@ -23,7 +23,7 @@ import { isBackupBuild } from './build-mode.js';
  *                S    means "Snapshot", and from the 1.4 cycle it is the only
  *                     one in use: a test build named for what it is — work in
  *                     progress that a person can open — rather than for where it
- *                     sits relative to a release. 1.4S1, then 1.4S2, then 1.4S3. The two
+ *                     sits relative to a release. 1.4S1, then 1.4S2, then 1.4S3, then 1.4S4. The two
  *                     labels above still say something the snapshot spelling
  *                     does not, so every entry keeps the one it was written with.
  *
@@ -67,7 +67,7 @@ export const APP_VERSION = '1.3.5';
 //
 // A cycle restarts the counter at 1 rather than counting on from the last one.
 // 1.3 closed at TVAR 1; 1.4 opened at S1 and the last snapshot of it is S2.
-export const TVBR = 3;
+export const TVBR = 4;
 
 /**
  * The release the open test build comes *before*.
@@ -133,6 +133,77 @@ export function appVersionLabel() {
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: "1.4S4",
+    date: 'December 3, 2026',
+    title: 'Waffle Studio has a timeline that is a sequence, and an export that says what it recorded',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1f3ac} A timeline that is a sequence rather than a stack',
+        items: [
+          'Every clip on the timeline carries its own in point, out point and position now. Before this there was one `trimIn`/`trimOut` pair for the whole timeline, shared by every clip on it, and `Add Video Clip` reset that pair to the new file\u2019s duration \u2014 so adding a second clip silently discarded the trim you had just set on the first one. There was nothing left to adjust, and no way to notice.',
+          'Two clips also played from the same absolute source time at once, which is not a sequence. A second clip did not follow the first, it covered it, and both ran from zero underneath each other. Each clip now maps the part of the playhead inside its own window onto its own trimmed range, so one playhead reads a different source time from each clip \u2014 which is the whole of what makes it an edit.',
+          'A new clip lands at the end of the timeline rather than on top of it. The strip below the canvas shows every clip as a bar, positioned and sized from the same model that decides what the playhead draws, so a bar cannot disagree with the frame on the canvas. Bars with a gap between them are hatched, because an overlap is a thing a person needs to be able to see.',
+          'Trimming ripples: shortening a clip pulls everything after it up behind it, and lengthening one pushes it back. Without that, a trim leaves a stretch of nothing on the timeline that nobody asked for. Moving a clip by hand never ripples, because placing one somewhere is a choice about exactly where it goes, and dragging the rest of the sequence with it would make a deliberate gap impossible to leave. Deleting a clip ripples like a trim does; the two behaving differently would be the surprising thing.',
+          'The panel says when a ripple happened rather than doing it quietly, and the same goes for every correction: an out point past the end of its source, an in point at or after it, a position before the beginning of the timeline. Each is fixed and reported in one line, because a slider that snaps back to a different number than the one you dragged it to is a control arguing with you.',
+          'The playhead scrubber follows the timeline. It was built with a ten-second range and every write to it went through `Math.min(10, \u2026)`, so a thirty-second clip could not be scrubbed past ten seconds and the badge read 10.0 s while playback carried on beyond it. It is re-ranged in place rather than rebuilt, because rebuilding throws away focus, an in-progress drag and the pointer capture that goes with it \u2014 and the range changes every time a clip is added, trimmed or removed.',
+          'The step widens on a long timeline instead of staying at a tenth of a second: two minutes at 0.1 s is twelve hundred positions on a track a thumb has to hit. The budget is 240 steps, and the arithmetic that decides it is in the model where it can be asserted.'
+        ]
+      },
+      {
+        label: '\u{1f507} Every export this tool has ever made was silent',
+        items: [
+          'The recorder was handed `canvas.captureStream(30)` and nothing else. A canvas stream has no audio track in it, so every clip played with sound in the page and every file that came out had none. Nothing said so, because nothing checked. Each clip\u2019s audio is taken off its element where the browser will hand it over, routed through an AudioContext into a MediaStreamDestination, and mixed into the recorded stream alongside the video track.',
+          'The container was hard-coded to WebM and the filename to `.webm`, which is a claim about the visitor\u2019s browser rather than about this tool. Safari cannot record WebM at all. Seven candidates are now probed with `MediaRecorder.isTypeSupported` in order of preference \u2014 WebM/VP9 with Opus first, then VP9, VP8 with and without Opus, bare WebM, then MP4/H.264 with AAC and bare MP4 \u2014 and the filename, the status line and the byte count all follow whichever one answered yes. A browser that supports none of them is told that there is no video to export and that Export PNG still works, rather than being handed a zero-byte download.',
+          'The chosen mime type is also what decides whether sound is possible at all. A WebM candidate with no `opus` in it cannot carry audio however the tracks are wired, so `audioCapable` is read off the candidate and the export line says `silent` when there was nothing to record. The claim is checked against what was actually routed, not against what was asked for.',
+          'Frame rate became a choice: 24, 30 or 60, offered as tabs beside the speed control, and passed to `captureStream`. It was a constant 30 in a source file, which is a decision nobody could see or change.',
+          'The recording is started with a 250 ms timeslice rather than one blob at the end, so a long export is not a single enormous allocation and the progress line has something honest to say. There is a Stop button beside Export while it runs, because a recording that can only be ended by a timer is a recording you cannot end.',
+          'The ceiling is now two minutes instead of fifteen seconds, and it is stated on the panel next to the export rather than living in a `Math.min`. It is still a ceiling and it is still a real one: `MediaRecorder` hands its output over as blobs held in an array until the recording stops, so the whole export lives in the tab\u2019s memory before it becomes a file. When it clamps, the status line says the timeline\u2019s length, the limit, the reason and exactly how much of the edit will be in the file.',
+          'The floor went from 1500 ms to 250 ms, and that matters more than it looks. `Math.max(1500, \u2026)` meant a half-second trim recorded for a second and a half, past the end of the trim, with the last frame frozen on the tail \u2014 a defect you only ever find by watching the file that came out.'
+        ]
+      },
+      {
+        label: '\u{1f41e} Fourteen things wrong, three of them found by driving it',
+        items: [
+          'A ripple was computed and then thrown away. The model answers *new* objects for every clip it touched, including the ones a ripple moved, and the code that copied the checked numbers back onto the live objects copied back only the clip being edited. So the trim took effect and the ripple did not, and the strip went on describing the old positions. The test caught it as a bar that refused to move.',
+          'A silent timeline reported that it had sound. Audio routing checked whether a clip had a *stream*, and every clip has one, rather than whether that stream had an audio *track* in it. So `routed` came back non-zero for clips with no sound at all, and the export line read that as \u201cthis file has sound in it\u201d \u2014 the exact dishonesty the audio work was there to remove.',
+          'Both clips were composited at every handover. \u201cDoes this clip have a frame here?\u201d and \u201cwhich clip is showing?\u201d are different questions, and at the instant one clip ends and the next begins the answer to the first is two clips and to the second is one. The canvas was asking the first, so the outgoing clip was drawn underneath the incoming one at every cut \u2014 invisible while both are opaque and wrong the moment one is not. Drawing asks the model for a single owner of the playhead now, with the incoming clip winning the tie.',
+          'Removing a video layer took it off the layer stack and left it on the timeline, so playback went on seeking and playing an element nothing drew, and the timeline stayed as long as a clip that was no longer there. Both removals \u2014 the layer row\u2019s and the clip controls\u2019 \u2014 go through one helper now, because two ways to remove a clip is two ways to get it wrong.',
+          '`URL.createObjectURL` was never revoked. Each one keeps a whole video file alive for the lifetime of the document, so a session of adding and removing clips held every file it had ever been given. Each is recorded when it is made, revoked when its clip goes, and any still outstanding are revoked on disposal.',
+          'Disposal stopped the frame loop and paused the clips, and left everything else running: a MediaRecorder still recording behind a closed window, its capture stream, the audio graph, and the timer that was going to stop it. All four are dealt with now.',
+          '`role="slider"` did not answer Home or End. That is part of what the role means, and without it there is no keyboard way to reach either end of a range that is two minutes long \u2014 you arrow-key through twelve hundred positions. This one was in the shared widget, so it affected every slider in every utility in the kitchen, and fixing it there fixed all of them.',
+          'The remaining seven were the ones listed in the two sections above: the shared trim, the simultaneous playback, the ten-second scrubber, the fifteen-second ceiling, the 1.5-second floor, the silent export and the hard-coded container. None of the fourteen is visible to `node --check`, and eight of them are in what the tool does after the first click rather than in how it parses or mounts.'
+        ]
+      },
+      {
+        label: '\u{1f9ea} Fifty-one tests, and why the model moved out of the widget',
+        items: [
+          'The timeline is a new module, `studio-timeline.js`, with no document, no canvas and no MediaRecorder in it. Twenty-one tests drive it directly: clip arithmetic, trim validation and every correction it makes, rippling, removal, which clip owns the playhead, source-time mapping, the seek plan, the scrubber range, the strip\u2019s bar geometry, codec choice against a Chrome-shaped and a Safari-shaped and a nothing-shaped browser, the export plan and its clamps, and the audio plan.',
+          'That is the reason it moved. This repository has two Playwright files that cannot run in this environment at all, and a timeline whose only test needs a browser is a timeline nobody can test here. The Art Studio\u2019s layer model already works this way, and this follows it.',
+          'Thirty more mount the real Studio in jsdom and drive it: adding clips through the real file pill, letting their metadata load, clicking bars on the strip, arrow-keying the sliders, sweeping the playhead, exporting against a fake MediaRecorder, and disposing. The canvas is a stub that records what it was asked to draw, which is enough because the question is never the pixels \u2014 it is which layers were drawn for a given playhead.',
+          'The frame loop is hand-rolled rather than jsdom\u2019s. `pretendToBeVisual` runs its own 16 ms window loop forever, so every test finished and the runner never exited; the first attempt at this suite hung for fifteen minutes. A pump the test owns is both exitable and steppable, so playback can be advanced by exact frames.',
+          'The canvas log is cut into frames at each `clearRect`. Asserting on the whole log accumulated every frame of a scrubber sweep, which made a clip that had already finished look like it was still being drawn \u2014 a false failure pointing at correct code, which is the kind that costs the most time.',
+          'The suite is 1002 tests, of which 976 pass and 26 fail, and all 26 are the same Chromium-only failures that were there before this build: 24 across the code runtimes and CodeHub and 2 in the service-worker test.'
+        ]
+      },
+      {
+        label: '\u26a0\ufe0f Known rough edges',
+        items: [
+          'None of this has been opened in a browser. jsdom has no real MediaRecorder, no real canvas, no video decoding and no AudioContext, so the recorder, the codec probe, the audio graph, the capture stream and the download are all fakes in the tests. What Chrome actually produces from `canvas.captureStream(60)` plus a mixed audio track \u2014 and whether it produces it at 60 fps on a tablet without dropping frames \u2014 is unmeasured.',
+          'Two minutes is still a ceiling. It is a much better ceiling than fifteen seconds and it is stated on the panel and repeated in the status line when it bites, but a long edit still cannot be exported in one go, and the reason is that the recording is assembled in memory. Streaming it to disk needs the File System Access API, which Safari does not have.',
+          'All the clips\u2019 audio is summed into one destination and stays connected, so the mix is only correct because clips outside the playhead are paused. A clip that is silent for any other reason \u2014 hidden, or paused by the browser for a policy reason this code cannot see \u2014 would behave differently than intended, and there is no per-clip volume, no fade and no way to hear the mix before exporting it.',
+          'The strip is one lane. Clips that overlap are hatched and the later one wins the playhead, but they are not drawn on separate tracks the way a real NLE would, so three overlapping clips are three bars in the same space.',
+          'Ripple is a policy, and only one policy: trims and deletes ripple, moves do not. A real editor offers ripple, roll, slip and slide as distinct operations; this offers two of them welded together and one that is not.',
+          'A clip and its layer are still one object, which is why every answer from the model has to be copied back onto it. That copying is where the ripple bug lived, and while it is documented at both ends it remains a trap for the next person who adds a field.',
+          'Nothing is persisted. Closing the Studio discards the timeline, the trims and the positions; there is no project file and no localStorage, so an edit is a single sitting. The Art Studio has a serialised project format and this does not.',
+          'The catalogue description said \u201cWebM export\u201d, which was a claim about the visitor\u2019s browser rather than about the tool, and it now says \u201cMulti-layer Photo & Video NLE + clip timeline\u201d. One test failed on the change and it was right to: a public release note from 1.2.10 quotes the old copy verbatim while arguing that it is too long for a plinth label. The note is a record of what a visitor read then and is not rewritten to suit the present \u2014 the same rule its own numbers follow \u2014 so the test now pins both strings, today\u2019s copy and the historical quote, which is a stronger thing to assert than either one alone. The new wording is also two characters longer than the one it replaced rather than eleven, because the argument that note was making was about length.',
+          'Of the four things 1.4S1 opened this cycle for, three are done: bring-your-own-key shipped in 1.3.5, and this snapshot is the per-clip timeline and the export ceiling together, because they turned out to be one piece of work \u2014 the recorder, the clip model and the length of a recording cannot be fixed separately. Downloading a single utility as one HTML file is the one still ahead.',
+          'The public bundle grew 29.93 kB and 10.33 kB gzipped over the previous snapshot, and the stylesheet 1.61 kB. Half of that growth is this release note again: the code is 14.76 kB and 5.43 kB gzipped, measured by building the tree with and without the entry rather than estimated from its character count. Unlike the Java interpreter in the last snapshot, all of it is ordinary bundled source \u2014 the timeline module and the Studio\u2019s rewiring are imported by the page, so they ship whether or not anybody ever opens Waffle Studio. The same tradeoff the fidgets cupboard made in 1.4S2, and for the same reason: making one utility load lazily while every other one opens through a synchronous dispatch is a restructuring nobody has decided is worth it.'
+        ]
+      }
+    ]
+  },
   {
     version: "1.4S3",
     date: 'December 3, 2026',

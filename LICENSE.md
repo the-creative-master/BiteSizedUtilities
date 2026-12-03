@@ -116,7 +116,7 @@ reuse the Original Code as permitted below, subject to the following conditions:
 6.2. All Derived Works must include a clear and conspicuous notice
      stating:
 
-     "Contains code derived from [PROJECT NAME] under the TCM License v1.0."
+     "Contains code originally made for BiteSizedUtilities under the TCM License v1.0."
 
 7. NO MISREPRESENTATION
 

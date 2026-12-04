@@ -20,6 +20,10 @@ import {
   setConsoleLogShipped, consoleLogShipped
 } from './waffle-telemetry.js';
 import { openChangelog, appVersionLabel } from './changelog.js';
+import {
+  STANDALONE_CLASS, readStandaloneTarget, buildStandaloneFile,
+  saveStandaloneFile, describeStandaloneBuild
+} from './standalone.js';
 import { APP_LANGUAGES, getAppLanguage, setAppLanguage, initAppI18n } from './i18n.js';
 import { gameSlider, copyToClipboard } from './ui-kit.js';
 import {
@@ -151,6 +155,18 @@ const ALL_CUPBOARDS = [
 // kitchen and a per-mount allocation is this line running first.
 setConsoleLogShipped(BACKUP_BUILD);
 const TOOLS = resolveTools(BACKUP_BUILD);
+
+/**
+ * A downloaded file carries this meta, and the kitchen boots differently when it
+ * is there: one utility, no navigation, no service worker, no model pre-cache and
+ * no AI warm-up. A file sitting on somebody's disk has no origin to register a
+ * worker against, and fetching a model nobody asked for is a cost with no benefit
+ * attached to it. The id is checked against the catalogue rather than trusted, so
+ * an edited file falls back to being a kitchen instead of booting into a blank
+ * screen whose navigation this mode deliberately removes.
+ */
+const STANDALONE_TOOL = readStandaloneTarget(document, TOOLS.map(item => item.id));
+if (STANDALONE_TOOL) document.documentElement.classList.add(STANDALONE_CLASS);
 
 const app = $('#app');
 const aiLocked = isWaffleAiLocked();
@@ -809,10 +825,17 @@ function openTool(id) {
                    Only rendered where the log is kept, so the public kitchen does
                    not grow a button for a panel that would be empty. -->
               ${consoleLogShipped() ? `<button type="button" class="gbtn console-log-btn" data-open-console-log aria-label="Show the console log" title="Console log">\u{1F4DF}</button>` : ''}
+              <!-- A downloaded file is the one utility it was made from, so it
+                   gets no download button of its own and nothing to close into:
+                   the cupboard it would return to is not in the file, and from a
+                   file: page there is no bundle left to read back and write out.
+                   Both are left out rather than rendered and disabled, because a
+                   disabled button in a corner is a question nobody can answer. -->
+              ${STANDALONE_TOOL ? '' : `<button type="button" class="gbtn standalone-btn" data-download-standalone="${id}" aria-label="Download ${esc(t.name)} as one HTML file" title="Download this utility as a single HTML file that needs no server">⬇</button>`}
               <button type="button" class="gbtn favorite-btn ${isFav ? 'is-favorite' : ''}" data-fav="${id}" aria-label="${isFav ? 'Unsave' : 'Save'} ${esc(t.name)}" aria-pressed="${isFav}">
                 <span class="btn-svg">${uiIconSVG('heart')}</span>
               </button>
-              <button type="button" class="window-close-x" data-nav="${t.cupboard}" aria-label="Close and return to ${esc(cup?.name || 'shelf')}">✕</button>
+              ${STANDALONE_TOOL ? '' : `<button type="button" class="window-close-x" data-nav="${t.cupboard}" aria-label="Close and return to ${esc(cup?.name || 'shelf')}">✕</button>`}
             </div>
           </div>
         </div>
@@ -859,6 +882,47 @@ function openTool(id) {
   }
 }
 
+/**
+ * One utility, written to one HTML file on the visitor's disk.
+ *
+ * The page reads its own bundle and stylesheet back over the network it was
+ * served from — same-origin, and already in the service worker's cache on a
+ * returning visit, so this costs nothing on a second download. What comes back
+ * is checked before it is written: a dev server hands out source modules one at
+ * a time, and a file built from those would arrive with a syntax error in it,
+ * which is the confusing kind of broken. So the refusal is a sentence saying what
+ * is missing rather than a download that does not run.
+ *
+ * The button is disabled for the length of the build and restored after, because
+ * a button that can be clicked twice makes two files and one of them is a
+ * surprise.
+ */
+async function downloadUtilityAsFile(toolId, button) {
+  const tool = TOOLS.find(item => item.id === toolId);
+  if (!tool) return;
+  const cup = ALL_CUPBOARDS.find(item => item.id === tool.cupboard);
+  const was = button ? { disabled: button.disabled, label: button.textContent } : null;
+  if (button) { button.disabled = true; button.textContent = '\u2026'; }
+  toast(`Gathering ${tool.name} into one file\u2026`);
+  let build;
+  try {
+    build = await buildStandaloneFile({
+      toolId: tool.id,
+      toolName: tool.name,
+      cupboardName: cup?.name || '',
+      doc: document,
+      version: appVersionLabel(),
+      now: new Date()
+    });
+  } catch (err) {
+    build = { ok: false, note: `The page could not read its own code back: ${err?.message || err}` };
+  }
+  if (button && was) { button.disabled = was.disabled; button.textContent = was.label; }
+  if (!build?.ok) { toast(build?.note || 'That download did not work.'); return; }
+  const saved = saveStandaloneFile(build, { doc: document });
+  toast(saved.ok ? describeStandaloneBuild(build) : saved.note);
+}
+
 function bindActions(root = document) {
   root.querySelectorAll('[data-nav]').forEach(b => {
     b.onclick = () => { playPop(500); navigate(b.dataset.nav); };
@@ -873,6 +937,10 @@ function bindActions(root = document) {
 
   root.querySelectorAll('[data-tool]').forEach(b => {
     b.onclick = () => { playSquish(); location.hash = 'tool/' + b.dataset.tool; };
+  });
+
+  root.querySelectorAll('[data-download-standalone]').forEach(b => {
+    b.onclick = () => { downloadUtilityAsFile(b.dataset.downloadStandalone, b); };
   });
 
   root.querySelectorAll('[data-open-console-log]').forEach(b => {
@@ -2103,9 +2171,20 @@ $('#settings-overlay').addEventListener('click', e => {
 });
 
 bindActions();
-try { route(); } catch (e) { console.error(e); home(); }
+try {
+  if (STANDALONE_TOOL) openTool(STANDALONE_TOOL);
+  else route();
+} catch (e) {
+  console.error(e);
+  if (STANDALONE_TOOL) {
+    // Not home(): the kitchen this file would fall back to has its navigation
+    // hidden, so the visitor would land somewhere with no way out of it. Say
+    // what broke instead, on the page, where it can be read without a console.
+    app.innerHTML = `<div class="standalone-failed"><h2>This file could not start</h2><p>${esc(e?.message || String(e))}</p></div>`;
+  } else home();
+}
 try { initAppI18n(); } catch (e) { console.error(e); }
-setTimeout(() => { try { warmupWaffleAI(); } catch {} }, 800);
+if (!STANDALONE_TOOL) setTimeout(() => { try { warmupWaffleAI(); } catch {} }, 800);
 
 /* Pre-cache whatever this site carries itself, once, in the background.
  * Same-origin files only: the site already shipped them, so this costs no
@@ -2127,7 +2206,7 @@ const kickAutoPrecache = () => {
   }).catch(() => { precacheState = { ...precacheState, auto: '' }; });
 };
 
-setTimeout(() => {
+if (!STANDALONE_TOOL) setTimeout(() => {
   if (typeof requestIdleCallback === 'function') {
     requestIdleCallback(kickAutoPrecache, { timeout: 90_000 });
   } else {
@@ -2136,7 +2215,7 @@ setTimeout(() => {
 }, 20_000);
 
 try {
-  if ('serviceWorker' in navigator && navigator.serviceWorker) {
+  if (!STANDALONE_TOOL && 'serviceWorker' in navigator && navigator.serviceWorker) {
     if (import.meta.env.PROD) {
       navigator.serviceWorker.register('./sw.js').then(() => {
         // The worker used to re-serve this document with COOP/COEP so the page

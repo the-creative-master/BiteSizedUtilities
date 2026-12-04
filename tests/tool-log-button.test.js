@@ -106,11 +106,20 @@ test('the copy says which build it came from, identically from either surface', 
 });
 
 test('the button takes the corner row it joins rather than inventing a size', () => {
-  const btn = css.slice(css.indexOf('.console-log-btn {'));
+  // The row has a third button in it now — the standalone download — and it
+  // shares the log button's rule rather than restating the same four numbers, so
+  // the anchor is the selector list and the window is wide enough to reach past
+  // the comment that says why they share it. Sharing is what keeps three buttons
+  // in one row from drifting to three sizes; a second copy of the geometry would
+  // be free to.
+  const at = css.indexOf('.console-log-btn,');
+  assert.ok(at >= 0, 'the log button shares its rule with the download button beside it');
+  const btn = css.slice(at);
+  assert.match(btn.slice(0, 400), /\.standalone-btn \{/, 'and the download button is in that same rule');
   const fav = css.slice(css.indexOf('.favorite-btn {'));
   for (const prop of ['width: 42px', 'height: 42px', 'padding: 7px', 'border-radius: 50%']) {
-    assert.ok(btn.slice(0, 220).includes(prop), `the log button is ${prop}`);
-    assert.ok(fav.slice(0, 160).includes(prop), `like the heart beside it, which is also ${prop}`);
+    assert.ok(btn.slice(0, 400).includes(prop), `the log button and the download button are ${prop}`);
+    assert.ok(fav.slice(0, 160).includes(prop), `like the heart beside them, which is also ${prop}`);
   }
   assert.match(css, /#console-log-overlay \.settings-card \{/, 'the overlay card has its own width');
   assert.match(css, /overscroll-behavior: contain/,

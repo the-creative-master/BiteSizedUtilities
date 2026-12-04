@@ -23,7 +23,7 @@ import { isBackupBuild } from './build-mode.js';
  *                S    means "Snapshot", and from the 1.4 cycle it is the only
  *                     one in use: a test build named for what it is — work in
  *                     progress that a person can open — rather than for where it
- *                     sits relative to a release. 1.4S1, then 1.4S2, then 1.4S3, then 1.4S4. The two
+ *                     sits relative to a release. 1.4S1, then 1.4S2, then 1.4S3, then 1.4S4, then 1.4S5. The two
  *                     labels above still say something the snapshot spelling
  *                     does not, so every entry keeps the one it was written with.
  *
@@ -49,8 +49,8 @@ export const APP_VERSION = '1.3.5';
 // 0 means no test version is open, which is the state right after a release:
 // appVersionLabel() reads it and both kitchens report the release itself.
 //
-// It is 2 because a second snapshot of the open 1.4 cycle is what this is, and it
-// stays 2 through the release below: 1.3.5 shipped agents, an apology, keys of your
+// It is 5 because a fifth snapshot of the open 1.4 cycle is what this is, and it
+// stayed put through the release below: 1.3.5 shipped agents, an apology, keys of your
 // own and the fidget cupboard, and not one of them is part of the 1.4 cycle this
 // counter belongs to. That is the fourth public release to ship while a cycle was
 // open — 1.2.10, 1.2.11 and 1.2.12 were the other three — and the rule for all
@@ -66,8 +66,8 @@ export const APP_VERSION = '1.3.5';
 // tests/fidgets-cupboard.test.js.
 //
 // A cycle restarts the counter at 1 rather than counting on from the last one.
-// 1.3 closed at TVAR 1; 1.4 opened at S1 and the last snapshot of it is S2.
-export const TVBR = 4;
+// 1.3 closed at TVAR 1; 1.4 opened at S1 and the newest snapshot of it is S5.
+export const TVBR = 5;
 
 /**
  * The release the open test build comes *before*.
@@ -133,6 +133,80 @@ export function appVersionLabel() {
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: "1.4S5",
+    date: 'December 4, 2026',
+    title: 'Any utility in the kitchen, as one HTML file that needs no server',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1f4e5} One utility, one file, no server',
+        items: [
+          'Every utility has a download button in its corner now, beside the heart and the log: one HTML file holding that utility, which opens straight into it and runs from a folder, a stick, an attachment, or a desk with no network behind it. The kitchen is a static site, so this cannot mean asking a server to build the file \u2014 there is no server to ask. What it means is that the page reads back the two things it was served, its own bundle and its own stylesheet, and writes them into a document with nothing else in it.',
+          'The filenames it reads back are hashed and change on every build, so they are read off the document rather than written into the code: the module script and the stylesheet under `assets/`, and the icon, which is inlined as a `data:` URI at 248 bytes. What comes out is asserted to contain no `script[src]`, no stylesheet link, no manifest, no service worker, and no `href` that is not a `data:` URI. That is the whole claim of the feature, so it is a test rather than a sentence.',
+          'The file is named for the utility \u2014 `bite-sized-waffle-studio.html` \u2014 and an id is slugified rather than trusted, so nothing carrying a slash, a pair of dots or a space can name a file outside the folder it lands in. An id with nothing in it still names one, because a download that fails over an empty string is a download that fails for a reason nobody can see.',
+          'The size is on the toast, and it is counted in bytes rather than characters, because the kitchen is full of \u{1f9c7} and a character count would understate every one of them. A size that was never measured reads `unknown size` rather than `0 B`, which is the rule about invented values applied to a file size: a wrong number that looks measured is worse than no number.',
+          'The button is disabled for the length of the build and restored afterwards, so two clicks do not make two files, and the outcome is reported either way. A refusal is a sentence saying what is missing \u2014 a dev server has no bundle to read back, a stylesheet that is not there, a fetch that failed, source modules that arrived looking like a bundle, something far too small to be the kitchen and probably an error page \u2014 rather than a file that does not run.',
+          'Inside the file, a `details` at the top says what it is and what it cannot do. A `details` rather than a banner, so it is readable with no JavaScript at all, which matters most in the one situation where the JavaScript is the thing that failed. If the utility throws while being built, the failure is written onto the page rather than into a console, because a file opened from a folder has no console anybody is going to open.'
+        ]
+      },
+      {
+        label: '\u{1f50d} Three measurements decided the shape of it',
+        items: [
+          'The bundle has no top-level `export`, but it does use `import.meta.url` four times, and `import.meta` is a syntax error in a classic script. So the payload goes in as a module script. An inline module script fetches nothing, which is what makes it survivable from a `file:` page, where a module with a `src=` is refused outright \u2014 the refusal `index.html` already carries a whole panel explaining, because what a person opened in that case is a folder and a folder is not a server.',
+          'The bundled stylesheet contains zero external `url()` references; its single `url()` is already a `data:` URI. So the CSS inlines cleanly and nothing dangles off it. The webfonts are a separate stylesheet and 684 kB of woff2, and they are not inlined \u2014 base64 would have added roughly a third again on top of a file that is already a megabyte \u2014 so the note says the text falls back to the system face, instead of shipping a file that quietly renders in a different face than the one it was designed in.',
+          'The bundle reaches three sibling chunks by dynamic `import()`, plus the Python worker, plus the game catalogue, and every one of those is a network fetch at the moment it is used. A file on a disk has no origin to fetch them from, so on-device AI, the lazily loaded CodeHub runtimes and Games & Fun do not work in it. The note says that plainly, up front, rather than leaving somebody to find out at the moment they need the thing.',
+          'What the note does not do is guess which utilities are affected. The catalogue carries no marker for any of it \u2014 its keys are id, name, description, cupboard, star, icon and colour, and that is the whole of it \u2014 so a per-tool claim would be an invented value wearing a specific face. The same four lines are given for every utility, and a test asserts that they are the same four lines: generic and true beats specific and wrong.'
+        ]
+      },
+      {
+        label: '\u{1f6ab} What the file deliberately leaves out',
+        items: [
+          'No service worker. A file on a disk has no origin to register one against, and a registration that fails on every open is noise in a console nobody has open.',
+          'No model pre-cache and no AI warm-up, both of which the kitchen kicks off on a timer after boot. Neither has anything to fetch from, and a file that spends twenty seconds trying to is a file that looks broken.',
+          'No navigation. A class on the root element hides the kitchen\u2019s own header, so a downloaded file has no home, no saved, no recent, no settings and no changelog button in it \u2014 it is one utility. The class is in the document statically as well as being added again on boot, so the chrome is gone before any script runs rather than appearing first and then vanishing.',
+          'No close button, because there is no cupboard behind it to close into, and no download button, because a file has no bundle left to read back over a network. Both are left out rather than rendered and disabled: a dead button in a corner is a question nobody there can answer.',
+          'No door. `index.html` opens with an inline snippet that reads a sessionStorage key and rewrites the document into the backup kitchen. That disguise is worth exactly as much as its address is secret, and a downloadable file is the one place it would be copied, kept and forwarded to somebody else. So the head of this document is written out from scratch rather than inherited from the page it was made on, and the test that keeps it that way asserts the snippet\u2019s signature \u2014 the one `document.write` in `index.html`, and none anywhere in the bundle \u2014 appears nowhere in the file.'
+        ]
+      },
+      {
+        label: '\u{1f9ea} Forty-three tests, and four of them were wrong first',
+        items: [
+          'Everything in the new module is pure or dependency-injected \u2014 the fetch, the clock, the document, the blob URL and the anchor are all parameters \u2014 so the whole path runs under `node --test` with no browser present. That is not a stylistic preference in this repository. There is no Chromium here, and 1.4S4 shipped a stale browser assertion that hid among twenty-five environmental failures for an entire release, because a failure nobody can read looks exactly like a failure nobody needs to.',
+          'The generated document is parsed by a real HTML parser rather than matched with regular expressions, because the one way this feature can fail badly is the payload ending its own script element, and a regex cannot tell you whether a parser agreed with you.',
+          'That failure has its own test: a bundle containing a script-closing tag and an injected element is put through the whole path, and the parsed result has one module script, no injected element, and the payload intact. The escape is a backslash before the slash, which the HTML parser does not recognise as a closing tag and which JavaScript reads back as exactly the characters it was \u2014 and the test proves the value is preserved by running the escaped code and comparing the string it produces, because an escape that quietly changed the kitchen would be worse than no escape at all.',
+          'One test assembles a file from the real build rather than from fixtures: it reads the built `index.html`, lets the asset finder pick the hashed filenames out of it, serves both files from disk, and asserts that the bundle comes back out of the parsed document byte for byte, and the stylesheet with it. A fixture can be shaped until it passes; a megabyte of minified code cannot. It skips with a reason where there is no build to look at, which is CI, because the suite runs before the build there.',
+          'That real-artefact test earned its keep on its first run. The fixture version asserted the whole document was free of the door\u2019s sessionStorage key, and the real bundle contains it \u2014 the cipher module uses that key, and has been shipping it to every visitor all along. So the assertion was rescoped to the part of the document this module writes, which is the part it is responsible for, and a second test now pins the boundary and the reasoning behind it, so that neither is lost the next time somebody tidies.',
+          'Two more of my own assertions were wrong before they were right. One checked that a hostile tool name had not been parsed by asserting the title did not contain a script tag \u2014 but a parsed title decodes its entities, so a title whose *text* contains that tag is the safe outcome, and the assertion had it exactly backwards. Another fed the marker reader a catalogue that listed the very id it was supposed to reject, so it passed for the opposite of the reason it was written.',
+          'A fourth was falsified by this very note. One test asserted that the built bundle contains no `document.write` anywhere, on the reasoning that the door\u2019s bootstrap is the only one and it lives in `index.html` \u2014 and the sentence describing that check contains the phrase, and the release notes ship inside the bundle, so the assertion became false the moment the note was written. Nothing became less safe: the phrase is prose inside a string literal, not a call. But a test that goes red because somebody described it is a test measuring the wrong thing, so it now measures what `index.html` does and what the module that builds a file emits, and leaves the payload it wraps alone.',
+          'An existing test failed and was right to. It anchors on the log button\u2019s rule to prove that button takes the size of the corner row it joins rather than inventing one, and the download button now shares that rule instead of restating the same four numbers. The anchor moved to the selector list and the test now covers three buttons in a row rather than two, which is the same point made harder: sharing the rule is what stops three buttons drifting into three sizes, and a second copy of the geometry would have been free to.'
+        ]
+      },
+      {
+        label: '\u{1f527} What it is not',
+        items: [
+          'It is not a per-utility bundle. The file carries the whole kitchen\u2019s code, because the kitchen ships as one bundle, and splitting that 135 ways is a build change rather than a download change. It opens into one utility and offers one screen, and the note inside it says the rest of the code is aboard; calling it a single-utility file without that sentence would be precisely the kind of claim this list exists to catch.',
+          'It is not a boundary. The kitchen\u2019s code is in the file, so a person who edits the marker or the hash can reach other utilities. The marker is checked against the catalogue on boot, so a file edited to name a utility that does not exist falls back to being a kitchen rather than opening a blank screen whose navigation this mode has deliberately removed \u2014 but that is a guard against a broken screen, not a lock, and nothing here claims otherwise.'
+        ]
+      },
+      {
+        label: '\u26a0\ufe0f Known rough edges',
+        items: [
+          'None of it has been opened in a browser. There is no Chromium in this environment, so the document is parsed, asserted and round-tripped but never actually run: whether a `file:` page executes an inline module script in every browser that matters, and whether the kitchen boots cleanly with its own header hidden, are both reasoned from measurements rather than observed. This is the fifth snapshot in a row that has to say that, and it is the same blind spot that let 1.4S4 ship a stale browser assertion.',
+          'A downloaded file cannot make another copy of itself, because there is no bundle left to read back over a network. The button is omitted rather than explained in place, so the reason is written here and nowhere a person holding the file would see it.',
+          'On-device AI, the lazily loaded CodeHub runtimes and Games & Fun do not work in a downloaded file, and the file cannot tell you which utilities you took are affected, because the catalogue has no marker to hang that on. The note describes the whole class of thing instead, which is honest and is also less useful than a per-tool answer would be.',
+          'The webfonts are not in it, so the text falls back to the system face. Inlining them would have added roughly 900 kB of base64 to a file that is already about a megabyte, which is a bad trade for four typefaces in a file whose whole appeal is that it is small enough to send somebody.',
+          'Storage in a downloaded file belongs to that file and not to the site, so nothing saved in the kitchen is in it and nothing saved in it reaches the kitchen. Two files made from the same utility on the same day do not share storage with each other either.',
+          'The provenance is informational: the version a file was made from and the day it was made sit in two meta tags that nothing reads and no screen shows. A file made from a year-old build says so only to somebody who looks.',
+          'The icon is fetched separately and a failure to read it is tolerated, so a file can be built without one. That is the right call for a nicety, but it means two files made minutes apart can differ in a way nothing reports.',
+          'It works only on a built kitchen. On the dev server the answer is a sentence explaining that source modules cannot be inlined into a file that would run, which is the correct answer and is still an answer that says no.',
+          'The two tests that look at a real build skip in CI, because the suite runs before the build there. The strongest test in the file \u2014 the one that proves the bundle survives the round trip byte for byte \u2014 is therefore only ever run locally, by whoever happens to have built recently.',
+          'Nothing checks that a downloaded file still works after a kitchen change. The marker, the hidden header and the omitted navigation are all asserted against source and against a parsed document, but no test boots one, because no test here can.',
+          'The public bundle grew 23.61 kB and 8.24 kB gzipped over the previous snapshot, and the stylesheet 0.60 kB. Of that growth the code is 8.38 kB and 3.37 kB gzipped, and this release note is the rest \u2014 nearly two thirds of the growth \u2014 measured by building the tree with and without the entry rather than estimated from its character count, and then measured again, because a note that states its own size is inside the size it states. All of it is ordinary bundled source: the download module and the boot wiring are imported by the page, so they ship whether or not anybody ever takes a copy of anything. That is also why a downloaded file is about a megabyte rather than about as big as the utility inside it \u2014 it is the whole bundle, plus one stylesheet, plus a note, and the only way to make it smaller is a build that emits 135 of them.'
+        ]
+      }
+    ]
+  },
   {
     version: "1.4S4",
     date: 'December 3, 2026',

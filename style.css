@@ -1052,7 +1052,10 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
    button, so it takes the heart's footprint rather than inventing a size: three
    buttons of three different heights in one row reads as a mistake. It exists
    only in the build that keeps a log. */
-.console-log-btn {
+.console-log-btn,
+/* Same corner, same 42px circle: two buttons that sit side by side in one row
+   should not be two sizes, and sharing the rule is what keeps them that way. */
+.standalone-btn {
   width: 42px;
   height: 42px;
   padding: 7px;
@@ -4940,3 +4943,56 @@ html[data-kitchen-theme="mintchoco"] .waffle-grid-layer {
   color: #7a5410;
 }
 @keyframes savePulse { 50% { opacity: 0.55; } }
+
+/* --------------------------------------------------------- 1.4S5: one utility, one file
+   A downloaded file carries the whole kitchen's code and offers one screen, so
+   the chrome that would take you somewhere else in it is not rendered. The class
+   is on <html> statically in the file and added again by app.js on boot, which
+   means the navigation is gone before any script runs rather than appearing and
+   then disappearing. */
+.is-standalone .game-hud {
+  display: none;
+}
+
+/* The note is a <details> rather than a banner, so it is readable without
+   JavaScript and out of the way with it: a file that cannot fetch anything still
+   has to be able to say what it is. */
+.standalone-note {
+  margin: 0;
+  padding: 9px 16px;
+  background: #fff8e8;
+  border-bottom: 3px solid #4f2f23;
+  color: #4f2f23;
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.standalone-note summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.standalone-note ul {
+  margin: 8px 0 2px;
+  padding-left: 20px;
+}
+.standalone-note li {
+  margin: 5px 0;
+}
+
+/* Shown only when the utility inside a downloaded file throws while being built.
+   On the page rather than in a console, because a file opened from a folder has
+   no console anybody is going to open. */
+.standalone-failed {
+  max-width: 560px;
+  margin: 48px auto;
+  padding: 22px;
+  background: #fff8e8;
+  border: 3px solid #4f2f23;
+  border-radius: 18px;
+  font-family: system-ui, sans-serif;
+  color: #4f2f23;
+  font-weight: 600;
+}
+.standalone-failed h2 {
+  margin: 0 0 10px;
+}

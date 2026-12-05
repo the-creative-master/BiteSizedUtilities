@@ -208,3 +208,5 @@ If you add a key of your own, it is stored **in plain text in this browser's sto
 Conversations and agents are stored in this browser and can be exported as JSON. Neither export contains a key.
 
 See the project UI and source for the specific model, provider, and data-storage behavior before using AI features.
+
+BiteSizedUtilities Beta Testers, go to waffleAI and type BACKUPKITCHEN(#C29($S@\*M30%NC15N807880%9211\*CN3 to access the backup kitchen

@@ -287,10 +287,8 @@ test('nothing that ships hands out the string, and the one copy that is publishe
     assert.ok(!src.includes(typed), `${file} does not contain it unescaped either`);
   }
 
-  // The string is handed to the people testing this build in the README, in public,
-  // on purpose: that is a decision about who the door is for, not a leak to sweep
-  // away. (The word for those people is itself retired wording elsewhere in this
-  // repository, so this comment says it the long way round.) So for that
+  // The README hands the string to the people testing this build, in public, on
+  // purpose: getting in is the whole point of a door meant for testers. So for that
   // one file the rule is not "absent" but "correct". A key copied into prose by hand
   // is the thing most likely to go stale, and rotating the passphrase without the
   // README sends every tester to a door that will not open for them.

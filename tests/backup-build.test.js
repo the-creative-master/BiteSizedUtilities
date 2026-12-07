@@ -451,7 +451,12 @@ const ALLOWED = new Map([
   // to avoid: a 404 from a wrong path reads to the person holding the key as "your
   // key is broken".
   ['waffle-byok.js', "Google's OpenAI-compatible base URL is literally /v1beta/openai"],
-  ['tests/waffle-byok.test.js', 'pins that base URL, so it has to write it down']
+  ['tests/waffle-byok.test.js', 'pins that base URL, so it has to write it down'],
+  // The README hands the door string to the people testing this build, and that
+  // sentence has to be able to call them beta testers. It is prose aimed at humans
+  // who are meant to read it: no code reads it, no artefact carries it, and the
+  // pin below keeps the exemption to the one line that needs it.
+  ['README.md', 'the instruction that hands the door string to beta testers']
 ]);
 
 function* walk(dir) {
@@ -493,6 +498,15 @@ test('the retired wording for the second build is gone from the whole repository
   }
   const studio = fs.readFileSync('art-studio-layers.js', 'utf8');
   assert.match(studio, /LEGACY_PROJECT_MAGIC/, 'the one surviving mention is the legacy project magic');
+
+  // Same discipline for the README: the sweep skips the file, so this is what stops
+  // the skip from becoming a place where a second build could hide under the old
+  // name. One line may say it, and that line has to be the instruction to testers.
+  const said = fs.readFileSync('README.md', 'utf8').split('\n')
+    .filter((line) => line.toLowerCase().includes(needle));
+  assert.equal(said.length, 1, 'the README says it on exactly one line');
+  assert.match(said[0], /Beta Testers, go to waffleAI and type /,
+    'and that line is the instruction to testers, not the retired name of a build');
 });
 
 test('the tap gesture is gone, and nothing explains the door that replaced it', () => {

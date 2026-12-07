@@ -273,14 +273,37 @@ test('the build ships the disguise and deletes the page', () => {
   }
 });
 
-test('nothing in the repository hands out the string or the address', () => {
+test('nothing that ships hands out the string, and the one copy that is published works', () => {
   const passphrase = backupPassphrase();
+  const typed = passphrase.replace(/\\(?=[^\w\s])/g, '');
+  // Everything a visitor loads, everything the build copies, and both files that
+  // implement the door: none of them may carry the string. That is the rule that
+  // keeps a door a door. The README is not on this list, and is held to a
+  // different rule a few lines down.
   for (const file of ['app.js', 'waffle-ai.js', 'changelog.js', 'index.html', 'backup.html',
-    'backup-door.js', 'backup-cipher.js', 'style.css', 'README.md']) {
+    'backup-door.js', 'backup-cipher.js', 'style.css']) {
     const src = fs.readFileSync(file, 'utf8');
     assert.ok(!src.includes(passphrase), `${file} does not contain the passphrase`);
-    assert.ok(!src.includes(passphrase.replace(/\\(?=[^\w\s])/g, '')), `${file} does not contain it unescaped either`);
+    assert.ok(!src.includes(typed), `${file} does not contain it unescaped either`);
   }
+
+  // The string is handed to the people testing this build in the README, in public,
+  // on purpose: that is a decision about who the door is for, not a leak to sweep
+  // away. (The word for those people is itself retired wording elsewhere in this
+  // repository, so this comment says it the long way round.) So for that
+  // one file the rule is not "absent" but "correct". A key copied into prose by hand
+  // is the thing most likely to go stale, and rotating the passphrase without the
+  // README sends every tester to a door that will not open for them.
+  const readme = fs.readFileSync('README.md', 'utf8');
+  const carriers = readme.split('\n').filter((line) => line.includes(passphrase) || line.includes(typed));
+  assert.equal(carriers.length, 1, 'exactly one line of the README carries it');
+  const shown = carriers[0].match(/type (\S+) to access /);
+  assert.ok(shown, 'and that line reads as an instruction rather than as a bare string');
+  assert.ok(isBackupPassphrase(shown[1]), 'what the README shows is accepted at the door');
+  // Markdown renders `\*` as `*`, so whoever copies the rendered page gets the other
+  // accepted spelling. Both have to work, or half the testers are locked out.
+  assert.ok(isBackupPassphrase(shown[1].replace(/\\(?=[^\w\s])/g, '')),
+    'and so is the spelling the rendered page shows');
   // The changelog says the door exists and is harder, without saying what it is
   // and without saying what it is called. It used to name the file, in an entry
   // published to a public repository, which is the one place a disguise cannot

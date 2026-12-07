@@ -4,20 +4,20 @@
 
 **BiteSizedUtilities** is a cozy, browser-first collection of calculators, coding tools, text utilities, art tools, science experiments, music tools, video editors, and offline arcade games. It is presented as a 2.5D kitchen: open a cupboard, pick a toy, and get started.
 
-[![Version](https://img.shields.io/badge/Version-1.3.5-red)](#)
+[![Version](https://img.shields.io/badge/Version-1.3.10-red)](#)
 [![Built for the web](https://img.shields.io/badge/Built%20for-the%20web-orange)](#)
 [![Utilities](https://img.shields.io/badge/Utilities-135-green)](#)
-[![Games](https://img.shields.io/badge/Games-51-purple)](#)
+[![Games](https://img.shields.io/badge/Games-57-purple)](#)
 
 ---
 
 ## ✨ Highlights
 
 - **135 utility tools** across nine cupboards
-- **51 offline arcade and puzzle games**
+- **57 offline arcade and puzzle games**
 - **No account required** and mostly browser-powered
 - **Favorites and recently opened tools** saved in local browser storage
-- **Search, surprise picks, and 9 kitchen themes**
+- **Search, surprise picks, and 14 kitchen themes**
 - **Multiple languages** for the interface
 - **Keyboard-friendly controls, sound effects, and responsive layouts**
 - **Waffle AI** chat, image generation, web search, file analysis, named agents, and model settings
@@ -59,7 +59,7 @@ Runtimes and asset behavior are documented in [`runtimes/README.md`](runtimes/RE
 
 The arcade loads from a local game catalog and can launch games directly or in a new tab. It includes favorites and fan-content, with search and category filters.
 
-- **51 game entries** in the catalog
+- **57 game entries** in the catalog
 - Action, puzzle, casual, and Fancade categories
 - Direct local launch without iframe embedding
 - Offline assets where included
@@ -169,7 +169,7 @@ Browser and runtime smoke tests may require the Vite server or a successful prod
 Open the gear in the kitchen to customize:
 
 - Kitchen sounds
-- Nine kitchen themes
+- Fourteen kitchen themes
 - App language
 - Waffle AI text and image models
 - Your own API key, and which of its models answers

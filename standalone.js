@@ -164,19 +164,31 @@ export function assetUrlIsBuiltStyle(url) {
  *
  * Every line here is a measured fact about this build rather than a guess about
  * a tool: the bundle's three dynamic imports and the lazily loaded workers are
- * network fetches; the webfonts are a separate 684 kB stylesheet that is not
- * inlined; the payload is the whole bundle; and storage on a `file:` page
+ * network fetches; the payload is the whole bundle; and storage on a `file:` page
  * belongs to that page. Generic-but-true beats specific-and-wrong, which is what
  * per-tool claims would be with no marker in the catalogue to hang them on.
+ *
+ * The webfont line is conditional because it is a fact about the file that was
+ * just built and not about the build in general. When the five faces came aboard
+ * it would be a lie, and a note that tells the truth about everything except
+ * itself is worse than no note.
+ *
+ * @param {string} toolName
+ * @param {{fonts?:number}} carried  how many `@font-face` rules are inside the file
  */
-export function standaloneCaveats(toolName) {
+export function standaloneCaveats(toolName, { fonts = 0 } = {}) {
   const name = String(toolName ?? 'this utility');
   return [
     `It opens into ${name} and offers that one screen. The rest of the kitchen's code is aboard, because the kitchen ships as one bundle, but nothing else is reachable from here.`,
     'Anything fetched at the moment it is used — an on-device AI model, a lazily loaded CodeHub runtime, the game catalogue — has no server to ask from inside a file, so those parts will not run.',
-    'The webfonts are not in it, so text falls back to the system face.',
+    Number(fonts) > 0
+      ? ''
+      : 'The webfonts could not be read back from this page, so text falls back to the system face.',
     'Browser storage still works, but it belongs to this file and not to the site, so nothing saved in the kitchen is in here and nothing saved here reaches it.'
-  ];
+    // Filtered rather than built conditionally, so the list reads as the four
+    // things that are true of any downloaded file and one of them is sometimes
+    // not true of this one.
+  ].filter(Boolean);
 }
 
 /**
@@ -197,6 +209,7 @@ export function standaloneDocument({
   css,
   js,
   iconSvg = '',
+  fontCss = '',
   version = '',
   madeOn = '',
   caveats = null
@@ -222,7 +235,7 @@ ${made}
 <meta name="description" content="${escapeAttr(name)}${escapeAttr(where)} — one utility from BiteSized Utilities, as a single file.">
 <title>${escapeText(name)} — BiteSized Utilities (one file)</title>
 ${icon}
-<style>${escapeInlineStyle(css ?? '')}</style>
+<style>${escapeInlineStyle([fontCss, css].filter(Boolean).join('\n'))}</style>
 </head>
 <body style="margin:0;background:#eccd8f;color:#4f2f23;font-family:system-ui,sans-serif">
 <details class="standalone-note">
@@ -297,7 +310,118 @@ export function findKitchenAssets(doc = globalThis.document) {
   const js = attr('script[type="module"][src]', 'src').find(assetUrlIsBuiltBundle) || null;
   const css = attr('link[rel="stylesheet"][href]', 'href').find(assetUrlIsBuiltStyle) || null;
   const icon = attr('link[rel="icon"][href]', 'href')[0] || null;
-  return { js, css, icon };
+  // The webfonts are a stylesheet too, and `assetUrlIsBuiltStyle` deliberately
+  // does not match them, so they are found by their own name rather than by
+  // accident. Two stylesheets with one selector between them is how a build hash
+  // change ends up putting the wrong one in a file.
+  const fonts = attr('link[rel="stylesheet"][href]', 'href')
+    .find(href => /(^|\/)fonts\.css([?#]|$)/.test(href)) || null;
+  return { js, css, icon, fonts };
+}
+
+/* ------------------------------------------------------------------- fonts */
+
+/**
+ * Bytes to base64, on either platform, because this module is imported by the
+ * bundle and by Node tests and neither may assume the other's global.
+ *
+ * @param {Uint8Array|ArrayBuffer|null} bytes
+ * @returns {string} '' when there is nothing to encode, or no way to encode it
+ */
+export function toBase64(bytes) {
+  const u8 = bytes instanceof Uint8Array
+    ? bytes
+    : (bytes && typeof bytes === 'object' && bytes.byteLength != null ? new Uint8Array(bytes) : null);
+  if (!u8 || !u8.length) return '';
+  if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
+    return Buffer.from(u8).toString('base64');
+  }
+  if (typeof btoa === 'function') {
+    // In chunks, because `apply` with 100k arguments is a stack overflow.
+    let binary = '';
+    const CHUNK = 0x8000;
+    for (let i = 0; i < u8.length; i += CHUNK) {
+      binary += String.fromCharCode.apply(null, u8.subarray(i, i + CHUNK));
+    }
+    return btoa(binary);
+  }
+  return '';
+}
+
+/**
+ * Resolves a stylesheet's own relative `url()` against the stylesheet, not
+ * against the page. `./fonts/fonts.css` says `url(./fredoka-latin-600-normal.woff2)`,
+ * and fetching that from the page's directory asks for a file that is not there —
+ * which fails quietly, because a missing webfont is not an error a page reports.
+ *
+ * Textual rather than `new URL`, which needs an absolute base and the page's URLs
+ * here are relative by design: the kitchen is served from a subdirectory and from
+ * a disk, and `base: './'` is what makes both work.
+ */
+export function resolveAssetUrl(href, base) {
+  const wanted = String(href ?? '').trim();
+  if (!wanted) return '';
+  if (/^[a-z][a-z0-9+.-]*:/i.test(wanted) || wanted.startsWith('//') || wanted.startsWith('/')) return wanted;
+  const dir = String(base ?? '').replace(/[^/]*$/, '');
+  const segments = [];
+  for (const segment of (dir + wanted).split('/')) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..') segments.pop();
+    else segments.push(segment);
+  }
+  return (dir.startsWith('./') ? './' : '') + segments.join('/');
+}
+
+/** Every font file a stylesheet asks for, as `{ name, href }` in document order. */
+export function fontFileUrls(cssText, sheetHref = '') {
+  const found = [];
+  for (const block of fontFaceBlocks(cssText)) {
+    for (const match of block.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)) {
+      const href = String(match[2]).trim();
+      if (!href || /^data:/i.test(href)) continue;
+      found.push({ name: href.split(/[?#]/)[0].split('/').pop(), href: resolveAssetUrl(href, sheetHref) });
+    }
+  }
+  return found;
+}
+
+function fontFaceBlocks(cssText) {
+  return String(cssText ?? '').match(/@font-face\s*\{[^}]*\}/g) || [];
+}
+
+/**
+ * Rewrites a `@font-face` stylesheet so it carries its own files.
+ *
+ * A downloaded file is opened from a disk, from a downloads folder, from
+ * somebody's desktop — never from beside `fonts/`, so a stylesheet that says
+ * `url(./fredoka-latin-600-normal.woff2)` is a stylesheet describing a font that
+ * will not arrive. The text then falls back to whatever the machine has, and the
+ * kitchen's whole look is its type, so the file arrives looking like a different
+ * product than the page it was downloaded from.
+ *
+ * A face whose file could not be read is dropped rather than left pointing at a
+ * missing file: an unresolvable `url()` in a `file:` page is a silent failure the
+ * visitor cannot diagnose, and the fallback stack in the app's own CSS does the
+ * same job honestly.
+ *
+ * @param {string} cssText       the stylesheet as served
+ * @param {(name:string, href:string) => string} readBase64  the file, encoded
+ * @returns {{css:string, faces:number, missing:string[]}}
+ */
+export function inlineFontFaces(cssText, readBase64) {
+  const missing = [];
+  const kept = [];
+  for (const block of fontFaceBlocks(cssText)) {
+    let whole = true;
+    const rewritten = block.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (match, quote, href) => {
+      const name = String(href).split(/[?#]/)[0].split('/').pop();
+      const encoded = typeof readBase64 === 'function' ? readBase64(name, href) : '';
+      if (!encoded) { whole = false; missing.push(name); return match; }
+      return `url(data:font/woff2;base64,${encoded})`;
+    });
+    if (whole) kept.push(rewritten);
+  }
+  return { css: kept.join('\n'), faces: kept.length, missing: [...new Set(missing)] };
 }
 
 /* ----------------------------------------------------------------- building */
@@ -337,6 +461,7 @@ export async function buildStandaloneFile({
   if (typeof get !== 'function') return refuse('fetchFailed');
 
   let jsText = '', cssText = '', iconSvg = '';
+  let fontCss = '', fontFaces = 0, fontBytes = 0, fontMissing = [];
   try {
     const [jsRes, cssRes] = await Promise.all([get(found.js), get(found.css)]);
     if (!jsRes?.ok || !cssRes?.ok) return refuse('fetchFailed');
@@ -353,6 +478,39 @@ export async function buildStandaloneFile({
     return refuse('fetchFailed');
   }
 
+  // The webfonts, read back and put inside the file. Best effort, like the icon
+  // and unlike the bundle: a file that arrives in the system face is still the
+  // utility, whereas a file that refuses to build is nothing. Five faces, about
+  // 80 kB, roughly 107 kB once base64 has had its say — worth it because the
+  // kitchen's whole look is its type, and a downloaded copy that does not have it
+  // looks like a different product than the page it came from.
+  if (found.fonts) {
+    try {
+      const sheetRes = await get(found.fonts);
+      if (sheetRes?.ok) {
+        const sheet = await sheetRes.text();
+        const wanted = fontFileUrls(sheet, found.fonts);
+        const read = await Promise.all(wanted.map(async face => {
+          try {
+            const res = await get(face.href);
+            if (!res?.ok || typeof res.arrayBuffer !== 'function') return null;
+            const bytes = new Uint8Array(await res.arrayBuffer());
+            const base64 = toBase64(bytes);
+            return base64 ? { name: face.name, base64, bytes: bytes.length } : null;
+          } catch { return null; }
+        }));
+        const carried = new Map(read.filter(Boolean).map(face => [face.name, face.base64]));
+        const inlined = inlineFontFaces(sheet, name => carried.get(name) || '');
+        fontCss = inlined.css;
+        fontFaces = inlined.faces;
+        fontMissing = inlined.missing;
+        fontBytes = read.filter(Boolean).reduce((total, face) => total + face.bytes, 0);
+      }
+    } catch {
+      fontCss = ''; fontFaces = 0; fontBytes = 0; fontMissing = [];
+    }
+  }
+
   if (!looksBundled(jsText)) return refuse(jsText.length < MIN_BUNDLE_BYTES ? 'tooSmall' : 'notBundled');
 
   const html = standaloneDocument({
@@ -362,6 +520,7 @@ export async function buildStandaloneFile({
     css: cssText,
     js: jsText,
     iconSvg,
+    fontCss,
     version,
     madeOn: isoDay(now)
   });
@@ -372,8 +531,18 @@ export async function buildStandaloneFile({
     bytes,
     sizeLabel: formatBytes(bytes),
     filename: standaloneFilename(toolId),
-    caveats: standaloneCaveats(toolName),
-    payloadBytes: { js: byteLength(jsText), css: byteLength(cssText), icon: byteLength(iconSvg) }
+    caveats: standaloneCaveats(toolName, { fonts: fontFaces }),
+    fontFaces,
+    fontMissing,
+    payloadBytes: {
+      js: byteLength(jsText),
+      css: byteLength(cssText),
+      icon: byteLength(iconSvg),
+      // Counted in the bytes read rather than the bytes written: base64 is a
+      // third larger again, and saying so here would make this number a fact
+      // about an encoding rather than about the fonts.
+      fonts: fontBytes
+    }
   };
 }
 

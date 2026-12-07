@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<script src="../arcade-controls.js"></script>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="color-scheme" content="light">
+<title>Toast Tally — BiteSizedUtilities</title>
+<style>
+  :root {
+    --ink: #4f2f23; --cream: #fff8e8; --parchment: #fbedcf;
+    --wood: #d6935c; --wood-dark: #b8733d; --honey: #ffe17d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100%; background: #f3ddb4;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font-weight: 700; color: var(--ink); -webkit-tap-highlight-color: transparent;
+  }
+  body { display: flex; align-items: center; justify-content: center; padding: 54px 10px 18px; }
+  .wrap { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px; }
+  h1 { margin: 0; font-size: clamp(20px, 5.4vw, 30px); text-align: center; text-shadow: 0 2px 0 #fff6df; }
+  .hud {
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center;
+    background: var(--parchment); border: 3.5px solid var(--ink); border-radius: 16px;
+    padding: 8px 12px; box-shadow: 0 5px 0 #e0c79c; font-size: 14px;
+  }
+  .hud b { font-size: 16px; }
+  #timeLeft[data-low="1"] { color: #c94d3b; }
+  button {
+    font: inherit; color: var(--ink); background: var(--honey);
+    border: 3px solid var(--ink); border-radius: 12px; padding: 6px 11px; cursor: pointer;
+    box-shadow: 0 4px 0 #cca43b;
+  }
+  button:active { transform: translateY(3px); box-shadow: 0 1px 0 #cca43b; }
+  .sum {
+    background: var(--cream); border: 3.5px solid var(--ink); border-radius: 16px;
+    padding: 16px 12px; text-align: center; box-shadow: inset 0 5px 0 #eedcbf;
+  }
+  .sum .question { font-size: clamp(28px, 9vw, 44px); letter-spacing: 1px; }
+  .answer {
+    margin-top: 8px; font-size: 24px; min-height: 34px; padding: 2px 10px;
+    background: #fffdf6; border: 2.5px dashed var(--ink); border-radius: 10px;
+    display: inline-block; min-width: 90px;
+  }
+  .status {
+    background: var(--parchment); border: 3px solid var(--ink); border-radius: 14px;
+    padding: 9px 12px; text-align: center; font-size: 14.5px; min-height: 42px;
+  }
+  #pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .pad-key {
+    padding: 14px 0; font-size: 21px; background: var(--cream);
+    border: 3px solid var(--ink); border-radius: 13px; box-shadow: 0 5px 0 rgba(79, 47, 35, 0.3);
+  }
+  .pad-key:active { transform: translateY(4px); box-shadow: 0 1px 0 rgba(79, 47, 35, 0.3); }
+  .pad-key.go { background: #8fd3a4; box-shadow: 0 5px 0 #5b9a5a; }
+  .pad-key.wide { background: var(--honey); box-shadow: 0 5px 0 #cca43b; }
+  .foot { text-align: center; font-size: 12.5px; opacity: 0.82; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>TOAST TALLY</h1>
+
+  <div class="hud" role="group" aria-label="Round score">
+    <span>Time <b id="timeLeft">60</b>s</span>
+    <span>Score <b id="score">0</b></span>
+    <span>Streak <b id="streak">0</b></span>
+    <span>Best <b id="best">0</b></span>
+    <button type="button" id="start" aria-label="Start a sixty second round">Start</button>
+  </div>
+
+  <div class="sum">
+    <div class="question" id="question">Ready?</div>
+    <div class="answer" id="typed" aria-live="polite">&nbsp;</div>
+  </div>
+
+  <div class="status" id="status" role="status" aria-live="polite">Sixty seconds of mental arithmetic. Press Start.</div>
+
+  <div id="pad" role="group" aria-label="Number pad"></div>
+
+  <p class="foot">Keys work too: digits, Backspace, Enter. A wrong answer costs the streak, not the round.</p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var ROUND_SECONDS = 60;
+  var STORE_KEY = 'toast-tally-v1';
+  var MAX_TYPED = 4;
+
+  var questionEl = document.getElementById('question');
+  var typedEl = document.getElementById('typed');
+  var statusEl = document.getElementById('status');
+  var timeEl = document.getElementById('timeLeft');
+  var scoreEl = document.getElementById('score');
+  var streakEl = document.getElementById('streak');
+  var bestEl = document.getElementById('best');
+  var pad = document.getElementById('pad');
+  var startBtn = document.getElementById('start');
+
+  var answer = 0;
+  var typed = '';
+  var score = 0;
+  var streak = 0;
+  var best = 0;
+  var left = ROUND_SECONDS;
+  var running = false;
+  var timer = null;
+  var answered = 0;   // sums the player actually had a chance at, not sums put on screen
+  var right = 0;
+
+  /* ---------------------------------------------------------------- storage */
+
+  function readBest() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+      var value = Number(raw && raw.best);
+      return value > 0 ? value : 0;
+    } catch (err) { return 0; }
+  }
+
+  function writeBest() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ best: best })); }
+    catch (err) { /* nothing to keep it in; the round still counts on screen */ }
+  }
+
+  /* ------------------------------------------------------------- arithmetic */
+
+  function between(low, high) {
+    return low + Math.floor(Math.random() * (high - low + 1));
+  }
+
+  /*
+    Three kinds of sum, weighted towards the ones worth doing in your head.
+
+    The ranges are chosen so a subtraction never goes negative and a product
+    never exceeds two digits times a small number: a negative answer would need a
+    minus key on a pad that has none, and a four-digit product stops being mental
+    arithmetic and starts being long multiplication on a phone.
+  */
+  function nextSum() {
+    var kind = between(0, 9);
+    var a, b, text;
+    if (kind <= 3) {
+      a = between(12, 89);
+      b = between(11, 79);
+      answer = a + b;
+      text = a + ' + ' + b;
+    } else if (kind <= 6) {
+      a = between(20, 95);
+      b = between(4, a - 1);
+      answer = a - b;
+      text = a + ' − ' + b;
+    } else {
+      a = between(3, 12);
+      b = between(3, 9);
+      answer = a * b;
+      text = a + ' × ' + b;
+    }
+    typed = '';
+    questionEl.textContent = text;
+    paintTyped();
+  }
+
+  function paintTyped() {
+    typedEl.textContent = typed || '\u00a0';
+  }
+
+  /* ------------------------------------------------------------------ round */
+
+  function say(text) { statusEl.textContent = text; }
+
+  function syncHud() {
+    timeEl.textContent = String(left);
+    timeEl.setAttribute('data-low', left <= 10 ? '1' : '0');
+    scoreEl.textContent = String(score);
+    streakEl.textContent = String(streak);
+    bestEl.textContent = String(best);
+  }
+
+  function start() {
+    if (running) return;
+    score = 0;
+    streak = 0;
+    left = ROUND_SECONDS;
+    answered = 0;
+    right = 0;
+    running = true;
+    startBtn.textContent = 'Playing';
+    startBtn.setAttribute('aria-label', 'A round is already running');
+    nextSum();
+    say('Go. Sixty seconds on the clock.');
+    syncHud();
+    timer = setInterval(tick, 1000);
+  }
+
+  function tick() {
+    left--;
+    syncHud();
+    if (left > 0) return;
+    end();
+  }
+
+  function end() {
+    running = false;
+    clearInterval(timer);
+    timer = null;
+    startBtn.textContent = 'Again';
+    startBtn.setAttribute('aria-label', 'Start another sixty second round');
+    questionEl.textContent = 'Done';
+    typed = '';
+    paintTyped();
+    var record = score > best;
+    if (record) {
+      best = score;
+      writeBest();
+    }
+    syncHud();
+    say('Time. ' + right + ' of ' + answered + ' right for ' + score + ' points.'
+      + (record ? ' A best for this browser.' : ' Best here is ' + best + '.')
+      + (answered && right === answered ? ' Not one wrong.' : ''));
+  }
+
+  function press(digit) {
+    if (!running) return;
+    if (typed.length >= MAX_TYPED) return;
+    typed += digit;
+    paintTyped();
+  }
+
+  function clearOne() {
+    if (!running) return;
+    typed = typed.slice(0, -1);
+    paintTyped();
+  }
+
+  function submit() {
+    if (!running) return;
+    if (!typed.length) return say('Type an answer first.');
+    var given = Number(typed);
+    // Counted here and not when the sum is put on screen, because the sum that is
+    // showing when the clock hits zero was never answerable: counting it made the
+    // final line read "2 of 4 right" after three answers, which blames the player
+    // for a question they were not given time to see.
+    answered++;
+    if (given === answer) {
+      right++;
+      streak++;
+      // A streak is worth more than a flat point each, so the round rewards being
+      // right several times running rather than only rewarding being right.
+      score += 1 + Math.min(streak - 1, 5);
+      say('✓ ' + answer + '. ' + (streak > 1 ? 'Streak ' + streak + '. ' : '') + nextWord());
+    } else {
+      streak = 0;
+      say('✗ ' + given + ' — it was ' + answer + '. Streak gone.');
+    }
+    nextSum();
+    syncHud();
+  }
+
+  function nextWord() {
+    if (streak >= 8) return 'On fire.';
+    if (streak >= 5) return 'Keep going.';
+    if (streak >= 3) return 'Three running.';
+    return '';
+  }
+
+  /* -------------------------------------------------------------------- pad */
+
+  function buildPad() {
+    for (var digit = 1; digit <= 9; digit++) addPadKey(String(digit), 'pad-key', String(digit));
+    addPadKey('⌫', 'pad-key wide', null, 'Delete one digit');
+    addPadKey('0', 'pad-key', '0');
+    addPadKey('✓', 'pad-key go', null, 'Submit this answer');
+  }
+
+  function addPadKey(label, className, digit, ariaLabel) {
+    var key = document.createElement('button');
+    key.type = 'button';
+    key.className = className;
+    key.textContent = label;
+    key.setAttribute('aria-label', ariaLabel || (digit !== null ? 'Digit ' + digit : label));
+    key.addEventListener('click', function () {
+      if (digit !== null) return press(digit);
+      if (label === '⌫') return clearOne();
+      submit();
+    });
+    pad.appendChild(key);
+  }
+
+  document.addEventListener('keydown', function (event) {
+    var key = String(event.key || '');
+    if (/^[0-9]$/.test(key)) { event.preventDefault(); return press(key); }
+    if (key === 'Backspace') { event.preventDefault(); return clearOne(); }
+    if (key === 'Enter') {
+      event.preventDefault();
+      if (!running) return start();
+      return submit();
+    }
+    if (key === ' ' && !running) { event.preventDefault(); return start(); }
+  });
+
+  startBtn.addEventListener('click', function () { start(); });
+
+  best = readBest();
+  buildPad();
+  syncHud();
+})();
+</script>
+</body>
+</html>

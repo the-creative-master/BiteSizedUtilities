@@ -1,0 +1,237 @@
+/**
+ * Which model CodeHub's error helper asks for, and why it is not the 350M any more.
+ *
+ * The change is one function: `codeDiagnosticModelId(profile)` in tools-code.js. It
+ * is exported for exactly this reason, because everything downstream of it is
+ * unreachable from Node — `streamWaffleChat` walks a ladder of WebGPU, a WASM
+ * runtime, ONNX and a local server, and a test that tried to follow it would end up
+ * asserting which of those four failed first rather than which model was chosen.
+ *
+ * So the decision is driven here the way the kitchen drives it in a browser: real
+ * device diagnostics in, `aiSpeedProfile` in the middle, a model id out. The device
+ * shapes are the awkward ones `detectDeviceDiagnostics()` actually produces — a
+ * HarmonyOS browser that reports no memory at all, a GPU that exists but cannot hold
+ * f16 weights, a first run before detection has answered.
+ *
+ * The floor is the part worth a test of its own, because it is the part that would
+ * rot silently: no device shape may put this helper back on a model too small to
+ * explain an error. A tier that could reach 350M again would be the bug this release
+ * fixes, wearing a reason.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { codeDiagnosticModelId } from '../tools-code.js';
+import {
+  TEXT_MODELS, aiSpeedProfile, estimateWasmBudgetBytes, allOfferedTextModels, DEFAULT_TEXT_MODEL_ID
+} from '../waffle-browser-ai.js';
+
+const codeSrc = fs.readFileSync('tools-code.js', 'utf8');
+const registrySrc = fs.readFileSync('waffle-browser-ai.js', 'utf8');
+
+const byId = id => TEXT_MODELS.find(m => m.id === id);
+
+/** The profile the kitchen computes for a device reporting these facts, or none. */
+const profileFor = diag => (diag
+  ? aiSpeedProfile({ ...diag, wasmBudgetBytes: estimateWasmBudgetBytes(diag) })
+  // Detection that threw, or has not finished, hands the helper null — and the
+  // profile it gets from that says "not tight", which is the right default for a
+  // first run: better to try the code model than to decide in advance that the
+  // device cannot carry it.
+  : aiSpeedProfile(null));
+
+/** Billions of parameters, read off the registry's own label — the only size claim it makes. */
+const paramsOf = entry => {
+  const m = /(\d+(?:\.\d+)?)B/i.exec(entry.label);
+  assert.ok(m, `${entry.id} is labelled with a parameter count: ${entry.label}`);
+  return parseFloat(m[1]);
+};
+
+/*
+  Device shapes, each one a thing this kitchen has already had to handle rather than
+  a hypothesis: a desktop whose GPU holds the weights, the same GPU without f16
+  support (the "an adapter exists and is useless" case the budget function was
+  written for), a HarmonyOS phone reporting no deviceMemory, an ordinary tablet, and
+  a phone with 2 GB. `null` is the first run, before detection has answered.
+*/
+const DEVICES = [
+  { name: 'a desktop with a GPU that holds the weights', diag: { hasWebGPU: true, gpuHoldsWeights: true, deviceMemoryGB: 8 } },
+  { name: 'a desktop whose GPU cannot hold f16', diag: { hasWebGPU: true, gpuHoldsWeights: false, deviceMemoryGB: 8 } },
+  { name: 'a HarmonyOS phone that reports no memory', diag: { hasWebGPU: false, deviceMemoryGB: 0, memoryTightPlatform: true } },
+  { name: 'a 4 GB tablet on a memory-tight platform', diag: { hasWebGPU: false, deviceMemoryGB: 4, memoryTightPlatform: true } },
+  { name: 'an ordinary 4 GB tablet', diag: { hasWebGPU: false, deviceMemoryGB: 4 } },
+  { name: 'an 8 GB laptop with no GPU', diag: { hasWebGPU: false, deviceMemoryGB: 8 } },
+  { name: 'a 2 GB phone', diag: { hasWebGPU: false, deviceMemoryGB: 2 } },
+  { name: 'a first run, before detection has answered', diag: null }
+];
+
+const ROOMY = codeDiagnosticModelId({ tight: false });
+const TIGHT = codeDiagnosticModelId({ tight: true });
+
+test('the helper runs on two models now, and both are bigger than the 350M they replace', () => {
+  assert.notEqual(ROOMY, TIGHT, 'a tier that named one model twice would not be a tier');
+
+  for (const [which, id] of [['the roomy-device model', ROOMY], ['the tight-device model', TIGHT]]) {
+    const entry = byId(id);
+    // The mistake being repaired here was a pin aimed at an entry with no weights
+    // behind it, so every one of these is the check that would have caught it.
+    assert.ok(entry, `${which}, ${id}, is a real entry in the registry`);
+    assert.ok(!entry.arrivesIn, `${which} is not reserved behind a release that may not come`);
+    assert.ok(entry.hfGgufRepo && entry.hfGgufQuant, `${which} names a repository and a quant to fetch`);
+    assert.ok(entry.ggufMB > 0, `${which} has a size written down: ${entry.ggufMB} MB`);
+    assert.ok(!allOfferedTextModels().includes(id),
+      `${which} is on no menu, which is deliberate: a picker must not offer a ${entry.ggufMB} MB download to somebody who opened it to chat`);
+
+    const params = paramsOf(entry);
+    assert.ok(params >= 1, `${which} is at least a billion parameters, and it is ${params}B`);
+    assert.ok(params > 0.35, `which is more than the 350M this job used to run on`);
+    // A billion parameters at three to four bits a weight is a few hundred MB, so the
+    // download is the honest proxy for the capability claim the change is making.
+    assert.ok(entry.ggufMB > 213, `${which} is a bigger download than the 213 MB it replaces, which is the point`);
+  }
+
+  assert.equal(ROOMY, 'qwen2.5-coder-1.5b', 'a device with room gets the kitchen\u2019s own code model');
+  assert.equal(TIGHT, 'falcon3-1b',
+    'and a device without gets the largest of the three entries here whose evidence is real hardware rather than a repository page');
+});
+
+test('every device shape gets one of those two, and the tight ones get the lighter', () => {
+  const seen = { tight: 0, roomy: 0 };
+  for (const { name, diag } of DEVICES) {
+    const profile = profileFor(diag);
+    const id = codeDiagnosticModelId(profile);
+    assert.ok([ROOMY, TIGHT].includes(id), `${name} gets a model this helper is allowed to use, and got ${id}`);
+    if (profile.tight) {
+      assert.equal(id, TIGHT, `${name} reports it is tight, so it gets the lighter of the two`);
+      seen.tight += 1;
+    } else {
+      assert.equal(id, ROOMY, `${name} has room, so it gets the code model`);
+      seen.roomy += 1;
+    }
+  }
+  // Both branches have to be reached by a real device, or the sweep above proves
+  // nothing about the tier and only proves the default.
+  assert.ok(seen.tight >= 2, `${seen.tight} of these devices are tight, including the ones that report no memory`);
+  assert.ok(seen.roomy >= 3, `and ${seen.roomy} are not`);
+});
+
+test('no profile at all can put the helper back on a model too small to explain an error', () => {
+  // Junk in, a model out: the helper is called with whatever `aiSpeedProfile` made
+  // of whatever `detectDeviceDiagnostics` managed to find out, and on a browser that
+  // throws in the middle of detection that is very little.
+  const junk = [null, undefined, {}, { tight: false }, { tight: true }, { tight: 0 }, { tight: 1 }, { tight: 'yes' }, NaN, 0];
+  for (const profile of junk) {
+    const id = codeDiagnosticModelId(profile);
+    const entry = byId(id);
+    assert.ok(entry, `${JSON.stringify(profile) ?? String(profile)} still resolves to a model in the registry, and got ${id}`);
+    assert.ok(paramsOf(entry) >= 1, `and never to something under a billion parameters: ${entry.label}`);
+    assert.notEqual(id, 'granite-4.0-h-350m', 'not to the 350M, whatever the device says');
+    assert.notEqual(id, DEFAULT_TEXT_MODEL_ID, `and not to the chat's own default either: the helper does not borrow whatever is selected`);
+  }
+  assert.ok(!codeSrc.includes('getSelectedTextModel'),
+    'which is also true in the source: the helper never reads the model the visitor picked for the chat');
+});
+
+test('the tier that picks the model is the tier that already sized the prompt and the answer', () => {
+  /*
+    Three budgets off one fact about the device, rather than three facts that can
+    drift apart. If a future edit makes the model tier disagree with the token cap —
+    a big model told to answer in 320 tokens, or a small one handed a 3,200 character
+    paste on a phone — the two halves of the same decision have come apart and this
+    is where it shows.
+  */
+  for (const { name, diag } of DEVICES) {
+    const profile = profileFor(diag);
+    const id = codeDiagnosticModelId(profile);
+    if (profile.tight) {
+      assert.equal(profile.maxTokens, 320, `${name}: the tight tier still caps the answer at 320 tokens`);
+      assert.equal(profile.promptChars, 1600, `${name}: and still reads 1,600 characters of the paste`);
+      assert.equal(id, TIGHT, `which is the same profile that chose ${id}`);
+    } else {
+      assert.equal(profile.maxTokens, 520, `${name}: a device with room gets the full 520 tokens`);
+      assert.equal(profile.promptChars, 3200, `${name}: and the full 3,200 characters`);
+      assert.equal(id, ROOMY, `which is the same profile that chose ${id}`);
+    }
+  }
+});
+
+test('the call site asks the function, and the function is fed real diagnostics', () => {
+  /*
+    This is the one link a unit test cannot see, and the reason it is read out of the
+    source rather than driven: asking for a diagnosis means running the runtime
+    ladder, which needs a GPU, a WASM runtime or a local server, and in Node it would
+    fail at whichever of those came first and report that instead. What has to hold
+    is that the id the ladder is handed comes from the decision above, and that the
+    decision is fed by the device rather than by a constant.
+  */
+  assert.match(codeSrc, /modelId: codeDiagnosticModelId\(profile\),/, 'the request carries what the tier chose');
+  assert.ok(!/modelId: CODE_DIAGNOSTIC_MODEL_ID[,\s]/.test(codeSrc), 'and not the constant on its own, which would drop the tier');
+
+  const at = codeSrc.indexOf('modelId: codeDiagnosticModelId(profile),');
+  const before = codeSrc.slice(Math.max(0, at - 2000), at);
+  assert.match(before, /const diag = await detectDeviceDiagnostics\(\)\.catch\(\(\) => null\);/,
+    'the profile is built from the device, and a detection that throws degrades to no profile rather than to no answer');
+  assert.match(before, /const profile = aiSpeedProfile\(diag\);/, 'through the same function that sizes the prompt');
+  assert.ok(before.lastIndexOf('const profile = aiSpeedProfile(diag);') > before.lastIndexOf('const diag = await detectDeviceDiagnostics()'),
+    'in that order, so the profile is not built from a stale detection');
+
+  assert.match(codeSrc, /const CODE_DIAGNOSTIC_MODEL_ID = 'qwen2\.5-coder-1\.5b';/, 'both pins are named constants');
+  assert.match(codeSrc, /const CODE_DIAGNOSTIC_MODEL_ID_TIGHT = 'falcon3-1b';/, 'rather than strings at the call');
+  assert.ok(!codeSrc.includes("'granite-4.0-h-350m'"), 'and nothing in the helper still asks for the 350M');
+});
+
+test('the registry says who holds the job, and only the two that do', () => {
+  // Two separate words rather than one phrase, because the fallback says "CodeHub's
+  // diagnostics" and a phrase match would have read that as no claim at all.
+  const claimsDiagnostics = TEXT_MODELS.filter(m => {
+    const shown = `${m.badge} ${m.desc}`;
+    return /CodeHub/i.test(shown) && /diagnostics/i.test(shown);
+  });
+  assert.deepEqual(claimsDiagnostics.map(m => m.id).sort(), ['falcon3-1b', 'qwen2.5-coder-1.5b'],
+    'exactly the two models the helper can run, and no third claiming a job it does not have');
+
+  // A badge is read on every open of the picker, so one that names a role the model
+  // lost is a lie with a long life — this is the same reasoning that took "biggest"
+  // off the 1.7B.
+  assert.doesNotMatch(byId('granite-4.0-h-350m').badge, /diagnostics/i,
+    `the 350M no longer claims the job in its badge: ${byId('granite-4.0-h-350m').badge}`);
+  assert.doesNotMatch(byId('granite-4.0-h-350m').desc, /CodeHub/i, 'or in the line under it');
+  assert.ok(byId(ROOMY).badge.includes('CodeHub diagnostics'), `and the coder says it holds the job: ${byId(ROOMY).badge}`);
+  assert.ok(byId(TIGHT).desc.includes('CodeHub'), `and the fallback says it is the fallback: ${byId(TIGHT).desc}`);
+
+  // The pin moved; the model did not. Granite is still in the table, still measured,
+  // still the cheapest thing here that can read code — deleting it would have been
+  // the other way to make the badge honest, and the wrong one.
+  assert.ok(byId('granite-4.0-h-350m'), 'Granite is still in the table');
+  assert.equal(byId('granite-4.0-h-350m').sizeSource, 'measured', 'and still says its size was read off a repository');
+  assert.match(registrySrc, /1\.3\.10 moved the helper off it/, 'with the release that moved the job written down beside it');
+  assert.match(byId('granite-4.0-h-350m').badge, /Off the menu/, 'and now says where a picker stands, like the others that are not offered');
+  assert.match(byId(ROOMY).badge, /Off the menu/, 'which the model that took the job had to start saying too');
+});
+
+test('a model pinned by id and offered nowhere still loads, because the ladder reads the table', () => {
+  /*
+    This is the assumption the whole pin rests on, and it is not obvious from either
+    file: both models the helper can ask for are on no menu, so if the runtime ladder
+    ever resolved an id against the offered list instead of against TEXT_MODELS, the
+    helper would stop working the moment somebody tidied that lookup up — and it
+    would not fail loudly, because the lookup falls back to TEXT_MODELS[0] and an
+    answer from a different model looks exactly like an answer from the pinned one.
+    That silent substitution is the same hazard the refusal-to-substitute branch in
+    the helper exists for, arriving from the other direction.
+  */
+  const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
+  assert.match(aiSrc, /const cfg = TEXT_MODELS\.find\(m => m\.id === chosenId\) \|\| TEXT_MODELS\[0\];/,
+    'the ladder resolves the id it was handed against the whole table');
+  assert.match(aiSrc, /const chosenId = modelId \|\| getSelectedTextModel\(\);/,
+    'and an explicit modelId wins over whatever the visitor picked for the chat');
+
+  for (const id of [ROOMY, TIGHT]) {
+    assert.ok(byId(id), `${id} is in TEXT_MODELS, so that lookup finds it`);
+    assert.ok(!allOfferedTextModels().includes(id), `and ${id} is offered nowhere, so the lookup is the only thing keeping it loadable`);
+  }
+  // The fallback is a real model, which is what makes the failure quiet. Pinning the
+  // fact here means the day it changes shape, this suite is the one that notices.
+  assert.ok(byId(TEXT_MODELS[0].id), `TEXT_MODELS[0] is ${TEXT_MODELS[0].id} at ${TEXT_MODELS[0].ggufMB} MB — the answer the helper would silently get instead`);
+  assert.notEqual(TEXT_MODELS[0].id, ROOMY, 'and it is not either tier, so a broken lookup could not look correct');
+});

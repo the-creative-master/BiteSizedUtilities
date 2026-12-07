@@ -64,7 +64,11 @@ const BEAT = new Set(['#f6ebd5', 'rgb(246, 235, 213)']);
 
 function grid() {
   const notes = $$('button[aria-label^="Note row"]');
-  const drums = $$('button[aria-label^="Drum "]');
+  // Drum rows are labelled with the drum's own name from the kit, so they are
+  // found by being the step buttons that are not note rows rather than by a prefix
+  // that used to say "Drum" and now says "Kick", "Snare", "Closed Hat", "Tom Mid".
+  const drums = $$('button[aria-label]').filter(b => /^(?!Note row).+ step \d+$/.test(b.getAttribute('aria-label')));
+  const drumRow = name => drums.filter(b => b.getAttribute('aria-label').startsWith(`${name} step `));
   const pos = b => {
     const m = /^Note row (\d+) step (\d+)$/.exec(b.getAttribute('aria-label'));
     return { r: Number(m[1]) - 1, c: Number(m[2]) - 1 };
@@ -73,6 +77,7 @@ function grid() {
   return {
     notes,
     drums,
+    drumRow,
     stat,
     lit: () => notes.filter(b => !OFF.has(b.style.background)).map(pos),
     cell: (r, c) => notes.find(b => { const p = pos(b); return p.r === r && p.c === c; }),
@@ -89,7 +94,12 @@ test('it opens at fourteen rows of sixteen steps, and says so on the panel', () 
   assert.equal(g.rows(), 14);
   assert.equal(g.cols(), 16);
   assert.equal(g.notes.length, 14 * 16, 'every cell is a button');
-  assert.equal(g.drums.length, 2 * 16, 'kick and snare across the same steps');
+  assert.equal(g.drums.length, 4 * 16, 'four drum rows across the same sixteen steps');
+  for (const [name, lit] of [['Kick', 4], ['Snare', 4], ['Closed Hat', 7], ['Tom Mid', 0]]) {
+    assert.equal(g.drumRow(name).length, 16, `a row of sixteen ${name} cells`);
+    assert.equal(g.drumRow(name).filter(b => !OFF.has(b.style.background)).length, lit,
+      `and the ${name} pattern it opens with`);
+  }
   assert.equal(g.stat, '14 rows × 16 steps', 'the readout is the grid\u2019s real size, not a label');
   // Eight notes in the starter melody. If the OFF set above did not match what
   // jsdom actually stores, this count would be 0 or 224 and nothing below would

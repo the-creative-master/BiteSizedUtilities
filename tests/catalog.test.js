@@ -103,11 +103,11 @@ test('no site or utility embeds iframes anywhere in the application', () => {
   }
 });
 
-test('all 51 games (including Roper) have valid entrypoints, unique logos, and no iframe embedding', () => {
+test('all 57 games (including Roper) have valid entrypoints, unique logos, and no iframe embedding', () => {
   const gamesSrc = fs.readFileSync('games.js', 'utf8');
   assert.ok(!gamesSrc.includes('iframe'), 'games.js must not iframe the game sites');
   const games = JSON.parse(fs.readFileSync('games/catalog.json', 'utf8'));
-  assert.equal(games.length, 51);
+  assert.equal(games.length, 57);
   assert.ok(games.some(g => g.id === 'roper' && g.category === 'Fancade'));
   assert.ok(!fs.existsSync('games/arcade'));
   assert.ok(!fs.existsSync('games/original'));
@@ -123,7 +123,7 @@ test('all 51 games (including Roper) have valid entrypoints, unique logos, and n
     assert.ok(fs.statSync(g.entrypoint).size > 200, g.id + ' entrypoint nonempty');
   }
   const gameLogos = games.map(g => gamePropSVG(g, g.category));
-  assert.equal(new Set(gameLogos).size, 51, 'Every game in the arcade must have a unique 2.5D logo');
+  assert.equal(new Set(gameLogos).size, 57, 'Every game in the arcade must have a unique 2.5D logo');
 });
 
 test('CodeHub runtimes (Luau, Haskell, Ruby, PHP, SQL, C++, Clojure, Prolog, Wasm, etc.) and instant tool loading are wired', () => {
@@ -156,14 +156,18 @@ test('CodeHub runtimes (Luau, Haskell, Ruby, PHP, SQL, C++, Clojure, Prolog, Was
     'runtimes/vendor/markup-bundle.js'
   ];
   for (const file of vendoredFiles) assert.ok(fs.existsSync(file), `${file} exists`);
-  // 1.2.1 pinned CodeHub's diagnostics to one small model instead of borrowing
-  // the largest one in the kitchen, which on a CPU-only tablet meant a ~700 MB
-  // download before it could say anything. The model it named was never shipped by
-  // anybody, so the pin pointed at nothing for four releases and the helper could
-  // only apologise. 1.3.5 points it at the Granite IBM actually released.
-  assert.ok(codeSrc.includes("'granite-4.0-h-350m'") && codeSrc.includes('AI Error Diagnostics'),
-    'CodeHub uses Granite 4.0 H-350M for AI error diagnostics');
-  assert.ok(!codeSrc.includes("'qwen2.5-coder-1.5b'"), 'and no longer borrows the coder model');
+  // 1.2.1 pinned CodeHub's diagnostics to one small model instead of borrowing the
+  // largest one in the kitchen, which on a CPU-only tablet meant a ~700 MB download
+  // before it could say anything. The model it named was never shipped by anybody, so
+  // the pin pointed at nothing for four releases and the helper could only apologise.
+  // 1.3.5 pointed it at the Granite IBM actually released, and the helper answered.
+  // 1.3.10 moves the job up to a model that can explain an error rather than only
+  // complete a line, and keeps the device-fit problem solved with a tier instead of
+  // with a smaller pin — so both ids are here, and the 350M is not.
+  assert.ok(codeSrc.includes("'qwen2.5-coder-1.5b'") && codeSrc.includes("'falcon3-1b'")
+    && codeSrc.includes('AI Error Diagnostics'),
+    'CodeHub diagnoses with the kitchen\u2019s coder, or with Falcon 3 on a device that cannot carry it');
+  assert.ok(!codeSrc.includes("'granite-4.0-h-350m'"), 'and no longer asks a 350M model to explain a stack trace');
   assert.ok(!codeSrc.includes("'granite-code-0.5b'"), 'nor the 0.5B that was never released');
   assert.ok(!appSrc.includes('await import('), 'app.js uses static imports for instant loading');
 });

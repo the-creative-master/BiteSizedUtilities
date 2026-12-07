@@ -229,6 +229,49 @@ export function agentFace(agent) {
   };
 }
 
+/**
+ * Whether saving an agent should take over the conversation on screen.
+ *
+ * This exists because of a bug that was invisible from every part of the code
+ * that was written correctly. The instructions were saved on every attempt, the
+ * sanitiser kept them, the store kept them, the prompt builder accepted them and
+ * the turn passed the agent along — and none of it mattered, because who a
+ * conversation is *with* lives on the thread, and saving an agent only ever moved
+ * the rail's filter. So the chat on screen kept belonging to whoever it started
+ * with, usually Sir Waffle, `promptAgent()` kept returning null, and a person
+ * could describe a behaviour, save it, and then talk to a chat that had never
+ * heard of it. It reads as "the behaviour was never saved" from the chair of
+ * somebody using it, and that is a fair description of what they saw.
+ *
+ * The design rule is kept rather than broken: a conversation belongs to the agent
+ * it started with, and selecting somebody else to look at must not retroactively
+ * change who answered the chat on screen. So the only thread this will take over
+ * is one that has not started — no agent, and no message in it but the welcome —
+ * where there is nothing to be retroactive about. Anything else is offered, not
+ * done, because the alternative is silently reassigning a conversation somebody
+ * is in the middle of.
+ *
+ * @param {{threadAgentId?:string, agentId?:string, realMessages?:number}} state
+ *        `realMessages` counts the thread excluding its welcome message.
+ * @returns {{action:'stamp'|'offer'|'nothing', reason:string}}
+ */
+export function threadClaim({ threadAgentId = '', agentId = '', realMessages = 0 } = {}) {
+  const want = String(agentId || '').trim();
+  if (!want) return { action: 'nothing', reason: 'there is no agent to hand the conversation to' };
+  const has = String(threadAgentId || '').trim();
+  if (has === want) return { action: 'nothing', reason: 'this conversation is already theirs' };
+  const started = Number(realMessages) > 0;
+  if (!has && !started) {
+    return { action: 'stamp', reason: 'the conversation has not started, so it can still belong to them' };
+  }
+  return {
+    action: 'offer',
+    reason: has
+      ? 'this conversation started with somebody else, and who answered it is not a thing to rewrite afterwards'
+      : 'this conversation already has messages in it, and it started with Sir Waffle'
+  };
+}
+
 /** An agent with nothing to say adds nothing to a prompt. See `agentPromptBlock`. */
 export function agentHasPrompt(agent) {
   return Boolean(agent && (String(agent.name || '').trim() || String(agent.instructions || '').trim()));

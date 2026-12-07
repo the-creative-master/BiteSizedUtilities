@@ -110,7 +110,13 @@ const KITCHEN_THEMES = [
   { id: 'blueberry', label: '🫐 Blueberry Jam' },
   { id: 'citrus', label: '🍊 Citrus Marmalade' },
   { id: 'lavender', label: '🪻 Lavender Honey' },
-  { id: 'mintchoco', label: '🍫 Mint Choco Chip' }
+  { id: 'mintchoco', label: '🍫 Mint Choco Chip' },
+  { id: 'honeycomb', label: '🍯 Honeycomb' },
+  { id: 'grape', label: '🍇 Grape Soda' },
+  { id: 'pistachio', label: '🥜 Pistachio Cream' },
+  { id: 'toasted', label: '🍞 Toasted Bread' },
+  { id: 'espresso', label: '☕ Espresso Bar' },
+  { id: 'sesame', label: '🌑 Black Sesame' }
 ];
 let kitchenTheme = storage.get('bite-kitchen-theme', 'butter');
 if (!KITCHEN_THEMES.some(t => t.id === kitchenTheme)) kitchenTheme = 'butter';
@@ -128,7 +134,7 @@ const CUPBOARD_THEME = {
   music:   { color: '#f3b07c', trim: '#ba6e3a', doodles: ['♪', '♫'], tagline: 'COMPOSE. PLAY. GROOVE.' },
   video:   { color: '#84b4eb', trim: '#4b78b3', doodles: ['🎬', '✦'], tagline: 'EDIT. GRADE. RENDER.' },
   fidgets: { color: '#e79a6e', trim: '#b5643c', doodles: ['◉', '✧'], tagline: 'FIFTEEN THINGS FOR YOUR HANDS.' },
-  games:   { color: '#d7b5eb', trim: '#9875b4', doodles: ['★', '♧'], tagline: '51 GAMES + ROPER FANCADE' }
+  games:   { color: '#d7b5eb', trim: '#9875b4', doodles: ['★', '♧'], tagline: '57 GAMES + ROPER FANCADE' }
 };
 
 // Backup-only surface (see `backupToolAdditions` and `backupCupboards` in
@@ -145,7 +151,7 @@ const BACKUP_BUILD = isBackupBuild();
 // `undefined` then renders as a cupboard with no name, no trim colour and no star.
 const ALL_CUPBOARDS = [
   ...resolveCupboards(BACKUP_BUILD),
-  { id: 'games', name: 'Games & Fun', short: '51 offline arcade & Fancade hits, four of them drawn in-house', icon: '♧', color: '#d7b5eb', trim: '#9875b4', star: 'games', tools: [] }
+  { id: 'games', name: 'Games & Fun', short: '57 offline arcade & Fancade hits, ten of them drawn in-house', icon: '♧', color: '#d7b5eb', trim: '#9875b4', star: 'games', tools: [] }
 ];
 
 // The console log is a test-kitchen instrument as of 1.3.1. It is switched off
@@ -379,7 +385,7 @@ app.innerHTML = `
       </div>
     </div>
 
-    <aside class="waffle-corner" aria-label="${aiLocked ? 'Sir Waffle' : 'Waffle AI Button'}">
+    ${STANDALONE_TOOL ? '' : `<aside class="waffle-corner" aria-label="${aiLocked ? 'Sir Waffle' : 'Waffle AI Button'}">
       <div class="counter-plate-wrap">
         <button type="button" class="waffle-speech" id="waffle-speech" aria-label="${aiLocked ? 'Say hello to Sir Waffle' : 'Open Waffle AI chatbot'}">${aiLocked ? 'Tap Sir Waffle!' : 'Touch me for Waffle AI!'}</button>
         <button type="button" class="waffle-mascot-btn" id="waffle-mascot" aria-label="${aiLocked ? 'Sir Waffle' : 'Open Waffle AI chatbot'}" title="${aiLocked ? 'Sir Waffle' : 'Open Waffle AI!'}">
@@ -387,7 +393,7 @@ app.innerHTML = `
           ${aiLocked ? '' : '<span class="waffle-ai-tag" aria-hidden="true">Waffle AI</span>'}
         </button>
       </div>
-    </aside>
+    </aside>`}
   </div>
   <div id="toast" role="status" aria-live="polite"></div>
 `;
@@ -434,6 +440,14 @@ async function triggerWallBounce(clientX, clientY) {
     toast(bounceStreak === 10 ? '🍯 ×10 Syrup Frenzy!' : '✨ ×5 Waffle Combo!');
   }
 
+  // A downloaded file has no Sir Waffle on it at all, so there is no speech
+  // bubble to write a quip into. Everything above is the wall's own — the bounce,
+  // the ripple, the combo — and still happens; only the talking is missing. Left
+  // as a return rather than a dozen optional chains, because every line below this
+  // one writes to that element and one of them being missed is a throw on a click
+  // in the middle of somebody's utility.
+  if (!speech) return;
+
   // AI-powered quips only exist in the backup build. While Waffle AI is paused
   // the wall just bounces, and nothing reaches for a model or an endpoint.
   if (aiLocked) {
@@ -476,8 +490,12 @@ function handleOpenWaffleAI(e) {
   openWaffleAI();
 }
 
-$('#waffle-mascot').addEventListener('click', handleOpenWaffleAI);
-$('#waffle-speech').addEventListener('click', handleOpenWaffleAI);
+// Optional because the buttons are not in a downloaded file: they are the one
+// thing on the page that cannot work there, since the AI needs a model and a
+// model needs a network. Removing the markup without this would have thrown
+// twice on load, before the utility was ever built.
+$('#waffle-mascot')?.addEventListener('click', handleOpenWaffleAI);
+$('#waffle-speech')?.addEventListener('click', handleOpenWaffleAI);
 
 /* There is no unlock gesture here any more, and nothing on this page counts taps.
  *
@@ -532,7 +550,7 @@ function woodenSignboardHTML({ kicker, title, leftDoodle = '', rightDoodle = '',
 
 function cupboardCard(c) {
   const theme = CUPBOARD_THEME[c.id] || { color: c.color, trim: c.trim };
-  const countText = c.id === 'games' ? '51 GAMES' : `${cupboardToolCount(c.id, BACKUP_BUILD)} UTILITIES`;
+  const countText = c.id === 'games' ? '57 GAMES' : `${cupboardToolCount(c.id, BACKUP_BUILD)} UTILITIES`;
   return `
     <article class="cupboard-card" style="--cup:${theme.color};--trim:${theme.trim}" data-cupboard="${c.id}">
       <div class="cupboard-crown" aria-hidden="true"></div>
@@ -652,7 +670,10 @@ function home() {
   view++;
   active = 'all';
   updateNav();
-  $('#waffle-speech').textContent = 'Touch me for Waffle AI!';
+  // Guarded for the same reason: a hash change in a downloaded file reaches
+  // route(), and this line is not the interesting part of home().
+  const speechBubble = $('#waffle-speech');
+  if (speechBubble) speechBubble.textContent = 'Touch me for Waffle AI!';
 
   $('#main').innerHTML = `
     <section class="kitchen-home" aria-label="Cozy 2.5D Utility Kitchen">
@@ -724,7 +745,7 @@ async function collection(id) {
         <div class="cabinet-bookcase arcade-bookcase">
           <div class="cabinet-crown" aria-hidden="true"></div>
           <div class="cabinet-interior" id="game-root">
-            <p class="empty-msg">Loading 51 Arcade & Fancade games…</p>
+            <p class="empty-msg">Loading 57 Arcade & Fancade games…</p>
           </div>
         </div>
       </section>

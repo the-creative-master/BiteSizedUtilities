@@ -1,4 +1,4 @@
-/** 2.5D Offline Arcade — 51 Games (offline cabinet + four originals + two MIT guests + Roper Fancade) */
+/** 2.5D Offline Arcade — 57 Games (offline cabinet + ten originals + two MIT guests + Roper Fancade) */
 import { gamePropSVG } from './icons-25d.js';
 import { playPop, playSquish, playSparkle } from './sfx.js';
 import {
@@ -13,16 +13,53 @@ import {
 const SORT_MODES = [
   ['featured', 'Featured first'],
   ['alpha', 'A to Z'],
+  ['genre', 'Grouped by genre'],
+  ['touch', 'Touch friendly first'],
   ['recent', 'Recently played'],
   ['played', 'Most played']
 ];
 
-/** The banner a single-shelf order gets. 'featured' keeps its own two shelves. */
+/**
+ * The banner a single-shelf order gets. 'featured' keeps its own two shelves and
+ * 'genre' gets one shelf per genre, so neither is in here.
+ */
 const SORT_BANNERS = {
   alpha: '✦ EVERY GAME, A TO Z',
+  touch: '👆 PLAYS WITH A THUMB FIRST',
   recent: '⟲ RECENTLY PLAYED',
   played: '▣ MOST PLAYED HERE'
 };
+
+/**
+ * Which shelf a game belongs on.
+ *
+ * Taken from the catalog rather than checked against a list written in this file,
+ * which is what made the genre row a lie by omission: four names were hardcoded
+ * here, and any game whose category was not one of them was quietly filed under
+ * "Other" — a shelf nobody chose and a name that says nothing about the game. The
+ * cabinet carries its own categories; the row of chips should read them.
+ *
+ * A game with no category at all still lands in 'Other', and that is honest,
+ * because it is a statement about the catalog rather than about the game.
+ */
+export function genreOf(game) {
+  const category = String(game?.category ?? '').trim();
+  if (category) return category;
+  if (Array.isArray(game?.tags) && game.tags.map(tag => searchKey(tag)).includes('fancade')) return 'Fancade';
+  return 'Other';
+}
+
+/**
+ * Whether the catalog says this game can be played with a thumb.
+ *
+ * Read off the `controls` line each entry already carries — it says Touch, Tap or
+ * Swipe, or it does not — rather than guessed from the title or the genre. So this
+ * order is exactly as honest as the catalog and no more: a game whose controls
+ * line was written carelessly sorts carelessly, and the fix for that is the line.
+ */
+export function touchFriendly(game) {
+  return /touch|tap|swipe/i.test(String(game?.controls ?? ''));
+}
 
 /** How many recently played games get their own shelf before the rest. */
 const RECENT_SHELF_MAX = 12;
@@ -165,7 +202,7 @@ export async function mountGames(root) {
   shell.append(topBar, filterBar, status, player, shelvesHost, historyRow, credits);
 
   // ---- keyboard: arrow keys walk the shelf, Escape closes the player ----
-  // Roving with the arrows rather than relying on Tab alone, because a shelf of 51
+  // Roving with the arrows rather than relying on Tab alone, because a shelf of 57
   // cartridges is a long way to tab across and the grid is two-dimensional.
   function onShelfKeydown(event) {
     const cards = Array.from(shelvesHost.querySelectorAll('.arcade-cartridge'));
@@ -213,30 +250,32 @@ export async function mountGames(root) {
   let activeCard = null;
   let render = () => {};
 
-  const genres = ['All', 'Action', 'Puzzle', 'Casual', 'Fancade'];
+  // A first paint, before the catalog has arrived: 'All' plus the four the
+  // cabinet has always led with. `rebuildGenreChips` replaces the row with what
+  // the catalog actually says the moment it is read, so this list is a placeholder
+  // and not a claim.
+  const INITIAL_GENRES = ['All', 'Action', 'Puzzle', 'Casual', 'Fancade'];
 
-  function genre(game) {
-    if (game.category && genres.includes(game.category)) return game.category;
-    if (Array.isArray(game.tags) && game.tags.map(t => searchKey(t)).includes('fancade')) return 'Fancade';
-    // A category this file does not recognise — or a missing one — becomes 'Other'
-    // rather than being quietly shelved as Action. A wrong shelf reads like a fact
-    // about the game; an extra one reads like what it is.
-    return 'Other';
+  const genre = game => genreOf(game);
+
+  function pickGenre(name) {
+    playPop(540);
+    selectedGenre = name;
+    renderFilters();
+    render();
   }
 
-  for (const g of genres) {
-    const b = make('button', `${g} · 0`, 'gbtn gtab');
+  function genreChip(name, count) {
+    const b = make('button', `${name} · ${count}`, 'gbtn gtab');
     b.type = 'button';
-    b.dataset.genre = g;
-    b.classList.toggle('is-active', g === 'All');
-    b.addEventListener('click', () => {
-      playPop(540);
-      selectedGenre = g;
-      renderFilters();
-      render();
-    });
-    filterBar.append(b);
+    b.dataset.genre = name;
+    b.classList.toggle('is-active', name === selectedGenre);
+    b.setAttribute('aria-pressed', String(name === selectedGenre));
+    b.addEventListener('click', () => pickGenre(name));
+    return b;
   }
+
+  for (const g of INITIAL_GENRES) filterBar.append(genreChip(g, 0));
 
   // Favourites are not a genre, so the chip says what it is rather than joining the
   // genre row as though the catalog had a category called Favourites.
@@ -257,6 +296,40 @@ export async function mountGames(root) {
     if (g === 'Other') return valid.filter(x => genre(x) === 'Other').length;
     return valid.filter(x => genre(x) === g
       || (Array.isArray(x.tags) && x.tags.map(t => searchKey(t)).includes(searchKey(g)))).length;
+  }
+
+  /**
+   * Reads the genre row off the catalog.
+   *
+   * Biggest shelf first, then alphabetically, so the row starts with the genres
+   * that hold the most of the cabinet and the ones with a single game in them sit
+   * at the end rather than being buried in the middle. 'All' stays first and the
+   * favourites chip stays last, because neither is a genre.
+   *
+   * Ordered by the number the chip actually shows, which is `countFor` and not the
+   * count of games whose *category* is that genre: a chip counts tag matches too,
+   * so a row sorted by one rule and labelled by another reads as mis-sorted even
+   * when both halves are each doing exactly what they were told.
+   */
+  function rebuildGenreChips() {
+    const counts = new Map();
+    for (const game of valid) {
+      const name = genre(game);
+      counts.set(name, (counts.get(name) || 0) + 1);
+    }
+    const names = [...counts.keys()]
+      .sort((a, b) => countFor(b) - countFor(a) || a.localeCompare(b));
+    for (const chip of [...filterBar.children]) {
+      const name = chip.dataset.genre;
+      if (name && name !== 'Favourites') chip.remove();
+    }
+    filterBar.insertBefore(genreChip('All', valid.length), favChip);
+    for (const name of names) filterBar.insertBefore(genreChip(name, counts.get(name)), favChip);
+    // A genre selected before the catalog arrived may not be one that exists.
+    if (selectedGenre !== 'All' && selectedGenre !== 'Favourites' && !counts.has(selectedGenre)) {
+      selectedGenre = 'All';
+    }
+    return names;
   }
 
   function renderFilters() {
@@ -528,6 +601,7 @@ export async function mountGames(root) {
     valid = games.filter(g => g && typeof g.title === 'string' && safePath(g.entrypoint, ['.html', '.htm']));
     if (shell.parentNode !== root) return;
     gameCount = valid.length;
+    rebuildGenreChips();
 
     render = () => {
       const query = searchKey(search.value);
@@ -569,10 +643,32 @@ export async function mountGames(root) {
         shelvesHost.append(nothingYet(SORT_BANNERS.recent,
           'Nothing has been opened from this browser yet, so there is no recent shelf to show. Open a game and it will appear here.'));
       } else if (sortMode === 'played' && !distinctPlays(history)) {
-        // Drawing all 51 under "MOST PLAYED HERE" when every count is zero would be a
+        // Drawing all 57 under "MOST PLAYED HERE" when every count is zero would be a
         // banner describing an ordering that has not happened. Say so instead.
         shelvesHost.append(nothingYet(SORT_BANNERS.played,
           'Nothing has been played from this browser yet, so there is nothing to order. Open a game and the counts will start here, and stay here.'));
+      } else if (sortMode === 'genre') {
+        /*
+          One shelf per genre, biggest first, alphabetical inside.
+
+          This is the order for browsing rather than for finding something you can
+          already name. With a cabinet this size "everything, A to Z" is a long
+          scroll and "featured first" is a list somebody chose once; grouping says
+          what is actually in here, and a genre with one game in it gets a shelf of
+          its own rather than disappearing into a catch-all.
+        */
+        const groups = new Map();
+        for (const game of shown) {
+          const name = genre(game);
+          if (!groups.has(name)) groups.set(name, []);
+          groups.get(name).push(game);
+        }
+        const names = [...groups.keys()]
+          .sort((a, b) => groups.get(b).length - groups.get(a).length || a.localeCompare(b));
+        for (const name of names) {
+          const shelf = groups.get(name).sort((a, b) => String(a.title).localeCompare(String(b.title)));
+          shelvesHost.append(renderShelfSection(`${name.toUpperCase()} · ${shelf.length}`, shelf, stars));
+        }
       } else if (ordered.length) {
         shelvesHost.append(renderShelfSection(SORT_BANNERS[sortMode], ordered, stars));
       }
@@ -586,6 +682,11 @@ export async function mountGames(root) {
     function orderShelf(list, stars) {
       const byTitle = (a, b) => String(a.title).localeCompare(String(b.title));
       if (sortMode === 'alpha') return [...list].sort(byTitle);
+      if (sortMode === 'touch') {
+        // Alphabetical inside each half, so the order is stable and the two groups
+        // are still browsable rather than being in whatever order they were dealt.
+        return [...list].sort((a, b) => (touchFriendly(b) ? 1 : 0) - (touchFriendly(a) ? 1 : 0) || byTitle(a, b));
+      }
       if (sortMode === 'played') {
         return [...list].sort((a, b) => (history.plays[b.id] ?? 0) - (history.plays[a.id] ?? 0) || byTitle(a, b));
       }

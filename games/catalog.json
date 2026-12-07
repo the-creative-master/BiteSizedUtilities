@@ -53,6 +53,25 @@
     "controls": "A D / Arrows / Space or P pause / E enter / M mute / F full screen"
   },
   {
+    "id": "bakery-sort",
+    "title": "Bakery Sort",
+    "category": "Logic",
+    "tags": [
+      "Logic",
+      "Puzzle",
+      "Sorting"
+    ],
+    "description": "Six jars of layered ingredients. Pour until every jar holds one kind, and never bury a layer you still need.",
+    "emoji": "🫙",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/the-creative-master/BiteSizedUtilities",
+    "website": "https://the-creative-master.github.io/BiteSizedUtilities/",
+    "license": "BiteSizedUtilities (the-creative-master)",
+    "entrypoint": "games/cabinet/bakery-sort.html",
+    "controls": "Touch / Click / Keys 1-6"
+  },
+  {
     "id": "bit-planes",
     "title": "Bit Planes",
     "category": "Action",
@@ -434,6 +453,25 @@
     "controls": "Keyboard / Mouse / Touch"
   },
   {
+    "id": "muffin-memory",
+    "title": "Muffin Memory",
+    "category": "Memory",
+    "tags": [
+      "Memory",
+      "Casual",
+      "Pairs"
+    ],
+    "description": "Sixteen face-down muffins and eight pairs. The clock starts on your first flip, and the score is how few moves it took.",
+    "emoji": "🧁",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/the-creative-master/BiteSizedUtilities",
+    "website": "https://the-creative-master.github.io/BiteSizedUtilities/",
+    "license": "BiteSizedUtilities (the-creative-master)",
+    "entrypoint": "games/cabinet/muffin-memory.html",
+    "controls": "Touch / Click / Arrows + Enter"
+  },
+  {
     "id": "ninjavsevilcorp",
     "title": "Ninja vs Evil Corp",
     "category": "Action",
@@ -678,6 +716,25 @@
     "controls": "Arrow keys / WASD / Mouse (Fancade)"
   },
   {
+    "id": "spice-sequence",
+    "title": "Spice Sequence",
+    "category": "Sequence",
+    "tags": [
+      "Sequence",
+      "Memory",
+      "Sound"
+    ],
+    "description": "Four jars light and sound in turn, then you repeat it back. One more step every round, and the tones are optional.",
+    "emoji": "🌿",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/the-creative-master/BiteSizedUtilities",
+    "website": "https://the-creative-master.github.io/BiteSizedUtilities/",
+    "license": "BiteSizedUtilities (the-creative-master)",
+    "entrypoint": "games/cabinet/spice-sequence.html",
+    "controls": "Touch / Click / Keys 1-4"
+  },
+  {
     "id": "stack",
     "title": "Stack",
     "category": "Casual",
@@ -747,6 +804,25 @@
     "license": "BiteSizedUtilities (the-creative-master)",
     "entrypoint": "games/cabinet/syrup-glide.html",
     "controls": "Tap / Click / Space / Up arrow"
+  },
+  {
+    "id": "syrup-reflex",
+    "title": "Syrup Reflex",
+    "category": "Reflex",
+    "tags": [
+      "Reflex",
+      "Timing",
+      "Arcade"
+    ],
+    "description": "Wait for green, then tap. Scored in milliseconds, and going early costs that try rather than the game.",
+    "emoji": "⏱️",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/the-creative-master/BiteSizedUtilities",
+    "website": "https://the-creative-master.github.io/BiteSizedUtilities/",
+    "license": "BiteSizedUtilities (the-creative-master)",
+    "entrypoint": "games/cabinet/syrup-reflex.html",
+    "controls": "Touch / Click / Space"
   },
   {
     "id": "territorial-io",
@@ -819,6 +895,25 @@
     "controls": "Mouse / Touch drag / Arrows / Space"
   },
   {
+    "id": "toast-tally",
+    "title": "Toast Tally",
+    "category": "Quiz",
+    "tags": [
+      "Quiz",
+      "Maths",
+      "Timed"
+    ],
+    "description": "Sixty seconds of mental arithmetic — adding, taking away and small times tables — where a streak is worth more than a flat point.",
+    "emoji": "🍞",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/the-creative-master/BiteSizedUtilities",
+    "website": "https://the-creative-master.github.io/BiteSizedUtilities/",
+    "license": "BiteSizedUtilities (the-creative-master)",
+    "entrypoint": "games/cabinet/toast-tally.html",
+    "controls": "Keyboard / Touch pad"
+  },
+  {
     "id": "trap-the-cat",
     "title": "Trap The Cat",
     "category": "Puzzle",
@@ -853,6 +948,25 @@
     "license": "BiteSizedUtilities (the-creative-master)",
     "entrypoint": "games/cabinet/waffle-whisk.html",
     "controls": "Keys 1-4 / D F J K / Tap a bowl"
+  },
+  {
+    "id": "waffle-words",
+    "title": "Waffle Words",
+    "category": "Word",
+    "tags": [
+      "Word",
+      "Puzzle",
+      "Letters"
+    ],
+    "description": "Six tries at a five-letter word from this kitchen. Green is the right letter in the right place, honey is the right letter somewhere else.",
+    "emoji": "🧇",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/the-creative-master/BiteSizedUtilities",
+    "website": "https://the-creative-master.github.io/BiteSizedUtilities/",
+    "license": "BiteSizedUtilities (the-creative-master)",
+    "entrypoint": "games/cabinet/waffle-words.html",
+    "controls": "Keyboard / Touch keys"
   },
   {
     "id": "wordle-unlimited",

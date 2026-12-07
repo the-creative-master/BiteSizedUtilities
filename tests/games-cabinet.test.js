@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 
-import { mountGames, gameCount } from '../games.js';
+import { mountGames, gameCount, genreOf, touchFriendly } from '../games.js';
 import { GAMES_HISTORY_KEY, HISTORY_RECENT_MAX } from '../games-play-history.js';
 
 const CATALOG = JSON.parse(fs.readFileSync('games/catalog.json', 'utf8'));
@@ -100,17 +100,31 @@ test('the whole catalog reaches the shelf', async t => {
     assert.deepEqual(new Set(c.cardIds()), IDS, 'no id is missing and none is invented');
   });
 
-  await t.test('each genre chip counts by the rule it filters on', () => {
-    const genres = ['Action', 'Puzzle', 'Casual', 'Fancade'];
-    assert.equal(c.chipCount('All'), GAMES.length);
-    for (const g of genres) {
-      const expected = GAMES.filter(x => x.category === g
-        || (Array.isArray(x.tags) && x.tags.map(tag => String(tag).toLowerCase()).includes(g.toLowerCase()))).length;
-      assert.equal(c.chipCount(g), expected, `${g} chip`);
+  await t.test('the genre row is read off the catalog, and every game is behind one', () => {
+    // Read off the cabinet rather than written out here, and that is the point of
+    // the change: this assertion used to name four genres by hand, and the six
+    // games that were added with genres of their own were behind three of them at
+    // best and none of them at worst. A row of chips that is a list in a source
+    // file is a row that goes stale the moment the catalog does not.
+    const genres = c.$('.gtab').map(b => b.dataset.genre).filter(g => g && g !== 'Favourites');
+    assert.equal(genres[0], 'All', 'All leads the row');
+    assert.deepEqual(genres, [...new Set(genres)], 'and no genre is offered twice');
+    assert.ok(genres.includes('Action') && genres.includes('Puzzle')
+      && genres.includes('Casual') && genres.includes('Fancade'),
+      'the four the cabinet has always led with are still there');
+    for (const fresh of ['Word', 'Memory', 'Quiz', 'Logic', 'Reflex', 'Sequence']) {
+      assert.ok(genres.includes(fresh), `a genre with one game in it still gets its own chip: ${fresh}`);
     }
-    // Not asserted to sum to 51, because they are filters and not a partition: a
-    // Casual game tagged Puzzle is behind both chips. What has to hold is that no
-    // game is unreachable.
+
+    assert.equal(c.chipCount('All'), GAMES.length);
+    for (const g of genres.slice(1)) {
+      const expected = GAMES.filter(x => genreOf(x) === g
+        || (Array.isArray(x.tags) && x.tags.map(tag => String(tag).toLowerCase()).includes(g.toLowerCase()))).length;
+      assert.equal(c.chipCount(g), expected, `${g} chip counts by the rule it filters on`);
+    }
+    // Not asserted to sum to the cabinet, because they are filters and not a
+    // partition: a Casual game tagged Puzzle is behind both chips. What has to hold
+    // is that no game is unreachable — which is the thing a hardcoded row broke.
     const reached = new Set();
     for (const g of genres) {
       c.click(c.chip(g));
@@ -119,6 +133,17 @@ test('the whole catalog reaches the shelf', async t => {
     c.click(c.chip('All'));
     assert.equal(reached.size, GAMES.length, 'every game is behind at least one genre chip');
     assert.equal(c.cards().length, GAMES.length, 'and All is back to the whole cabinet');
+
+    // Biggest shelf first, then alphabetically, so the row starts with the genres
+    // that hold most of the cabinet instead of whatever order the data came in.
+    // Checked against the numbers the chips print, because that is the only
+    // ordering a person reading the row can verify.
+    const counts = genres.slice(1).map(g => c.chipCount(g));
+    const names = genres.slice(1);
+    for (let i = 1; i < counts.length; i++) {
+      assert.ok(counts[i - 1] > counts[i] || (counts[i - 1] === counts[i] && names[i - 1].localeCompare(names[i]) <= 0),
+        `${names[i - 1]} (${counts[i - 1]}) is not ahead of ${names[i]} (${counts[i]}) by the stated rule`);
+    }
   });
 
   await t.test('no "Other" chip exists while every category is recognised', () => {
@@ -222,12 +247,67 @@ test('shelves can be ordered, and the order is the one the chip promises', async
   const sortChip = label => c.$('.arcade-sort-chip').find(b => b.textContent === label);
   const titlesOnShelf = () => c.$('.arcade-cartridge .object-label').map(l => l.textContent);
 
-  await t.test('four orders are offered, and featured is the starting one', () => {
+  await t.test('six orders are offered, and featured is the starting one', () => {
     const labels = c.$('.arcade-sort-chip').map(b => b.textContent);
-    assert.deepEqual(labels, ['Featured first', 'A to Z', 'Recently played', 'Most played']);
+    assert.deepEqual(labels, ['Featured first', 'A to Z', 'Grouped by genre', 'Touch friendly first',
+      'Recently played', 'Most played']);
     assert.equal(sortChip('Featured first').getAttribute('aria-pressed'), 'true');
-    for (const other of ['A to Z', 'Recently played', 'Most played']) {
+    for (const other of ['A to Z', 'Grouped by genre', 'Touch friendly first', 'Recently played', 'Most played']) {
       assert.equal(sortChip(other).getAttribute('aria-pressed'), 'false');
+    }
+  });
+
+  await t.test('grouped by genre puts every genre on its own shelf, biggest first', () => {
+    c.click(sortChip('Grouped by genre'));
+    const banners = c.banners().filter(b => !b.startsWith('⟲'));
+    const expected = new Map();
+    for (const game of GAMES) {
+      const name = genreOf(game);
+      expected.set(name, (expected.get(name) || 0) + 1);
+    }
+    const ordered = [...expected.keys()]
+      .sort((a, b) => expected.get(b) - expected.get(a) || a.localeCompare(b));
+    assert.deepEqual(banners, ordered.map(name => `${name.toUpperCase()} · ${expected.get(name)}`),
+      'one shelf per genre, each named with its own count, biggest shelf first');
+    assert.equal(c.cards().length, GAMES.length, 'and nothing fell between the shelves');
+
+    // Each shelf is alphabetical inside, which is what makes a shelf browsable
+    // rather than a pile. Read per shelf rather than across the whole cabinet,
+    // because the shelves themselves are deliberately not in alphabetical order.
+    const sections = c.$('.arcade-section').filter(sec => {
+      const head = sec.querySelector('.arcade-section-banner');
+      return head && !head.textContent.startsWith('⟲');
+    });
+    assert.equal(sections.length, ordered.length);
+    for (const section of sections) {
+      const titles = [...section.querySelectorAll('.arcade-cartridge .object-label')].map(l => l.textContent);
+      assert.deepEqual(titles, [...titles].sort((a, b) => a.localeCompare(b)),
+        `${section.querySelector('.arcade-section-banner').textContent} is alphabetical inside`);
+    }
+  });
+
+  await t.test('touch friendly first is derived from what the catalog says about controls', () => {
+    c.click(sortChip('Touch friendly first'));
+    assert.deepEqual(c.banners().filter(b => !b.startsWith('⟲')), ['👆 PLAYS WITH A THUMB FIRST'],
+      'one shelf, named after the order');
+    const ids = c.cardIds();
+    assert.equal(ids.length, GAMES.length);
+    const byId = new Map(GAMES.map(g => [g.id, g]));
+    const flags = ids.map(id => touchFriendly(byId.get(id)));
+    // Two groups, and the friendly one is entirely before the other: a single
+    // unfriendly game sitting among the friendly ones would mean the order is not
+    // the one the chip promises.
+    const firstNo = flags.indexOf(false);
+    assert.ok(firstNo > -1, 'some of the cabinet needs a keyboard, or the order would say nothing');
+    assert.ok(flags.slice(firstNo).every(flag => flag === false),
+      'everything after the first keyboard-only game is keyboard-only too');
+    assert.equal(flags.filter(Boolean).length, GAMES.filter(touchFriendly).length,
+      'and the count agrees with the catalog\u2019s own controls lines');
+    assert.deepEqual(ids.slice(0, firstNo),
+      [...ids.slice(0, firstNo)].sort((a, b) => byId.get(a).title.localeCompare(byId.get(b).title)),
+      'alphabetical inside the friendly half, so the order is stable rather than dealt');
+    for (const game of GAMES.filter(g => !touchFriendly(g))) {
+      assert.ok(!/touch|tap|swipe/i.test(game.controls), `${game.title} says it needs more than a thumb`);
     }
   });
 
@@ -255,7 +335,7 @@ test('shelves can be ordered, and the order is the one the chip promises', async
     c.click(sortChip('Most played'));
     assert.deepEqual(c.banners(), ['▣ MOST PLAYED HERE'], 'the chip still reads as selected');
     assert.equal(c.cards().length, 0,
-      'all 51 under a "most played" banner when every count is zero would claim an ordering that has not happened');
+      'all 57 under a "most played" banner when every count is zero would claim an ordering that has not happened');
     const note = c.root.querySelector('.arcade-nothing-yet');
     assert.ok(note, 'with the reason underneath');
     assert.match(note.textContent, /Nothing has been played/);

@@ -9,7 +9,7 @@ import {
   openChatStore, createChatStore, makeThread, titleFrom, UNTITLED, MAX_THREADS, parseExport, importThreads
 } from './waffle-chat-store.js';
 import {
-  openAgentStore, createAgentStore, agentById, agentFace, agentHasPrompt,
+  openAgentStore, createAgentStore, agentById, agentFace, agentHasPrompt, threadClaim,
   makeAgentId, parseAgentExport, importAgents, WAFFLE_AGENT, MAX_AGENTS, AGENT_NAME_MAX,
   AGENT_INSTRUCTIONS_MAX, AGENT_AVATAR_PX, AGENT_AVATAR_BUDGET, AGENT_EMOJI_PRESETS, AGENT_COLOR_PRESETS
 } from './waffle-agents.js';
@@ -2351,7 +2351,7 @@ function buildLockedOverlay() {
         <p class="waffle-ai-locked-copy">${esc(WAFFLE_AI_LOCK_MESSAGE)}</p>
         <ul class="waffle-ai-locked-list">
           <li>The chat, CodeHub&rsquo;s AI Error Diagnostics, and the AI writing helpers in English &amp; Languages are all paused together.</li>
-          <li>Everything else in the kitchen &mdash; all 135 utilities and all 51 games &mdash; works exactly as before, on your device, with no account.</li>
+          <li>Everything else in the kitchen &mdash; all 135 utilities and all 57 games &mdash; works exactly as before, on your device, with no account.</li>
           <li>Nothing was deleted. The models and runtimes stay in the build so they can be switched back on when they behave.</li>
         </ul>
         <button type="button" class="gbtn gbtn-primary" id="waffle-ai-locked-done">Back to the Kitchen</button>
@@ -2958,6 +2958,9 @@ function renderAgentEditor(close = false) {
 async function commitAgentEditor() {
   if (!editingAgent || !agentStore) return;
   const draft = editingAgent;
+  // Read before the list is refreshed below, which is the only moment this can
+  // still be answered honestly: afterwards the agent exists either way.
+  const wasNew = !agents.some(a => a.id === draft.id);
   if (!String(draft.name || '').trim()) {
     alert('Give the agent a name — it is what the conversation is addressed to.');
     overlayEl?.querySelector('#waffle-ai-agent-name')?.focus();
@@ -2972,8 +2975,46 @@ async function commitAgentEditor() {
   // Select what was just made: the rail narrows to an empty list, which reads as
   // "this agent has no chats yet, and the next one is theirs" rather than as a bug.
   railAgentFilter = agent.id;
+  // And then make that true. Selecting an agent decided which agent a *new* chat
+  // would be stamped with and nothing else, so the conversation on screen kept
+  // belonging to whoever it started with — usually Sir Waffle — and a behaviour
+  // somebody had just written never reached a prompt. The instructions were saved
+  // every single time. They were also never used, which from the chair of somebody
+  // typing "Be calm" and getting the same answer as before is indistinguishable
+  // from not being saved at all.
+  const claim = threadClaim({
+    threadAgentId: chatThread?.agentId || '',
+    agentId: agent.id,
+    realMessages: messages.filter(m => !m.isWelcome).length
+  });
+  if (claim.action === 'stamp' && chatThread) {
+    // Nothing to be retroactive about: the thread has no agent and no message in
+    // it but the welcome, so it has not started with anybody yet.
+    chatThread.agentId = agent.id;
+    // The welcome is the one message that says who is answering, so it is the one
+    // that has to change. Nothing is written down here on purpose: `persistThread`
+    // refuses a thread with no message in it from the visitor, which is right —
+    // saving this one would put an "Untitled" row in the rail for a conversation
+    // nobody has had yet. The stamp rides along with the first real message.
+    messages = [welcomeMessage(agent)];
+    renderMessages();
+  } else if (claim.action === 'offer' && wasNew) {
+    // Not done silently, and not done at all without asking: this conversation
+    // belongs to somebody, and reassigning it would rewrite who answered what is
+    // already on screen. So it is offered, with the one click that acts on it.
+    // Only when the agent was just made — editing an existing one to fix a typo
+    // in its behaviour should not interrupt the conversation you are in.
+    const speaking = currentAgent();
+    const start = confirm(
+      `${agent.name} is saved, and answers new chats. This conversation belongs to `
+      + `${speaking.builtIn ? 'Sir Waffle' : speaking.name}, so it will keep answering as them.\n\n`
+      + `Start a new chat with ${agent.name} now?`
+    );
+    if (start) startNewChat();
+  }
   playSparkle();
   renderAgentEditor(true);
+  renderAgentStrip();
   renderThreadRail();
   if (droppedPhoto) {
     // The only thing worth interrupting for: the agent is there, and it is not

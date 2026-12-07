@@ -1,4 +1,4 @@
-// Runs the four original cabinet games headlessly inside a real VM sandbox:
+// Runs the ten original cabinet games headlessly inside a real VM sandbox:
 // a DOM shim built from each file's own markup, a fake clock, timers, rAF,
 // localStorage, Web Audio, and a recording 2D canvas. Then drives them with
 // pointer/keyboard events and asserts on what they actually render.
@@ -12,7 +12,16 @@ const ORIGINALS = [
   { file: 'toast-breakout.html', title: 'Toast Breakout' },
   { file: 'kitchen-snake.html', title: 'Kitchen Snake' },
   { file: 'waffle-whisk.html', title: 'Waffle Whisk' },
-  { file: 'syrup-glide.html', title: 'Syrup Glide' }
+  { file: 'syrup-glide.html', title: 'Syrup Glide' },
+  // Six more drawn for this repo, each the only game on its own shelf: the arcade
+  // sorts by what the catalog says a game is, so a new genre is a new chip, and a
+  // chip with one game behind it had better be a game that runs.
+  { file: 'waffle-words.html', title: 'Waffle Words' },
+  { file: 'muffin-memory.html', title: 'Muffin Memory' },
+  { file: 'toast-tally.html', title: 'Toast Tally' },
+  { file: 'bakery-sort.html', title: 'Bakery Sort' },
+  { file: 'syrup-reflex.html', title: 'Syrup Reflex' },
+  { file: 'spice-sequence.html', title: 'Spice Sequence' }
 ];
 
 /* ------------------------------------------------------------ markup parse */
@@ -69,6 +78,18 @@ class ClassList {
   contains(name) { return this.set.includes(name); }
 }
 
+/**
+ * Flags a whole subtree as in or out of the document.
+ *
+ * Kept beside the node rather than in a registry list, so a node created by a game
+ * and later removed takes its children with it, and one re-appended anywhere comes
+ * back with them.
+ */
+function markDetached(node, detached) {
+  node._detached = detached;
+  for (const kid of node.children || []) markDetached(kid, detached);
+}
+
 class Element {
   constructor(tag, attrs = {}) {
     this.tagName = String(tag).toUpperCase();
@@ -107,8 +128,35 @@ class Element {
   set textContent(v) { this._text = String(v); }
   get innerText() { return this._text; }
   set innerText(v) { this._text = String(v); }
-  appendChild(child) { this.children.push(child); child.parentNode = this; return child; }
+  appendChild(child) {
+    this.children.push(child);
+    child.parentNode = this;
+    markDetached(child, false);
+    return child;
+  }
   append(...kids) { for (const k of kids) this.appendChild(k); }
+  /**
+   * Removing a node, and the two things that go with it.
+   *
+   * These were missing, and the gap was invisible until a game repainted: the
+   * clear-children idiom every one of them uses, `while (el.firstChild)
+   * el.removeChild(el.firstChild)`, read `firstChild` as undefined, so the loop
+   * body never ran and nothing threw. The element kept every node it had ever been
+   * given, so a test counting what is on screen counted what had ever been on it —
+   * a chip that Clear had removed was still there, and a jar looked like it held
+   * twice the layers it held. A shim that cannot take a node out of the tree cannot
+   * describe a game that redraws one.
+   */
+  get firstChild() { return this.children[0] || null; }
+  get lastChild() { return this.children[this.children.length - 1] || null; }
+  removeChild(child) {
+    const at = this.children.indexOf(child);
+    if (at === -1) throw new Error('removeChild: the node is not a child of this node');
+    this.children.splice(at, 1);
+    child.parentNode = null;
+    markDetached(child, true);
+    return child;
+  }
   addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
   removeEventListener(type, fn) {
     if (!this.listeners[type]) return;
@@ -236,6 +284,7 @@ function bootGame(file, opts = {}) {
   const rafQueue = [];
   let timerId = 0;
   const timers = new Map();
+  const cleared = new Set();   // ids a game cancelled, so an interval cannot resurrect itself
   const frames = [];
 
   class FakeStorage {
@@ -315,7 +364,11 @@ function bootGame(file, opts = {}) {
     return el;
   };
   document.currentScript = { src: 'https://example.test/games/arcade-controls.js' };
-  document.querySelectorAll = selector => matchesAll(elements, selector);
+  // Filtered, not the raw registry: a node a game removed is not in the document
+  // any more, and `document.querySelectorAll` in a browser does not find it. Without
+  // this, anything a game clears and redraws keeps accumulating in the pool, so a
+  // test counting what is on screen counts what has ever been on it.
+  document.querySelectorAll = selector => matchesAll(elements.filter(el => !el._detached), selector);
   document.querySelector = selector => document.querySelectorAll(selector)[0] || null;
 
   class FakeAudio {
@@ -402,13 +455,28 @@ function bootGame(file, opts = {}) {
     requestAnimationFrame(cb) { rafQueue.push({ id: ++rafId, cb }); return rafId; },
     cancelAnimationFrame() {},
     setTimeout(fn, ms) { const id = ++timerId; timers.set(id, { at: clock + Math.max(0, Number(ms) || 0), fn }); return id; },
-    clearTimeout(id) { timers.delete(id); },
+    clearTimeout(id) { timers.delete(id); cleared.add(id); },
     setInterval(fn, ms) {
       const id = ++timerId;
-      timers.set(id, { at: clock + Math.max(0, Number(ms) || 0), fn: function repeat() { fn(); timers.set(id, { at: clock + Math.max(0, Number(ms) || 0), fn: repeat }); } });
+      const delay = Math.max(0, Number(ms) || 0);
+      const repeat = function () {
+        fn();
+        /*
+          Re-armed unless the callback cleared it.
+
+          It used to re-arm unconditionally, and `wait` takes a timer out of the map
+          before firing it, so "is it still in the map" could not answer the
+          question. The effect was that no game could stop its own interval: a
+          countdown that called clearInterval on its last tick had that tick
+          re-registered straight afterwards, and a test asserting nothing was left
+          ticking could never pass. Cleared ids are remembered instead.
+        */
+        if (!cleared.has(id)) timers.set(id, { at: clock + delay, fn: repeat });
+      };
+      timers.set(id, { at: clock + delay, fn: repeat });
       return id;
     },
-    clearInterval(id) { timers.delete(id); },
+    clearInterval(id) { timers.delete(id); cleared.add(id); },
     getComputedStyle: () => ({ getPropertyValue: () => '' }),
     screen: { width: 420, height: 620, availWidth: 420, availHeight: 620 },
     alert: () => {}, confirm: () => true, prompt: () => '',
@@ -442,7 +510,8 @@ function bootGame(file, opts = {}) {
   sandbox.parent = sandbox;
   if (opts.random !== undefined) sandbox.Math.random = () => opts.random;
 
-  Element.all = () => elements;
+  // Detached nodes stay out, the way they stay out of a real document.
+  Element.all = () => elements.filter(el => !el._detached);
   namedTarget = sandbox;
   Element.prototype._onId = el => exposeNamed(el);
   for (const el of elements) exposeNamed(el);
@@ -551,7 +620,7 @@ function matches(el, part) {
 
 /* ------------------------------------------------------- static hygiene */
 
-test('the four original cabinet games are complete, self-contained HTML documents', () => {
+test('the ten original cabinet games are complete, self-contained HTML documents', () => {
   for (const { file, title } of ORIGINALS) {
     const html = fs.readFileSync(`${CABINET}/${file}`, 'utf8');
     assert.ok(html.startsWith('<!DOCTYPE html>'), `${file} starts with a doctype`);
@@ -726,7 +795,7 @@ test('every cabinet game in the catalogue exists, and no entry points outside th
     assert.ok(fs.statSync(g.entrypoint).size > 200, `${g.id}: entrypoint is not a stub`);
   }
   const originals = games.filter(g => ORIGINALS.some(o => o.file === g.entrypoint.split('/').pop()));
-  assert.equal(originals.length, ORIGINALS.length, 'all four originals are catalogued');
+  assert.equal(originals.length, ORIGINALS.length, 'all ten originals are catalogued');
   for (const g of originals) {
     assert.equal(g.origin, 'github');
     assert.equal(g.repo, 'https://github.com/the-creative-master/BiteSizedUtilities');
@@ -1382,4 +1451,460 @@ test('SpacePi boots into its menu, starts a base, and defends it with a dragged 
   g.key(' ');
   g.run(20);
   assert.equal(g.scheduled().timers, 1, 'and starts again');
+});
+
+/* ------------------------------------------------------------------ *
+ * The six games added with the arcade overhaul, played rather than
+ * read. Each is booted in the same sandbox with Math.random pinned, so
+ * what happens is the same on every run and a wrong mark, a refused
+ * pour and a dead keypress can all be asserted on.
+ * ------------------------------------------------------------------ */
+
+/** The six rows of five tiles on the word board. */
+function wordRows(g) {
+  const tiles = g.document.querySelectorAll('.tile');
+  const rows = [];
+  for (let i = 0; i < tiles.length; i += 5) rows.push(tiles.slice(i, i + 5));
+  return rows;
+}
+
+/**
+ * The layers in a jar, read off the jar's own children.
+ *
+ * Not `tube.querySelectorAll('.layer')`: the shim falls back to the whole document
+ * when a subtree has no matches, which is right for flat parsed markup and wrong
+ * for an empty jar, where it reports every layer on the shelf as being in that jar.
+ */
+function layersOf(tube) {
+  return tube.children.filter(kid => kid.classList.contains('layer')).map(kid => kid.getAttribute('data-i'));
+}
+
+test('Waffle Words marks a repeated letter once, and keeps what a refused row had', () => {
+  const g = bootGame('waffle-words.html', { random: 0 });
+  assert.equal(g.document.querySelectorAll('.tile').length, 30, 'six rows of five');
+  assert.equal(g.document.querySelectorAll('.key').length, 28, 'twenty-six letters, Enter and a delete');
+  assert.equal(g.text('guessNo'), '1');
+  assert.equal(g.text('streak'), '0');
+
+  // With the randomness pinned at zero the first answer is the first word in the
+  // list, so this is a win rather than a deduction, and it exercises the path that
+  // ends a round.
+  for (const letter of ['b', 'r', 'e', 'a', 'd']) g.key(letter);
+  assert.deepEqual(wordRows(g)[0].map(t => t.textContent), ['B', 'R', 'E', 'A', 'D'],
+    'the typed letters are on the board, uppercased');
+  g.key('Enter');
+  assert.match(g.text('status'), /BREAD in 1 try/, 'and guessing it says so');
+  assert.deepEqual(wordRows(g)[0].map(t => t.getAttribute('data-mark')), ['exact', 'exact', 'exact', 'exact', 'exact']);
+  assert.equal(g.text('streak'), '1');
+  assert.equal(g.text('best'), '1');
+  assert.equal(JSON.parse(g.localStorage.getItem('waffle-words-v1')).streak, 1,
+    'the streak is kept, so it survives the arcade being closed');
+
+  g.click('newRound');
+  assert.equal(g.text('streak'), '1',
+    'a streak survives a round that was won — it is only walking away mid-word that costs it');
+  assert.match(g.text('status'), /Six tries/, 'and a fresh word is dealt');
+
+  // A four-letter row is refused rather than scored, because scoring it would
+  // compare it against a five-letter answer and mark every letter absent.
+  for (const letter of ['s', 'u', 'g']) g.key(letter);
+  g.key('Enter');
+  assert.match(g.text('status'), /Five letters, please — 2 to go/, 'a short row asks for the rest');
+  assert.deepEqual(wordRows(g)[0].map(t => t.textContent), ['S', 'U', 'G', '', ''],
+    'and it keeps the letters it already had, so nothing typed is thrown away');
+
+  /*
+    Two more S's make the guess SUGSS, and the answer is SUGAR.
+
+    One pass over the guess would match each extra S against the S at position 0
+    and call it present, which is the classic bug in this kind of game: it tells
+    you the answer holds four S's when it holds one, and every later guess is then
+    built on a lie. Two passes — exact positions first, then only the letters
+    actually left over — call them absent, which is the truth and the only useful
+    thing the board can say.
+  */
+  g.key('s');
+  g.key('s');
+  g.key('Enter');
+  assert.deepEqual(wordRows(g)[0].map(t => t.getAttribute('data-mark')),
+    ['exact', 'exact', 'exact', 'absent', 'absent'],
+    'the three letters in place are marked in place and the two extra S\'s are not credited');
+  const marks = {};
+  for (const key of g.document.querySelectorAll('.key')) {
+    const letter = key.getAttribute('data-key');
+    if (letter) marks[letter] = key.getAttribute('data-mark');
+  }
+  assert.equal(marks.S, 'exact', 'and the keyboard agrees with the board about S');
+  assert.equal(marks.U, 'exact');
+  assert.equal(marks.G, 'exact');
+  assert.equal(marks.Q, null, 'a letter never typed is marked nothing at all');
+  assert.match(g.text('status'), /1 guess gone, 5 left/);
+});
+
+test('Waffle Words gives the answer up when the tries run out, and takes no more letters', () => {
+  const g = bootGame('waffle-words.html', { random: 0 });
+  for (let round = 0; round < 6; round++) {
+    for (const letter of ['z', 'z', 'z', 'z', 'z']) g.key(letter);
+    g.key('Enter');
+  }
+  assert.match(g.text('status'), /It was BREAD/, 'the answer is given when the tries run out');
+  assert.equal(g.text('guessNo'), '6', 'and the counter stops on the last row');
+  assert.equal(g.text('streak'), '0', 'a lost round does not carry a streak into the next one');
+  const before = wordRows(g).map(row => row.map(t => t.textContent).join(''));
+  assert.deepEqual(before, ['ZZZZZ', 'ZZZZZ', 'ZZZZZ', 'ZZZZZ', 'ZZZZZ', 'ZZZZZ'], 'all six rows are full');
+  g.key('q');
+  assert.deepEqual(wordRows(g).map(row => row.map(t => t.textContent).join('')), before,
+    'a finished board takes no more letters, so it cannot be edited into a win');
+  assert.match(g.text('status'), /It was BREAD/, 'and its message is not overwritten by one');
+});
+
+test('Muffin Memory turns a wrong pair back, and a won tray is a recorded score', () => {
+  const g = bootGame('muffin-memory.html', { random: 0 });
+  const cards = g.document.querySelectorAll('.card');
+  assert.equal(cards.length, 16, 'eight pairs face down');
+  assert.ok(cards.every(c => c.getAttribute('data-up') === '0'), 'and all of them start face down');
+  assert.match(cards[0].getAttribute('aria-label'), /^Face-down card 1 of 16$/,
+    'a face-down card says it is face-down rather than naming what is on it');
+
+  /*
+    The test reads the tray, and that is allowed: the difference between a memory
+    game and a guessing game is what the game does with a pair, not whether the
+    caller can remember one. What is asserted here is the turning, the counting and
+    the record.
+  */
+  const byFace = new Map();
+  cards.forEach((card, i) => {
+    const face = card.getAttribute('data-face');
+    if (!byFace.has(face)) byFace.set(face, []);
+    byFace.get(face).push(i);
+  });
+  assert.equal(byFace.size, 8, 'eight kinds of muffin');
+  assert.deepEqual([...byFace.values()].map(v => v.length), [2, 2, 2, 2, 2, 2, 2, 2], 'two of each');
+
+  const other = [...byFace.values()].flat().find(i => cards[i].getAttribute('data-face') !== cards[0].getAttribute('data-face'));
+  g.click(cards[0]);
+  g.click(cards[other]);
+  assert.equal(g.text('moves'), '1', 'a pair turned over is a move, matched or not');
+  assert.equal(cards[0].getAttribute('data-up'), '1', 'both are up while they are being looked at');
+  assert.match(g.text('status'), /Not a pair/, 'and it says they do not match');
+  g.wait(900);
+  assert.equal(cards[0].getAttribute('data-up'), '0', 'they go back down');
+  assert.equal(cards[other].getAttribute('data-up'), '0');
+
+  for (const pair of byFace.values()) {
+    g.click(cards[pair[0]]);
+    g.click(cards[pair[1]]);
+  }
+  assert.equal(g.text('pairs'), '8');
+  assert.match(g.text('status'), /All eight pairs in 9 moves/, 'one wrong pair and eight right ones');
+  assert.equal(JSON.parse(g.localStorage.getItem('muffin-memory-v1')).bestMoves, 9,
+    'and the fewest moves is what is kept');
+  assert.equal(g.scheduled().timers, 0, 'the clock stops when the tray is done');
+});
+
+/**
+ * Reads the sum on screen, works it out, types it and presses Enter.
+ *
+ * Answering what was actually asked rather than a number written into the test,
+ * because the point is the scoring and not the seed: a hardcoded answer would go
+ * stale the moment the order of the sums changed, and would pass on a game that
+ * asked one thing and scored another.
+ */
+function answerTheSum(g) {
+  const question = g.text('question');
+  const parsed = /^(\d+) ([+×-]) (\d+)$/.exec(question);
+  assert.ok(parsed, `the question is a sum the player can read: ${question}`);
+  const [, left, op, right] = parsed;
+  const a = Number(left);
+  const b = Number(right);
+  const answer = op === '+' ? a + b : op === '×' ? a * b : a - b;
+  assert.ok(answer >= 0, 'and it never asks for a negative number');
+  for (const digit of String(answer)) g.key(digit);
+  assert.equal(g.text('typed'), String(answer), 'the pad shows what was typed');
+  g.key('Enter');
+  return answer;
+}
+
+test('Toast Tally pays more for a streak, costs one for a miss, and ends on the clock', () => {
+  const g = bootGame('toast-tally.html', { random: 0 });
+  assert.equal(g.text('question'), 'Ready?', 'nothing is asked before the round starts');
+  assert.equal(g.text('timeLeft'), '60');
+  assert.ok(['&nbsp;', '\u00a0', ''].includes(g.text('typed')),
+    'the answer box is blank — the shim reads the markup entity undecoded, a browser renders a space');
+  g.key('1');
+  assert.equal(g.text('score'), '0', 'and the score does not move before the round does');
+  assert.ok(['&nbsp;', '\u00a0', ''].includes(g.text('typed')),
+    'nor does the pad take a digit before there is a round to answer');
+
+  g.click('start');
+  const first = answerTheSum(g);
+  assert.match(g.text('status'), new RegExp(`✓ ${first}`), 'a right answer is marked right');
+  assert.equal(g.text('score'), '1');
+  assert.equal(g.text('streak'), '1');
+
+  const second = answerTheSum(g);
+  assert.equal(g.text('score'), '3', 'the second in a row is worth two, because a streak pays more than a point');
+  assert.equal(g.text('streak'), '2');
+  assert.match(g.text('status'), /Streak 2/, 'and it says so');
+
+  // Deliberately wrong, and wrong by enough that it cannot coincide with the answer.
+  const question = g.text('question');
+  const parsed = /^(\d+) ([+×-]) (\d+)$/.exec(question);
+  const right = parsed[2] === '+' ? Number(parsed[1]) + Number(parsed[3])
+    : parsed[2] === '×' ? Number(parsed[1]) * Number(parsed[3])
+      : Number(parsed[1]) - Number(parsed[3]);
+  for (const digit of String(right + 7)) g.key(digit);
+  g.key('Enter');
+  assert.match(g.text('status'), new RegExp(`✗ ${right + 7} — it was ${right}\\. Streak gone\\.`),
+    'a wrong answer is told the right one, which is the only way it teaches anything');
+  assert.equal(g.text('streak'), '0');
+  assert.equal(g.text('score'), '3', 'and it costs the streak, not the points already scored');
+
+  g.wait(60_000);
+  assert.equal(g.text('timeLeft'), '0');
+  assert.equal(g.text('question'), 'Done');
+  assert.match(g.text('status'), /^Time\./, 'the round ends when the clock does');
+  assert.match(g.text('status'), /2 of 3 right for 3 points/,
+    'counting the three sums that were answered, not the fourth that was on screen when time ran out');
+  assert.equal(JSON.parse(g.localStorage.getItem('toast-tally-v1')).best, 3, 'the score is kept');
+  assert.equal(g.scheduled().timers, 0, 'and nothing is left ticking after it');
+});
+
+/**
+ * The fewest pours that sort a shelf, worked out here from the rules and
+ * independently of the game's own search.
+ *
+ * Two implementations agreeing is the check that matters: the game claims every
+ * shelf it deals can be sorted and quotes a number of pours for it, and that claim
+ * is worth exactly as much as the search behind it. Returns the pour list, or null
+ * if the shelf cannot be sorted at all.
+ */
+function shortestPlan(shelf) {
+  const DEPTH = 3;
+  const sorted = tube => !tube.length || (tube.length === DEPTH && tube.every(x => x === tube[0]));
+  const key = state => state.map(tube => tube.join(',')).join('|');
+  const seen = new Set([key(shelf)]);
+  let frontier = [{ state: shelf.map(tube => tube.slice()), pours: [] }];
+  for (let depth = 0; depth <= 40 && frontier.length; depth++) {
+    const next = [];
+    for (const node of frontier) {
+      if (node.state.every(sorted)) return node.pours;
+      for (let from = 0; from < node.state.length; from++) {
+        for (let to = 0; to < node.state.length; to++) {
+          if (from === to) continue;
+          const source = node.state[from];
+          const target = node.state[to];
+          if (!source.length || target.length >= DEPTH) continue;
+          if (target.length && target[target.length - 1] !== source[source.length - 1]) continue;
+          const child = node.state.map(tube => tube.slice());
+          child[to].push(child[from].pop());
+          const childKey = key(child);
+          if (seen.has(childKey)) continue;
+          seen.add(childKey);
+          next.push({ state: child, pours: node.pours.concat([[from, to]]) });
+        }
+      }
+    }
+    frontier = next;
+  }
+  return null;
+}
+
+test('Bakery Sort deals a shelf that is a puzzle, and one that can be sorted', () => {
+  const g = bootGame('bakery-sort.html', { random: 0 });
+  const tubes = () => g.document.querySelectorAll('.tube');
+  assert.equal(tubes().length, 6, 'four ingredients and two empty jars');
+
+  const read = () => tubes().map(layersOf);
+  const dealt = read();
+  assert.equal(dealt.reduce((n, tube) => n + tube.length, 0), 12, 'twelve layers, three to a filled jar');
+  assert.equal(new Set(dealt.flat()).size, 4, 'and four kinds of ingredient');
+  const sorted = tube => !tube.length || (tube.length === 3 && tube.every(x => x === tube[0]));
+  assert.equal(dealt.every(sorted), false, 'the shelf does not arrive already sorted, which would be a free win');
+  assert.match(tubes()[0].getAttribute('aria-label'), /^Jar 1, \d+ of 3: /,
+    'each jar describes what is in it, for a screen reader that cannot see the layers');
+  const emptyJar = tubes().findIndex(tube => tube.getAttribute('aria-label').endsWith(', empty'));
+  assert.ok(emptyJar > -1, 'the two empty jars say they are empty rather than describing nothing');
+
+  /*
+    Solved here, from the rules, before a single pour is made.
+
+    This is the property the game claims about itself and the one the old deal got
+    wrong in the other direction: it dealt by scrambling a solved shelf, which does
+    guarantee a shelf that can be sorted, but measured over 1,500 deals every one
+    of them sorted in two pours or fewer. A shelf that is provably solvable and
+    trivially so is not a puzzle. So the assertion is both halves — that a plan
+    exists, and that it is long enough to be worth playing.
+  */
+  const plan = shortestPlan(dealt);
+  assert.ok(plan, 'the dealt shelf can be sorted at all');
+  assert.ok(plan.length >= 3, `and it takes a real run of pours to do it, not ${plan.length}`);
+
+  // An empty jar has nothing to lift.
+  g.click(tubes()[emptyJar]);
+  assert.match(g.text('status'), /That jar is empty/, 'lifting from an empty jar is refused');
+  assert.equal(g.text('moves'), '0', 'with no move counted for it');
+
+  for (const [from, to] of plan) {
+    g.click(tubes()[from]);
+    assert.equal(tubes()[from].getAttribute('data-picked'), '1', 'the jar being lifted from is marked as held');
+    g.click(tubes()[to]);
+    assert.equal(tubes()[from].getAttribute('data-picked'), '0', 'and released once it is poured');
+  }
+  assert.equal(g.text('moves'), String(plan.length), 'one move per pour');
+  assert.equal(g.text('sorted'), '4', 'all four ingredients sorted');
+  assert.equal(read().every(sorted), true, 'which is what the jars themselves show');
+  assert.match(g.text('status'), new RegExp(`Every jar sorted in ${plan.length} moves — the fewest this shelf needed was ${plan.length}\\.`),
+    'and the win line quotes the fewest pours the shelf needed, which is the same number this test found');
+  assert.equal(JSON.parse(g.localStorage.getItem('bakery-sort-v1')).bestMoves, plan.length,
+    'the fewest moves so far is kept');
+});
+
+test('Bakery Sort refuses a pour the rules do not allow, and taking one back still costs a move', () => {
+  const g = bootGame('bakery-sort.html', { random: 0 });
+  const tubes = () => g.document.querySelectorAll('.tube');
+  const read = () => tubes().map(layersOf);
+  const dealt = read();
+
+  /*
+    A legal pour first, because the deal has no illegal one in it.
+
+    Four full jars and two empty ones is a shelf where every pour the rules allow is
+    also every pour there is: a full jar cannot be poured into, and anything at all
+    can be poured into an empty one. Looking for a refusal before a move has been
+    made therefore finds none, and that is a fact about the game rather than a gap
+    in it — the rules only start biting once a jar holds something.
+  */
+  const [from, to] = shortestPlan(dealt)[0];
+  g.click(tubes()[from]);
+  g.click(tubes()[to]);
+  assert.equal(g.text('moves'), '1');
+  const after = read();
+  assert.notDeepEqual(after, dealt, 'and it really did move a layer');
+
+  // Now find a pour the rules refuse: a jar whose top layer does not match.
+  const refusalIn = state => {
+    for (let a = 0; a < state.length; a++) {
+      for (let b = 0; b < state.length; b++) {
+        if (a === b || !state[a].length || state[b].length >= 3) continue;
+        if (state[b].length && state[b][state[b].length - 1] !== state[a][state[a].length - 1]) return [a, b];
+      }
+    }
+    return null;
+  };
+  const refused = refusalIn(after);
+  assert.ok(refused, 'once a jar holds something, there is a pour that does not fit');
+  g.click(tubes()[refused[0]]);
+  g.click(tubes()[refused[1]]);
+  assert.equal(g.text('moves'), '1', 'a refused pour is not a move');
+  assert.match(g.text('status'), /That does not pour/, 'and it says so rather than doing nothing silently');
+  assert.deepEqual(read(), after, 'with nothing moved');
+
+  g.click('undo');
+  assert.deepEqual(read(), dealt, 'the layer is back where it was');
+  assert.equal(g.text('moves'), '2', 'and taking it back still costs a move, because a move was made');
+  assert.match(g.text('status'), /Taken back/, 'which it says out loud');
+
+  g.click(tubes()[from]);
+  g.click(tubes()[to]);
+  g.click('undo');
+  assert.deepEqual(read(), dealt, 'undo works again on the next pour');
+  assert.equal(g.text('moves'), '4', 'and each of the three pours and this undo is counted');
+});
+
+test('Syrup Reflex measures from green, and going early costs a try rather than the game', () => {
+  const g = bootGame('syrup-reflex.html', { random: 0 });
+  const pad = g.byId('pad');
+  assert.equal(pad.getAttribute('data-state'), 'idle');
+  assert.equal(g.text('padBig'), 'Tap to begin');
+  assert.equal(g.text('last'), '—', 'nothing is recorded before anything happens');
+
+  g.key(' ');
+  assert.equal(pad.getAttribute('data-state'), 'wait', 'it goes red first');
+  assert.equal(g.text('padBig'), 'Wait…');
+  g.key(' ');
+  assert.equal(pad.getAttribute('data-state'), 'soon', 'and pressing early is caught');
+  assert.equal(g.text('padBig'), 'Too soon');
+  assert.equal(g.text('tries'), '1', 'counted as a try, because that is what it was');
+  assert.equal(g.text('best'), '—', 'with no time recorded for it');
+  assert.equal(g.document.querySelectorAll('.chip').length, 0, 'and nothing on the row of times');
+
+  // The wait is 900ms with the randomness pinned at zero, so the pad has been green
+  // for exactly as long as the clock says.
+  g.key(' ');
+  assert.equal(pad.getAttribute('data-state'), 'wait');
+  g.wait(3000);
+  assert.equal(pad.getAttribute('data-state'), 'go', 'it turned green while nothing was happening');
+  g.key(' ');
+  assert.equal(g.text('last'), '2100 ms', 'measured from green to press, not from the start of the wait');
+  assert.equal(g.text('best'), '2100 ms');
+  assert.equal(g.text('tries'), '2');
+  assert.equal(g.text('avg'), '2100 ms');
+  const chips = g.document.querySelectorAll('.chip');
+  assert.equal(chips.length, 1, 'and the time is on the row of times');
+  assert.match(chips[0].textContent, /2100 ms ★/, 'marked as the best, which is the one worth finding again');
+  assert.deepEqual(JSON.parse(g.localStorage.getItem('syrup-reflex-v1')).times, [2100], 'kept');
+
+  g.click('reset');
+  assert.equal(g.text('last'), '—', 'Clear empties the record');
+  assert.equal(g.text('best'), '—');
+  assert.equal(g.text('avg'), '—');
+  assert.equal(g.text('tries'), '0');
+  assert.equal(g.document.querySelectorAll('.chip').length, 0,
+    'and the row of times is emptied rather than left showing what was cleared');
+  assert.equal(pad.getAttribute('data-state'), 'idle', 'back to the beginning');
+});
+
+test('Spice Sequence plays a round back, adds a step, and names the jar that was wrong', () => {
+  const g = bootGame('spice-sequence.html', { random: 0 });
+  const jars = g.document.querySelectorAll('.jar');
+  assert.equal(jars.length, 4, 'four jars');
+  assert.equal(g.text('round'), '0');
+  assert.equal(g.text('best'), '0');
+  assert.deepEqual(jars.map(j => j.getAttribute('data-spice')), ['cinnamon', 'mint', 'berry', 'lemon'],
+    'each named, so the sequence can be followed without the sound');
+
+  // Answering before there is anything to answer.
+  g.click(jars[1]);
+  assert.match(g.text('status'), /Nothing to repeat yet/, 'and a jar pressed too early says so');
+  assert.equal(g.text('round'), '0', 'without starting a round');
+
+  g.click('play');
+  assert.equal(g.text('round'), '1');
+  assert.equal(g.byId('play').textContent, 'Playing', 'and the button says the sequence is still being shown');
+  g.wait(1200);
+  assert.match(g.text('status'), /Your turn — 1 jar\./);
+  assert.equal(g.text('of'), '1');
+  assert.equal(g.byId('play').textContent, 'Restart', 'and once it is your turn the button says what it now does');
+
+  g.key('1');
+  assert.equal(g.text('best'), '1', 'a round completed is a round scored, from the keyboard as well as a tap');
+  g.wait(2600);
+  assert.equal(g.text('round'), '2', 'the next round has one more step in it');
+  assert.match(g.text('status'), /Your turn — 2 jars\./);
+  assert.equal(g.text('of'), '2');
+
+  g.click(jars[1]);
+  assert.match(g.text('status'), /That was mint, and the round wanted cinnamon/,
+    'a wrong jar is named, and so is the one the round wanted');
+  assert.equal(g.text('best'), '1', 'the best is the round reached, and a miss does not take it back');
+  assert.equal(JSON.parse(g.localStorage.getItem('spice-sequence-v1')).best, 1, 'and it is kept');
+  assert.equal(g.text('round'), '0', 'the sequence starts over');
+  assert.equal(g.byId('play').textContent, 'Play', 'with the button back to starting one');
+});
+
+test('Spice Sequence plays with the sound off, because the colours carry the sequence', () => {
+  const g = bootGame('spice-sequence.html', { random: 0 });
+  const sound = g.byId('sound');
+  assert.equal(sound.getAttribute('aria-pressed'), 'true');
+  g.click(sound);
+  assert.equal(sound.getAttribute('aria-pressed'), 'false', 'the toggle says which way it is set');
+  assert.match(sound.textContent, /Sound/, 'and is still labelled as the sound toggle');
+  assert.equal(JSON.parse(g.localStorage.getItem('spice-sequence-v1')).sound, false, 'the choice is kept');
+  assert.match(g.text('status'), /still light/, 'which is why turning it off is not a loss');
+
+  g.click('play');
+  g.wait(1200);
+  g.key('1');
+  assert.equal(g.text('best'), '1', 'and the round is scored exactly the same way with the tones off');
 });

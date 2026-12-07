@@ -3200,6 +3200,72 @@ html[data-kitchen-theme="mintchoco"] .waffle-grid-layer {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' fill='%23b8eadb'/%3E%3Cg stroke='%23745141' stroke-width='5' opacity='0.45'%3E%3Cline x1='-24' y1='48' x2='48' y2='-24'/%3E%3Cline x1='0' y1='96' x2='96' y2='0'/%3E%3Cline x1='48' y1='120' x2='120' y2='48'/%3E%3Cline x1='-24' y1='48' x2='48' y2='120'/%3E%3Cline x1='0' y1='0' x2='96' y2='96'/%3E%3Cline x1='48' y1='-24' x2='120' y2='48'/%3E%3C/g%3E%3Crect x='22' y='22' width='52' height='52' rx='16' fill='none' stroke='%238cd2bc' stroke-width='3' opacity='0.7'/%3E%3C/svg%3E");
 }
 
+/*
+  Six more kitchen themes.
+
+  They follow the shape the others already had — a base colour, the same 96px
+  lattice tile recoloured, and for a dark one the speech bubble's hard shadow
+  darkened with it — because a theme that only changed the base and left the tile
+  behind would look like a bug at the first glance and only like a choice at the
+  second. Two of the six are dark, which is the part that was thin before: one dark
+  theme out of eight is a night mode, three is a choice.
+*/
+html[data-kitchen-theme="honeycomb"] {
+  --waffle-base: #f2dc9a;
+}
+html[data-kitchen-theme="honeycomb"] .waffle-grid-layer {
+  background-color: #f2dc9a;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' fill='%23f2dc9a'/%3E%3Cg stroke='%23dcb961' stroke-width='6'%3E%3Cline x1='-24' y1='48' x2='48' y2='-24'/%3E%3Cline x1='0' y1='96' x2='96' y2='0'/%3E%3Cline x1='48' y1='120' x2='120' y2='48'/%3E%3Cline x1='-24' y1='48' x2='48' y2='120'/%3E%3Cline x1='0' y1='0' x2='96' y2='96'/%3E%3Cline x1='48' y1='-24' x2='120' y2='48'/%3E%3C/g%3E%3Crect x='22' y='22' width='52' height='52' rx='16' fill='none' stroke='%23e3c578' stroke-width='3' opacity='0.55'/%3E%3C/svg%3E");
+}
+
+html[data-kitchen-theme="grape"] {
+  --waffle-base: #b79ac9;
+}
+html[data-kitchen-theme="grape"] .waffle-grid-layer {
+  background-color: #b79ac9;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' fill='%23b79ac9'/%3E%3Cg stroke='%239a7cb0' stroke-width='6'%3E%3Cline x1='-24' y1='48' x2='48' y2='-24'/%3E%3Cline x1='0' y1='96' x2='96' y2='0'/%3E%3Cline x1='48' y1='120' x2='120' y2='48'/%3E%3Cline x1='-24' y1='48' x2='48' y2='120'/%3E%3Cline x1='0' y1='0' x2='96' y2='96'/%3E%3Cline x1='48' y1='-24' x2='120' y2='48'/%3E%3C/g%3E%3Crect x='22' y='22' width='52' height='52' rx='16' fill='none' stroke='%23a688bb' stroke-width='3' opacity='0.55'/%3E%3C/svg%3E");
+}
+
+html[data-kitchen-theme="pistachio"] {
+  --waffle-base: #e6e7c6;
+}
+html[data-kitchen-theme="pistachio"] .waffle-grid-layer {
+  background-color: #e6e7c6;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' fill='%23e6e7c6'/%3E%3Cg stroke='%23c6c99c' stroke-width='6'%3E%3Cline x1='-24' y1='48' x2='48' y2='-24'/%3E%3Cline x1='0' y1='96' x2='96' y2='0'/%3E%3Cline x1='48' y1='120' x2='120' y2='48'/%3E%3Cline x1='-24' y1='48' x2='48' y2='120'/%3E%3Cline x1='0' y1='0' x2='96' y2='96'/%3E%3Cline x1='48' y1='-24' x2='120' y2='48'/%3E%3C/g%3E%3Crect x='22' y='22' width='52' height='52' rx='16' fill='none' stroke='%23d2d5ab' stroke-width='3' opacity='0.55'/%3E%3C/svg%3E");
+}
+
+html[data-kitchen-theme="toasted"] {
+  --waffle-base: #e8d0a9;
+}
+html[data-kitchen-theme="toasted"] .waffle-grid-layer {
+  background-color: #e8d0a9;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' fill='%23e8d0a9'/%3E%3Cg stroke='%23cfae7f' stroke-width='6'%3E%3Cline x1='-24' y1='48' x2='48' y2='-24'/%3E%3Cline x1='0' y1='96' x2='96' y2='0'/%3E%3Cline x1='48' y1='120' x2='120' y2='48'/%3E%3Cline x1='-24' y1='48' x2='48' y2='120'/%3E%3Cline x1='0' y1='0' x2='96' y2='96'/%3E%3Cline x1='48' y1='-24' x2='120' y2='48'/%3E%3C/g%3E%3Crect x='22' y='22' width='52' height='52' rx='16' fill='none' stroke='%23d9bb90' stroke-width='3' opacity='0.55'/%3E%3C/svg%3E");
+}
+
+html[data-kitchen-theme="espresso"] {
+  --waffle-base: #2f2622;
+}
+html[data-kitchen-theme="espresso"] .waffle-grid-layer {
+  background-color: #2f2622;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' fill='%232f2622'/%3E%3Cg stroke='%234a3a32' stroke-width='6'%3E%3Cline x1='-24' y1='48' x2='48' y2='-24'/%3E%3Cline x1='0' y1='96' x2='96' y2='0'/%3E%3Cline x1='48' y1='120' x2='120' y2='48'/%3E%3Cline x1='-24' y1='48' x2='48' y2='120'/%3E%3Cline x1='0' y1='0' x2='96' y2='96'/%3E%3Cline x1='48' y1='-24' x2='120' y2='48'/%3E%3C/g%3E%3Crect x='22' y='22' width='52' height='52' rx='16' fill='none' stroke='%235c483d' stroke-width='3' opacity='0.55'/%3E%3C/svg%3E");
+}
+html[data-kitchen-theme="espresso"] .waffle-speech,
+html[data-kitchen-theme="espresso"] .english-device-note {
+  box-shadow: 0 5px 0 #1a1310;
+}
+
+html[data-kitchen-theme="sesame"] {
+  --waffle-base: #3a3a42;
+}
+html[data-kitchen-theme="sesame"] .waffle-grid-layer {
+  background-color: #3a3a42;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' fill='%233a3a42'/%3E%3Cg stroke='%2352525c' stroke-width='6'%3E%3Cline x1='-24' y1='48' x2='48' y2='-24'/%3E%3Cline x1='0' y1='96' x2='96' y2='0'/%3E%3Cline x1='48' y1='120' x2='120' y2='48'/%3E%3Cline x1='-24' y1='48' x2='48' y2='120'/%3E%3Cline x1='0' y1='0' x2='96' y2='96'/%3E%3Cline x1='48' y1='-24' x2='120' y2='48'/%3E%3C/g%3E%3Crect x='22' y='22' width='52' height='52' rx='16' fill='none' stroke='%2363636e' stroke-width='3' opacity='0.55'/%3E%3C/svg%3E");
+}
+html[data-kitchen-theme="sesame"] .waffle-speech,
+html[data-kitchen-theme="sesame"] .english-device-note {
+  box-shadow: 0 5px 0 #21212a;
+}
+
 .warning-popup-card {
   width: min(520px, 100%);
 }

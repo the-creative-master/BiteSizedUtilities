@@ -34,25 +34,55 @@ import { getAppLanguage } from './i18n.js';
  * "Granite Code 0.5B"; what they shipped, in October 2025, is Granite 4.0, whose
  * own card lists "Code related tasks" and Fill-In-the-Middle completion among its
  * capabilities at HumanEval pass@1 38 and MBPP 49. H-350M is the smallest member
- * of that family that can still read code, and it is 212 MB at Q4_K_M measured
- * off IBM's repository tree rather than estimated from a parameter count. That is
- * under a third of the download that moved the 1.5B coder off this job, and it is
- * now the cheapest model in the kitchen that can do it.
+ * of that family that can still read code, it is 212 MB at Q4_K_M measured off
+ * IBM's repository tree rather than estimated from a parameter count, and 1.3.5
+ * pointed the helper at it. That fixed the thing that was broken: the helper
+ * answered.
  *
- * It is also fast in the way that matters here, and not only because it is small.
- * Twenty-eight of its thirty-two layers are Mamba and four are attention — counted
- * off `layer_types` in IBM's own config.json, at positions 11, 14, 18 and 29 — so a token
- * costs roughly the same to produce at the end of a long error log as at the start
- * of one, and there is no KV cache growing underneath it. The vendored runtime was
- * checked rather than assumed: wllama's WASM carries granite-hybrid.cpp, the
- * `granitehybrid` arch, and mamba-base.cpp beside it.
+ * What 1.3.10 fixes is that it answered like a 350M model. Those two numbers on
+ * IBM's card are the honest ones to read — HumanEval 38 and MBPP 49 are scores for
+ * *completing* code, and this helper's entire job is the other skill: reading a
+ * stack trace, naming the line that caused it, and explaining why. A model that
+ * small does not fail loudly at that, it fails plausibly, which is worse, because
+ * the panel renders its answer in the same confident markdown either way.
  *
- * The pin stays, because pinning was right — a helper that quietly swapped models
- * would make the size it was chosen for meaningless. What changed is that the
- * pinned model exists, is downloadable, is supported by the runtime we ship, and
- * is small enough that the apology is not needed twice.
+ * So the default is the kitchen's own dedicated code model, Qwen 2.5 Coder 1.5B, and the
+ * reason that model was moved off this job in the first place — ~700 MB on a
+ * CPU-only tablet — is answered by a tier rather than by a smaller pin. A device
+ * that reports it cannot carry the download gets Falcon 3 1B: three times the
+ * parameters of the model this replaces, 460 MB, GGUF-only so there is no wasted
+ * ONNX attempt in front of it, and one of the three entries in the registry whose evidence is `device` rather than a repository page — it has been seen running on real hardware here — and the largest of the three, the other two being 0.5B and 0.6B.
+ *
+ * The tier is `aiSpeedProfile(diag).tight`, the same flag that already decides how
+ * much of the paste to read and how many tokens to answer in. Three budgets chosen
+ * by one fact about the device, rather than three facts that can drift apart.
+ *
+ * What does not change is the floor. Every tier here is at least a billion
+ * parameters, because "the helper quietly picked something tiny" is precisely the
+ * failure being fixed, and a tier that could reach 350M again would be the old bug
+ * with a reason attached to it.
  */
-const CODE_DIAGNOSTIC_MODEL_ID = 'granite-4.0-h-350m';
+const CODE_DIAGNOSTIC_MODEL_ID = 'qwen2.5-coder-1.5b';
+const CODE_DIAGNOSTIC_MODEL_ID_TIGHT = 'falcon3-1b';
+
+/**
+ * Which model the error helper asks for, from the profile of the device it is on.
+ *
+ * Exported because the decision is the part worth testing, and the part that is
+ * not: `streamWaffleChat` reaches a runtime ladder that needs WebGPU, a WASM
+ * runtime or a local server, none of which Node has, so nothing downstream of this
+ * function can be observed in a test. What can be observed is that a real
+ * diagnostics object produces a real profile, and that the profile picks the model
+ * — which is the whole of the behaviour that changed.
+ *
+ * No profile, or a profile that says the device has room, gets the coder. That
+ * includes the first run, before `detectDeviceDiagnostics()` has answered: a
+ * helper that waited to find out how small to think would be slow exactly once per
+ * visit, at the moment somebody is already annoyed.
+ */
+export function codeDiagnosticModelId(profile) {
+  return profile && profile.tight ? CODE_DIAGNOSTIC_MODEL_ID_TIGHT : CODE_DIAGNOSTIC_MODEL_ID;
+}
 
 /**
  * The apology, and the flag that says it has been read.
@@ -347,7 +377,7 @@ export function mountCode(id, root) {
     const apology = gEl('div', { class: 'codehub-ai-apology', hidden: apologySeen() },
       gEl('strong', { class: 'codehub-ai-apology-head' }, '🙇 We broke this, and it is on us.'),
       gEl('p', {}, 'For four releases this helper said “not yet” and stopped. We had pinned it to a model that was announced and never shipped, and the machinery did exactly what it was built to do — refuse to substitute anything, so the testing that chose the model would still mean something. What that added up to was a feature that answered nothing, next to a toggle that stayed switched on. If you made a mistake in a loop here and got a shrug, that was us. It was not your code, and it was not your device.'),
-      gEl('p', {}, 'It runs now, on a model that exists: IBM Granite 4.0 H-350M, 213 MB, chosen because it can actually read code and because it is under a third of the download that moved the last one off this job. There is nothing to buy, install, configure or sign up for, and nothing was ever on you to fix.'),
+      gEl('p', {}, 'It runs now, and it runs on a model big enough for the job: Qwen 2.5 Coder 1.5B, the kitchen\u2019s own code model, or Falcon 3 1B if your device reports it cannot carry that download. Both are here already, both are fetched when you ask, and neither is the 350M model this helper has answered with since 1.3.5 — small enough to load, and too small to explain a stack trace convincingly. There is nothing to buy, install, configure or sign up for, and nothing was ever on you to fix.'),
       apologyDismiss
     );
 
@@ -420,7 +450,7 @@ export function mountCode(id, root) {
 
       try {
         const reply = await streamWaffleChat({
-          modelId: CODE_DIAGNOSTIC_MODEL_ID,
+          modelId: codeDiagnosticModelId(profile),
           systemPrompt: 'You are an expert, concise code debugger inside CodeHub. Identify the exact bug and give a clean working fix in one fenced code block. Avoid fluff.',
           messages: [{ role: 'user', content: promptText }],
           temperature: 0.25,
@@ -443,10 +473,10 @@ export function mountCode(id, root) {
         }
       } catch (err) {
         if (err.name === 'WaffleModelPending' && !disposed && aiAbort === ac) {
-          // The pinned model has not arrived. Say so and offer nothing else:
-          // "only Granite" is the entire point of the pin, and an answer from a
-          // different model looks exactly like an answer from this one, which
-          // would make the testing that chose it meaningless.
+          // The pinned model has not arrived. Say so and offer nothing else. The
+          // pin is the point: a helper that took whichever model answered would
+          // make the sizes it was chosen for meaningless, and an answer from a
+          // different model looks exactly like an answer from this one.
           aiBody.innerHTML = waffleModelPendingNoticeHTML({ label: err.label, arrivesIn: err.arrivesIn });
           applyFixBtn.hidden = true;
         } else if (err.name !== 'AbortError' && !disposed && aiAbort === ac) {

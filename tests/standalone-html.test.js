@@ -23,7 +23,7 @@ import {
   STANDALONE_META, STANDALONE_VERSION_META, STANDALONE_MADE_META, STANDALONE_CLASS,
   FILE_PREFIX, MAX_SLUG_LENGTH, MIN_BUNDLE_BYTES, REFUSALS,
   formatBytes, slugifyToolId, standaloneFilename, escapeInlineScript, escapeInlineStyle,
-  looksBundled, assetUrlIsBuiltBundle, assetUrlIsBuiltStyle, standaloneCaveats,
+  looksBundled, toBase64, resolveAssetUrl, fontFileUrls, inlineFontFaces, assetUrlIsBuiltBundle, assetUrlIsBuiltStyle, standaloneCaveats,
   standaloneDocument, readStandaloneTarget, readStandaloneMeta, isStandalone,
   findKitchenAssets, buildStandaloneFile, describeStandaloneBuild, isoDay,
   saveStandaloneFile
@@ -50,6 +50,12 @@ function sourceFixture() {
 
 function okResponse(text) {
   return { ok: true, status: 200, text: async () => text };
+}
+
+/** A response that can be read as bytes, which is how a font file arrives. */
+function binResponse(bytes) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  return { ok: true, status: 200, text: async () => Buffer.from(u8).toString('latin1'), arrayBuffer: async () => u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength) };
 }
 
 function fakeFetch(byUrl) {
@@ -392,10 +398,10 @@ test('a bundle containing </script> is inert inside the file', () => {
 
 test('the page is asked what it is serving, rather than being told', () => {
   // The built filenames are hashed and change on every build, so they are read
-  // off the document. The webfont stylesheet has to be passed over: inlining it
-  // would promise fonts the file does not contain.
+  // off the document. The webfont stylesheet is found separately and must not be
+  // mistaken for the app's: two stylesheets, and one selector between them.
   const found = findKitchenAssets(dom(BUILT_PAGE));
-  assert.deepEqual(found, BUILT_ASSETS);
+  assert.deepEqual(found, { ...BUILT_ASSETS, fonts: './fonts/fonts.css' });
   const dev = findKitchenAssets(dom(DEV_PAGE));
   assert.equal(dev.js, null, 'the dev server has no bundle to put in a file');
   assert.equal(dev.css, null);
@@ -403,8 +409,8 @@ test('the page is asked what it is serving, rather than being told', () => {
 });
 
 test('a page with nothing recognisable in it reports nothing', () => {
-  assert.deepEqual(findKitchenAssets(dom('<!doctype html><html><body></body></html>')), { js: null, css: null, icon: null });
-  assert.deepEqual(findKitchenAssets(null), { js: null, css: null, icon: null });
+  assert.deepEqual(findKitchenAssets(dom('<!doctype html><html><body></body></html>')), { js: null, css: null, icon: null, fonts: null });
+  assert.deepEqual(findKitchenAssets(null), { js: null, css: null, icon: null, fonts: null });
 });
 
 /* ------------------------------------------------------------------ building */
@@ -428,16 +434,23 @@ test('a built kitchen downloads as one file', async () => {
   assert.deepEqual(build.payloadBytes, {
     js: new TextEncoder().encode(js).length,
     css: new TextEncoder().encode(FIXTURE_CSS).length,
-    icon: new TextEncoder().encode(FIXTURE_ICON).length
+    icon: new TextEncoder().encode(FIXTURE_ICON).length,
+    fonts: 0
   });
-  assert.equal(fetcher.calls.length, 3, 'the bundle, the stylesheet and the icon, and nothing else');
+  // Four, since the page links a webfont sheet: the bundle, the stylesheet, the
+  // icon and the sheet. This fixture serves no faces, so the sheet 404s and the
+  // file is built without them — which is the graceful path, and the note says so.
+  assert.equal(fetcher.calls.length, 4, 'the bundle, the stylesheet, the icon and the font sheet, and nothing else');
+  assert.equal(fetcher.calls[3], './fonts/fonts.css', 'the sheet is asked for last, after the things the file cannot do without');
+  assert.equal(build.fontFaces, 0, 'and a sheet this fixture does not serve costs the build nothing');
   const doc = dom(build.html);
   assert.equal(readStandaloneTarget(doc), 'waffle-studio');
   assert.ok(doc.querySelector('script[type="module"]').textContent.includes('the kitchen'));
   assert.ok(doc.querySelector('style').textContent.includes('.kitchen-stage'));
   assert.equal(doc.querySelectorAll('script[src]').length, 0);
   assert.ok(build.html.includes('data:image/svg+xml,'), 'the icon is inlined, not linked');
-  assert.equal(build.caveats.length, standaloneCaveats(TOOL.toolName).length);
+  assert.equal(build.caveats.length, standaloneCaveats(TOOL.toolName).length,
+    'so with no faces aboard the note still carries the line about them');
 });
 
 test('the reported size counts bytes, not characters', async () => {
@@ -742,4 +755,273 @@ test('the built bundle really is inlineable, when there is a build to look at', 
   assert.ok(!/<\/style/i.test(css), 'nor in the stylesheet');
   assert.equal(/url\((?!["']?data:)/.test(css), false, 'the app CSS has no external asset to dangle');
   assert.ok(/import\.meta/.test(js), 'which is why the payload must be a module script, not a classic one');
+});
+
+/* ------------------------------------------------------------------ *
+ * The webfonts.
+ *
+ * A downloaded file is opened from a downloads folder, a desktop, a USB stick —
+ * never from beside `fonts/`. So the stylesheet the kitchen links describes five
+ * fonts that cannot arrive, and the file falls back to whatever the machine has.
+ * The kitchen's whole look is its type, so a downloaded copy that lost it looked
+ * like a different product than the page it was downloaded from. These tests use
+ * the five files that actually ship rather than fixtures, because a font that
+ * arrives one byte different is a font that does not load.
+ * ------------------------------------------------------------------ */
+
+const FONT_DIR = path.join(ROOT, 'public', 'fonts');
+const FONT_SHEET = fs.readFileSync(path.join(FONT_DIR, 'fonts.css'), 'utf8');
+const FACE_NAMES = [...FONT_SHEET.matchAll(/url\(\.\/([^)]+)\)/g)].map(m => m[1]);
+const FACE_BYTES = FACE_NAMES.reduce((n, f) => n + fs.statSync(path.join(FONT_DIR, f)).size, 0);
+const readFace = name => toBase64(fs.readFileSync(path.join(FONT_DIR, name)));
+
+/** Serves the fixtures, the real sheet, and the real faces as bytes. */
+function fontServingFetch(extra = {}) {
+  const calls = [];
+  return {
+    calls,
+    impl: async url => {
+      calls.push(url);
+      if (url in extra) {
+        const value = extra[url];
+        if (value instanceof Error) throw value;
+        return okResponse(value);
+      }
+      if (/fonts\.css([?#]|$)/.test(url)) return okResponse(FONT_SHEET);
+      if (/\.woff2([?#]|$)/.test(url)) {
+        const file = path.join(FONT_DIR, url.split('/').pop());
+        return fs.existsSync(file) ? binResponse(fs.readFileSync(file)) : { ok: false, status: 404, text: async () => 'gone' };
+      }
+      return { ok: false, status: 404, text: async () => 'not found' };
+    }
+  };
+}
+
+test('the real sheet asks for five faces, resolved against itself rather than the page', () => {
+  assert.equal(FACE_NAMES.length, 5, 'Fredoka twice for headings, Nunito three times for body weights');
+  const wanted = fontFileUrls(FONT_SHEET, './fonts/fonts.css');
+  assert.deepEqual(wanted.map(f => f.name), FACE_NAMES);
+  assert.deepEqual(wanted.map(f => f.href), FACE_NAMES.map(n => `./fonts/${n}`),
+    'each asked for from the directory the stylesheet lives in, which is not the page\u2019s');
+});
+
+test('a relative url is resolved against its sheet, and anything absolute is left alone', () => {
+  assert.equal(resolveAssetUrl('./nunito-latin-700-normal.woff2', './fonts/fonts.css'), './fonts/nunito-latin-700-normal.woff2');
+  assert.equal(resolveAssetUrl('nunito-latin-700-normal.woff2', 'fonts/fonts.css'), 'fonts/nunito-latin-700-normal.woff2');
+  assert.equal(resolveAssetUrl('../x.woff2', './fonts/deep/fonts.css'), './fonts/x.woff2');
+  assert.equal(resolveAssetUrl('/abs/x.woff2', './fonts/fonts.css'), '/abs/x.woff2', 'a root-relative url is already resolved');
+  assert.equal(resolveAssetUrl('https://example.com/x.woff2', './fonts/fonts.css'), 'https://example.com/x.woff2');
+  assert.equal(resolveAssetUrl('data:font/woff2;base64,AA', './fonts/fonts.css'), 'data:font/woff2;base64,AA', 'and one already inlined stays put');
+  assert.equal(resolveAssetUrl('', './fonts/fonts.css'), '');
+});
+
+test('the faces go in as base64 and come back out as the same bytes', () => {
+  for (const name of FACE_NAMES) {
+    const original = new Uint8Array(fs.readFileSync(path.join(FONT_DIR, name)));
+    const encoded = toBase64(original);
+    assert.ok(encoded.length > 0, `${name} encoded to something`);
+    assert.deepEqual(new Uint8Array(Buffer.from(encoded, 'base64')), original, `${name} round-trips byte for byte`);
+  }
+  // Both platforms, because this module runs inside the bundle and inside Node.
+  const sample = new Uint8Array(fs.readFileSync(path.join(FONT_DIR, FACE_NAMES[0])));
+  let binary = '';
+  for (let i = 0; i < sample.length; i += 0x8000) binary += String.fromCharCode.apply(null, sample.subarray(i, i + 0x8000));
+  assert.equal(btoa(binary), toBase64(sample), 'btoa and the Node path produce the same encoding');
+  assert.equal(toBase64(new Uint8Array(0)), '', 'nothing encodes to nothing, rather than throwing');
+  assert.equal(toBase64(null), '');
+  assert.equal(toBase64(undefined), '');
+});
+
+test('the real sheet inlines completely, keeping the families and weights that matter', () => {
+  const inlined = inlineFontFaces(FONT_SHEET, readFace);
+  assert.equal(inlined.faces, 5);
+  assert.deepEqual(inlined.missing, []);
+  assert.equal(/url\((?!data:)/.test(inlined.css), false, 'not one url in it points at a file any more');
+  assert.equal((inlined.css.match(/data:font\/woff2;base64,/g) || []).length, 5);
+  assert.equal((inlined.css.match(/@font-face/g) || []).length, 5, 'and all five rules survived the rewrite');
+  for (const family of ['Fredoka', 'Nunito']) {
+    assert.ok(inlined.css.includes(`font-family: '${family}'`), `${family} is still declared`);
+  }
+  for (const weight of [600, 700, 800, 900]) {
+    assert.ok(inlined.css.includes(`font-weight: ${weight}`), `weight ${weight} is still declared`);
+  }
+  assert.ok(inlined.css.includes('font-display: swap'), 'and the swap it shipped with, so text is never invisible');
+});
+
+test('a face that cannot be read is dropped rather than left pointing at nothing', () => {
+  const partial = inlineFontFaces(FONT_SHEET, name => (name.startsWith('fredoka') ? readFace(name) : ''));
+  assert.equal(partial.faces, 2);
+  assert.deepEqual(partial.missing, FACE_NAMES.filter(n => n.startsWith('nunito')),
+    'and says which ones went, so the rough edge is a fact rather than a guess');
+  assert.equal(/url\((?!data:)/.test(partial.css), false,
+    'an unresolvable url in a file: page fails silently, so it is not left in');
+  assert.equal(partial.css.includes('Nunito'), false, 'a family that lost every face is gone, not half declared');
+  assert.deepEqual(inlineFontFaces('', readFace), { css: '', faces: 0, missing: [] }, 'an empty sheet is an empty result');
+  assert.deepEqual(inlineFontFaces(FONT_SHEET, null).faces, 0, 'and a sheet with no reader inlines nothing');
+});
+
+test('the note stops claiming the fonts are missing once they are aboard', () => {
+  const without = standaloneCaveats('Waffle Studio');
+  const withFonts = standaloneCaveats('Waffle Studio', { fonts: 5 });
+  assert.equal(without.length, 4);
+  assert.ok(without.some(line => /webfonts could not be read/i.test(line)),
+    'with no faces aboard it says so, because that is true of the file it is in');
+  assert.equal(withFonts.length, 3, 'and the line goes when it would be a lie');
+  assert.ok(!withFonts.some(line => /webfont/i.test(line)));
+  // A note that tells the truth about everything except itself is worse than no
+  // note, so the remaining three are the same three either way.
+  assert.deepEqual(withFonts, without.filter(line => !/webfonts could not be read/i.test(line)));
+});
+
+test('a built file carries the faces, and counts what it took to carry them', async () => {
+  const fetcher = fontServingFetch({
+    [BUILT_ASSETS.js]: bundledFixture(),
+    [BUILT_ASSETS.css]: FIXTURE_CSS,
+    [BUILT_ASSETS.icon]: FIXTURE_ICON
+  });
+  const build = await buildStandaloneFile({
+    ...TOOL,
+    assets: { ...BUILT_ASSETS, fonts: './fonts/fonts.css' },
+    fetchImpl: fetcher.impl,
+    now: new Date('2026-12-04T09:00:00Z')
+  });
+  assert.equal(build.ok, true, build.note || '');
+  assert.equal(build.fontFaces, 5);
+  assert.deepEqual(build.fontMissing, []);
+  assert.equal(build.payloadBytes.fonts, FACE_BYTES,
+    'the bytes read off the server, not the bytes base64 wrote \u2014 this number is about the fonts');
+  assert.ok(fetcher.calls.includes('./fonts/fonts.css'), 'it asked for the sheet the page links');
+  for (const name of FACE_NAMES) {
+    assert.ok(fetcher.calls.includes(`./fonts/${name}`), `and for ${name} in the sheet\u2019s own directory`);
+  }
+
+  const style = dom(build.html).querySelector('style').textContent;
+  assert.equal((style.match(/data:font\/woff2;base64,/g) || []).length, 5, 'five faces are inside the file');
+  assert.ok(style.endsWith(FIXTURE_CSS.replace(/<\/(style)/gi, '<\\/$1')),
+    'and the app\u2019s own rules still come after them, so nothing was overwritten');
+  assert.equal(build.caveats.length, 3, 'so the note is the three things that are still true');
+  assert.ok(build.html.length > FACE_BYTES, 'the file is larger than the fonts alone, which is the trade being made');
+});
+
+test('fonts that will not come back do not stop the download', async () => {
+  // Best effort, like the icon and unlike the bundle: a file in the system face is
+  // still the utility, whereas a file that refuses to build is nothing at all.
+  const fetcher = fontServingFetch({
+    [BUILT_ASSETS.js]: bundledFixture(),
+    [BUILT_ASSETS.css]: FIXTURE_CSS,
+    './fonts/fonts.css': new Error('offline mid-download')
+  });
+  const build = await buildStandaloneFile({
+    ...TOOL,
+    assets: { ...BUILT_ASSETS, fonts: './fonts/fonts.css' },
+    fetchImpl: fetcher.impl,
+    now: new Date('2026-12-04T09:00:00Z')
+  });
+  assert.equal(build.ok, true, 'a thrown font fetch is not a failed build');
+  assert.equal(build.fontFaces, 0);
+  assert.equal(build.payloadBytes.fonts, 0);
+  assert.equal(build.caveats.length, 4, 'and the note says the fonts are missing, because now they are');
+
+  const noSheet = await buildStandaloneFile({
+    ...TOOL, assets: BUILT_ASSETS,
+    fetchImpl: fontServingFetch({ [BUILT_ASSETS.js]: bundledFixture(), [BUILT_ASSETS.css]: FIXTURE_CSS }).impl,
+    now: new Date('2026-12-04T09:00:00Z')
+  });
+  assert.equal(noSheet.ok, true);
+  assert.equal(noSheet.fontFaces, 0, 'a page with no font sheet linked is not a failure either');
+});
+
+test('the sheet is found among the page\u2019s stylesheets, and not mistaken for the app\u2019s', () => {
+  const page = dom(BUILT_PAGE);
+  const found = findKitchenAssets(page);
+  assert.equal(found.css, BUILT_ASSETS.css, 'the built stylesheet is still the one that is picked up');
+  assert.equal(found.fonts, './fonts/fonts.css', 'and the faces are found by their own name');
+  assert.equal(assetUrlIsBuiltStyle('./fonts/fonts.css'), false, 'the two are not confused with each other');
+  assert.equal(findKitchenAssets(dom('<!doctype html><html><head></head></html>')).fonts, null,
+    'a page that links no sheet reports none, rather than guessing');
+});
+
+test('the real build\u2019s fonts really inline, when there is a build to look at', t => {
+  const dist = path.join(ROOT, 'dist');
+  if (!fs.existsSync(path.join(dist, 'fonts', 'fonts.css'))) {
+    t.skip('no build in dist/ \u2014 CI runs the suite before it builds, so this one only fires locally');
+    return;
+  }
+  const page = dom(fs.readFileSync(path.join(dist, 'index.html'), 'utf8'));
+  const found = findKitchenAssets(page);
+  assert.ok(found.js && found.css && found.fonts, 'the built page has all three things this feature reads back');
+  const read = url => fs.readFileSync(path.join(dist, url.replace(/^\.\//, '')));
+  const fetcher = {
+    impl: async url => (/\.woff2$/.test(url) ? binResponse(read(url)) : okResponse(read(url).toString('utf8')))
+  };
+  return buildStandaloneFile({
+    ...TOOL,
+    assets: found,
+    fetchImpl: fetcher.impl,
+    now: new Date('2026-12-04T09:00:00Z')
+  }).then(result => {
+    assert.equal(result.ok, true, result.note || '');
+    assert.equal(result.fontFaces, 5, 'the five faces the deployed site ships');
+    assert.deepEqual(result.fontMissing, [], 'and none of them failed to read');
+    assert.equal(result.payloadBytes.fonts, FACE_BYTES, 'the same five files, byte for byte, out of dist/');
+    const style = dom(result.html).querySelector('style').textContent;
+    assert.equal((style.match(/data:font\/woff2;base64,/g) || []).length, 5);
+    assert.equal(result.caveats.length, 3, 'so the shipped file does not claim to be missing its fonts');
+    assert.ok(!result.html.includes('fonts.css'), 'no link to a stylesheet a downloaded file could not reach');
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * Sir Waffle is not in a downloaded file.
+ *
+ * He is the one thing on the page that cannot work there: the AI needs a model
+ * and a model needs a network, and a file opened off a disk has neither. So the
+ * button is not hidden and not disabled \u2014 it is not generated. These read the
+ * source rather than a booted file, because booting the bundle needs a browser
+ * and there is not one here; that is the same limit the boot path was asserted
+ * under, and it is stated rather than papered over.
+ * ------------------------------------------------------------------ */
+
+const APP_SOURCE = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+
+test('the Waffle AI corner is generated only when the file is not standalone', () => {
+  const gated = /\$\{STANDALONE_TOOL \? '' : `<aside class="waffle-corner"[\s\S]*?<\/aside>`\}/;
+  assert.ok(gated.test(APP_SOURCE),
+    'the whole corner \u2014 speech bubble, mascot and the "Waffle AI" tag \u2014 is inside the standalone branch');
+  // Not deleted: the kitchen still has him, and a test that passed because the
+  // feature was removed would be testing nothing.
+  assert.ok(APP_SOURCE.includes('id="waffle-mascot"'), 'the mascot is still in the kitchen');
+  assert.ok(APP_SOURCE.includes('id="waffle-speech"'), 'and so is the speech bubble');
+  assert.ok(APP_SOURCE.includes('waffle-ai-tag'), 'and so is the tag that names him');
+  const corner = APP_SOURCE.slice(APP_SOURCE.indexOf('STANDALONE_TOOL ? \'\' : `<aside class="waffle-corner"'));
+  assert.ok(corner.indexOf('</aside>`}') < corner.indexOf('id="toast"'),
+    'the gated block closes before the toast, so nothing else was swept into the conditional');
+});
+
+test('nothing that reaches for the missing buttons can throw without them', () => {
+  // Both listeners are bound at module level, which is the earliest code in the
+  // file to run: without the guards a downloaded copy threw twice on load, before
+  // the utility it contains was ever built.
+  assert.ok(APP_SOURCE.includes("$('#waffle-mascot')?.addEventListener('click', handleOpenWaffleAI)"),
+    'the mascot\u2019s listener is optional');
+  assert.ok(APP_SOURCE.includes("$('#waffle-speech')?.addEventListener('click', handleOpenWaffleAI)"),
+    'and so is the speech bubble\u2019s');
+
+  // The wall bounce is the one that is easy to miss: it is bound to the document,
+  // so any click on empty space inside a downloaded utility reaches it, and every
+  // line of its quip path writes to the bubble that is no longer there.
+  const bounce = APP_SOURCE.slice(APP_SOURCE.indexOf('async function triggerWallBounce'),
+    APP_SOURCE.indexOf('function handleOpenWaffleAI'));
+  assert.ok(/if \(!speech\) return;/.test(bounce), 'it stops before the quips');
+  const guardAt = bounce.indexOf('if (!speech) return;');
+  const firstWrite = bounce.search(/speech\.(textContent|classList)/);
+  assert.ok(guardAt > -1 && firstWrite > guardAt,
+    'and the guard is ahead of the first write to it, which is the only order that helps');
+  assert.ok(bounce.indexOf("$('#waffle-grid')") < guardAt,
+    'the wall still bounces in a downloaded file; only the talking is gone');
+
+  // home() resets the bubble's text, and a hash change reaches route() anywhere.
+  const homeFn = APP_SOURCE.slice(APP_SOURCE.indexOf('function home()'), APP_SOURCE.indexOf('function home()') + 900);
+  assert.ok(/const speechBubble = \$\('#waffle-speech'\);\s*\n\s*if \(speechBubble\)/.test(homeFn),
+    'home() asks before it writes to a bubble that may not exist');
 });

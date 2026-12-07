@@ -170,8 +170,20 @@ test('a bench code round-trips, and the controls are rebuilt around it', () => {
   assert.doesNotMatch($('.bench-readout').textContent, /auto bass on/, 'and so did bass off');
   const scale = $$('button').find(x => x.textContent.trim() === 'Chromatic' && x.getAttribute('aria-pressed') === 'true');
   assert.ok(scale, 'the scale tab moved to the one the code named');
+  // That code carries 'square' where a voice name now goes: it was written when the
+  // lab offered four oscillator types. It still loads, and the voice falls back to
+  // a real instrument instead of failing or leaving nothing selected.
+  const legacyVoice = $$('button').find(x => x.textContent.trim() === 'Marimba' && x.getAttribute('aria-pressed') === 'true');
+  assert.ok(legacyVoice, 'and the voice fell back to a real instrument rather than an oscillator type');
+
+  // A code written now carries a voice name and a key as a tenth part.
+  const modern = 'WL1.Chromatic.8-Bit.180.9.44.30.31337.0.7';
+  b.code().value = modern;
+  click(b.btn('Load code'));
   const voice = $$('button').find(x => x.textContent.trim() === '8-Bit' && x.getAttribute('aria-pressed') === 'true');
-  assert.ok(voice, 'and so did the voice');
+  assert.ok(voice, 'a code written now brings its own voice back');
+  const keyTab = $$('button').find(x => x.textContent.trim() === 'G' && x.getAttribute('aria-pressed') === 'true');
+  assert.ok(keyTab, 'and its key: the tenth part is seven semitones up from C, which is G');
 });
 
 test('a code that is not a code is refused, with an example of one that is', () => {
@@ -286,7 +298,9 @@ test('humanise is deliberately unseeded, and the seed owns the notes', () => {
   assert.match(tick, /gain: 0\.17 \* vel/, 'velocity rides the gain, so a humanised note is quieter or louder');
   assert.match(tick, /if \(bassOn && \(step === 0 \|\| step === 8\)\)/,
     'auto bass lands on the two steps a sixteen-bar phrase turns on');
-  assert.match(tick, /getRowMidi\(rows - 1\) - 24/, 'two octaves under the tonic');
+  // Two octaves under the tonic, in two steps: the Bass voice halves the note it is
+  // given, so it is handed one octave down and sounds two.
+  assert.match(tick, /playVoice\('Bass', midiToFreq\(getRowMidi\(rows - 1\) - 12\)/, 'two octaves under the tonic');
 });
 
 test('the walk has momentum, and the last step lands on the nearest tonic', () => {

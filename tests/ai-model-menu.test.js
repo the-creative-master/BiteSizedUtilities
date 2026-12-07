@@ -435,9 +435,9 @@ test('the two new decisions about size say where their numbers came from', () =>
   // its prose. Four entries were checked against their repositories' own trees in
   // bytes, and they carry `sizeSource` saying so — a field a test can count and a
   // fit check can trust, rather than a comment that goes stale the first time the
-  // number under it is edited. 1.3.5 adds a fifth, and it is the one where the
-  // number is doing the most work: 213 MB is the entire argument for pinning
-  // diagnostics to this model rather than the 700 MB one it replaced.
+  // number under it is edited. 1.3.5 added a fifth, and 1.3.10 took the diagnostics
+  // job off it — so 213 MB stopped being the argument for anything and stayed a
+  // measured size on a menu, which is the only claim a number here should make.
   assert.equal(src.split("sizeSource: 'measured'").length - 1, 5,
     'and the five that were measured say that in a field');
   assert.deepEqual(
@@ -445,10 +445,10 @@ test('the two new decisions about size say where their numbers came from', () =>
     ['granite-4.0-h-350m', 'minicpm-v-4.6', 'qwen2.5-1.5b', 'smollm2-360m', 'smollm3-3b'],
     'they are the five whose repositories were read');
   // The newest of the five is also the only one whose size was checked against the
-  // runtime that has to load it, not just against the repository that serves it.
-  assert.match(fs.readFileSync('tools-code.js', 'utf8'),
-    /const CODE_DIAGNOSTIC_MODEL_ID = 'granite-4\.0-h-350m';/,
-    'and the helper is pinned to the measured model by id');
+  // runtime that has to load it, not just against the repository that serves it —
+  // which is why it was the pin, and why moving the pin off it changes nothing here.
+  assert.ok(!fs.readFileSync('tools-code.js', 'utf8').includes("'granite-4.0-h-350m'"),
+    'and the error helper no longer asks the 350M to explain a stack trace');
   assert.ok(TEXT_MODELS.filter(m => m.sizeSource).every(m => m.sizeSource === 'measured'),
     'and the field has no second value: an unmeasured size says nothing at all');
 

@@ -208,10 +208,10 @@ test('the paused dialog is still dismissible, and counts nothing', () => {
   assert.ok(!css.includes('waffle-ai-locked-tap-hint'), 'the hint styling went with the hint');
 });
 
-test('the changelog puts 1.3.5 above 1.3.2 above 1.3.1 above 1.3 above 1.2.12 above 1.2.11 above 1.2.10 above 1.2.8 above 1.2.7 above 1.2.6 above 1.2.5 above 1.2.1 above 1.2 above 1.1.1 above 1.1 above 1.0.1 above the original 1.0 release', () => {
-  assert.equal(APP_VERSION, '1.3.5');
-  assert.equal(CHANGELOG.length, 17, 'every release is documented');
-  assert.deepEqual(CHANGELOG.map(e => e.version), ['1.3.5', '1.3.2', '1.3.1', '1.3', '1.2.12', '1.2.11', '1.2.10', '1.2.8', '1.2.7', '1.2.6', '1.2.5', '1.2.1', '1.2', '1.1.1', '1.1', '1.0.1', '1.0'], 'newest release is listed first');
+test('the changelog puts 1.3.10 above 1.3.5 above 1.3.2 above 1.3.1 above 1.3 above 1.2.12 above 1.2.11 above 1.2.10 above 1.2.8 above 1.2.7 above 1.2.6 above 1.2.5 above 1.2.1 above 1.2 above 1.1.1 above 1.1 above 1.0.1 above the original 1.0 release', () => {
+  assert.equal(APP_VERSION, '1.3.10');
+  assert.equal(CHANGELOG.length, 18, 'every release is documented');
+  assert.deepEqual(CHANGELOG.map(e => e.version), ['1.3.10', '1.3.5', '1.3.2', '1.3.1', '1.3', '1.2.12', '1.2.11', '1.2.10', '1.2.8', '1.2.7', '1.2.6', '1.2.5', '1.2.1', '1.2', '1.1.1', '1.1', '1.0.1', '1.0'], 'newest release is listed first');
   // There is no 1.2.9: the star utilities were the whole of what that release
   // carried, and a version is not a queue to be filled in.
   assert.ok(!CHANGELOG.some(e => e.version === '1.2.9'), 'and nothing was invented to fill the gap');
@@ -381,19 +381,22 @@ test('every AI feature inside tools is gated, not silently broken', () => {
   const diagnose = codeSrc.slice(codeSrc.indexOf('async function diagnoseWithCoderAI'), codeSrc.indexOf('function buildMoreChips'));
   assert.match(diagnose, /if \(isWaffleAiLocked\(\)\) \{[\s\S]*?waffleAiLockedNoticeHTML\(\);[\s\S]*?return;/, 'CodeHub diagnostics show the notice instead of calling a model');
   assert.ok(codeSrc.includes('AI Error Diagnostics'), 'the diagnostics toggle is still wired');
-  // 1.2.1 pinned the helper to one model. The pin is a named constant rather than
-  // a string at the call site, so the thing that decides is in one place — and
-  // 1.3.5 is the proof that was worth it: the model the pin named had never been
-  // shipped by anybody, so the fix is one id in one place rather than a hunt
-  // through call sites.
-  assert.match(codeSrc, /const CODE_DIAGNOSTIC_MODEL_ID = 'granite-4\.0-h-350m';/, 'and it is pinned to the Granite IBM actually shipped');
-  assert.match(codeSrc, /modelId: CODE_DIAGNOSTIC_MODEL_ID/, 'through the constant, at the call');
+  // 1.2.1 pinned the helper to one model. The pin is a named constant rather than a
+  // string at the call site, so the thing that decides is in one place — and 1.3.5 is
+  // the proof that was worth it: the model the pin named had never been shipped by
+  // anybody, so the fix was one id in one place rather than a hunt through call sites.
+  // 1.3.10 makes it two constants and one function, because the honest answer turned
+  // out to depend on the device: the kitchen's coder where there is room for it, and
+  // the one model here that has been seen working on real hardware where there is not.
+  assert.match(codeSrc, /const CODE_DIAGNOSTIC_MODEL_ID = 'qwen2\.5-coder-1\.5b';/, 'and it is pinned to the code model the kitchen already ships');
+  assert.match(codeSrc, /const CODE_DIAGNOSTIC_MODEL_ID_TIGHT = 'falcon3-1b';/, 'with a second pin for a device that cannot carry that one');
+  assert.match(codeSrc, /modelId: codeDiagnosticModelId\(profile\)/, 'through the function that picks between them, at the call');
   // Handled, not swallowed — and now unreachable on purpose. Nothing in the model
   // table carries `arrivesIn` any more, so no helper can be handed a model that
   // has not arrived. The branch stays because the behaviour was never the problem;
   // reserving a model behind it was.
   assert.match(codeSrc, /err\.name === 'WaffleModelPending'/, 'a model that has not arrived is handled, not swallowed');
-  assert.ok(!codeSrc.includes("'qwen2.5-coder-1.5b'"), 'and nothing still asks for the old one');
+  assert.ok(!codeSrc.includes("'granite-4.0-h-350m'"), 'and nothing still asks a 350M model to do this job');
   assert.ok(!codeSrc.includes("'granite-code-0.5b'"), 'nor for the one that never existed');
 
   const engSrc = fs.readFileSync('tools-english.js', 'utf8');

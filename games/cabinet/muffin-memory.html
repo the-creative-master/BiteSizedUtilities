@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<script src="../arcade-controls.js"></script>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="color-scheme" content="light">
+<title>Muffin Memory — BiteSizedUtilities</title>
+<style>
+  :root {
+    --ink: #4f2f23; --cream: #fff8e8; --parchment: #fbedcf;
+    --wood: #d6935c; --wood-dark: #b8733d; --honey: #ffe17d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100%; background: #f3ddb4;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font-weight: 700; color: var(--ink); -webkit-tap-highlight-color: transparent;
+  }
+  body { display: flex; align-items: center; justify-content: center; padding: 54px 10px 18px; }
+  .wrap { width: 100%; max-width: 430px; display: flex; flex-direction: column; gap: 10px; }
+  h1 { margin: 0; font-size: clamp(20px, 5.4vw, 30px); text-align: center; text-shadow: 0 2px 0 #fff6df; }
+  .hud {
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center;
+    background: var(--parchment); border: 3.5px solid var(--ink); border-radius: 16px;
+    padding: 8px 12px; box-shadow: 0 5px 0 #e0c79c; font-size: 14px;
+  }
+  .hud b { font-size: 16px; }
+  button {
+    font: inherit; color: var(--ink); background: var(--honey);
+    border: 3px solid var(--ink); border-radius: 12px; padding: 6px 11px; cursor: pointer;
+    box-shadow: 0 4px 0 #cca43b;
+  }
+  button:active { transform: translateY(3px); box-shadow: 0 1px 0 #cca43b; }
+  .status {
+    background: var(--cream); border: 3px solid var(--ink); border-radius: 14px;
+    padding: 10px 12px; text-align: center; font-size: 15px; min-height: 46px;
+    box-shadow: inset 0 4px 0 #eedcbf;
+  }
+  #tray { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; }
+  .card {
+    aspect-ratio: 1 / 1; padding: 0; font-size: clamp(24px, 8vw, 40px); line-height: 1;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    background: var(--wood); border: 3.5px solid var(--ink); border-radius: 16px;
+    box-shadow: 0 6px 0 var(--wood-dark); color: transparent;
+  }
+  .card:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--wood-dark); }
+  .card[data-up="1"] { background: var(--cream); color: var(--ink); box-shadow: inset 0 5px 0 #eedcbf; }
+  .card[data-done="1"] { background: #8fd3a4; color: var(--ink); box-shadow: 0 5px 0 #5b9a5a; cursor: default; }
+  .card[data-cursor="1"] { outline: 4px dashed var(--ink); outline-offset: 3px; }
+  .foot { text-align: center; font-size: 12.5px; opacity: 0.82; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>MUFFIN MEMORY</h1>
+
+  <div class="hud" role="group" aria-label="Score">
+    <span>Moves <b id="moves">0</b></span>
+    <span>Pairs <b id="pairs">0</b>/8</span>
+    <span>Time <b id="clock">0</b>s</span>
+    <span>Best <b id="best">—</b></span>
+    <button type="button" id="again" aria-label="Shuffle a new tray">New tray</button>
+  </div>
+
+  <div class="status" id="status" role="status" aria-live="polite">Find all eight pairs. Fewest moves wins.</div>
+
+  <div id="tray" role="group" aria-label="The tray of face-down muffins"></div>
+
+  <p class="foot">Tap a card, or use the arrow keys and Enter. The clock starts on your first flip.</p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var FACES = ['🧇', '🍞', '🥞', '🍩', '🧁', '🍪', '🥨', '🍓'];
+  var STORE_KEY = 'muffin-memory-v1';
+  var FLIP_BACK_MS = 720;
+
+  var tray = document.getElementById('tray');
+  var statusEl = document.getElementById('status');
+  var movesEl = document.getElementById('moves');
+  var pairsEl = document.getElementById('pairs');
+  var clockEl = document.getElementById('clock');
+  var bestEl = document.getElementById('best');
+
+  var cards = [];
+  var up = [];          // indexes of the cards currently face up and unresolved
+  var moves = 0;
+  var pairs = 0;
+  var seconds = 0;
+  var timer = null;
+  var locked = false;
+  var cursor = 0;
+  var best = 0;
+
+  /* ---------------------------------------------------------------- storage */
+
+  function readBest() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+      var value = Number(raw && raw.bestMoves);
+      return value > 0 ? value : 0;
+    } catch (err) { return 0; }
+  }
+
+  function writeBest() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ bestMoves: best })); }
+    catch (err) { /* no storage, no record; the game still plays */ }
+  }
+
+  /* --------------------------------------------------------------- the tray */
+
+  function shuffled(list) {
+    // Fisher-Yates, going backwards, which is the version that stays uniform.
+    var copy = list.slice();
+    for (var i = copy.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var held = copy[i];
+      copy[i] = copy[j];
+      copy[j] = held;
+    }
+    return copy;
+  }
+
+  function buildTray() {
+    var deck = shuffled(FACES.concat(FACES));
+    cards = [];
+    for (var i = 0; i < deck.length; i++) {
+      var card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'card';
+      card.setAttribute('data-face', deck[i]);
+      card.setAttribute('data-i', String(i));
+      card.setAttribute('data-up', '0');
+      card.setAttribute('data-done', '0');
+      // A face-down card says so, and says what it will be once it is turned,
+      // because "button" sixteen times is not a description of a memory game.
+      card.setAttribute('aria-label', 'Face-down card ' + (i + 1) + ' of ' + deck.length);
+      card.textContent = deck[i];
+      card.addEventListener('click', onCardClick);
+      tray.appendChild(card);
+      cards.push(card);
+    }
+  }
+
+  function onCardClick() {
+    // `this` is the card the listener is on; see waffle-words for why.
+    flip(Number(this.getAttribute('data-i')));
+  }
+
+  function faceUp(index) {
+    var card = cards[index];
+    card.setAttribute('data-up', '1');
+    card.setAttribute('aria-label', 'Card ' + (index + 1) + ', ' + card.getAttribute('data-face'));
+  }
+
+  function faceDown(index) {
+    var card = cards[index];
+    card.setAttribute('data-up', '0');
+    card.setAttribute('aria-label', 'Face-down card ' + (index + 1) + ' of ' + cards.length);
+  }
+
+  function flip(index) {
+    if (locked) return;
+    var card = cards[index];
+    if (!card || card.getAttribute('data-done') === '1') return;
+    if (up.indexOf(index) > -1) return;
+
+    startClock();
+    faceUp(index);
+    up.push(index);
+    moveCursor(index);
+
+    if (up.length < 2) return;
+
+    moves++;
+    movesEl.textContent = String(moves);
+
+    var first = cards[up[0]];
+    var second = cards[up[1]];
+    if (first.getAttribute('data-face') === second.getAttribute('data-face')) {
+      // Matched: they stay up, and they are out of the game from now on.
+      for (var i = 0; i < up.length; i++) {
+        cards[up[i]].setAttribute('data-done', '1');
+        cards[up[i]].setAttribute('aria-label', 'Matched ' + cards[up[i]].getAttribute('data-face'));
+      }
+      pairs++;
+      pairsEl.textContent = String(pairs);
+      up = [];
+      if (pairs === FACES.length) return win();
+      statusEl.textContent = 'A pair. ' + (FACES.length - pairs) + ' to go.';
+      return;
+    }
+
+    // Not a pair: they go back, but not instantly — a card that turns over before
+    // it has been seen teaches nothing, which is the whole point of the game.
+    locked = true;
+    var shown = up.slice();
+    setTimeout(function () {
+      for (var i = 0; i < shown.length; i++) faceDown(shown[i]);
+      up = [];
+      locked = false;
+    }, FLIP_BACK_MS);
+    statusEl.textContent = 'Not a pair. ' + first.getAttribute('data-face') + ' and ' + second.getAttribute('data-face') + '.';
+  }
+
+  function win() {
+    stopClock();
+    locked = true;
+    var record = !best || moves < best;
+    if (record) {
+      best = moves;
+      writeBest();
+      bestEl.textContent = String(best);
+    }
+    statusEl.textContent = '🧁 All eight pairs in ' + moves + ' moves and ' + seconds + 's.'
+      + (record ? ' A best for this browser.' : ' Best here is ' + best + '.');
+  }
+
+  /* ------------------------------------------------------------------ clock */
+
+  function startClock() {
+    if (timer) return;
+    timer = setInterval(function () {
+      seconds++;
+      clockEl.textContent = String(seconds);
+    }, 1000);
+  }
+
+  function stopClock() {
+    if (!timer) return;
+    clearInterval(timer);
+    timer = null;
+  }
+
+  /* ----------------------------------------------------------------- cursor */
+
+  function moveCursor(index) {
+    if (index < 0 || index >= cards.length) return;
+    if (cards[cursor]) cards[cursor].setAttribute('data-cursor', '0');
+    cursor = index;
+    cards[cursor].setAttribute('data-cursor', '1');
+    if (typeof cards[cursor].focus === 'function') cards[cursor].focus();
+  }
+
+  document.addEventListener('keydown', function (event) {
+    var key = String(event.key || '');
+    var columns = 4;
+    var next = cursor;
+    if (key === 'ArrowLeft') next = cursor - 1;
+    else if (key === 'ArrowRight') next = cursor + 1;
+    else if (key === 'ArrowUp') next = cursor - columns;
+    else if (key === 'ArrowDown') next = cursor + columns;
+    else if (key === 'Enter' || key === ' ') { event.preventDefault(); return flip(cursor); }
+    else return;
+    if (next < 0 || next >= cards.length) return;
+    event.preventDefault();
+    moveCursor(next);
+  });
+
+  document.getElementById('again').addEventListener('click', function () { newTray(); });
+
+  function newTray(message) {
+    stopClock();
+    while (tray.firstChild) tray.removeChild(tray.firstChild);
+    buildTray();
+    up = [];
+    moves = 0;
+    pairs = 0;
+    seconds = 0;
+    locked = false;
+    movesEl.textContent = '0';
+    pairsEl.textContent = '0';
+    clockEl.textContent = '0';
+    bestEl.textContent = best ? String(best) : '—';
+    statusEl.textContent = message || 'Find all eight pairs. Fewest moves wins.';
+    moveCursor(0);
+  }
+
+  best = readBest();
+  newTray();
+})();
+</script>
+</body>
+</html>

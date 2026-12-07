@@ -33,7 +33,7 @@ globalThis.fetch = () => Promise.resolve({ ok: false, status: 501, json: async (
 globalThis.alert = () => {};
 globalThis.confirm = () => false;
 
-const { mountCode } = await import('../tools-code.js');
+const { mountCode, codeDiagnosticModelId } = await import('../tools-code.js');
 const { TEXT_MODELS } = await import('../waffle-browser-ai.js');
 const toolSrc = fs.readFileSync('tools-code.js', 'utf8');
 
@@ -63,29 +63,39 @@ test('the note is there the first time the helper runs, and it is ours', () => {
   assert.match(said, /nothing was ever on you to fix/i, 'and it says so plainly, because that is the whole point');
 });
 
-test('it names the model that replaced the one that never arrived, and that model is real', () => {
+test('it names the models that can actually run, and both are real', () => {
   const said = note().textContent;
   assert.match(said, /It runs now/, 'it leads with the fix, not only with the failure');
-  assert.match(said, /IBM Granite 4\.0 H-350M/, 'by name');
 
-  // A promise about a model is worth exactly what the registry says about it. This
-  // is the check that would have caught the mistake being apologised for: a name
-  // was pinned, and the entry behind it had no weights.
-  const pinned = toolSrc.match(/const CODE_DIAGNOSTIC_MODEL_ID = '([^']+)';/);
-  assert.ok(pinned, 'the helper still pins one model rather than taking whichever answers');
-  const entry = TEXT_MODELS.find(m => m.id === pinned[1]);
-  assert.ok(entry, `${pinned[1]} is a real entry in the registry`);
-  assert.ok(!entry.arrivesIn, 'and it is not reserved, waiting on weights that may not come');
-  assert.ok(entry.hfGgufRepo && entry.hfGgufQuant, 'there is a repository and a quant to fetch');
-  assert.ok(entry.ggufMB > 0, `it has a measured size, ${entry.ggufMB} MB`);
+  /*
+    The note names two models because two can run: the kitchen's coder on a device
+    with room for it, and Falcon 3 on one that reports it has not. Naming only the
+    first would be a promise the second breaks, and naming a size nobody wrote down
+    is how the mistake being apologised for happened in the first place — so both
+    labels and both sizes are read out of the registry rather than typed here.
+  */
+  const roomy = TEXT_MODELS.find(m => m.id === codeDiagnosticModelId({ tight: false }));
+  const tight = TEXT_MODELS.find(m => m.id === codeDiagnosticModelId({ tight: true }));
+  for (const [which, entry] of [['the roomy-device model', roomy], ['the tight-device model', tight]]) {
+    assert.ok(entry, `${which} is a real entry in the registry`);
+    assert.ok(!entry.arrivesIn, `${which} is not reserved, waiting on weights that may not come`);
+    assert.ok(entry.hfGgufRepo && entry.hfGgufQuant, `${which} has a repository and a quant to fetch`);
+    assert.ok(entry.ggufMB > 0, `${which} has a size written down, ${entry.ggufMB} MB`);
+    assert.match(said, new RegExp(entry.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+      `and the note spells ${which} the way the registry does: ${entry.label}`);
+    // A billion parameters at 3-4 bits is a few hundred MB, so the size is the
+    // honest proxy for the claim the note is making about capability.
+    assert.ok(entry.ggufMB > 213,
+      `${which} is a bigger download than the 213 MB 350M this replaces, which is the point of the change`);
+  }
+  assert.notEqual(roomy.id, tight.id, 'and the two tiers are two models, not one named twice');
 
-  assert.match(said, new RegExp(`${entry.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
-    'the note spells the model the way the registry does');
-  assert.match(said, new RegExp(`${entry.ggufMB} MB`),
-    'and quotes the size that is actually written down, not a round number that flatters it');
-  assert.match(said, /under a third of the download that moved the last one off this job/,
-    'which is why this one, rather than the 700 MB coder it replaced');
-  assert.ok(entry.ggufMB < 300, `at ${entry.ggufMB} MB that claim holds`);
+  assert.match(said, /if your device reports it cannot carry that download/,
+    'which is the condition the second one exists for, said out loud');
+  assert.match(said, /too small to explain a stack trace convincingly/,
+    'and it says what was wrong with the smaller one, rather than only that it was smaller');
+  assert.match(said, /nothing to buy, install, configure or sign up for/i, 'with the same promise about the burden');
+  assert.match(said, /nothing was ever on you to fix/i, 'because that is still the whole point');
 });
 
 test('it is written as text, so nothing in it can become markup', () => {

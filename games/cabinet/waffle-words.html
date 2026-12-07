@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<script src="../arcade-controls.js"></script>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="color-scheme" content="light">
+<title>Waffle Words — BiteSizedUtilities</title>
+<style>
+  :root {
+    --ink: #4f2f23; --cream: #fff8e8; --parchment: #fbedcf;
+    --wood: #d6935c; --wood-dark: #b8733d; --honey: #ffe17d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100%; background: #f3ddb4;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font-weight: 700; color: var(--ink); -webkit-tap-highlight-color: transparent;
+  }
+  body { display: flex; align-items: center; justify-content: center; padding: 54px 10px 18px; }
+  .wrap { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px; }
+  h1 { margin: 0; font-size: clamp(20px, 5.4vw, 30px); text-align: center; text-shadow: 0 2px 0 #fff6df; }
+  .hud {
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center;
+    background: var(--parchment); border: 3.5px solid var(--ink); border-radius: 16px;
+    padding: 8px 12px; box-shadow: 0 5px 0 #e0c79c; font-size: 14px;
+  }
+  .hud b { font-size: 16px; }
+  button {
+    font: inherit; color: var(--ink); background: var(--honey);
+    border: 3px solid var(--ink); border-radius: 12px; padding: 6px 11px; cursor: pointer;
+    box-shadow: 0 4px 0 #cca43b;
+  }
+  button:active { transform: translateY(3px); box-shadow: 0 1px 0 #cca43b; }
+  .status {
+    background: var(--cream); border: 3px solid var(--ink); border-radius: 14px;
+    padding: 10px 12px; text-align: center; font-size: 15px; min-height: 46px;
+    box-shadow: inset 0 4px 0 #eedcbf;
+  }
+  #board { display: grid; grid-template-rows: repeat(6, 1fr); gap: 6px; }
+  .row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .tile {
+    aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center;
+    font-size: clamp(20px, 6.4vw, 30px); text-transform: uppercase;
+    background: var(--cream); border: 3px solid var(--ink); border-radius: 12px;
+    box-shadow: inset 0 4px 0 #eedcbf;
+  }
+  .tile.is-filled { box-shadow: 0 4px 0 rgba(79, 47, 35, 0.28); }
+  .tile[data-mark="exact"] { background: #8fd3a4; box-shadow: 0 4px 0 #5b9a5a; }
+  .tile[data-mark="present"] { background: var(--honey); box-shadow: 0 4px 0 #cca43b; }
+  .tile[data-mark="absent"] { background: #cdbca4; box-shadow: 0 4px 0 #a5917a; }
+  #keys { display: flex; flex-direction: column; gap: 6px; }
+  .keyrow { display: flex; gap: 5px; justify-content: center; }
+  .key {
+    flex: 1 1 0; min-width: 0; padding: 11px 0; font-size: 15px; text-transform: uppercase;
+    background: var(--cream); border: 2.5px solid var(--ink); border-radius: 9px;
+    box-shadow: 0 3px 0 rgba(79, 47, 35, 0.3); cursor: pointer;
+  }
+  .key:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(79, 47, 35, 0.3); }
+  .key[data-mark="exact"] { background: #8fd3a4; }
+  .key[data-mark="present"] { background: var(--honey); }
+  .key[data-mark="absent"] { background: #cdbca4; }
+  .key.wide { flex: 1.6 1 0; font-size: 12px; }
+  .foot { text-align: center; font-size: 12.5px; opacity: 0.82; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>WAFFLE WORDS</h1>
+
+  <div class="hud" role="group" aria-label="Score and streak">
+    <span>Guess <b id="guessNo">1</b>/6</span>
+    <span>Streak <b id="streak">0</b></span>
+    <span>Best <b id="best">0</b></span>
+    <button type="button" id="newRound" aria-label="Start a new word">New word</button>
+  </div>
+
+  <div class="status" id="status" role="status" aria-live="polite">Six tries at a five-letter kitchen word.</div>
+
+  <div id="board" role="group" aria-label="The six guesses"></div>
+  <div id="keys" role="group" aria-label="Keyboard"></div>
+
+  <p class="foot">Every answer is something you could find in this kitchen. Any five letters counts as a guess.</p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* The whole answer list, in the file, because a word game that fetches its
+     words has no words on a plane. Every one of these is five letters and is
+     something a kitchen has in it or on it — the list is the game's subject, so
+     it is deliberately narrow rather than being any five-letter English word. */
+  var WORDS = [
+    'BREAD', 'SUGAR', 'FLOUR', 'HONEY', 'CREAM', 'BACON', 'TOAST', 'MELON',
+    'MANGO', 'LEMON', 'PEACH', 'GRAPE', 'BERRY', 'SAUCE', 'SPICE', 'BASIL',
+    'THYME', 'SALSA', 'CURRY', 'STEAK', 'ONION', 'WATER', 'OLIVE', 'CHILI',
+    'SYRUP', 'DOUGH', 'YEAST', 'WHISK', 'MIXER', 'STOVE', 'PLATE', 'KNIFE',
+    'SPOON', 'APRON'
+  ];
+
+  var ROWS = 6;
+  var COLS = 5;
+  var STORE_KEY = 'waffle-words-v1';
+  var KEY_ROWS = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+
+  var board = document.getElementById('board');
+  var keys = document.getElementById('keys');
+  var statusEl = document.getElementById('status');
+  var guessNoEl = document.getElementById('guessNo');
+  var streakEl = document.getElementById('streak');
+  var bestEl = document.getElementById('best');
+
+  var tiles = [];
+  var keyEls = {};
+  var answer = '';
+  var buffer = '';
+  var row = 0;
+  var over = false;
+  var streak = 0;
+  var best = 0;
+
+  /* ---------------------------------------------------------------- storage */
+
+  function readStore() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return {};
+      var parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (err) { return {}; }
+  }
+
+  function writeStore() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ streak: streak, best: best })); }
+    catch (err) { /* a browser with no storage still plays, it just forgets */ }
+  }
+
+  /* ------------------------------------------------------------- the markup */
+
+  function buildBoard() {
+    tiles = [];
+    for (var r = 0; r < ROWS; r++) {
+      var line = document.createElement('div');
+      line.className = 'row';
+      var rowTiles = [];
+      for (var c = 0; c < COLS; c++) {
+        var tile = document.createElement('div');
+        tile.className = 'tile';
+        tile.textContent = '';
+        line.appendChild(tile);
+        rowTiles.push(tile);
+      }
+      board.appendChild(line);
+      tiles.push(rowTiles);
+    }
+  }
+
+  function buildKeys() {
+    keyEls = {};
+    for (var i = 0; i < KEY_ROWS.length; i++) {
+      var line = document.createElement('div');
+      line.className = 'keyrow';
+      if (i === KEY_ROWS.length - 1) {
+        line.appendChild(wideKey('Enter', 'ENTER'));
+      }
+      var letters = KEY_ROWS[i];
+      for (var j = 0; j < letters.length; j++) {
+        var letter = letters.charAt(j);
+        var key = document.createElement('button');
+        key.type = 'button';
+        key.className = 'key';
+        key.textContent = letter;
+        key.setAttribute('data-key', letter);
+        key.addEventListener('click', onKeyClick);
+        line.appendChild(key);
+        keyEls[letter] = key;
+      }
+      if (i === KEY_ROWS.length - 1) {
+        line.appendChild(wideKey('⌫', 'BACK'));
+      }
+      keys.appendChild(line);
+    }
+  }
+
+  function wideKey(label, action) {
+    var key = document.createElement('button');
+    key.type = 'button';
+    key.className = 'key wide';
+    key.textContent = label;
+    key.setAttribute('data-action', action);
+    // A backspace glyph is not a word, so the two wide keys get a name said
+    // plainly rather than one read out as "backslash delete".
+    key.setAttribute('aria-label', action === 'ENTER' ? 'Guess this word' : 'Delete one letter');
+    key.addEventListener('click', onKeyClick);
+    return key;
+  }
+
+  function onKeyClick() {
+    // `this` rather than event.currentTarget: a handler runs bound to the element
+    // it was attached to, and that is true in every browser and in the sandbox the
+    // cabinet tests run these files in.
+    var target = this;
+    var action = target.getAttribute('data-action');
+    if (action === 'ENTER') return submit();
+    if (action === 'BACK') return backspace();
+    press(target.getAttribute('data-key'));
+  }
+
+  /* --------------------------------------------------------------- the game */
+
+  function say(text) { statusEl.textContent = text; }
+
+  function syncHud() {
+    guessNoEl.textContent = String(Math.min(row + 1, ROWS));
+    streakEl.textContent = String(streak);
+    bestEl.textContent = String(best);
+  }
+
+  function pickAnswer() {
+    // Not the same word twice running: a repeat reads as the game being stuck.
+    // Taken out of the pool before picking rather than re-rolled until it differs,
+    // because a loop that waits for randomness to cooperate has no exit at all when
+    // the randomness is fixed — which is exactly how a test drives it.
+    var pool = WORDS.filter(function (word) { return word !== answer; });
+    if (!pool.length) pool = WORDS;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function newRound(message) {
+    answer = pickAnswer();
+    buffer = '';
+    row = 0;
+    over = false;
+    for (var r = 0; r < ROWS; r++) {
+      for (var c = 0; c < COLS; c++) {
+        tiles[r][c].textContent = '';
+        tiles[r][c].removeAttribute('data-mark');
+        tiles[r][c].classList.remove('is-filled');
+      }
+    }
+    for (var letter in keyEls) {
+      if (Object.prototype.hasOwnProperty.call(keyEls, letter)) keyEls[letter].removeAttribute('data-mark');
+    }
+    say(message || 'Six tries at a five-letter kitchen word.');
+    syncHud();
+  }
+
+  function press(letter) {
+    if (over || !letter) return;
+    if (buffer.length >= COLS) return say('That row is full — Enter to guess it.');
+    buffer += letter;
+    paint();
+  }
+
+  function backspace() {
+    if (over || !buffer.length) return;
+    buffer = buffer.slice(0, -1);
+    paint();
+  }
+
+  function paint() {
+    for (var c = 0; c < COLS; c++) {
+      var tile = tiles[row][c];
+      var letter = buffer.charAt(c);
+      tile.textContent = letter;
+      if (letter) tile.classList.add('is-filled');
+      else tile.classList.remove('is-filled');
+    }
+  }
+
+  /*
+    Scoring, in two passes, because one pass gets repeated letters wrong.
+
+    "SPOON" guessed as "SPOON" is easy, but guess "ONION" against "SPOON" and a
+    single pass would mark all five letters as present: it would find the two O's
+    twice over. So exact positions are marked first and taken out of the pool, and
+    only what is actually left in the answer can be reported as present.
+  */
+  function score(guess) {
+    var marks = [];
+    var pool = [];
+    var i;
+    for (i = 0; i < COLS; i++) {
+      if (guess.charAt(i) === answer.charAt(i)) {
+        marks.push('exact');
+        pool.push(null);
+      } else {
+        marks.push('');
+        pool.push(answer.charAt(i));
+      }
+    }
+    for (i = 0; i < COLS; i++) {
+      if (marks[i]) continue;
+      var at = pool.indexOf(guess.charAt(i));
+      if (at > -1) {
+        marks[i] = 'present';
+        pool[at] = null;
+      } else {
+        marks[i] = 'absent';
+      }
+    }
+    return marks;
+  }
+
+  var RANK = { absent: 1, present: 2, exact: 3 };
+
+  function markKey(letter, mark) {
+    var key = keyEls[letter];
+    if (!key) return;
+    var had = key.getAttribute('data-mark');
+    // A key only ever gets more certain, never less: green beats honey beats grey,
+    // and un-grey-ing a letter on a later guess would take back information.
+    if (!had || RANK[mark] > RANK[had]) key.setAttribute('data-mark', mark);
+  }
+
+  function submit() {
+    if (over) return;
+    if (buffer.length < COLS) return say('Five letters, please — ' + (COLS - buffer.length) + ' to go.');
+    var guess = buffer;
+    var marks = score(guess);
+    for (var c = 0; c < COLS; c++) {
+      tiles[row][c].setAttribute('data-mark', marks[c]);
+      markKey(guess.charAt(c), marks[c]);
+    }
+    row++;
+    buffer = '';
+    syncHud();
+
+    if (guess === answer) {
+      over = true;
+      streak++;
+      if (streak > best) best = streak;
+      writeStore();
+      syncHud();
+      say('🧇 ' + answer + ' in ' + row + (row === 1 ? ' try' : ' tries') + '. Streak ' + streak + '.');
+      return;
+    }
+    if (row >= ROWS) {
+      over = true;
+      var ended = streak;
+      streak = 0;
+      writeStore();
+      syncHud();
+      say('It was ' + answer + '.' + (ended > 1 ? ' That ends a streak of ' + ended + '.' : ''));
+      return;
+    }
+    say(row + (row === 1 ? ' guess' : ' guesses') + ' gone, ' + (ROWS - row) + ' left.');
+  }
+
+  /* ------------------------------------------------------------------ input */
+
+  document.addEventListener('keydown', function (event) {
+    var key = String(event.key || '');
+    if (key === 'Enter') { event.preventDefault(); return submit(); }
+    if (key === 'Backspace') { event.preventDefault(); return backspace(); }
+    if (/^[a-zA-Z]$/.test(key)) {
+      event.preventDefault();
+      press(key.toUpperCase());
+    }
+  });
+
+  document.getElementById('newRound').addEventListener('click', function () {
+    if (!over && row > 0) {
+      // Walking away from a half-finished word is allowed, but it is not a win,
+      // so the streak does not survive it. Saying that is cheaper than a dialogue.
+      streak = 0;
+      writeStore();
+      newRound('Fresh word. The streak started over, because that one was left half-guessed.');
+      return;
+    }
+    newRound();
+  });
+
+  /* ------------------------------------------------------------------- boot */
+
+  buildBoard();
+  buildKeys();
+  var saved = readStore();
+  streak = Number(saved.streak) > 0 ? Number(saved.streak) : 0;
+  best = Number(saved.best) > 0 ? Number(saved.best) : 0;
+  newRound();
+})();
+</script>
+</body>
+</html>

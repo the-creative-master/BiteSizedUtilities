@@ -39,7 +39,7 @@ import { isBackupBuild } from './build-mode.js';
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.3.5';
+export const APP_VERSION = '1.3.10';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -67,7 +67,7 @@ export const APP_VERSION = '1.3.5';
 //
 // A cycle restarts the counter at 1 rather than counting on from the last one.
 // 1.3 closed at TVAR 1; 1.4 opened at S1 and the newest snapshot of it is S5.
-export const TVBR = 5;
+export const TVBR = 6;
 
 /**
  * The release the open test build comes *before*.
@@ -133,6 +133,65 @@ export function appVersionLabel() {
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: "1.4S6",
+    date: 'December 7, 2026',
+    title: 'The music lab lost a slider and gained a key, so the drums are in tune with everything else',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1F3B9} A key the engine holds, and the slider that had to go',
+        items: [
+          'The drum pitch slider is gone. It moved all six drums by one multiplier, which left the kit built around C while the melody was free to be in any of twelve scales, so the drums were the one thing out of tune and the remedy was to nudge the slider until it sounded less wrong \u2014 a control whose only honest setting is "somewhere near the middle" is not a control.',
+          'What replaced it is a key the engine holds: `setKey` takes a MIDI note and clamps it to 36\u201384, `getKey` is what every surface asks, and the lab still opens on C4 because that is where it has always opened. What is gone is that one slider: fifteen remain in the module, for tempo, density, swing, humanise, a start and an end pitch, a duration and the rest, and the tests pin the absence of the drum pitch control by name, by id and by aria-label rather than by counting sliders — a count would have gone on passing while the multiplier stayed in the engine moving every drum with nothing on screen to say so.',
+          'Each tuned drum names a role instead of a number. The kick is the tonic an octave down, the 808 two octaves down, the low tom the tonic, the mid tom the third, the high tom the fifth, the snare\u2019s body the fifth an octave down and the cowbell the tonic an octave up. The third and the fifth are read from the selected scale, so a kit in C minor is audibly a different kit from a kit in C major: the mid tom is 51 rather than 52.',
+          'A scale degree is not an interval, and that was the first thing the rewrite got wrong. "The third" has to be resolved through the scale\u2019s own steps \u2014 `scaleDegree(steps, 2)` \u2014 because the third of a blues scale and the third of a major scale are different notes, and a table of hardcoded semitone offsets would have made every scale sound like Major with extra steps.',
+          'The six noise drums are deliberately not in the key, and the module says so where they are defined. A hi-hat is a highpass at 6800 Hz over noise: moving that with the key changes how bright the hat is, not what note it is, and a kit whose cymbals rise and fall with the melody is a kit nobody asked for. Their filters do not move, and the WAV export carries a comment saying why.'
+        ]
+      },
+      {
+        label: '\u{1F3BA} Twelve instruments, because four oscillator types were never instruments',
+        items: [
+          'The lab offered Sine, Triangle, Saw and Square as its voices, which is to say it offered one Web Audio string with four values in it. The difference between a Marimba and a Bell was the difference between a triangle and a sine \u2014 a timbre nobody would name, and not one anybody would pick twice.',
+          'There are twelve now, and each is a recipe rather than a type: a list of partials with their own ratios and levels, an envelope with attack and decay, and where it matters a filter. The Organ is three sine partials at \u00D71, \u00D72 and \u00D73; the Bell is \u00D71, \u00D72.76 and \u00D75.4, which are the ratios a struck bar actually has; the Pluck is one sawtooth through a lowpass that sweeps 3200 Hz down to 500; the Bass is two partials and halves the note it is handed.',
+          'That last one is why the bench\u2019s auto-bass asks for \u201212 and not \u201224. Two octaves down in two steps is a bug that sounds like a bass line an octave too low, and it is only catchable by listening to the frequency the engine was asked for \u2014 which is what the tests do.',
+          '`playVoice` builds one oscillator per layer, so the cost of a voice is visible rather than assumed: a Marimba note is one oscillator, an Organ note is three, and a Song Maker row playing Organ across fourteen rows is forty-two. Nothing in the lab counts those, so the tests do, against a recording AudioContext.',
+          'Song Maker gives every one of its fourteen rows an instrument of its own, with a chip gutter beside the grid to change it. Neighbouring rows open on different voices, because a new row that sounds exactly like the one above it is a new row in name only.'
+        ]
+      },
+      {
+        label: '\u{1F941} Thirteen drums, and the surfaces that play them',
+        items: [
+          'The kit went from six drums to thirteen: kick, 808 bass, three toms, cowbell, snare, closed hat, open hat, clap, rimshot, shaker and crash. Seven of the thirteen take a note from the key \u2014 the kick, the 808, three toms, the cowbell and the snare\u2019s body \u2014 and the other six are noise and take their character from a filter: two hats, a clap, a rimshot, a shaker and a crash. The snare is the one drum that is both, which is why its body follows the key and its filter does not.',
+          'The Beat Maker\u2019s ten rows are built from that table now instead of from a list of labels typed out beside it. The labels were the reason a row could say Snare and play Clap: two sources for one fact, edited at different times, agreeing by luck. Ten rows by sixteen steps is 160 cells, and the presets were extended for the drums that are new \u2014 rimshot on 7 and 15 in Hip-Hop, shaker in House and Rock, high tom on 14.',
+          'Song Maker gained four drum rows under its fourteen note rows, and its WAV export synthesises its own copy of every drum rather than recording the engine. So it asks the engine what each drum\u2019s note is, per row, in the key the grid was played in: a download in a different key from the grid you just played is the same bug wearing a file extension.',
+          'The export also accumulates phase sample by sample instead of calling `sin(2\u03C0ft)` with a `t` that restarts every sample and an `f` that is falling. A pitch bend written that way is not a bend, it is a smear with a click where the discontinuity lands \u2014 and the kick bends by an octave, so it is the worst possible place to get it wrong.',
+          'Randomise fills all four drum rows and Clear empties all of them, which sounds too small to mention until a loop over three hardcoded rows leaves the fourth row playing a pattern nobody asked for and nobody can clear.'
+        ]
+      },
+      {
+        label: '\u{1F3BC} Six surfaces, one key, and the two that were left behind first',
+        items: [
+          'Every surface that has a key has the same twelve buttons, built by the same function: Song Maker, the Rhythm toy, the Beat Maker, the bench, Chords & Arpeggio and the Chord Progression Builder. Six call sites and one definition, and a test counts them so a seventh surface cannot quietly grow its own strip.',
+          'The last two were the ones the first pass missed, and the Chord Progression Builder was the worse of the two: a tab strip labelled "Key" that wrote to a local variable while the engine beside it kept a key nobody had ever told it about. They agreed, but only because both happened to start on C \u2014 which is the least reliable reason for two things to agree, since the first edit to either default puts the pad labels and the sound in different keys with nothing to notice.',
+          'Chords & Arpeggio used to call its copy "Root Note", as though a second name made it a second idea. It also hardcoded the label it opened with to "C Major (C - E - G)", spelled without octaves, so the box disagreed with the first chord it ever played. Both are gone: the mode asks the engine, and describes what the key implies before anything is struck.',
+          'The Harmonics mode had the same problem in a different unit. Its fundamental started at a hardcoded 220 Hz \u2014 A3, a note the rest of the lab has no opinion about \u2014 whatever key the tabs above it were showing. It now starts an octave under the lab\u2019s key, rounded onto the slider\u2019s 5 Hz step and kept inside its range, and the slider still owns the value from there.',
+          'The bench\u2019s code gained a tenth part for the key, and still reads the nine-part codes it used to write, mapping an oscillator name onto a real instrument when it meets one. A saved code is an artefact somebody kept; a loader that rejects last month\u2019s is a small theft dressed as a format change.'
+        ]
+      },
+      {
+        label: '\u{1F9EA} Thirty-nine tests, and the honest limits of what they can hear',
+        items: [
+          'Thirty-nine: twenty-five across the bench and the infinite-mode suites, nine on the drums\u2019 tuning, five on the two chord surfaces and the Harmonics fundamental. The file that tested the pitch slider was deleted rather than left to fail against a control that no longer exists, and the nine that replaced it measure the frequencies the engine actually asked for.',
+          'Nothing in these tests reads a formula out of the source. A fake AudioContext records every `setValueAtTime`, every exponential ramp and every filter frequency, the tests play the drums and chords through the real UI, and the assertions are about what came out. A key that is set in one place and read in none is exactly the failure this replaces, and only a measurement at the oscillator can catch it.',
+          'The harness had to learn two things about the grids. A cell is a toggle and the grid opens with a starter pattern in it, so the first click on a lit cell turns it off and makes no sound at all \u2014 a test that clicked once would have heard silence and concluded the drum had stopped following the key. And `playSparkle` plays 659.25 Hz among its four notes, which is exactly E5, so a chord is asserted as the last three frequencies in order rather than as a set that a UI blip could satisfy.',
+          'Node has no AudioContext, no Web Audio graph and no speakers. Every frequency in this release was produced by a fake, which means the tuning is verified and the *sound* is not: whether a Bell at \u00D75.4 is a bell anybody wants is a question this suite cannot ask, and neither can any other test in the repository.',
+          'A test that presses Play leaves a real `setInterval` running, and Node waits for the event loop to drain before it will exit \u2014 so the suite passes and then never finishes. Every test that starts playback stops it, and the file tears the mount down in an `after` hook as well, because one of those two is enough only until it is not.',
+          'Thirteen of the fifteen music tools build an engine of their own — the two that make no sound are a delay calculator and a lyric pad — so the key does not follow you from the lab to the Chord Progression Builder. Making it follow would mean one shared engine and a decision about who closes it, which is a larger change than this snapshot had room to justify.'
+        ]
+      }
+    ]
+  },
   {
     version: "1.4S5",
     date: 'December 4, 2026',
@@ -1105,6 +1164,79 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.3.10',
+    // Taken from the machine that published it, in the order things happened rather
+    // than the order they were typed: the commit this follows landed on December 5.
+    date: 'December 7, 2026',
+    title: 'Fifty-seven games and six of them drawn here, an agent\u2019s instructions reach the model at last, downloaded files keep their fonts and lose the AI button, and CodeHub\u2019s error helper is big enough for its job',
+    groups: [
+      {
+        label: '\u{1F579}\u{FE0F} The arcade cabinet grew, and learned two ways to be sorted',
+        items: [
+          'Fifty-seven games, up from fifty-one, and six of the new ones were drawn for this repository rather than found: Waffle Words, Muffin Memory, Toast Tally, Bakery Sort, Syrup Reflex and Spice Sequence. Ten of the fifty-seven are in-house now, and each of the six new ones is the only game on its own shelf: Word, Memory, Quiz, Logic, Reflex and Sequence, one game apiece out of ten shelves in all. The cabinet sorts by what the catalog says a game is, so a new genre is a new chip rather than an edit to a list, and a chip with one game behind it had better be a game that runs.',
+          'Every game has a logo of its own, and the fifty-seven are checked for being distinct rather than for being present: a cabinet where two games share a tile is a cabinet where one of them is impossible to find by eye.',
+          'Two new sort orders make six: featured, A to Z, by genre, thumb-first, recently played and most played here. Each one says what you are looking at in a banner above the grid, because a shelf that reorders silently looks like a shelf that lost something.',
+          'The genre chips are rebuilt from the catalog and ordered by how many games sit behind each one, so the widest shelf is first and a genre nobody has ever filed a game under cannot appear. Adding a game with a new genre is one line in one file.',
+          'Bakery Sort was measured rather than hoped at: twelve hundred deals, every one of them solvable, a mean of 9.1 pours on the shortest solution, and a breadth-first search that costs 9.50 ms a deal. The game scrambles its own jars and then checks the result, trying up to twenty times before falling back on a deal known to be solvable, because four full jars and two empty ones admit a shuffle that cannot be undone \u2014 and a puzzle with no solution is not a hard puzzle.',
+          'Playing all six under the harness found three real bugs in them: a jar that went on dealing cards after it had been detached from the page, a score counted when a question was shown rather than when it was answered, and a wrong answer that read a variable nobody had defined. All three are fixed, and all three are the kind of thing a browser would have shown a player before it ever showed a test.'
+        ]
+      },
+      {
+        label: '\u{1F9C7} Fourteen kitchens to look at, and three of them are dark',
+        items: [
+          'Six more themes, which makes fourteen: Honeycomb, Grape Soda, Pistachio Cream, Toasted Bread, Espresso Bar and Black Sesame. Two of the six are dark, and that is the part that was thin before \u2014 one dark theme out of eight is a night mode, three is a choice.',
+          'A theme is two files agreeing: an id in a list in the app, and a rule in the stylesheet that the id then selects. Neither half can see the other, so the failure this shape invites is a theme added to the list and not to the sheet, which renders as a button that changes a colour nobody defined and looks perfectly fine in the settings row, because the settings row only ever reads the list.',
+          'Seven tests now check every id against the stylesheet instead of against a count, and one of them checks the README against both: a base colour, a lattice tile filled with that same colour so a slow paint cannot flash a different theme, a lattice in a shade of its own so there is something to see, no colour used by two themes, a label that fits a button, and a count in the README that agrees with the list \u2014 the README said nine themes while the kitchen had eight, and nothing noticed, because a number in prose is the easiest thing in a repository to leave behind.',
+          'A dark theme takes the speech bubble\u2019s hard shadow down with it. That shadow is a solid offset block in the house style, and against a dark tile a pale one reads as a border drawn in the wrong place rather than as a shadow.',
+          'A theme stored by an older build and removed by a newer one falls back to butter instead of matching a selector that no longer exists, which would have left the kitchen styled by accident rather than by design.'
+        ]
+      },
+      {
+        label: '\u{1F916} An agent you named answers as itself now',
+        items: [
+          'Saving an agent set the rail\u2019s filter and stopped. The thread kept no agent id, and the persona is built from the thread\u2019s agent, so a face you had named, given an emoji or a photo and written up to 1200 characters of instructions for answered as Sir Waffle every time \u2014 with the instructions in storage, where nothing read them.',
+          'One function decides what happens now, and the four cases are not the same case. A thread with no agent on it takes the one you picked, because that is what picking means. A thread that already has three real messages in it gets asked instead of switched, because changing whose conversation it is, mid-conversation, is not a preference. A thread that already belongs to that agent does nothing at all. And a thread belonging to a different agent gets asked, since the answer to that is not obvious and is not ours to assume.',
+          'Seven tests drive the real rail, the real editor and the real storage for those four cases plus a fifth \u2014 no agent anywhere, where the correct behaviour is also to do nothing. Reverting the fix turns one of them red, which is the only check that seven tests are about something.',
+          'After a save, the assertions read storage rather than the rail. The rail is a view of a filter, and a test that reads it back proves the filter moved, which was never in doubt; the bug was in the thread.'
+        ]
+      },
+      {
+        label: '\u{1F4E6} A downloaded file keeps its fonts, and loses the AI button',
+        items: [
+          'The five webfonts the kitchen actually uses \u2014 81,792 bytes of them \u2014 are inlined into any utility you download, as 109,850 bytes of base64 in `@font-face` rules emitted ahead of the app\u2019s own stylesheet. Ahead, because a face has to be defined before anything asks for it, and an unreadable face is not a broken face but a dropped one: the browser discards it and moves on without saying so.',
+          'A `url()` in an inlined sheet resolves against the sheet, and for a file sitting on a disk that is nowhere at all. That is the whole reason the fonts have to travel inside the file rather than be referenced by it, and it is also why the caveat line about missing fonts now appears only when a font really could not be inlined \u2014 a file that has them should not apologise for lacking them.',
+          'The Waffle AI corner is not in a downloaded file, and the speech path returns early when there is no AI to speak through. A file on a disk has no model to ask, no origin to register a worker against and no server to answer a BYOK call, so a button that opens a panel which cannot answer is worse than no button at all.',
+          'Fifty-five tests cover the standalone module, counting bytes rather than characters, because the kitchen is full of \u{1F9C7} and a character count would have understated every file it reported.',
+          'The build still copies five more font files that nothing references \u2014 550,732 bytes of woff2 that no stylesheet asks for. They are not inlined, they are not fetched, and they are in the deploy: a waste measured and stated here rather than left to be found.'
+        ]
+      },
+      {
+        label: '\u{1F50D} CodeHub\u2019s error helper is big enough for the job now',
+        items: [
+          'The last release made the helper answer. It answered like a 350M model, and IBM\u2019s own card is the honest place to read that: Granite 4.0 H-350M scores HumanEval 38 and MBPP 49, which are scores for *completing* code. An error helper\u2019s whole job is the other skill \u2014 reading a stack trace, naming the line that caused it and explaining why. A model that small does not fail loudly at that, it fails plausibly, in the same confident markdown as a model that got it right.',
+          'It runs on Qwen 2.5 Coder 1.5B now, the only dedicated code model in this kitchen \u2014 Granite can read code too, but it is a hybrid that does other things as well, and doing other things is what it was doing here. A device that reports it cannot carry roughly 700 MB gets Falcon 3 1B instead: three times the parameters of the model this replaces, 460 MB, GGUF-only so no ONNX attempt is wasted in front of it, and the largest of the three entries in the registry whose evidence is a device that has been seen running them rather than a repository page arguing for them — the other two are 0.5B and 0.6B, which is why they are not the floor of this tier.',
+          'The tier is the same fact that already sizes the rest of the request: a tight device reads 1,600 characters of your paste and gets a 320-token answer, a device with room reads 3,200 and gets 520. Three budgets chosen by one measurement of one device, rather than three measurements that can drift apart \u2014 a big model told to answer in 320 tokens, or a small one handed a paste it cannot hold.',
+          'The floor is the part that matters, so it is tested rather than documented: no device shape reaches a model under a billion parameters. The test sweeps the junk a browser can hand in \u2014 no profile, an empty one, a NaN \u2014 because "the helper quietly picked something tiny" is precisely the failure being fixed, and a tier that could reach 350M again would be the old bug with a reason attached.',
+          'Granite stays in the registry, still measured against IBM\u2019s own tree, still the cheapest thing here that can read code at all. What it lost is a badge claiming a job it no longer has, and both models that do hold the job now say so: a badge is read every time the picker opens, so one that names a role the model lost is a lie with a long life.',
+          'Neither of the two is on a menu, which is deliberate and is how the 350M sat too. A picker must not offer a 700 MB download to somebody who opened it to chat, while a helper that names the model by id runs on it every time somebody hits an error. That works because the runtime ladder resolves an id against the whole table rather than against the menus \u2014 and it is pinned by a test, because a lookup that quietly changed would fall through to the first entry in the table and answer as an 882 MB general model looking exactly like the coder.',
+          'The apology this helper owes, shown once and then never again, used to name the 350M as the fix. It names both models now, says which one a tight device gets, and says what was wrong with the smaller one rather than only that it was smaller.'
+        ]
+      },
+      {
+        label: '\u{1F4CF} What it cost, and what is still rough',
+        items: [
+          'The public bundle grew from 1,096.14 kB and 374.81 kB gzipped to 1,132.51 kB and roughly 388.3 kB gzipped \u2014 one decimal on that one, because a note stating the size of the bundle it is inside cannot be exact about it: a different last digit is different bytes, and different bytes are a different number \u2014 and the stylesheet from 103.06 kB and 19.87 kB to 107.86 kB and 20.28 kB. Of that, 23.40 kB is the two release notes themselves — measured by building the same tree with and without them — and the remaining 12.97 kB is six games, six themes, twelve instruments and thirteen drums.',
+          'The suite is 1,096 tests: 1,069 pass and 27 fail for the reason they have failed since the runtime suites arrived \u2014 they need a real Worker, a real service worker or a real Chromium, and Node has none of the three. Nothing new is red. Four of the passing ones read the built bundle and skip when it is not there, so a clean checkout reports 1,065 and a built one 1,069; both numbers are the same suite.',
+          'None of this has been opened in a browser. The agent fix, the downloaded files with their fonts in them, the six new games and the whole rewritten music lab are verified in jsdom against fakes: a fake AudioContext, a fake canvas, a fake fetch. Whether the Bell sounds like a bell, and whether the fonts render the way they measure, are questions this repository cannot currently ask.',
+          'No test in CI boots a downloaded file. The fifty-five tests on the standalone module build one in memory and read it back; the thing nobody has done is double-click it.',
+          'Qwen 2.5 Coder 1.5B has never been loaded here, and neither has the model it replaces. The pin is checked against the registry \u2014 a real repository, a real quant, a size written down \u2014 and not against a run, which is a stronger check than the one that shipped the model IBM never released and a weaker one than it looks.',
+          'Neither diagnostics model is pre-cached, so a first diagnosis downloads 460\u2013700 MB before it can say anything. The deploy prices only what a menu offers and these are on none; the panel reports what it is doing while it does it, which is the honest alternative to pretending the wait is not there.',
+          'The fifty-one games that came from elsewhere still describe themselves in borrowed sentences: twenty distinct descriptions between them, and four of those cover thirty-five games, with "A quick dose of fun." doing sixteen. The shelf reads fine without better prose, and the six drawn here each say what they actually are \u2014 but a description that fits any game describes none of them.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.3.5',
     // The date this was published, taken from the machine that published it rather

@@ -51,7 +51,7 @@ export const TEXT_MODELS = [
   {
     id: 'qwen2.5-coder-1.5b',
     label: 'Qwen 2.5 Coder 1.5B',
-    badge: 'Coding · Q3_K_L / q4',
+    badge: 'Off the menu · CodeHub diagnostics · Q3_K_L / q4',
     kind: 'server',
     hfId: 'onnx-community/Qwen2.5-Coder-1.5B-Instruct',
     hfIdAlts: ['onnx-community/Qwen2.5-Coder-1.5B-Instruct-ONNX'],
@@ -60,6 +60,23 @@ export const TEXT_MODELS = [
     hfGgufQuant: 'Q3_K_L',
     ggufFile: 'qwen2.5-coder-1.5b.gguf',
     ggufMB: 700,
+    // What CodeHub's error helper asks for on a device with room for it, since
+    // 1.3.10: the only dedicated code model in the kitchen, which is the job a
+    // helper explaining somebody's stack trace needs. Granite can read code as well,
+    // but it is a hybrid with other jobs, and it had this one.
+    //
+    // On no menu, and deliberately so — the same position the 350M held while it ran
+    // this job. A picker must not offer a 700 MB download to somebody who opened it
+    // to chat, while a helper that names this id runs on it every time somebody hits
+    // an error. What makes that work is that `streamWaffleChat` resolves an id
+    // against TEXT_MODELS and not against the menus; if that ever changes, this entry
+    // stops being loadable and the helper silently falls through to TEXT_MODELS[0],
+    // which is an 882 MB general model answering a code question and looking exactly
+    // like the coder doing it.
+    //
+    // It is also why a first diagnosis downloads rather than finds the weights
+    // waiting: `selectSmallModels` prices only what a menu offers, so nothing pinned
+    // by id is ever pre-cached — as was already true of the 213 MB this replaced.
     desc: 'Qwen 2.5 Coder 1.5B for coding & debugging (local server or Q3_K_L / q4 fallback)'
   },
   {
@@ -261,21 +278,34 @@ export const TEXT_MODELS = [
     // prices the real file before anything is downloaded, and if the repo path
     // itself is wrong the source report says "not found" and names what it tried.
     ggufMB: 460,
-    desc: 'Falcon 3 1B in-browser, 3–6 bit (~460 MB at Q3_K_L) — GGUF only, no ONNX route'
+    // CodeHub's error helper falls to this on a device that reports it cannot carry
+    // the coder — see codeDiagnosticModelId() in tools-code.js. It is the floor of
+    // that tier on purpose: still a billion parameters, and one of the three entries
+    // here whose evidence is a device that has been seen running them rather than a
+    // repository page arguing for them. It is the largest of those three, which is
+    // the whole reason it is the floor and they are not.
+    desc: 'Falcon 3 1B in-browser, 3–6 bit (~460 MB at Q3_K_L) — GGUF only, no ONNX route, and CodeHub\u2019s diagnostics on a device that cannot carry the coder'
   },
   {
     id: 'granite-4.0-h-350m',
     label: 'Granite 4.0 H-350M',
-    badge: 'Code diagnostics · Q4_K_M / 213 MB',
+    badge: 'Off the menu · code hybrid · Q4_K_M / 213 MB',
     kind: 'browser',
     evidence: 'repo',
     sizeSource: 'measured',
-    // The model CodeHub's diagnostics were always meant to run on, and the reason
-    // this entry used to say "arriving later": 1.2.1 pinned the helper to
-    // "Granite Code 0.5B", which IBM never shipped. Granite 4.0 is the line that
-    // actually arrived (October 2025), and H-350M is its smallest member that can
-    // read code — IBM's own card lists "Code related tasks" and Fill-In-the-Middle
-    // completion among its capabilities, at HumanEval pass@1 38 and MBPP 49.
+    // The model CodeHub's diagnostics ran on for one release, and the reason this
+    // entry used to say "arriving later": 1.2.1 pinned the helper to "Granite Code
+    // 0.5B", which IBM never shipped. Granite 4.0 is the line that actually arrived
+    // (October 2025), and H-350M is its smallest member that can read code — IBM's
+    // own card lists "Code related tasks" and Fill-In-the-Middle completion among
+    // its capabilities, at HumanEval pass@1 38 and MBPP 49.
+    //
+    // 1.3.10 moved the helper off it, and the two numbers above are why rather than
+    // an excuse: they score *completing* code, and an error helper's whole job is
+    // reading a stack trace and explaining it. It stays on the menu — it is the
+    // cheapest thing here that can read code at all, it is measured, and its hybrid
+    // shape is genuinely unusual — it just no longer holds the one job that needed
+    // more than 350M of model to do well.
     //
     // GGUF-only, like falcon3-1b, and for a sharper reason than "no ONNX build
     // exists". One does: onnx-community/granite-4.0-h-350m-ONNX. But it publishes
@@ -308,7 +338,7 @@ export const TEXT_MODELS = [
     // that used to be the most expensive thing in the kitchen is now the
     // cheapest model in it that can read code.
     ggufMB: 213,
-    desc: 'IBM Granite 4.0 H-350M for CodeHub diagnostics (~213 MB at Q4_K_M) — GGUF only, and 28 of its 32 layers are Mamba so it stays quick on a CPU-only tablet'
+    desc: 'IBM Granite 4.0 H-350M (~213 MB at Q4_K_M) — GGUF only, and 28 of its 32 layers are Mamba so it stays quick on a CPU-only tablet'
   },
   {
     id: 'llama3.2-1b',

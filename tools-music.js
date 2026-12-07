@@ -3,36 +3,60 @@ import { triggerFileDownload } from './file-tools-client.js';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-/**
- * Drum pitch is offered in semitones and stored as a multiplier. Semitones are
- * the unit the rest of the lab already speaks in — a scale here is literally a
- * list of them — and a multiplier is what an oscillator frequency needs. Twelve
- * either way is an octave down and an octave up, well inside the engine's clamp.
+/*
+ * The key the lab plays in, as a MIDI note, and the scale built on it.
+
+ * Both live on the engine rather than in each mode, because the point of them is
+ * that everything agrees: a melody row, a chord and a drum all have to be in the
+ * same key for the result to be music rather than three noises at once. Ten call
+ * sites in four modes would otherwise each carry their own copy of the answer.
  */
-const DRUM_PITCH_SEMITONES = 12;
-const semitonesToRatio = st => 2 ** (st / 12);
-const ratioToSemitones = r => Math.round(12 * Math.log2(r > 0 ? r : 1));
+const DEFAULT_KEY = 60;   // C4, which is where the lab has always started
+
+/** The interval of a scale degree, wrapping into higher octaves as it runs out. */
+function scaleDegree(intervals, degree) {
+  const span = intervals.length;
+  return intervals[((degree % span) + span) % span] + 12 * Math.floor(degree / span);
+}
 
 /**
- * The one drum-pitch control, shared by every surface that has drums in it. One
- * builder rather than three copies, because the badge wording and the clamp are
- * the sort of detail that drifts between copies and then disagrees on screen.
+ * Where a scale keeps its fifth.
+ *
+ * Not a hardcoded 7, because a pentatonic and a whole-tone scale do not contain
+ * one: the fifth of a voice is the scale degree closest to a perfect fifth, which
+ * is what makes a tuned drum land inside the scale instead of next to it.
  */
-function drumPitchControl(audio) {
-  return gameSlider({
-    label: 'Drum Pitch',
-    min: -DRUM_PITCH_SEMITONES,
-    max: DRUM_PITCH_SEMITONES,
-    step: 1,
-    value: ratioToSemitones(audio.getDrumPitch()),
-    // "as built" at zero rather than "+0 st": the frequencies in playDrum are the
-    // ones the drums were always made from, and the badge should say that instead
-    // of implying a change was made.
-    format: st => (st === 0 ? 'as built' : `${st > 0 ? '+' : '\u2212'}${Math.abs(st)} st`),
-    color: '#e78167',
-    onChange: v => audio.setDrumPitch(semitonesToRatio(v))
-  });
+function scaleFifth(intervals) {
+  let best = intervals[0];
+  for (const interval of intervals) {
+    if (Math.abs(interval - 7) < Math.abs(best - 7)) best = interval;
+  }
+  return best;
 }
+
+/**
+ * The one key control, shared by every surface in the lab that has drums in it.
+ *
+ * One builder rather than three copies, for the reason the drum pitch slider it
+ * replaced had one: the range and the wording are exactly the details that drift
+ * between copies and then disagree on screen. Twelve notes, C4 up to B4 — every
+ * pitch class there is, and all of them inside the engine's clamp.
+ */
+function keyControl(audio, onChange) {
+  return gameTabs(
+    NOTE_NAMES.map((name, i) => [String(60 + i), name]),
+    String(audio.getKey()),
+    value => {
+      audio.setKey(Number(value));
+      // A surface that draws its notes from the engine has to redraw when the key
+      // moves, and it has to redraw *after* the engine has taken the new value, or
+      // it reads back the key it just replaced.
+      if (onChange) onChange(audio.getKey());
+    },
+    'Key'
+  );
+}
+
 const SCALES = {
   Major: [0, 2, 4, 5, 7, 9, 11],
   Pentatonic: [0, 2, 4, 7, 9],
@@ -46,6 +70,67 @@ const SCALES = {
   'Whole Tone': [0, 2, 4, 6, 8, 10],
   Chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 };
+/**
+ * The instruments, as recipes rather than as oscillator types.
+ *
+ * The lab used to offer four of them, and they were four values of one
+ * `osc.type`: the difference between a Marimba and a Bell was the difference
+ * between a triangle and a sine, which is a timbre nobody would name. A voice
+ * here is a set of partials with their own ratios and levels plus an envelope and
+ * a filter, which is what makes an organ sound like an organ rather than like a
+ * louder sine — and it is also what makes "more instruments" mean something other
+ * than a longer dropdown of waveforms.
+ *
+ * `ratio` multiplies the note being played, so a layer at 2 is the octave and a
+ * layer at 0.5 is the sub. `sustain` holds the note for its whole length instead
+ * of letting it decay, which is the difference between a string pad and a pluck.
+ */
+const INSTRUMENTS = {
+  Marimba: { layers: [{ type: 'triangle', ratio: 1, gain: 1 }, { type: 'sine', ratio: 4, gain: 0.22 }], attack: 0.006, decay: 0.32, filter: null },
+  Bell: { layers: [{ type: 'sine', ratio: 1, gain: 1 }, { type: 'sine', ratio: 2.76, gain: 0.34 }, { type: 'sine', ratio: 5.4, gain: 0.12 }], attack: 0.004, decay: 1.5, filter: null },
+  Synth: { layers: [{ type: 'sawtooth', ratio: 1, gain: 0.8 }, { type: 'sawtooth', ratio: 1.005, gain: 0.5 }], attack: 0.01, decay: 0.4, filter: { type: 'lowpass', freq: 2400, q: 6 } },
+  '8-Bit': { layers: [{ type: 'square', ratio: 1, gain: 0.55 }], attack: 0.002, decay: 0.22, filter: null },
+  Organ: { layers: [{ type: 'sine', ratio: 1, gain: 0.7 }, { type: 'sine', ratio: 2, gain: 0.4 }, { type: 'sine', ratio: 3, gain: 0.22 }], attack: 0.02, decay: 0.5, sustain: true, filter: null },
+  Flute: { layers: [{ type: 'sine', ratio: 1, gain: 0.9 }, { type: 'triangle', ratio: 2, gain: 0.14 }], attack: 0.06, decay: 0.4, sustain: true, filter: null },
+  Pluck: { layers: [{ type: 'sawtooth', ratio: 1, gain: 0.7 }], attack: 0.002, decay: 0.2, filter: { type: 'lowpass', freq: 3200, q: 3, sweepTo: 500 } },
+  Strings: { layers: [{ type: 'sawtooth', ratio: 1, gain: 0.42, detune: -8 }, { type: 'sawtooth', ratio: 1, gain: 0.42, detune: 8 }], attack: 0.14, decay: 0.9, sustain: true, filter: { type: 'lowpass', freq: 1800, q: 1 } },
+  Choir: { layers: [{ type: 'triangle', ratio: 1, gain: 0.5, detune: -12 }, { type: 'triangle', ratio: 1, gain: 0.5, detune: 12 }, { type: 'sine', ratio: 2, gain: 0.16 }], attack: 0.22, decay: 1.1, sustain: true, filter: null },
+  'Music Box': { layers: [{ type: 'sine', ratio: 1, gain: 0.9 }, { type: 'sine', ratio: 3, gain: 0.2 }], attack: 0.003, decay: 0.7, filter: null },
+  'Electric Piano': { layers: [{ type: 'sine', ratio: 1, gain: 0.85 }, { type: 'sine', ratio: 2, gain: 0.2 }, { type: 'triangle', ratio: 1, gain: 0.18 }], attack: 0.008, decay: 0.65, filter: null },
+  Bass: { layers: [{ type: 'sine', ratio: 0.5, gain: 1 }, { type: 'sawtooth', ratio: 0.5, gain: 0.22 }], attack: 0.008, decay: 0.36, filter: { type: 'lowpass', freq: 900, q: 2 } }
+};
+const INSTRUMENT_NAMES = Object.keys(INSTRUMENTS);
+
+/**
+ * The drums.
+ *
+ * `tune` is what makes a drum belong to the key: the tonic, the third or the
+ * fifth of whatever scale is selected, so the kit moves with the music instead of
+ * sitting in C while everything else leaves. A drum with no `tune` is made of
+ * noise and has no pitch to be out of — a hi-hat is not in C major or in F#
+ * Phrygian, it is bright — so those keep the filter they were built with, and the
+ * table says which is which rather than pretending to tune a cymbal.
+ *
+ * `bend` is octaves the pitch falls through while the drum sounds, which is what
+ * makes a kick a kick rather than a short note.
+ */
+const DRUMS = {
+  kick: { name: 'Kick', tune: 'tonic', octaves: -1, bend: -1, pitched: true, seconds: 0.22, gain: 1.4 },
+  bass: { name: '808 Bass', tune: 'tonic', octaves: -2, bend: null, pitched: true, wave: 'sawtooth', seconds: 0.34, gain: 0.7 },
+  tomLow: { name: 'Tom Low', tune: 'tonic', octaves: -1, bend: -0.35, pitched: true, seconds: 0.26, gain: 0.9 },
+  tomMid: { name: 'Tom Mid', tune: 'third', octaves: -1, bend: -0.35, pitched: true, seconds: 0.24, gain: 0.9 },
+  tomHigh: { name: 'Tom High', tune: 'fifth', octaves: -1, bend: -0.35, pitched: true, seconds: 0.22, gain: 0.9 },
+  cowbell: { name: 'Cowbell', tune: 'tonic', octaves: 1, withFifth: true, pitched: true, wave: 'square', seconds: 0.28, gain: 0.5 },
+  snare: { name: 'Snare', tune: 'fifth', octaves: -1, bend: -1, pitched: true, seconds: 0.16, gain: 0.5, noise: { filter: 'bandpass', freq: 1200, q: 1.1, gain: 0.8, seconds: 0.11 } },
+  hihat: { name: 'Closed Hat', pitched: false, noise: { filter: 'highpass', freq: 6800, q: 0.8, gain: 0.45, seconds: 0.11 } },
+  openhat: { name: 'Open Hat', pitched: false, noise: { filter: 'highpass', freq: 6800, q: 0.8, gain: 0.8, seconds: 0.24 } },
+  clap: { name: 'Clap', pitched: false, noise: { filter: 'bandpass', freq: 1800, q: 1.4, gain: 0.8, seconds: 0.15 } },
+  rim: { name: 'Rim', pitched: false, noise: { filter: 'bandpass', freq: 2600, q: 3, gain: 0.6, seconds: 0.05 } },
+  shaker: { name: 'Shaker', pitched: false, noise: { filter: 'highpass', freq: 5200, q: 0.7, gain: 0.4, seconds: 0.07 } },
+  crash: { name: 'Crash', pitched: false, noise: { filter: 'highpass', freq: 4200, q: 0.6, gain: 0.85, seconds: 0.6 } }
+};
+const DRUM_NAMES = Object.keys(DRUMS);
+
 const LAB_COLORS = ['#e78167', '#f09a50', '#ffe17d', '#9ee09e', '#82bbb6', '#88b5d8', '#b89ad9', '#f2a2b4'];
 
 function midiToFreq(midi) {
@@ -62,28 +147,52 @@ function createAudioEngine() {
   let ctx = null;
   let bus = null;
   let analyser = null;
-  /**
-   * One pitch for every drum, as a multiplier on the frequencies each voice is
-   * built from.
-   *
-   * It lives on the engine rather than as an argument at each call site because
-   * the lab has ten of those across four modes and the 808 Beat Maker has three
-   * more. A pitch that had to be handed in every time would be a pitch that some
-   * mode eventually forgot to hand, and one drum out of six would stay where it
-   * was while the other five moved — which is the kind of wrong nobody hears
-   * until they have heard the right thing.
-   *
-   * Clamped to three octaves either way, because an unclamped multiplier can ask
-   * `exponentialRampToValueAtTime` for zero and that throws rather than goes
-   * quiet.
+  /*
+   * The key and scale every pitched voice is measured against.
+
+   * This is what replaced the drum pitch slider. That slider moved all six drums
+   * up and down by a multiplier, which is a real control and an honest one, but it
+   * left the drums sitting wherever they were built — around C — while the melody
+   * rows were free to be played in any scale the lab offered. Change the scale to
+   * F# Phrygian and the tune moved and the drums did not, so the kit was the one
+   * thing in the room out of tune, and the fix on offer was to nudge it by
+   * semitones until it sounded less wrong.
+
+   * Now the key is a fact about the engine and the drums are tuned from it, so
+   * there is nothing to nudge: a kick is the tonic, a tom is the third, the snare's
+   * body is the fifth, in whatever scale is selected. The control that is left is
+   * the one that was always missing, which is the key itself.
    */
-  let drumPitch = 1;
-  const setDrumPitch = v => {
-    const next = Number(v);
-    drumPitch = Number.isFinite(next) && next > 0 ? Math.min(8, Math.max(0.125, next)) : 1;
-    return drumPitch;
+  let key = DEFAULT_KEY;
+  let scaleName = 'Major';
+  const setKey = next => {
+    const midi = Math.round(Number(next));
+    key = Number.isFinite(midi) ? Math.min(84, Math.max(36, midi)) : DEFAULT_KEY;
+    return key;
   };
-  const getDrumPitch = () => drumPitch;
+  const getKey = () => key;
+  const setScale = next => {
+    scaleName = SCALES[next] ? next : 'Major';
+    return scaleName;
+  };
+  const getScale = () => scaleName;
+  const intervals = () => SCALES[scaleName] || SCALES.Major;
+  /**
+   * The MIDI note a drum voice is tuned to, from the key and the scale.
+   *
+   * Tonic, third and fifth rather than "scale degree 4", because a degree index
+   * means a different interval in every scale: the fifth of a pentatonic is not at
+   * index 4, and a drum tuned to an index would be in tune in one scale and out in
+   * the next, which is the exact complaint this replaced.
+   */
+  const drumNote = spec => {
+    const steps = intervals();
+    const interval = spec.tune === 'third' ? scaleDegree(steps, 2)
+      : spec.tune === 'fifth' ? scaleFifth(steps)
+        : 0;
+    return key + 12 * (spec.octaves || 0) + interval;
+  };
+
   const ensure = () => {
     if (!ctx && typeof window !== 'undefined') {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -136,46 +245,109 @@ function createAudioEngine() {
     osc.start(t);
     osc.stop(t + duration + 0.03);
   };
+  /**
+   * Plays one note on one of the instruments.
+   *
+   * Every layer of the recipe gets its own oscillator, its own gain and the same
+   * envelope, and they all meet at the bus. That is also what makes the lab
+   * polyphonic in the way it was not: nothing here waits for a previous note to
+   * stop, so as many notes and as many instruments as a grid can hold sound at the
+   * same time, each on its own voice rather than sharing one.
+   */
+  const playVoice = (name, freq, { when = 0, duration = 0.28, gain = 0.22 } = {}) => {
+    const c = ensure();
+    if (!c) return;
+    const dest = out();
+    if (!dest) return;
+    const spec = INSTRUMENTS[name] || INSTRUMENTS.Marimba;
+    const t = c.currentTime + when;
+    const held = spec.sustain ? Math.max(duration, 0.05) : Math.min(duration, spec.decay);
+    for (const layer of spec.layers) {
+      const osc = c.createOscillator();
+      osc.type = layer.type;
+      osc.frequency.setValueAtTime(Math.max(20, freq * layer.ratio), t);
+      if (layer.detune && osc.detune) osc.detune.setValueAtTime(layer.detune, t);
+      const env = c.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(gain * layer.gain, t + spec.attack);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + held + spec.attack);
+      let tail = env;
+      if (spec.filter) {
+        const filt = c.createBiquadFilter();
+        filt.type = spec.filter.type;
+        filt.frequency.setValueAtTime(spec.filter.freq, t);
+        if (spec.filter.sweepTo) filt.frequency.exponentialRampToValueAtTime(spec.filter.sweepTo, t + held);
+        if (filt.Q) filt.Q.setValueAtTime(spec.filter.q || 1, t);
+        env.connect(filt);
+        tail = filt;
+      }
+      osc.connect(env);
+      tail.connect(dest);
+      osc.start(t);
+      osc.stop(t + held + spec.attack + 0.05);
+    }
+  };
+
+  /**
+   * Plays one drum.
+   *
+   * A pitched voice is an oscillator tuned to the key; a noise voice is a buffer of
+   * noise through a filter, and the two are not mutually exclusive — a snare is
+   * both, which is why it has a body you can hear as a note and a rattle you
+   * cannot.
+   */
   const playDrum = (kind, when = 0, vol = 0.35) => {
     const c = ensure();
     if (!c) return;
     const dest = out();
     if (!dest) return;
+    const spec = DRUMS[kind];
+    if (!spec) return;
     const t = c.currentTime + when;
-    if (kind === 'kick') {
+    const seconds = spec.seconds || (spec.noise ? spec.noise.seconds : 0.2);
+
+    if (spec.pitched) {
+      const note = drumNote(spec);
       const osc = c.createOscillator();
       const g = c.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(145 * drumPitch, t);
-      osc.frequency.exponentialRampToValueAtTime(38 * drumPitch, t + 0.14);
-      g.gain.setValueAtTime(vol * 1.4, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.type = spec.wave || 'sine';
+      osc.frequency.setValueAtTime(Math.max(20, midiToFreq(note)), t);
+      if (spec.bend) {
+        // A fall through part of an octave or all of one, which is the sound of a
+        // drum head rather than of a note being played.
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, midiToFreq(note + 12 * spec.bend)), t + seconds * 0.64);
+      }
+      g.gain.setValueAtTime(vol * (spec.gain || 1), t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + seconds);
       osc.connect(g); g.connect(dest);
-      osc.start(t); osc.stop(t + 0.24);
-      return;
+      osc.start(t); osc.stop(t + seconds + 0.02);
+      if (spec.withFifth) {
+        // Two squares, a tonic and a fifth apart: that pair is the whole cowbell,
+        // and the fifth comes from the scale for the same reason the tonic does.
+        playTone(midiToFreq(key + 12 * (spec.octaves || 0) + scaleFifth(intervals())),
+          { type: 'square', duration: seconds, gain: vol * 0.4, when });
+      }
     }
-    if (kind === 'bass') {
-      playTone(65.4 * drumPitch, { type: 'sawtooth', duration: 0.2, gain: vol * 0.7, when });
-      return;
-    }
-    const len = Math.floor(c.sampleRate * (kind === 'openhat' ? 0.24 : kind === 'clap' ? 0.15 : 0.11));
-    const buf = c.createBuffer(1, len, c.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    const src = c.createBufferSource();
-    src.buffer = buf;
-    const filt = c.createBiquadFilter();
-    filt.type = (kind === 'hihat' || kind === 'openhat') ? 'highpass' : 'bandpass';
-    // A noise drum has no oscillator to retune; its pitch is the filter, so the
-    // filter is what the multiplier moves.
-    filt.frequency.value = (kind === 'hihat' || kind === 'openhat' ? 6800 : kind === 'clap' ? 1800 : 1200) * drumPitch;
-    const g = c.createGain();
-    g.gain.setValueAtTime(vol * (kind === 'hihat' ? 0.45 : 0.8), t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + len / c.sampleRate);
-    src.connect(filt); filt.connect(g); g.connect(dest);
-    src.start(t);
-    if (kind === 'snare') {
-      playTone(185 * drumPitch, { type: 'triangle', duration: 0.09, gain: vol * 0.45, when, slideTo: 90 * drumPitch });
+
+    if (spec.noise) {
+      const len = Math.floor(c.sampleRate * spec.noise.seconds);
+      const buf = c.createBuffer(1, len, c.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      const filt = c.createBiquadFilter();
+      filt.type = spec.noise.filter;
+      // Left where it was built on purpose: a noise drum has no note to be out of,
+      // and moving a hi-hat's highpass with the key would change how bright it is
+      // without changing what key it is in, because it is not in one.
+      filt.frequency.value = spec.noise.freq;
+      if (filt.Q) filt.Q.value = spec.noise.q || 1;
+      const g = c.createGain();
+      g.gain.setValueAtTime(vol * spec.noise.gain, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + spec.noise.seconds);
+      src.connect(filt); filt.connect(g); g.connect(dest);
+      src.start(t);
     }
   };
   const close = () => {
@@ -184,7 +356,10 @@ function createAudioEngine() {
     bus = null;
     analyser = null;
   };
-  return { ensure, playTone, playDrum, close, getAnalyser, setDrumPitch, getDrumPitch };
+  return {
+    ensure, playTone, playVoice, playDrum, close, getAnalyser,
+    setKey, getKey, setScale, getScale, drumNote
+  };
 }
 
 function encodeWavFromSamples(samples, sampleRate = 44100) {
@@ -227,7 +402,7 @@ function mountWaffleMusicLab(root) {
    * values it carried. `pattern: null` means "compose one on the way in".
    */
   const bench = {
-    scale: 'Major', inst: 'triangle', bpm: 104, density: 5,
+    scale: 'Major', inst: INSTRUMENT_NAMES[0], key: DEFAULT_KEY, bpm: 104, density: 5,
     swing: 0, humanise: 0, seed: 20260, bass: true, pattern: null
   };
 
@@ -252,22 +427,50 @@ function mountWaffleMusicLab(root) {
     let rows = 14;
     let bpm = 120;
     let scaleName = 'Major';
-    let inst = 'triangle';
+    let inst = INSTRUMENT_NAMES[0];
     let playing = false;
     let step = 0;
     const grid = Array.from({ length: rows }, () => Array(cols).fill(false));
-    const drums = Array.from({ length: 2 }, () => Array(cols).fill(false));
+    // Four drum rows rather than the two this grid had: a kick and a snare is a
+    // beat, and a hat and a tom are what make it a part. They are ids into the
+    // engine's kit, so adding one here adds it everywhere it can be drawn.
+    const drumRows = ['kick', 'snare', 'hihat', 'tomMid'];
+    const drums = Array.from({ length: drumRows.length }, () => Array(cols).fill(false));
+
+    /*
+      One instrument per row, and they start spread across the list.
+
+      This is the "several instruments at once" the lab did not have: there was one
+      `inst` for the whole grid, so every note in the song was the same voice and
+      the instrument tabs were a global switch. Now a row keeps its own, the song
+      opens with the rows already on different voices, and the tabs set all of them
+      at once for when one voice is what you want. A chord across three rows is
+      then three instruments playing together rather than one instrument playing
+      three notes, and nothing has to wait for a previous note to finish, because
+      every note gets its own oscillators.
+    */
+    let rowInst = Array.from({ length: rows }, (_, r) => INSTRUMENT_NAMES[r % INSTRUMENT_NAMES.length]);
+    const setRowInstruments = name => {
+      rowInst = rowInst.map(() => name);
+      inst = name;
+      paintRowInstruments();
+    };
+
     // Cute starter melody
     [0, 2, 4, 7, 9, 11, 12, 14].forEach((c, i) => { grid[rows - 1 - (i % 7)][c] = true; });
     [0, 4, 8, 12].forEach(c => { drums[0][c] = true; });
     [2, 6, 10, 14].forEach(c => { drums[1][c] = true; });
+    for (let c = 2; c < cols; c += 2) drums[2][c] = true;
 
     const getRowMidi = r => {
-      const intervals = SCALES[scaleName] || SCALES.Major;
+      const scaleIntervals = SCALES[scaleName] || SCALES.Major;
       const idx = rows - 1 - r;
-      const oct = Math.floor(idx / intervals.length);
-      const deg = intervals[idx % intervals.length];
-      return 60 + oct * 12 + deg;
+      const oct = Math.floor(idx / scaleIntervals.length);
+      const deg = scaleIntervals[idx % scaleIntervals.length];
+      // From the engine's key, not from a 60 written in here. A melody hardcoded to
+      // C while the drums are tuned to whatever key is selected is the same bug in
+      // the other direction, and the fix has to move both.
+      return audio.getKey() + oct * 12 + deg;
     };
 
     const gridWrap = gEl('div', { style: { overflowX: 'auto', padding: '10px', borderRadius: '16px', background: '#fff9ec', border: '3px solid #4f2f23' } });
@@ -276,6 +479,7 @@ function mountWaffleMusicLab(root) {
     // the rebuild and cannot desynchronise a cell from the value it draws.
     let cells = [];
     let drumCells = [];
+    let instCells = [];
 
     const paintNoteCell = (r, c) => {
       const btn = cells[r]?.[c];
@@ -292,14 +496,27 @@ function mountWaffleMusicLab(root) {
       if (!btn) return;
       const on = drums[d][c];
       const activeCol = playing && c === step;
-      btn.style.background = on ? (d === 0 ? '#e78167' : '#82bbb6') : (c % 4 === 0 ? '#f6ebd5' : '#fffdf8');
+      btn.style.background = on ? LAB_COLORS[(d + 1) % LAB_COLORS.length] : (c % 4 === 0 ? '#f6ebd5' : '#fffdf8');
       btn.style.boxShadow = activeCol ? '0 0 0 2px #4f2f23' : 'none';
+    };
+
+    /** The instrument chip at the head of a row, which is also the button that changes it. */
+    const paintRowInstrument = r => {
+      const btn = instCells[r];
+      if (!btn) return;
+      btn.textContent = rowInst[r];
+      btn.setAttribute('aria-label', `Row ${r + 1} plays ${rowInst[r]}. Change instrument`);
+      btn.style.background = LAB_COLORS[(rows - 1 - r) % LAB_COLORS.length];
+    };
+
+    const paintRowInstruments = () => {
+      for (let r = 0; r < rowInst.length; r++) paintRowInstrument(r);
     };
 
     const paintColumn = c => {
       if (c < 0 || c >= cols) return;
       for (let r = 0; r < rows; r++) paintNoteCell(r, c);
-      for (let d = 0; d < 2; d++) paintDrumCell(d, c);
+      for (let d = 0; d < drumRows.length; d++) paintDrumCell(d, c);
     };
 
     const paintGrid = () => {
@@ -309,14 +526,34 @@ function mountWaffleMusicLab(root) {
     const buildGrid = () => {
       cells = [];
       drumCells = [];
+      instCells = [];
       // A floor that moves with the grid. At 128 columns a fixed 480px would
       // squeeze every cell below the width a finger can hit, and the wrapper
       // already scrolls sideways, so the grid is allowed to be as wide as it
       // needs to be.
-      const minWidth = `${Math.max(480, cols * 30)}px`;
-      const table = gEl('div', { style: { display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(26px, 1fr))`, gap: '4px', minWidth } });
+      const minWidth = `${Math.max(560, cols * 30)}px`;
+      // A gutter column of instrument chips ahead of the notes. It is inside the
+      // same grid rather than beside it, so the chips stay lined up with their rows
+      // at every size and scroll with them instead of floating over the wrong notes.
+      const table = gEl('div', { style: { display: 'grid', gridTemplateColumns: `92px repeat(${cols}, minmax(26px, 1fr))`, gap: '4px', minWidth } });
       for (let r = 0; r < rows; r++) {
         cells[r] = [];
+        const chip = gEl('button', {
+          type: 'button',
+          class: 'gbtn',
+          style: { padding: '0 4px', height: '24px', minHeight: '24px', borderRadius: '6px', border: '2px solid #4f2f23', fontSize: '10px', fontWeight: '800', overflow: 'hidden', whiteSpace: 'nowrap' },
+          onClick: () => {
+            // Cycling rather than a menu: one tap moves a row to the next voice, and
+            // the row you are looking at is the one that changes. A dropdown per row
+            // would be fourteen dropdowns in a strip of fourteen rows.
+            const at = INSTRUMENT_NAMES.indexOf(rowInst[r]);
+            rowInst[r] = INSTRUMENT_NAMES[(at + 1) % INSTRUMENT_NAMES.length];
+            paintRowInstrument(r);
+            audio.playVoice(rowInst[r], midiToFreq(getRowMidi(r)), { duration: 0.3, gain: 0.2 });
+          }
+        });
+        instCells[r] = chip;
+        table.append(chip);
         for (let c = 0; c < cols; c++) {
           const b = gEl('button', {
             type: 'button',
@@ -325,7 +562,7 @@ function mountWaffleMusicLab(root) {
             style: { padding: '0', height: '24px', minHeight: '24px', borderRadius: '6px', border: '2px solid #d5bfa3' },
             onClick: () => {
               grid[r][c] = !grid[r][c];
-              if (grid[r][c]) audio.playTone(midiToFreq(getRowMidi(r)), { type: inst, duration: 0.25 });
+              if (grid[r][c]) audio.playVoice(rowInst[r], midiToFreq(getRowMidi(r)), { duration: 0.25 });
               // One cell, not the grid. A click used to repaint every button in
               // the tool, which nobody could feel at 14 × 16 and everybody could
               // at 40 × 128.
@@ -336,37 +573,45 @@ function mountWaffleMusicLab(root) {
           table.append(b);
         }
       }
-      const drumBar = gEl('div', { style: { display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(26px, 1fr))`, gap: '4px', marginTop: '8px', paddingTop: '8px', borderTop: '2.5px dashed #d5bfa3', minWidth } });
-      for (let d = 0; d < 2; d++) {
+      const drumBar = gEl('div', { style: { display: 'grid', gridTemplateColumns: `92px repeat(${cols}, minmax(26px, 1fr))`, gap: '4px', marginTop: '8px', paddingTop: '8px', borderTop: '2.5px dashed #d5bfa3', minWidth } });
+      drumRows.forEach((id, d) => {
         drumCells[d] = [];
+        // Each row is named after the drum in it, and the name comes from the kit
+        // rather than being typed twice, so a row cannot say Kick and play Snare.
+        drumBar.append(gEl('span', {
+          text: DRUMS[id].name,
+          style: { fontSize: '10px', fontWeight: '800', alignSelf: 'center', whiteSpace: 'nowrap' }
+        }));
         for (let c = 0; c < cols; c++) {
           const b = gEl('button', {
             type: 'button',
             class: 'gbtn',
-            'aria-label': `Drum ${d === 0 ? 'Kick' : 'Snare'} step ${c + 1}`,
-            style: { padding: '0', height: '22px', minHeight: '22px', borderRadius: d === 0 ? '999px' : '5px', border: '2px solid #c9b091' },
+            'aria-label': `${DRUMS[id].name} step ${c + 1}`,
+            style: { padding: '0', height: '22px', minHeight: '22px', borderRadius: id === 'kick' ? '999px' : '5px', border: '2px solid #c9b091' },
             onClick: () => {
               drums[d][c] = !drums[d][c];
-              if (drums[d][c]) audio.playDrum(d === 0 ? 'kick' : 'snare');
+              if (drums[d][c]) audio.playDrum(id);
               paintDrumCell(d, c);
             }
           });
           drumCells[d][c] = b;
           drumBar.append(b);
         }
-      }
+      });
       gridWrap.replaceChildren(table, drumBar);
       paintGrid();
+      paintRowInstruments();
     };
 
     buildGrid();
 
     const tick = () => {
       for (let r = 0; r < rows; r++) {
-        if (grid[r][step]) audio.playTone(midiToFreq(getRowMidi(r)), { type: inst, duration: (60 / bpm) * 0.65, gain: 0.16 });
+        // Each row on its own voice, so a step with three notes in it is three
+        // instruments sounding together rather than one instrument retriggered.
+        if (grid[r][step]) audio.playVoice(rowInst[r], midiToFreq(getRowMidi(r)), { duration: (60 / bpm) * 0.65, gain: 0.16 });
       }
-      if (drums[0][step]) audio.playDrum('kick');
-      if (drums[1][step]) audio.playDrum('snare');
+      drumRows.forEach((id, d) => { if (drums[d][step]) audio.playDrum(id); });
       // The column being played and the one just left, not the whole grid. A full
       // repaint is rows × cols style writes every half-beat, which is invisible at
       // 14 × 16 and is the reason a big grid would stutter — and a big grid is a
@@ -390,8 +635,14 @@ function mountWaffleMusicLab(root) {
       }
     });
 
-    const scaleTabs = gameTabs(['Major', 'Pentatonic', 'Minor', 'Blues', 'Chromatic'], scaleName, v => { scaleName = v; }, 'Scale');
-    const instTabs = gameTabs([['triangle', 'Marimba'], ['sine', 'Bell'], ['sawtooth', 'Synth'], ['square', '8-Bit']], inst, v => { inst = v; }, 'Instrument');
+    // The scale is handed to the engine as well as kept here, because the drums
+    // are tuned from it: a fifth in a pentatonic is not the note a scale index
+    // would have given, and the kit has to be in the scale the melody is in.
+    const scaleTabs = gameTabs(['Major', 'Pentatonic', 'Minor', 'Blues', 'Chromatic'], scaleName, v => {
+      scaleName = v;
+      audio.setScale(v);
+    }, 'Scale');
+    const instTabs = gameTabs(INSTRUMENT_NAMES.map(name => [name, name]), inst, v => { inst = v; setRowInstruments(v); }, 'Instrument');
     const bpmSlider = gameSlider({
       label: 'Tempo', min: 60, max: 180, step: 5, value: bpm, unit: ' BPM',
       onChange: v => {
@@ -400,16 +651,24 @@ function mountWaffleMusicLab(root) {
       }
     });
 
-    // The drum rows are the two under the melody, and their pitch belongs to the
-    // engine, so what is set here carries into Kandinsky and the Rhythm toy as
-    // well. Three modes in this lab have drums in them and one value decides all
-    // of them, which is either convenient or surprising depending on whether the
-    // control is on screen — so it is on screen in every mode that has drums.
-    const drumPitchCtl = drumPitchControl(audio);
+    /*
+      The key belongs to the engine, not to this mode, so what is set here carries
+      into Kandinsky and the Rhythm toy as well. Three modes in this lab have drums
+      in them and one key decides all of them, which is either convenient or
+      surprising depending on whether the control is on screen — so it is on screen
+      in every mode that has drums. This is the control that replaced drum pitch,
+      and it is the other way round: rather than nudging the kit until it sits less
+      badly against the tune, the kit is tuned from the same key the tune is in.
+    */
+    const keyCtl = keyControl(audio);
+    audio.setScale(scaleName);
 
     const exportWavBtn = gameBtn('⬇ Export WAV', '', () => {
       const sr = 22050;
-      const dp = audio.getDrumPitch();
+      // The export synthesises its own drums rather than recording the engine's,
+      // so it has to ask the engine what they are: the same key and scale the grid
+      // is playing in, or the file it writes would be in a different key from the
+      // song on screen.
       const stepSec = 60 / bpm / 2;
       const total = Math.floor(cols * stepSec * sr);
       const out = new Float32Array(total);
@@ -424,29 +683,48 @@ function mountWaffleMusicLab(root) {
             out[start + i] += Math.sin(2 * Math.PI * freq * (i / sr)) * 0.16 * env;
           }
         }
-        if (drums[0][c]) {
-          for (let i = 0; i < Math.floor(0.14 * sr) && start + i < total; i++) {
-            const t = i / sr;
-            out[start + i] += Math.sin(2 * Math.PI * (120 * dp * Math.exp(-t * 16) + 35 * dp) * t) * 0.32 * Math.exp(-t * 12);
+        drumRows.forEach((id, d) => {
+          if (!drums[d][c]) return;
+          const spec = DRUMS[id];
+          if (spec.pitched) {
+            const note = audio.drumNote(spec);
+            const from = midiToFreq(note);
+            const to = spec.bend ? midiToFreq(note + 12 * spec.bend) : from;
+            let phase = 0;
+            for (let i = 0; i < Math.floor(spec.seconds * sr) && start + i < total; i++) {
+              const t = i / sr;
+              const progress = spec.bend ? Math.min(1, t / (spec.seconds * 0.64)) : 0;
+              phase += 2 * Math.PI * (from * Math.pow(to / from, progress)) / sr;
+              out[start + i] += Math.sin(phase) * 0.2 * (spec.gain || 1) * Math.exp(-t * (spec.bend ? 12 : 9));
+            }
           }
-        }
-        if (drums[1][c]) {
-          for (let i = 0; i < Math.floor(0.08 * sr) && start + i < total; i++) {
-            out[start + i] += (Math.random() * 2 - 1) * 0.15 * Math.exp(-(i / sr) * 35);
+          if (spec.noise || !spec.pitched) {
+            const seconds = spec.noise ? spec.noise.seconds : 0.1;
+            const level = spec.noise ? spec.noise.gain : 0.35;
+            // White noise through no filter: the file is a sketch of the kit, and
+            // the honest thing about it is that the hats are brighter on screen.
+            for (let i = 0; i < Math.floor(seconds * sr) && start + i < total; i++) {
+              out[start + i] += (Math.random() * 2 - 1) * level * 0.22 * Math.exp(-(i / sr) * 28);
+            }
           }
-        }
+        });
       }
       triggerFileDownload(encodeWavFromSamples(out, sr), 'waffle-song-maker.wav', 'audio/wav');
     });
 
     const randomBtn = gameBtn('🎲 Randomize', '', () => {
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) grid[r][c] = Math.random() < 0.11;
-      for (let c = 0; c < cols; c++) { drums[0][c] = c % 4 === 0 || Math.random() < 0.18; drums[1][c] = c % 4 === 2; }
+      for (let c = 0; c < cols; c++) {
+        drums[0][c] = c % 4 === 0 || Math.random() < 0.18;   // kick on the beats
+        drums[1][c] = c % 4 === 2;                            // snare on the backbeats
+        drums[2][c] = c % 2 === 0;                            // hat on the eighths
+        drums[3][c] = Math.random() < 0.1;                    // and a tom where it lands
+      }
       paintGrid();
     });
     const clearBtn = gameBtn('Clear', '', () => {
       for (let r = 0; r < rows; r++) grid[r].fill(false);
-      drums[0].fill(false); drums[1].fill(false);
+      for (const d of drums) d.fill(false);
       paintGrid();
     });
 
@@ -459,6 +737,10 @@ function mountWaffleMusicLab(root) {
     // which is the kind of growth that quietly rewrites the tune you made.
     const addRowBtn = gameBtn('+ Row', '', () => {
       grid.unshift(Array(cols).fill(false));
+      // Prepended with the row, so the instruments already assigned stay on the
+      // rows they were chosen for. A new row takes the instrument the tabs are on,
+      // which is the one somebody adding a row has usually just picked.
+      rowInst.unshift(inst);
       rows += 1;
       buildGrid();
       sizeStat.set(`${rows} rows × ${cols} steps`);
@@ -481,7 +763,7 @@ function mountWaffleMusicLab(root) {
       gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '8px', marginTop: '8px', alignItems: 'center' } }, addRowBtn, addBarBtn, sizeStat.el),
       gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '10px', marginTop: '8px' } }, scaleTabs.el, instTabs.el),
       bpmSlider.el,
-      drumPitchCtl.el,
+      keyCtl.el,
       gridWrap
     );
   };
@@ -649,25 +931,39 @@ function mountWaffleMusicLab(root) {
       stepFn();
       timer = setInterval(stepFn, 220);
     });
-    const drumPitchCtl = drumPitchControl(audio);
-    stage.replaceChildren(playBtn, drumPitchCtl.el, wrap);
+    const keyCtl = keyControl(audio);
+    stage.replaceChildren(playBtn, keyCtl.el, wrap);
   };
 
   // --- Mode 4: Chords & Arpeggio ---
   const renderChords = () => {
     stopLoops();
-    let root = 60;
     let qual = 'Major';
     const formulas = { Major: [0, 4, 7], Minor: [0, 3, 7], '7th': [0, 4, 7, 10], Maj7: [0, 4, 7, 11], Sus4: [0, 5, 7], Dim: [0, 3, 6] };
-    const info = statBox('Active Chord', 'C Major (C - E - G)');
+    /*
+      The root is the lab's key, asked for each time rather than kept here.
+
+      It used to be a `let root = 60` of its own, with a tab strip beside it
+      labelled "Root Note" — so a lab set to A would open this mode in C, and the
+      two controls would both look authoritative while disagreeing. Asking the
+      engine means the chord is built on whatever key the rest of the lab is in,
+      and the label below is right before anything is played rather than right
+      only after the first strum.
+    */
+    const describe = () => {
+      const root = audio.getKey();
+      const notes = (formulas[qual] || [0, 4, 7]).map(iv => root + iv);
+      return { notes, text: `${NOTE_NAMES[root % 12]} ${qual} (${notes.map(midiToName).join(' - ')})` };
+    };
+    const info = statBox('Active Chord', describe().text);
 
     const playChord = (arp = false) => {
-      const notes = (formulas[qual] || [0, 4, 7]).map(iv => root + iv);
-      info.set(`${NOTE_NAMES[root % 12]} ${qual} (${notes.map(midiToName).join(' - ')})`);
+      const { notes, text } = describe();
+      info.set(text);
       notes.forEach((m, i) => audio.playTone(midiToFreq(m), { type: 'triangle', duration: 0.7, when: arp ? i * 0.11 : 0, gain: 0.18 }));
     };
 
-    const rootTabs = gameTabs(NOTE_NAMES.map((n, i) => [String(60 + i), n]), String(root), v => { root = Number(v); playChord(false); }, 'Root Note');
+    const rootTabs = keyControl(audio, () => playChord(false));
     const qualTabs = gameTabs(Object.keys(formulas), qual, v => { qual = v; playChord(false); }, 'Chord Quality');
     stage.replaceChildren(
       rootTabs.el,
@@ -686,7 +982,12 @@ function mountWaffleMusicLab(root) {
     const canvas = gEl('canvas', { width: 600, height: 220, style: { width: '100%', maxHeight: '220px', borderRadius: '14px', border: '3px solid #4f2f23', background: '#241814' } });
     const ctx = canvas.getContext('2d');
     const bars = Array.from({ length: 16 }, (_, i) => (i === 0 ? 1 : 0.45 / (i + 1)));
-    let baseFreq = 220;
+    // One octave under the lab's key, rounded onto the slider's 5 Hz step and kept
+    // inside its range. It used to be a hardcoded 220 — A3 — which is a note the
+    // rest of the lab has no opinion about, so the mode opened in a different key
+    // from the one the tabs above it were showing. The slider still owns the value
+    // from here; this is only where it starts.
+    let baseFreq = Math.min(660, Math.max(110, Math.round(midiToFreq(audio.getKey() - 12) / 5) * 5));
 
     const drawBars = () => {
       ctx.fillStyle = '#241814';
@@ -743,6 +1044,11 @@ function mountWaffleMusicLab(root) {
     const rows = 14;
     let scaleName = bench.scale;
     let inst = bench.inst;
+    // Applied on the way in, so loading a code that carries a key actually plays in
+    // it: a rebuilt panel showing the new key while the engine kept the old one
+    // would be the same lie in a new place.
+    audio.setKey(bench.key);
+    audio.setScale(bench.scale);
     let bpm = bench.bpm;
     let density = bench.density;
     let swing = bench.swing;
@@ -754,11 +1060,13 @@ function mountWaffleMusicLab(root) {
     let lastRow = Math.floor(rows / 2);
 
     const getRowMidi = r => {
-      const intervals = SCALES[scaleName] || SCALES.Major;
+      const scaleIntervals = SCALES[scaleName] || SCALES.Major;
       const idx = rows - 1 - r;
-      const oct = Math.floor(idx / intervals.length);
-      const deg = intervals[idx % intervals.length];
-      return 60 + oct * 12 + deg;
+      const oct = Math.floor(idx / scaleIntervals.length);
+      const deg = scaleIntervals[idx % scaleIntervals.length];
+      // The engine's key, so the bench moves with the rest of the lab rather than
+      // staying in C while everything else leaves.
+      return audio.getKey() + oct * 12 + deg;
     };
 
     /**
@@ -926,11 +1234,13 @@ function mountWaffleMusicLab(root) {
       }
       const row = pattern[step];
       if (row !== null) {
-        audio.playTone(midiToFreq(getRowMidi(row)), { type: inst, duration: eighth * 0.95, gain: 0.17 * vel, when });
+        audio.playVoice(inst, midiToFreq(getRowMidi(row)), { duration: eighth * 0.95, gain: 0.17 * vel, when });
       }
       if (bassOn && (step === 0 || step === 8)) {
-        // Two octaves under the tonic, on the two steps a 16-bar phrase turns on.
-        audio.playTone(midiToFreq(getRowMidi(rows - 1) - 24), { type: 'sine', duration: eighth * 1.7, gain: 0.19, when });
+        // On the two steps a 16-bar phrase turns on, an octave under the tonic —
+        // and the Bass voice halves the note it is given, which puts it two
+        // octaves down where this bass has always been.
+        audio.playVoice('Bass', midiToFreq(getRowMidi(rows - 1) - 12), { duration: eighth * 1.7, gain: 0.19, when });
       }
       paint();
       step = (step + 1) % steps;
@@ -968,8 +1278,12 @@ function mountWaffleMusicLab(root) {
 
     /** The whole bench as one short line, so a tune travels without a file. The
      *  melody is not in it — the seed is, and the seed regenerates it exactly. */
+    // The key rides along as a tenth part. Codes written before there was a key
+    // have nine, and both lengths load, so a tune somebody saved last month still
+    // comes back — in C, which is where it was written.
     const benchCode = () => ['WL1', scaleName, inst, String(bpm), String(density),
-      String(swing), String(humanise), String(seed), bassOn ? '1' : '0'].join('.');
+      String(swing), String(humanise), String(seed), bassOn ? '1' : '0',
+      String(audio.getKey() - 60)].join('.');
     const copyBtn = gameBtn('⧉ Copy bench code', '', async () => {
       const code = benchCode();
       try {
@@ -991,15 +1305,21 @@ function mountWaffleMusicLab(root) {
     const loadBtn = gameBtn('Load code', '', () => {
       const parts = String(codeInput.value || '').trim().split('.');
       const bad = () => { readout.textContent = 'That is not a bench code. One looks like ' + benchCode(); };
-      if (parts.length !== 9 || parts[0] !== 'WL1' || !(parts[1] in SCALES)) return bad();
+      if ((parts.length !== 9 && parts.length !== 10) || parts[0] !== 'WL1' || !(parts[1] in SCALES)) return bad();
       bench.scale = parts[1];
-      bench.inst = parts[2];
+      // Older codes carried an oscillator type where a voice name now goes. Rather
+      // than refusing a code that is otherwise fine, one of those falls back to the
+      // first instrument, and says nothing misleading about it.
+      bench.inst = INSTRUMENTS[parts[2]] ? parts[2] : INSTRUMENT_NAMES[0];
       bench.bpm = clampInt(parts[3], 40, 240, bpm);
       bench.density = clampInt(parts[4], 1, 10, density);
       bench.swing = clampInt(parts[5], 0, 60, swing);
       bench.humanise = clampInt(parts[6], 0, 40, humanise);
       bench.seed = clampInt(parts[7], 0, 2147483647, seed);
       bench.bass = parts[8] === '1';
+      // Nine parts means the code predates the key, and a code that does not say is
+      // read as the key it was written in rather than the one on screen.
+      bench.key = parts.length === 10 ? 60 + clampInt(parts[9], 0, 11, 0) : DEFAULT_KEY;
       bench.pattern = null;
       // Rebuild rather than poke values into live controls: every slider, tab and
       // toggle would otherwise be showing the previous setup while playing the new
@@ -1008,9 +1328,15 @@ function mountWaffleMusicLab(root) {
     });
 
     const scaleTabs = gameTabs(['Major', 'Pentatonic', 'Minor', 'Blues', 'Chromatic'], scaleName, v => {
-      scaleName = v; bench.scale = v; paint();
+      scaleName = v; bench.scale = v; audio.setScale(v); paint();
     }, 'Scale');
-    const instTabs = gameTabs([['triangle', 'Marimba'], ['sine', 'Bell'], ['sawtooth', 'Synth'], ['square', '8-Bit']], inst, v => {
+    // The shared control, with the bench's one extra need handed to its onChange:
+    // the key goes into the code the bench exports, so the bench has to hear about
+    // the change as well as the engine. It used to build its own twelve buttons for
+    // that, which is how a surface comes to have a key control that looks like every
+    // other one and behaves slightly differently.
+    const keyCtl = keyControl(audio, next => { bench.key = next; paint(); });
+    const instTabs = gameTabs(INSTRUMENT_NAMES.map(name => [name, name]), inst, v => {
       inst = v; bench.inst = v;
     }, 'Voice');
     const bassToggle = gameToggle('Auto bass', bassOn, v => { bassOn = v; bench.bass = v; paint(); });
@@ -1044,7 +1370,7 @@ function mountWaffleMusicLab(root) {
         })
       ),
       gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '8px' } }, playBtn, composeBtn, newSeedBtn, copyBtn),
-      gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '10px', marginTop: '8px' } }, scaleTabs.el, instTabs.el, bassToggle.el),
+      gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '10px', marginTop: '8px' } }, scaleTabs.el, keyCtl.el, instTabs.el, bassToggle.el),
       bpmSlider.el,
       densitySlider.el,
       swingSlider.el,
@@ -1084,31 +1410,40 @@ function mountWaffleMusicLab(root) {
 // 2. 808 Beat Maker
 function mountBeatSequencer(root) {
   const audio = createAudioEngine();
-  const tracks = [
-    ['kick', 'Kick'],
-    ['snare', 'Snare'],
-    ['clap', 'Clap'],
-    ['hihat', 'Closed Hat'],
-    ['openhat', 'Open Hat'],
-    ['bass', '808 Bass']
-  ];
+  /*
+    Ten tracks, and the labels come from the kit.
+
+    It had six, and each label was typed out again here after already being in the
+    engine's table, which is how a row comes to say Snare and play Clap. Reading the
+    name from the kit means the row cannot disagree with the drum in it, and adding
+    a drum to the table is the only step needed to offer it.
+  */
+  const tracks = ['kick', 'snare', 'clap', 'hihat', 'openhat', 'bass', 'tomLow', 'tomHigh', 'rim', 'shaker']
+    .map(id => [id, DRUMS[id].name]);
   const steps = 16;
   const grid = Array.from({ length: tracks.length }, () => Array(steps).fill(false));
   const loadPreset = name => {
     grid.forEach(r => r.fill(false));
+    // Row numbers rather than names, because a preset is a rhythm and the rows are
+    // the tracks above in order: 0 kick, 1 snare, 2 clap, 3 closed hat, 4 open hat,
+    // 5 808 bass, 6 low tom, 7 high tom, 8 rim, 9 shaker.
     if (name === 'Hip-Hop') {
       [0, 3, 8, 10].forEach(i => { grid[0][i] = true; grid[5][i] = true; });
       [4, 12].forEach(i => { grid[1][i] = true; grid[2][i] = true; });
       for (let i = 0; i < 16; i += 2) grid[3][i] = true;
+      [7, 15].forEach(i => { grid[8][i] = true; });
     } else if (name === 'House') {
       [0, 4, 8, 12].forEach(i => { grid[0][i] = true; });
       [4, 12].forEach(i => { grid[2][i] = true; });
       [2, 6, 10, 14].forEach(i => { grid[4][i] = true; });
       [1, 5, 9, 13].forEach(i => { grid[5][i] = true; });
+      for (let i = 0; i < 16; i += 4) grid[9][i] = true;
     } else {
       [0, 6, 10].forEach(i => { grid[0][i] = true; });
       [4, 12].forEach(i => { grid[1][i] = true; });
       [0, 2, 4, 6, 8, 10, 12, 14].forEach(i => { grid[3][i] = true; });
+      for (let i = 2; i < 16; i += 4) grid[9][i] = true;
+      [14].forEach(i => { grid[7][i] = true; });
     }
   };
   loadPreset('Hip-Hop');
@@ -1167,13 +1502,13 @@ function mountBeatSequencer(root) {
   // A separate utility with its own engine, so its own pitch: six drum tracks
   // that all move together, which is the whole point of it living on the engine
   // rather than being threaded through each track's call.
-  const drumPitchS = drumPitchControl(audio);
+  const keyS = keyControl(audio);
 
   const panel = gEl('div', { class: 'game-panel' },
     gEl('div', { class: 'tool-row', style: { gap: '8px', flexWrap: 'wrap' } }, playBtn, gameBtn('Clear', '', () => { grid.forEach(r => r.fill(false)); paint(); })),
     presetTabs.el,
     bpmS.el,
-    drumPitchS.el,
+    keyS.el,
     table
   );
   root.replaceChildren(panel);
@@ -1183,7 +1518,15 @@ function mountBeatSequencer(root) {
 // 3. Chord Progression Builder
 function mountChordProgression(root) {
   const audio = createAudioEngine();
-  let keyIdx = 0;
+  /*
+    No `keyIdx` of its own.
+
+    This tool had a tab strip labelled "Key" that wrote to a local variable while
+    the engine beside it kept a key nobody ever told it about. The two agreed only
+    because both happened to start at C, which is the least reliable reason for two
+    things to agree: the first edit to either default would have put the pad labels
+    and the sound in different keys, and nothing here would have noticed.
+  */
   let style = 'Pop (I–V–vi–IV)';
   const styles = {
     'Pop (I–V–vi–IV)': [0, 7, 9, 5],
@@ -1196,7 +1539,7 @@ function mountChordProgression(root) {
 
   const chordNotes = semi => {
     const minorish = [2, 4, 9].includes(semi);
-    const rootMidi = 60 + keyIdx + semi;
+    const rootMidi = audio.getKey() + semi;
     return minorish ? [rootMidi, rootMidi + 3, rootMidi + 7, rootMidi + 10] : [rootMidi, rootMidi + 4, rootMidi + 7];
   };
 
@@ -1205,7 +1548,7 @@ function mountChordProgression(root) {
     const prog = styles[style] || styles['Pop (I–V–vi–IV)'];
     prog.forEach((semi, idx) => {
       const notes = chordNotes(semi);
-      const name = `${NOTE_NAMES[(keyIdx + semi) % 12]}${[2, 4, 9].includes(semi) ? 'm' : ''}`;
+      const name = `${NOTE_NAMES[(audio.getKey() - 60 + semi) % 12]}${[2, 4, 9].includes(semi) ? 'm' : ''}`;
       padsWrap.append(gameBtn(`${idx + 1}. ${name} (${notes.map(midiToName).join(' ')})`, 'chip', () => {
         notes.forEach((m, i) => audio.playTone(midiToFreq(m), { type: 'triangle', duration: 0.75, when: i * 0.04, gain: 0.16 }));
       }));
@@ -1228,7 +1571,7 @@ function mountChordProgression(root) {
 
   renderPads();
   const panel = gEl('div', { class: 'game-panel' },
-    gameTabs(NOTE_NAMES.map((n, i) => [String(i), n]), '0', v => { keyIdx = Number(v); renderPads(); }, 'Key').el,
+    keyControl(audio, () => renderPads()).el,
     gameTabs(Object.keys(styles), style, v => { style = v; renderPads(); }, 'Progression Formula').el,
     gEl('div', { class: 'tool-row', style: { marginTop: '8px' } }, playLoop),
     padsWrap

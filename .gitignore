@@ -4,3 +4,6 @@ test-results/
 playwright-report/
 .cache/
 
+# The account store. Encrypted, and still not something to commit: it holds
+# password hashes and live session tokens, and a repository is not a secrets store.
+server/data/

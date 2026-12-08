@@ -287,6 +287,37 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     allowedHosts: true,
+    /*
+      Suggest A Utility talks to /api, and the accounts server is a separate process on
+      :8787. The browser is told about neither: it makes relative requests and the dev
+      server forwards them, which is what lets the preview work through a proxy host
+      without any client-side URL that names a machine.
+
+      When the accounts server is not running the proxy cannot connect, and the default
+      answer to that is an HTML error page. A JSON API that answers with HTML is a
+      confusing thing to debug, so the failure is turned into the JSON the client is
+      already written to read.
+    */
+    proxy: {
+      '/api': {
+        target: `http://127.0.0.1:${process.env.BSU_PORT || 8787}`,
+        changeOrigin: false,
+        configure(proxy) {
+          proxy.on('error', (err, req, res) => {
+            if (res && !res.headersSent && typeof res.writeHead === 'function') {
+              const body = JSON.stringify({
+                ok: false,
+                message: 'The accounts server is not running. Start it with `npm run server`, or point the tool at one with BSU_ACCOUNTS_API.',
+                reason: 'unreachable',
+                detail: String(err && err.code || err && err.message || err)
+              });
+              res.writeHead(502, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(body) });
+              res.end(body);
+            }
+          });
+        }
+      }
+    },
     headers: {
       'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
       'Pragma': 'no-cache',

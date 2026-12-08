@@ -1,4 +1,13 @@
-/** 2.5D Offline Arcade — 57 Games (offline cabinet + ten originals + two MIT guests + Roper Fancade) */
+/*
+ * 2.5D Offline Arcade — 67 games.
+ *
+ * Eight were drawn for this repository. Fifteen were fetched from their own
+ * repositories and ship their upstream licence beside the artefact; twelve of
+ * those fifteen are fetched by `scripts/fetch-games.mjs`, which refuses a game
+ * whose repository has no licence at all. The remaining forty-four have no
+ * recorded provenance, and `games/ATTRIBUTION.md` says so rather than leaving
+ * them in a table with nothing marked against them.
+ */
 import { gamePropSVG } from './icons-25d.js';
 import { playPop, playSquish, playSparkle } from './sfx.js';
 import {
@@ -202,7 +211,7 @@ export async function mountGames(root) {
   shell.append(topBar, filterBar, status, player, shelvesHost, historyRow, credits);
 
   // ---- keyboard: arrow keys walk the shelf, Escape closes the player ----
-  // Roving with the arrows rather than relying on Tab alone, because a shelf of 57
+  // Roving with the arrows rather than relying on Tab alone, because a shelf of 67
   // cartridges is a long way to tab across and the grid is two-dimensional.
   function onShelfKeydown(event) {
     const cards = Array.from(shelvesHost.querySelectorAll('.arcade-cartridge'));
@@ -603,6 +612,31 @@ export async function mountGames(root) {
     gameCount = valid.length;
     rebuildGenreChips();
 
+    /**
+     * One shelf per genre, biggest first, alphabetical inside.
+     *
+     * Two of the orders need this and they need it to mean the same thing, so it is
+     * one function: the genre order shelves everything this way, and the featured
+     * order shelves whatever is left after the favourites. A genre with one game in
+     * it gets a shelf of its own rather than disappearing into a catch-all, and the
+     * heading carries the count so a shelf says how much of the cabinet is on it.
+     */
+    const appendGenreShelves = (list, stars) => {
+      const groups = new Map();
+      for (const game of list) {
+        const name = genre(game);
+        if (!groups.has(name)) groups.set(name, []);
+        groups.get(name).push(game);
+      }
+      const names = [...groups.keys()]
+        .sort((a, b) => groups.get(b).length - groups.get(a).length || a.localeCompare(b));
+      for (const name of names) {
+        const shelf = groups.get(name).sort((a, b) => String(a.title).localeCompare(String(b.title)));
+        shelvesHost.append(renderShelfSection(`${name.toUpperCase()} · ${shelf.length}`, shelf, stars));
+      }
+      return names.length;
+    };
+
     render = () => {
       const query = searchKey(search.value);
       const stars = starIds();
@@ -638,12 +672,20 @@ export async function mountGames(root) {
         const featured = ordered.filter(g => g.featured);
         const rest = ordered.filter(g => !g.featured);
         if (featured.length) shelvesHost.append(renderShelfSection('★ FAN FAVORITES & FANCADE', featured, stars));
-        if (rest.length) shelvesHost.append(renderShelfSection('✦ MORE ARCADE & PUZZLES', rest, stars));
+        /*
+          And everything else by genre. This used to be one shelf called
+          "✦ MORE ARCADE & PUZZLES", which is not a category — it is the games nobody
+          marked featured, so the cabinet came with a shelf and a pile beside it, and
+          the pile said nothing about the forty-odd games on it. Same games, same
+          order inside, but now the shelf under the favourites is the same kind of
+          thing as the genre order's shelves: what is in here, and how much of it.
+        */
+        if (rest.length) appendGenreShelves(rest, stars);
       } else if (sortMode === 'recent' && !recent.length) {
         shelvesHost.append(nothingYet(SORT_BANNERS.recent,
           'Nothing has been opened from this browser yet, so there is no recent shelf to show. Open a game and it will appear here.'));
       } else if (sortMode === 'played' && !distinctPlays(history)) {
-        // Drawing all 57 under "MOST PLAYED HERE" when every count is zero would be a
+        // Drawing all 67 under "MOST PLAYED HERE" when every count is zero would be a
         // banner describing an ordering that has not happened. Say so instead.
         shelvesHost.append(nothingYet(SORT_BANNERS.played,
           'Nothing has been played from this browser yet, so there is nothing to order. Open a game and the counts will start here, and stay here.'));
@@ -657,18 +699,7 @@ export async function mountGames(root) {
           what is actually in here, and a genre with one game in it gets a shelf of
           its own rather than disappearing into a catch-all.
         */
-        const groups = new Map();
-        for (const game of shown) {
-          const name = genre(game);
-          if (!groups.has(name)) groups.set(name, []);
-          groups.get(name).push(game);
-        }
-        const names = [...groups.keys()]
-          .sort((a, b) => groups.get(b).length - groups.get(a).length || a.localeCompare(b));
-        for (const name of names) {
-          const shelf = groups.get(name).sort((a, b) => String(a.title).localeCompare(String(b.title)));
-          shelvesHost.append(renderShelfSection(`${name.toUpperCase()} · ${shelf.length}`, shelf, stars));
-        }
+        appendGenreShelves(shown, stars);
       } else if (ordered.length) {
         shelvesHost.append(renderShelfSection(SORT_BANNERS[sortMode], ordered, stars));
       }

@@ -70,7 +70,9 @@ function grid() {
   const drums = $$('button[aria-label]').filter(b => /^(?!Note row).+ step \d+$/.test(b.getAttribute('aria-label')));
   const drumRow = name => drums.filter(b => b.getAttribute('aria-label').startsWith(`${name} step `));
   const pos = b => {
-    const m = /^Note row (\d+) step (\d+)$/.exec(b.getAttribute('aria-label'));
+    // A lit cell says which instrument is on it as well as where it is, so the
+    // position has to be read off the front of the label rather than the whole of it.
+    const m = /^Note row (\d+) step (\d+)(?:, .+)?$/.exec(b.getAttribute('aria-label'));
     return { r: Number(m[1]) - 1, c: Number(m[2]) - 1 };
   };
   const stat = $$('.stat-mid').map(e => e.textContent).find(t => /rows? × \d+ steps?/.test(t));
@@ -186,7 +188,7 @@ test('the row-to-pitch mapping still counts from the bottom, which is what makes
   // later: the growth is only pitch-preserving while rows are numbered from the
   // bottom up.
   assert.match(musicSrc, /const idx = rows - 1 - r;/, 'getRowMidi still counts up from the bottom row');
-  assert.match(musicSrc, /grid\.unshift\(Array\(cols\)\.fill\(false\)\);/, 'and a new row is prepended, not appended');
+  assert.match(musicSrc, /grid\.unshift\(Array\(cols\)\.fill\(null\)\);/, 'and a new row is prepended, not appended');
   assert.ok(!/const cols = 16;\s*\n\s*const rows = 14;/.test(musicSrc),
     'the Song Maker\u2019s size is no longer two constants');
 });

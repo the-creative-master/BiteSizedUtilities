@@ -6,15 +6,15 @@
 
 [![Version](https://img.shields.io/badge/Version-1.3.10-red)](#)
 [![Built for the web](https://img.shields.io/badge/Built%20for-the%20web-orange)](#)
-[![Utilities](https://img.shields.io/badge/Utilities-135-green)](#)
-[![Games](https://img.shields.io/badge/Games-57-purple)](#)
+[![Utilities](https://img.shields.io/badge/Utilities-136-green)](#)
+[![Games](https://img.shields.io/badge/Games-67-purple)](#)
 
 ---
 
 ## ✨ Highlights
 
-- **135 utility tools** across nine cupboards
-- **57 offline arcade and puzzle games**
+- **136 utility tools** across nine cupboards
+- **67 offline arcade and puzzle games**
 - **No account required** and mostly browser-powered
 - **Favorites and recently opened tools** saved in local browser storage
 - **Search, surprise picks, and 14 kitchen themes**
@@ -59,7 +59,7 @@ Runtimes and asset behavior are documented in [`runtimes/README.md`](runtimes/RE
 
 The arcade loads from a local game catalog and can launch games directly or in a new tab. It includes favorites and fan-content, with search and category filters.
 
-- **57 game entries** in the catalog
+- **67 game entries** in the catalog
 - Action, puzzle, casual, and Fancade categories
 - Direct local launch without iframe embedding
 - Offline assets where included
@@ -210,3 +210,5 @@ Conversations and agents are stored in this browser and can be exported as JSON.
 See the project UI and source for the specific model, provider, and data-storage behavior before using AI features.
 
 BiteSizedUtilities Beta Testers, go to waffleAI and type BACKUPKITCHEN(#C29($S@\*M30%NC15N807880%9211\*CN3 to access the backup kitchen
+
+The backup kitchen currently holds one utility the public kitchen does not: **Utility Studio**, an alpha bench for building a utility out of twenty elements and saying what they do in WaffleScript. It says so before it opens, your project stays in that browser and nowhere else, and the language underneath it may still change — which is why it is behind the door rather than on a shelf.

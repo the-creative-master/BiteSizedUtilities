@@ -388,6 +388,52 @@ function encodeWavFromSamples(samples, sampleRate = 44100) {
   return new Uint8Array(buf);
 }
 
+/*
+  One sample of one waveform, from a phase that runs 0 to 1. These are the four
+  shapes a Web Audio oscillator offers, which is all `INSTRUMENTS` uses, so a voice
+  written into a file here is built from the same partials the lab plays: an organ is
+  still three partials in the WAV, a bass is still an octave down, and a bell still
+  has its inharmonic 2.76. What the file cannot carry is the per-voice filter — that
+  is a biquad in the engine and a different piece of maths here — so the shapes and
+  their levels are exact and the brightness is approximate.
+*/
+const WAVE_SHAPE = {
+  sine: p => Math.sin(2 * Math.PI * p),
+  triangle: p => (2 / Math.PI) * Math.asin(Math.sin(2 * Math.PI * p)),
+  square: p => (p < 0.5 ? 1 : -1),
+  sawtooth: p => 2 * p - 1
+};
+
+/**
+ * Adds one note, on one instrument, into `out` at `start`.
+ *
+ * The export synthesises rather than records, because a file has to exist before
+ * anything is played, and because a recording would capture whatever the browser's
+ * audio thread happened to do while the tab was busy. So it reads the same recipe
+ * table the engine reads: layers, their ratios, their gains, their detune in cents,
+ * and the attack and decay that shape them.
+ */
+function renderVoiceInto(out, start, total, sr, name, freq, seconds, level) {
+  const spec = INSTRUMENTS[name] || INSTRUMENTS.Marimba;
+  const held = spec.sustain ? Math.max(seconds, 0.05) : Math.min(seconds, spec.decay);
+  const attack = Math.max(spec.attack, 0.0005);
+  const n = Math.min(Math.floor((held + 0.02) * sr), total - start);
+  for (const layer of spec.layers) {
+    const shape = WAVE_SHAPE[layer.type] || WAVE_SHAPE.sine;
+    const f = Math.max(20, freq * layer.ratio * (layer.detune ? Math.pow(2, layer.detune / 1200) : 1));
+    let phase = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      // The engine ramps up over the attack and then decays exponentially to silence
+      // over the held length; this is the same shape with one time constant.
+      const env = t < attack ? t / attack : Math.exp(-(t - attack) / Math.max(0.02, held * 0.5));
+      phase += f / sr;
+      if (phase >= 1) phase -= Math.floor(phase);
+      out[start + i] += shape(phase) * level * (layer.gain || 1) * env;
+    }
+  }
+}
+
 // 1. STAR UTILITY: WAFFLE MUSIC LAB (Chrome Music Lab Knockoff)
 function mountWaffleMusicLab(root) {
   const audio = createAudioEngine();
@@ -427,10 +473,16 @@ function mountWaffleMusicLab(root) {
     let rows = 14;
     let bpm = 120;
     let scaleName = 'Major';
+    // The brush: the instrument the next note you draw will sound on. It is not the
+    // song's instrument, because the song does not have one any more — each note has
+    // its own, and this is only what a new one starts out as.
     let inst = INSTRUMENT_NAMES[0];
     let playing = false;
     let step = 0;
-    const grid = Array.from({ length: rows }, () => Array(cols).fill(false));
+    // A cell is either empty (null) or the name of the instrument that plays it. It
+    // used to be a boolean with the voice looked up from the row, which is the weld
+    // this whole mode is being rebuilt to remove.
+    const grid = Array.from({ length: rows }, () => Array(cols).fill(null));
     // Four drum rows rather than the two this grid had: a kick and a snare is a
     // beat, and a hat and a tom are what make it a part. They are ids into the
     // engine's kit, so adding one here adds it everywhere it can be drawn.
@@ -438,26 +490,52 @@ function mountWaffleMusicLab(root) {
     const drums = Array.from({ length: drumRows.length }, () => Array(cols).fill(false));
 
     /*
-      One instrument per row, and they start spread across the list.
+      The instrument lives on the note, not on the row.
 
-      This is the "several instruments at once" the lab did not have: there was one
-      `inst` for the whole grid, so every note in the song was the same voice and
-      the instrument tabs were a global switch. Now a row keeps its own, the song
-      opens with the rows already on different voices, and the tabs set all of them
-      at once for when one voice is what you want. A chord across three rows is
-      then three instruments playing together rather than one instrument playing
-      three notes, and nothing has to wait for a previous note to finish, because
-      every note gets its own oscillators.
+      It used to be dealt out one per row when the grid was built, and a row is a
+      pitch — so each note was married to whichever voice its row happened to get.
+      "Row three plays Bell" meant Bell owned that pitch and nothing else could have
+      it: the same note on a different instrument was not something this grid could
+      say at any price, a melody could not change voice halfway through without
+      changing every note in its row, and two instruments could never sound the same
+      pitch together, which is the one thing a lab with twelve instruments should do.
+
+      A cell now carries the name of the instrument playing it. The tabs are a brush,
+      the row chip is a batch edit for that row, and one button re-voices the whole
+      song for when one voice really is what you want. Four cells in one column on
+      four voices is a four-instrument chord; the same pitch on Marimba in column one
+      and on Bass in column two is a melody that changes voice, and both are ordinary
+      clicks now.
     */
-    let rowInst = Array.from({ length: rows }, (_, r) => INSTRUMENT_NAMES[r % INSTRUMENT_NAMES.length]);
-    const setRowInstruments = name => {
-      rowInst = rowInst.map(() => name);
-      inst = name;
-      paintRowInstruments();
+    /** A colour per instrument, stable across the lab, so a voice is recognisable. */
+    const instrumentColor = name => {
+      const at = INSTRUMENT_NAMES.indexOf(name);
+      return LAB_COLORS[(at < 0 ? 0 : at) % LAB_COLORS.length];
+    };
+    /** Every lit cell in one row takes `name`. Returns how many notes moved. */
+    const revoiceRow = (r, name = inst) => {
+      let moved = 0;
+      for (let c = 0; c < cols; c++) {
+        if (!grid[r][c]) continue;
+        grid[r][c] = name;
+        moved += 1;
+        paintNoteCell(r, c);
+      }
+      return moved;
+    };
+    /** And the whole song at once, on purpose, from a button that says which voice. */
+    const revoiceAll = (name = inst) => {
+      let moved = 0;
+      for (let r = 0; r < rows; r++) moved += revoiceRow(r, name);
+      return moved;
     };
 
-    // Cute starter melody
-    [0, 2, 4, 7, 9, 11, 12, 14].forEach((c, i) => { grid[rows - 1 - (i % 7)][c] = true; });
+    // Cute starter melody, on three voices rather than one, so the grid opens
+    // showing what it can now do instead of waiting to be told.
+    const STARTER_VOICES = ['Marimba', 'Pluck', 'Music Box'];
+    [0, 2, 4, 7, 9, 11, 12, 14].forEach((c, i) => {
+      grid[rows - 1 - (i % 7)][c] = STARTER_VOICES[i % STARTER_VOICES.length];
+    });
     [0, 4, 8, 12].forEach(c => { drums[0][c] = true; });
     [2, 6, 10, 14].forEach(c => { drums[1][c] = true; });
     for (let c = 2; c < cols; c += 2) drums[2][c] = true;
@@ -479,16 +557,22 @@ function mountWaffleMusicLab(root) {
     // the rebuild and cannot desynchronise a cell from the value it draws.
     let cells = [];
     let drumCells = [];
-    let instCells = [];
+    let rowChips = [];
 
     const paintNoteCell = (r, c) => {
       const btn = cells[r]?.[c];
       if (!btn) return;
-      const on = grid[r][c];
+      const voice = grid[r][c];
       const activeCol = playing && c === step;
-      btn.style.background = on ? LAB_COLORS[(rows - 1 - r) % LAB_COLORS.length] : (c % 4 === 0 ? '#f6ebd5' : '#fffdf8');
+      btn.style.background = voice ? instrumentColor(voice) : (c % 4 === 0 ? '#f6ebd5' : '#fffdf8');
       btn.style.transform = activeCol ? 'scale(1.08)' : 'scale(1)';
       btn.style.boxShadow = activeCol ? '0 0 0 2px #4f2f23' : 'none';
+      // Colour is not information you can hear, so the label says what is in the
+      // cell as well as where the cell is. `data-voice` is the same fact for code.
+      const where = `Note row ${r + 1} step ${c + 1}`;
+      btn.setAttribute('aria-label', voice ? `${where}, ${voice}` : where);
+      btn.dataset.voice = voice || '';
+      btn.title = `${midiToName(getRowMidi(r))} · ${voice || 'empty'}`;
     };
 
     const paintDrumCell = (d, c) => {
@@ -500,17 +584,28 @@ function mountWaffleMusicLab(root) {
       btn.style.boxShadow = activeCol ? '0 0 0 2px #4f2f23' : 'none';
     };
 
-    /** The instrument chip at the head of a row, which is also the button that changes it. */
-    const paintRowInstrument = r => {
-      const btn = instCells[r];
+    /**
+     * The chip at the head of a row: the note that row is, and the button that
+     * re-voices every note already in it. It says the pitch rather than an
+     * instrument because the row does not have one — and because "which note is this
+     * row" was never answered anywhere on screen while the grid was labelled by
+     * voice. The name follows the key and the scale, so it is repainted when either
+     * moves rather than being written once at build time.
+     */
+    const paintRowNote = r => {
+      const btn = rowChips[r];
       if (!btn) return;
-      btn.textContent = rowInst[r];
-      btn.setAttribute('aria-label', `Row ${r + 1} plays ${rowInst[r]}. Change instrument`);
+      const name = midiToName(getRowMidi(r));
+      const lit = grid[r].filter(Boolean).length;
+      btn.textContent = name;
+      btn.setAttribute('aria-label',
+        `Row ${r + 1} is ${name}${lit ? `, ${lit} note${lit === 1 ? '' : 's'} in it` : ''}. Voice this whole row with ${inst}`);
+      btn.title = `Voice every note in this row with ${inst}`;
       btn.style.background = LAB_COLORS[(rows - 1 - r) % LAB_COLORS.length];
     };
 
-    const paintRowInstruments = () => {
-      for (let r = 0; r < rowInst.length; r++) paintRowInstrument(r);
+    const paintRowNotes = () => {
+      for (let r = 0; r < rows; r++) paintRowNote(r);
     };
 
     const paintColumn = c => {
@@ -526,7 +621,7 @@ function mountWaffleMusicLab(root) {
     const buildGrid = () => {
       cells = [];
       drumCells = [];
-      instCells = [];
+      rowChips = [];
       // A floor that moves with the grid. At 128 columns a fixed 480px would
       // squeeze every cell below the width a finger can hit, and the wrapper
       // already scrolls sideways, so the grid is allowed to be as wide as it
@@ -543,16 +638,16 @@ function mountWaffleMusicLab(root) {
           class: 'gbtn',
           style: { padding: '0 4px', height: '24px', minHeight: '24px', borderRadius: '6px', border: '2px solid #4f2f23', fontSize: '10px', fontWeight: '800', overflow: 'hidden', whiteSpace: 'nowrap' },
           onClick: () => {
-            // Cycling rather than a menu: one tap moves a row to the next voice, and
-            // the row you are looking at is the one that changes. A dropdown per row
-            // would be fourteen dropdowns in a strip of fourteen rows.
-            const at = INSTRUMENT_NAMES.indexOf(rowInst[r]);
-            rowInst[r] = INSTRUMENT_NAMES[(at + 1) % INSTRUMENT_NAMES.length];
-            paintRowInstrument(r);
-            audio.playVoice(rowInst[r], midiToFreq(getRowMidi(r)), { duration: 0.3, gain: 0.2 });
+            // The row's batch edit: every note already in this row takes the brush,
+            // in one tap, without moving a single note. It blips the row's pitch on
+            // the brush whether or not there was anything in it to move, so the
+            // button always answers.
+            revoiceRow(r);
+            paintRowNote(r);
+            audio.playVoice(inst, midiToFreq(getRowMidi(r)), { duration: 0.3, gain: 0.2 });
           }
         });
-        instCells[r] = chip;
+        rowChips[r] = chip;
         table.append(chip);
         for (let c = 0; c < cols; c++) {
           const b = gEl('button', {
@@ -561,12 +656,20 @@ function mountWaffleMusicLab(root) {
             'aria-label': `Note row ${r + 1} step ${c + 1}`,
             style: { padding: '0', height: '24px', minHeight: '24px', borderRadius: '6px', border: '2px solid #d5bfa3' },
             onClick: () => {
-              grid[r][c] = !grid[r][c];
-              if (grid[r][c]) audio.playVoice(rowInst[r], midiToFreq(getRowMidi(r)), { duration: 0.25 });
+              // One button, three outcomes, decided by the brush: an empty cell takes
+              // the brush, a lit cell on some other voice is re-voiced where it
+              // stands, and a lit cell already on the brush goes out. So drawing a
+              // melody is one click per note, changing your mind about a note's
+              // instrument is one click on it, and erasing is a click with the voice
+              // it already has — no mode to switch into and nothing to drag.
+              grid[r][c] = grid[r][c] === inst ? null : inst;
+              if (grid[r][c]) audio.playVoice(inst, midiToFreq(getRowMidi(r)), { duration: 0.25 });
               // One cell, not the grid. A click used to repaint every button in
               // the tool, which nobody could feel at 14 × 16 and everybody could
-              // at 40 × 128.
+              // at 40 × 128. The row chip is repainted with it because it counts
+              // the notes in the row.
               paintNoteCell(r, c);
+              paintRowNote(r);
             }
           });
           cells[r][c] = b;
@@ -600,16 +703,19 @@ function mountWaffleMusicLab(root) {
       });
       gridWrap.replaceChildren(table, drumBar);
       paintGrid();
-      paintRowInstruments();
+      paintRowNotes();
     };
 
     buildGrid();
 
     const tick = () => {
       for (let r = 0; r < rows; r++) {
-        // Each row on its own voice, so a step with three notes in it is three
-        // instruments sounding together rather than one instrument retriggered.
-        if (grid[r][step]) audio.playVoice(rowInst[r], midiToFreq(getRowMidi(r)), { duration: (60 / bpm) * 0.65, gain: 0.16 });
+        // Each note on its own voice, straight off the cell, so a step with three
+        // notes in it is three instruments sounding together — and a step with the
+        // same pitch twice on two voices is two instruments sounding together, which
+        // is the thing a per-row instrument could never do.
+        const voice = grid[r][step];
+        if (voice) audio.playVoice(voice, midiToFreq(getRowMidi(r)), { duration: (60 / bpm) * 0.65, gain: 0.16 });
       }
       drumRows.forEach((id, d) => { if (drums[d][step]) audio.playDrum(id); });
       // The column being played and the one just left, not the whole grid. A full
@@ -641,8 +747,27 @@ function mountWaffleMusicLab(root) {
     const scaleTabs = gameTabs(['Major', 'Pentatonic', 'Minor', 'Blues', 'Chromatic'], scaleName, v => {
       scaleName = v;
       audio.setScale(v);
+      // The chips name the notes, and a row's note depends on the scale, so the
+      // names are repainted rather than left describing the scale you were in.
+      paintRowNotes();
     }, 'Scale');
-    const instTabs = gameTabs(INSTRUMENT_NAMES.map(name => [name, name]), inst, v => { inst = v; setRowInstruments(v); }, 'Instrument');
+    /*
+      The instrument tabs are a brush now. Choosing one used to set every row in the
+      song to it, which was one click away from flattening twelve voices' worth of
+      choices into one — and it was the reason the tabs felt like they owned the
+      grid. They pick up the next note you draw, they re-label the row chips so you
+      can see what a chip will do, and they leave the song alone. The button below
+      is the deliberate version of what the tabs used to do by accident.
+    */
+    const instTabs = gameTabs(INSTRUMENT_NAMES.map(name => [name, name]), inst, v => {
+      inst = v;
+      voiceAllBtn.textContent = `🎨 Voice the song: ${inst}`;
+      paintRowNotes();
+    }, 'Instrument');
+    const voiceAllBtn = gameBtn(`🎨 Voice the song: ${inst}`, '', () => {
+      revoiceAll();
+      paintRowNotes();
+    });
     const bpmSlider = gameSlider({
       label: 'Tempo', min: 60, max: 180, step: 5, value: bpm, unit: ' BPM',
       onChange: v => {
@@ -660,7 +785,7 @@ function mountWaffleMusicLab(root) {
       and it is the other way round: rather than nudging the kit until it sits less
       badly against the tune, the kit is tuned from the same key the tune is in.
     */
-    const keyCtl = keyControl(audio);
+    const keyCtl = keyControl(audio, () => paintRowNotes());
     audio.setScale(scaleName);
 
     const exportWavBtn = gameBtn('⬇ Export WAV', '', () => {
@@ -675,13 +800,14 @@ function mountWaffleMusicLab(root) {
       for (let c = 0; c < cols; c++) {
         const start = Math.floor(c * stepSec * sr);
         for (let r = 0; r < rows; r++) {
-          if (!grid[r][c]) continue;
-          const freq = midiToFreq(getRowMidi(r));
-          const len = Math.floor(stepSec * 0.9 * sr);
-          for (let i = 0; i < len && start + i < total; i++) {
-            const env = Math.exp(-i / (sr * 0.12));
-            out[start + i] += Math.sin(2 * Math.PI * freq * (i / sr)) * 0.16 * env;
-          }
+          const voice = grid[r][c];
+          if (!voice) continue;
+          // The cell's own instrument, so the file is the song that is on screen:
+          // the same notes, in the same key, on the same twelve voices. A plain sine
+          // per note — which is what this wrote before — exported a tune and threw
+          // the instruments away, so a song on Bell, Bass and Choir came out as
+          // three whistles at three pitches.
+          renderVoiceInto(out, start, total, sr, voice, midiToFreq(getRowMidi(r)), stepSec * 0.9, 0.16);
         }
         drumRows.forEach((id, d) => {
           if (!drums[d][c]) return;
@@ -709,11 +835,26 @@ function mountWaffleMusicLab(root) {
           }
         });
       }
+      // Twelve instruments in one column add up. The writer clips at full scale, so
+      // a dense song would arrive as distortion; this turns the whole file down to
+      // fit instead, which is the one thing a mixer does that clipping cannot.
+      let peak = 0;
+      for (let i = 0; i < total; i++) peak = Math.max(peak, Math.abs(out[i]));
+      if (peak > 0.95) {
+        const trim = 0.95 / peak;
+        for (let i = 0; i < total; i++) out[i] *= trim;
+      }
       triggerFileDownload(encodeWavFromSamples(out, sr), 'waffle-song-maker.wav', 'audio/wav');
     });
 
     const randomBtn = gameBtn('🎲 Randomize', '', () => {
-      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) grid[r][c] = Math.random() < 0.11;
+      // Random notes on random voices: a randomize that filled the grid on one
+      // instrument would be a demo of the thing this grid stopped doing.
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          grid[r][c] = Math.random() < 0.11 ? INSTRUMENT_NAMES[Math.floor(Math.random() * INSTRUMENT_NAMES.length)] : null;
+        }
+      }
       for (let c = 0; c < cols; c++) {
         drums[0][c] = c % 4 === 0 || Math.random() < 0.18;   // kick on the beats
         drums[1][c] = c % 4 === 2;                            // snare on the backbeats
@@ -723,9 +864,10 @@ function mountWaffleMusicLab(root) {
       paintGrid();
     });
     const clearBtn = gameBtn('Clear', '', () => {
-      for (let r = 0; r < rows; r++) grid[r].fill(false);
+      for (let r = 0; r < rows; r++) grid[r].fill(null);
       for (const d of drums) d.fill(false);
       paintGrid();
+      paintRowNotes();
     });
 
     const sizeStat = statBox('Grid', `${rows} rows × ${cols} steps`);
@@ -736,11 +878,10 @@ function mountWaffleMusicLab(root) {
     // a row would have shifted every existing note down a scale degree instead,
     // which is the kind of growth that quietly rewrites the tune you made.
     const addRowBtn = gameBtn('+ Row', '', () => {
-      grid.unshift(Array(cols).fill(false));
-      // Prepended with the row, so the instruments already assigned stay on the
-      // rows they were chosen for. A new row takes the instrument the tabs are on,
-      // which is the one somebody adding a row has usually just picked.
-      rowInst.unshift(inst);
+      grid.unshift(Array(cols).fill(null));
+      // Nothing to keep in step with the new row: the instruments are on the notes,
+      // so prepending an empty row leaves every note already on the grid sounding
+      // exactly as it did, on the voice it was drawn with.
       rows += 1;
       buildGrid();
       sizeStat.set(`${rows} rows × ${cols} steps`);
@@ -751,7 +892,7 @@ function mountWaffleMusicLab(root) {
     // it was already marking. Growing by one step at a time would put the shading
     // out of phase with the bar line within four clicks.
     const addBarBtn = gameBtn('+ Bar', '', () => {
-      for (const r of grid) for (let i = 0; i < 8; i++) r.push(false);
+      for (const r of grid) for (let i = 0; i < 8; i++) r.push(null);
       for (const d of drums) for (let i = 0; i < 8; i++) d.push(false);
       cols += 8;
       buildGrid();
@@ -761,7 +902,7 @@ function mountWaffleMusicLab(root) {
     stage.replaceChildren(
       gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '8px' } }, playBtn, randomBtn, clearBtn, exportWavBtn),
       gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '8px', marginTop: '8px', alignItems: 'center' } }, addRowBtn, addBarBtn, sizeStat.el),
-      gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '10px', marginTop: '8px' } }, scaleTabs.el, instTabs.el),
+      gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '10px', marginTop: '8px', alignItems: 'center' } }, scaleTabs.el, instTabs.el, voiceAllBtn),
       bpmSlider.el,
       keyCtl.el,
       gridWrap

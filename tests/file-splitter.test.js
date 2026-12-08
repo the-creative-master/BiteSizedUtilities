@@ -273,7 +273,10 @@ test('Lorem Ipsum is gone, and the cupboard is the same size without it', () => 
   const ids = text.tools.map(([id]) => id);
   assert.ok(ids.includes('file-splitter'), 'the splitter is on the shelf');
   assert.ok(!ids.includes('lorem-ipsum'), 'and the filler-text generator is not');
-  assert.equal(text.tools.length, 15, 'the cupboard did not shrink to make room');
+  // Sixteen, and not because of the splitter: removing Lorem Ipsum did not shrink the
+  // cupboard, and Suggest A Utility has since been added to it. The claim this line is
+  // here to make is that the replacement was a replacement.
+  assert.equal(text.tools.length, 16, 'the cupboard did not shrink to make room');
 
   const entry = allTools.find(t => t.id === 'file-splitter');
   assert.equal(entry.name, 'File Splitter');

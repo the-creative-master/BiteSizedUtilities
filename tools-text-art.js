@@ -1,5 +1,6 @@
 /** Cozy 2.5D Text, File & Art Toys — zero default HTML select/range/checkbox/color inputs */
 import { gEl, gameBtn, gameTabs, gameToggle, gameSlider, gameColorPicker, gameFilePill, gameField, statBox, copyToClipboard } from './ui-kit.js';
+import { mountSuggestUtility } from './suggest-a-utility.js';
 import { playPop, playSparkle } from './sfx.js';
 import {
   LAYERS_STUDIO_ID, isBackupPage, createDoc, createHistory, cloneDoc, touchedLayerIds,
@@ -2047,6 +2048,12 @@ function fileSplitter(ctx) {
 }
 
 export function mountTextArt(id, root) {
+  /*
+    Suggest A Utility sits in this cupboard but is not a text tool. It is the one utility
+    in the kitchen that talks to a server, so it lives in its own module and is handed
+    straight over — before the id list below, which would otherwise turn it away.
+  */
+  if (id === 'suggest-a-utility') return root ? mountSuggestUtility(id, root) : false;
   if ((!TEXT_IDS.includes(id) && !ART_IDS.includes(id) && !ART_LAYERS_IDS.includes(id)) || !root || typeof root.append !== 'function' || typeof root.querySelectorAll !== 'function') return false;
   root.querySelectorAll('.tool-form').forEach(n => n.dispatchEvent(new Event('tool-dispose')));
   root.replaceChildren();

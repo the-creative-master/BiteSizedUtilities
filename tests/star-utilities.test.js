@@ -268,7 +268,7 @@ test('the numbers in the public notes are the numbers in the build', () => {
   // The note is a record of the kitchen as 1.2.10 shipped it, so it still says
   // 115 — five more utilities arrived in 1.2.11 and rewriting an old entry to
   // agree with the present is how a release note stops being a record.
-  assert.equal(allTools.length, 135, 'the catalogue has moved on since that note was written');
+  assert.equal(allTools.length, 136, 'the catalogue has moved on since that note was written');
   assert.match(text, /115 utilities across eight cupboards/, 'and the 1.2.10 note still says what was true then');
   assert.equal(cupboards.length, 9);
   assert.match(text, /the plinth tile drops to 74 px/, 'the collapsed tile size');

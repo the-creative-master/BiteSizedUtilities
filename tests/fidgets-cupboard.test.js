@@ -69,7 +69,7 @@ test('the public kitchen still resolves by identity, and the fidgets are on its 
   // The identity is the part that did not change, and it is the part worth keeping
   // first: shipping a cupboard by editing a list must not have turned the public
   // path into something that rebuilds per render.
-  assert.equal(allTools.length, 135);
+  assert.equal(allTools.length, 136);
   assert.equal(resolveTools(false), allTools, 'the same array object, so nothing per-render is rebuilt');
   assert.equal(resolveCupboards(false), cupboards, 'and the same cupboard list');
   assert.equal(resolveCupboards(false).length, 9);
@@ -83,14 +83,20 @@ test('the public kitchen still resolves by identity, and the fidgets are on its 
   assert.equal(cupboardToolCount('fidgets'), 15, 'with the flag defaulted, which is how the renderer asks');
 });
 
-test('the test kitchen gains nothing, because there is nothing left to hide', () => {
+test('the test kitchen hides nothing on this shelf, and the fifteen fidgets stayed shipped', () => {
   const tools = resolveTools(true);
-  assert.equal(tools.length, allTools.length, 'the same count as the public kitchen');
-  assert.deepEqual(tools.map(t => t.id), allTools.map(t => t.id), 'the same utilities, in the same order');
-  assert.equal(backupToolAdditions.length, 0, 'the older mechanism is still unused, and still splices nothing');
+  // This suite used to assert that the test kitchen gained nothing at all, because
+  // nothing was staged anywhere. 1.4KC1 staged Utility Studio in the code cupboard,
+  // so the test kitchen is one deeper than the public one again — and that is a fact
+  // about the code cupboard, not this one. What this test has always been for is
+  // that the fidgets shipped and stayed shipped, so that is what it now asks.
+  assert.equal(tools.length, allTools.length + backupToolAdditions.length,
+    'one utility per thing staged, and no more than that');
+  assert.equal(backupToolAdditions.filter(b => b.cupboard === 'fidgets').length, 0,
+    'the older mechanism splices nothing onto this shelf');
   assert.equal(backupCupboards.length, 0, 'the newer one is empty again');
-  assert.equal(tools.filter(t => t.backup).length, 0,
-    'and nothing is flagged as an experiment anywhere: the one rule that separated a snapshot from a shipped utility has nothing left to separate');
+  assert.equal(tools.filter(t => t.backup && t.cupboard === 'fidgets').length, 0,
+    'and no fidget is flagged as an experiment: all fifteen shipped in 1.3.5');
   const fidgets = tools.filter(t => t.cupboard === 'fidgets');
   assert.equal(fidgets.length, 15);
   assert.equal(fidgets.filter(t => t.star).length, 1, 'exactly one star on the shelf');

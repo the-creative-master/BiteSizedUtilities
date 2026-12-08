@@ -5062,3 +5062,757 @@ html[data-kitchen-theme="sesame"] .english-device-note {
 .standalone-failed h2 {
   margin: 0 0 10px;
 }
+
+/* ============ Suggest A Utility ============
+   The one tool that talks to a server, so it has one state the others do not: nothing
+   answering. That state is styled like the rest of the kitchen rather than like an error
+   page, because on the static site it is the normal condition and not a failure. */
+.suggest-wrap { display: flex; flex-direction: column; gap: 14px; }
+.suggest-title {
+  margin: 0;
+  font-size: 26px;
+  color: var(--ink);
+  letter-spacing: 0.5px;
+}
+.suggest-lede {
+  margin: 0;
+  color: var(--ink-soft);
+  font-weight: 600;
+  line-height: 1.5;
+  max-width: 62ch;
+}
+.suggest-h { margin: 0 0 8px; font-size: 18px; color: var(--ink); }
+.suggest-p { margin: 0 0 10px; color: var(--ink-soft); font-weight: 600; line-height: 1.5; }
+.suggest-fine {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  font-weight: 600;
+  line-height: 1.45;
+}
+.suggest-list {
+  margin: 0 0 12px;
+  padding-left: 22px;
+  color: var(--ink-soft);
+  font-weight: 600;
+  line-height: 1.7;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 13px;
+}
+.suggest-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.suggest-counts { display: flex; flex-wrap: wrap; gap: 10px; }
+.suggest-body { display: flex; flex-direction: column; gap: 14px; }
+.suggest-input, .suggest-area {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+}
+.suggest-area { resize: vertical; min-height: 62px; line-height: 1.5; }
+.suggest-input:focus, .suggest-area:focus { outline: 3px solid var(--butter); outline-offset: 2px; }
+.suggest-note {
+  min-height: 20px;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.suggest-board { display: flex; flex-direction: column; gap: 10px; }
+.suggest-item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 12px;
+  background: #fffdf5;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+}
+.suggest-item-main { flex: 1 1 auto; min-width: 0; }
+.suggest-item-side { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
+.suggest-item-title { font-size: 16px; font-weight: 800; color: var(--ink); }
+.suggest-item-what {
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.suggest-chip {
+  display: inline-block;
+  padding: 2px 9px;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--cream);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--ink);
+  vertical-align: middle;
+}
+.suggest-chip.suggest-built { background: #bde2b3; }
+.suggest-chip.suggest-looking { background: var(--butter); }
+.suggest-chip.suggest-declined { background: #e8cfcf; }
+.suggest-declined {
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: #fbeeee;
+  border-left: 4px solid var(--ink);
+  border-radius: 8px;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.suggest-offline { border-style: dashed; }
+@media (max-width: 640px) {
+  .suggest-item { flex-direction: column; }
+  .suggest-item-side { flex-direction: row; }
+}
+
+/* ====================== Utility Studio · the alpha bench ======================
+   New in 1.4KC1, and behind the backup door: this is the editor WaffleScript was
+   written for. The layout is a bench — five sections down the left, the canvas in
+   the middle with the background you set on it, and whatever the current mode
+   needs along the right.
+
+   Two rules the styling follows rather than fights. Elements on the canvas are
+   absolutely positioned and sized in pixels, because a utility that moves when you
+   resize the window is not the utility you built. And the outline, the hard shadow
+   and the round corners are the same ones every other panel in the kitchen uses,
+   so a thing built here looks like it came from here.
+
+   The stage's own background is painted inline from the project rather than from a
+   class, because it is the user's colour and not one of ours: `data-background`
+   only carries the repeat and the sizing that a gradient cannot express. */
+.us-wrap {
+  gap: 12px;
+  min-height: 560px;
+}
+
+.us-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.us-title {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 22px;
+  color: var(--ink);
+}
+
+/* The stage is written on the studio, not on the shelf tile: a tool is named for
+   what it does, and the warning belongs to the person opening it. */
+.us-alpha {
+  font-family: var(--display);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--lavender);
+  border: 2.5px solid var(--ink);
+  color: var(--ink);
+  box-shadow: 0 3px 0 #b9a6d8;
+}
+
+.us-status {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.us-body {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr) 320px;
+  gap: 12px;
+  align-items: start;
+}
+
+/* ---------------------------------------------------------------- the sidebar */
+.us-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.us-side-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 7px 9px;
+  border-radius: 14px;
+  background: var(--parchment);
+  border: var(--outline-thin);
+  box-shadow: 0 4px 0 #d4b483;
+  font-family: var(--display);
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+
+.us-side-btn.is-active {
+  background: var(--butter);
+  box-shadow: 0 2px 0 #d4b483;
+  transform: translateY(2px);
+}
+
+.us-side-glyph { font-size: 15px; line-height: 1; }
+.us-side-name { overflow-wrap: anywhere; }
+
+.us-side-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+  padding-top: 9px;
+  border-top: 3px dashed #d4b483;
+}
+
+.us-mode-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 5px 9px;
+  border-radius: 12px;
+  background: var(--cream);
+  border: 2.5px solid var(--ink);
+  font-family: var(--body);
+  font-size: 12.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.us-mode-btn.is-on {
+  background: var(--sage);
+  box-shadow: inset 0 0 0 2px var(--cream);
+  font-weight: 700;
+}
+
+/* ----------------------------------------------------------------- the canvas */
+.us-canvas {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 18px;
+  background: var(--cabinet-back);
+  border: var(--outline-thin);
+  box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.35);
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+}
+
+.us-stage {
+  position: relative;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  border: 3px solid var(--ink);
+  box-shadow: 0 6px 0 rgba(79, 47, 35, 0.4);
+  overflow: hidden;
+  background-repeat: repeat;
+  background-position: 0 0;
+}
+
+/* Mode is a property of the canvas, and the cursor says which one you are in before
+   the strip along the top does. */
+.us-stage[data-mode="drag"] .us-el { cursor: grab; }
+.us-stage[data-mode="drag"] .us-el:active { cursor: grabbing; }
+.us-stage[data-mode="erase"] .us-el { cursor: not-allowed; }
+.us-stage[data-mode="script"] .us-el,
+.us-stage[data-mode="inspect"] .us-el { cursor: pointer; }
+.us-stage[data-mode="preview"] { cursor: default; }
+
+.us-el {
+  position: absolute;
+  display: flex;
+  box-sizing: border-box;
+}
+
+.us-el.is-selected {
+  outline: 3px dashed var(--ink);
+  outline-offset: 3px;
+}
+
+/* The resize handle only exists outside preview, and only ever points one way: a
+   corner you can pull. */
+.us-el-handle {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px 0 8px 0;
+  background: var(--butter);
+  border: 2.5px solid var(--ink);
+  cursor: nwse-resize;
+}
+
+/* ------------------------------------------------------- the twenty elements
+   Each face is drawn here rather than left to the browser, which is the same rule
+   the rest of the kitchen follows. Nothing below uses a default control: a toggle
+   is a button that says what it is, a slider is the house slider, a colour is the
+   house picker. */
+.us-el > * { flex: 1 1 auto; min-width: 0; min-height: 0; }
+
+.us-el-button,
+.us-el-cbutton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: var(--peach);
+  border: var(--outline-thin);
+  box-shadow: 0 5px 0 #c98d6d;
+  font-family: var(--display);
+  color: var(--ink);
+  cursor: inherit;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.us-el-cbutton { border-radius: 999px; }
+
+.us-el-button:active,
+.us-el-cbutton:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #c98d6d;
+}
+
+/* The shared face of anything a value can be displayed onto. Each of them draws its
+   own box over the top of this; what they have in common is that they hold words
+   somebody else put there, so all of them have to wrap a long value rather than
+   clip it, and all of them have to survive being empty. */
+.us-el-text {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  font-family: var(--body);
+  color: var(--ink);
+}
+
+/* The seven faces that hold words somebody else put there. Each is the inner node of
+   an element, drawn by the same helper, and each inherits the wrapping rule above. */
+.us-btn-label,
+.us-cbtn-label { font-family: var(--display); font-size: 14px; text-align: center; }
+.us-cbtn-label { font-size: 17px; }
+.us-box-text { font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+.us-counter-value,
+.us-timer-value { font-family: var(--display); font-size: 25px; line-height: 1; font-variant-numeric: tabular-nums; }
+.us-el-label { display: flex; align-items: center; font-size: 13px; }
+.us-note-text { font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; }
+
+.us-el-box {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--cream);
+  border: var(--outline-thin);
+  box-shadow: 0 5px 0 #d4b483;
+  font-family: var(--body);
+  color: var(--ink);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.us-el-caption,
+.us-el-heading {
+  display: flex;
+  align-items: center;
+  font-family: var(--display);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.us-el-caption { font-size: 13px; }
+.us-el-heading { font-size: 21px; }
+
+.us-el-field,
+.us-el-input,
+.us-el-number {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  border-radius: 12px;
+  background: var(--cream);
+  border: 2.5px solid var(--ink);
+  font-family: var(--body);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.us-el-field input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+
+.us-el-field input:focus { outline: 2px dashed var(--ink); outline-offset: 2px; }
+
+.us-el-file,
+.us-el-picker,
+.us-el-swatch,
+.us-el-toggle,
+.us-el-slider {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px;
+  border-radius: 14px;
+  background: var(--parchment);
+  border: 2.5px solid var(--ink);
+  overflow: hidden;
+}
+
+.us-el-toggle { justify-content: space-between; }
+.us-toggle-state { font-family: var(--display); font-size: 12.5px; color: var(--ink); }
+
+.us-el-swatch .color-chip-preview {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 2.5px solid var(--ink);
+  flex: 0 0 auto;
+}
+
+.us-el-counter,
+.us-el-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--sky);
+  border: var(--outline-thin);
+  box-shadow: 0 5px 0 #8fb4cf;
+  font-family: var(--display);
+  color: var(--ink);
+}
+
+.us-counter-label,
+.us-timer-label { font-size: 11px; letter-spacing: 0.06em; opacity: 0.8; }
+.us-btn-face { font-size: 22px; line-height: 1; }
+
+.us-el-progress {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 9px;
+}
+
+.us-progress-track {
+  height: 14px;
+  border-radius: 999px;
+  background: var(--parchment);
+  border: 2.5px solid var(--ink);
+  overflow: hidden;
+}
+
+.us-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--sage);
+  transition: width 0.18s ease-out;
+}
+
+.us-progress-pct { font-family: var(--display); font-size: 11px; color: var(--ink); text-align: right; }
+
+.us-el-list {
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: var(--cream);
+  border: 2.5px solid var(--ink);
+  overflow: hidden;
+}
+
+.us-list-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-y: auto;
+  max-height: 100%;
+  font-family: var(--body);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.us-list-rows div { overflow-wrap: anywhere; }
+
+.us-el-drawing-wrap,
+.us-el-image-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--cream);
+  border: 2.5px solid var(--ink);
+  overflow: hidden;
+}
+
+.us-el-drawing,
+.us-el-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.us-el-divider {
+  align-self: center;
+  height: 0;
+  border-top: 4px solid var(--ink);
+  border-radius: 2px;
+}
+
+/* A sticky note is part of the design and not part of the utility, so it is drawn
+   as something you would peel off — and preview mode does not build it at all. */
+.us-el-note {
+  padding: 8px 10px;
+  border-radius: 4px 14px 4px 14px;
+  background: var(--butter);
+  border: 2.5px solid var(--ink);
+  box-shadow: 3px 4px 0 rgba(79, 47, 35, 0.25);
+  font-family: var(--body);
+  font-size: 12.5px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  transform: rotate(-1.2deg);
+}
+
+/* -------------------------------------------------------------------- panels */
+.us-panel { min-width: 0; }
+
+.us-panel-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  max-height: 620px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.us-panel-h {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.us-group-h {
+  margin: 6px 0 0;
+  font-family: var(--display);
+  font-size: 12px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  border-bottom: 3px dashed #e2cba4;
+  padding-bottom: 4px;
+}
+
+.us-fine { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink-soft); overflow-wrap: anywhere; }
+.us-error { margin: 0; font-size: 12px; line-height: 1.5; color: #a5342a; font-weight: 700; overflow-wrap: anywhere; }
+.us-ok { margin: 0; font-size: 12px; line-height: 1.5; color: #2f6b3a; font-weight: 700; }
+
+.us-palette-item,
+.us-mode-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 13px;
+  background: var(--parchment);
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 3px 0 #d4b483;
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--body);
+}
+
+.us-palette-item:hover,
+.us-mode-row:hover { background: var(--cream); }
+.us-mode-row.is-on { background: var(--sage); }
+
+.us-palette-glyph {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: var(--cream);
+  border: 2.5px solid var(--ink);
+  font-size: 14px;
+}
+
+.us-palette-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.us-palette-title { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.us-palette-name { font-family: var(--display); font-size: 13px; color: var(--ink); }
+
+/* Which of the four groups a palette row belongs to. It is a tag on the row rather
+   than a header over a section, so the list can stay in the order it was asked for. */
+.us-palette-group {
+  font-family: var(--body);
+  font-size: 9.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--parchment);
+  border: 2px solid #e2cba4;
+  color: var(--ink-soft);
+}
+.us-palette-hint { font-size: 11.5px; line-height: 1.45; color: var(--ink-soft); overflow-wrap: anywhere; }
+
+/* The script editor is a textarea rather than a code widget: the language is one
+   instruction per line, and a widget that highlights would be more machinery than
+   the thing it edits. */
+.us-script {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 150px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--cream);
+  border: 2.5px solid var(--ink);
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink);
+  resize: vertical;
+}
+
+.us-script:focus { outline: 3px dashed var(--ink); outline-offset: 2px; }
+
+.us-errors { display: flex; flex-direction: column; gap: 4px; }
+
+.us-word { display: flex; flex-direction: column; gap: 2px; }
+
+.us-word-code {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  color: var(--ink);
+  background: var(--parchment);
+  border-radius: 7px;
+  padding: 2px 7px;
+  align-self: flex-start;
+  border: 2px solid #e2cba4;
+}
+
+.us-word-note { font-size: 11.5px; line-height: 1.45; color: var(--ink-soft); }
+
+.us-word-tray { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.us-word-tray-h { flex: 1 0 100%; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); }
+
+.us-word-chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--cream);
+  border: 2px solid var(--ink);
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.us-word-chip:hover { background: var(--butter); }
+
+.us-row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+
+.us-field {
+  flex: 1 1 90px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 11px;
+  background: var(--cream);
+  border: 2.5px solid var(--ink);
+  font-family: var(--body);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.us-field-small { flex: 0 1 62px; text-align: center; }
+.us-pos { display: flex; align-items: center; gap: 5px; font-family: var(--display); font-size: 12px; color: var(--ink-soft); }
+.us-pos-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ------------------------------------------------------------- gate and prompt
+   The gate covers the bench rather than sitting beside it: the thing it warns
+   about is that this can lose your work, so it is not something to read past. */
+.us-gate { max-width: 620px; margin: 0 auto; }
+.us-gate h3 { margin: 0; font-family: var(--display); font-size: 18px; color: var(--ink); }
+
+.us-gate-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.us-prompt-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(52, 28, 16, 0.55);
+}
+
+.us-prompt { max-width: 420px; width: 100%; }
+.us-prompt h3 { margin: 0; font-family: var(--display); font-size: 17px; color: var(--ink); }
+
+.us-prompt-field {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--cream);
+  border: 2.5px solid var(--ink);
+  font-family: var(--body);
+  font-size: 14px;
+  color: var(--ink);
+}
+
+/* The bench is three columns on a wide screen and one on a narrow one. The canvas
+   keeps its own size either way, which is why it scrolls rather than shrinks. */
+@media (max-width: 1020px) {
+  .us-body { grid-template-columns: 116px minmax(0, 1fr); }
+  .us-panel { grid-column: 1 / -1; }
+  .us-panel-scroll { max-height: none; }
+}
+
+@media (max-width: 680px) {
+  .us-body { grid-template-columns: minmax(0, 1fr); }
+  .us-sidebar { flex-direction: row; flex-wrap: wrap; }
+  .us-side-btn { flex: 1 1 92px; }
+  .us-side-modes { flex-direction: row; flex-wrap: wrap; border-top: 0; padding-top: 0; margin-top: 0; }
+  .us-mode-btn { flex: 1 1 84px; }
+  .us-status { text-align: left; }
+}

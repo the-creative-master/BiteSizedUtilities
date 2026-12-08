@@ -210,3 +210,5 @@ Conversations and agents are stored in this browser and can be exported as JSON.
 See the project UI and source for the specific model, provider, and data-storage behavior before using AI features.
 
 BiteSizedUtilities Beta Testers, go to waffleAI and type BACKUPKITCHEN(#C29($S@\*M30%NC15N807880%9211\*CN3 to access the backup kitchen
+
+The backup kitchen currently holds one utility the public kitchen does not: **Utility Studio**, an alpha bench for building a utility out of twenty elements and saying what they do in WaffleScript. It says so before it opens, your project stays in that browser and nowhere else, and the language underneath it may still change — which is why it is behind the door rather than on a shelf.

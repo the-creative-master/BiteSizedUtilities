@@ -207,7 +207,14 @@ const pointerEvent = (type, x, y, extra = {}) => ({
 
 test('Art Studio is the layered studio on the public page too, and the old id still opens it', () => {
   const { FakeElement } = makeDOMShim();
-  assert.equal(backupToolAdditions.length, 0, '1.1.1 folded the extra studio into Art Studio');
+  // 1.1.1 folded the extra studio into Art Studio, and the list stayed empty until
+  // 1.4KC1 staged Utility Studio in it. This assertion was about Art Studio, so it
+  // now asks the question it was always asking: nothing in this list is an art tool,
+  // and the one thing staged here is not one this suite sweeps.
+  assert.ok(!backupToolAdditions.some(b => b.cupboard === 'art'),
+    'the extra studio this test is about is still folded into Art Studio');
+  assert.equal(backupToolAdditions.filter(b => b.id === 'utility-studio').length, 1,
+    'and what is staged now is Utility Studio, in the code cupboard, alpha');
 
   document.documentElement.dataset.backup = '0';
   const publicRoot = new FakeElement('div');

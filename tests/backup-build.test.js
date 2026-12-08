@@ -407,27 +407,36 @@ test('backup.html is the only page that switches the extra build on', () => {
     'apart from the flag, the title, the description and the noindex tag, the two pages are the same document');
 });
 
-test('the public kitchen and the test kitchen hold the same 136, because the fidgets shipped', () => {
+test('the public kitchen holds the shipped 136, and the test kitchen holds those plus what is staged', () => {
   pageWith({});
   assert.equal(resolveTools(false), allTools, 'the public list is the shipped array itself');
   assert.equal(resolveTools(false).length, 136);
   assert.ok(!resolveTools(false).some(t => t.backup), 'nothing on the public page is gated');
-  assert.equal(backupToolAdditions.length, 0,
-    '1.1.1 folded the layered studio into Art Studio, and nothing has been spliced beside a shipped tool since');
+  assert.equal(backupToolAdditions.length, 1,
+    '1.1.1 folded the layered studio into Art Studio and nothing was spliced beside a shipped tool until 1.4KC1 staged Utility Studio');
   assert.equal(backupCupboards.length, 0,
     'and 1.3.5 shipped the cupboard 1.4S2 grew in the test kitchen, so the list it grew in is empty again');
 
-  // The seam still has to work with nothing staged on either side of it, and that
-  // is worth pinning rather than assuming. `resolveTools(true)` rebuilds the list
-  // from the cupboards instead of returning `allTools`, so promoting a cupboard by
-  // moving its object between two lists still had to produce the same utilities,
-  // unflagged, in the same order — a move that quietly dropped a fidget or left it
-  // marked as an experiment would pass a count and fail this.
+  // The seam is easier to see with something staged on one side of it than with
+  // nothing, which is the one good thing about the list no longer being empty.
+  // `resolveTools(true)` rebuilds the list from the cupboards instead of returning
+  // `allTools`, so the test kitchen has to be the public one with each staged tool
+  // spliced in directly after the tool it sits beside: same utilities, same order,
+  // and only the experiment flagged. A splice that put it at the end of the shelf,
+  // dropped a neighbour, took the plinth, or flagged something shipped would pass
+  // a count and fail this.
   const withBackup = resolveTools(true);
-  assert.equal(withBackup.length, 136);
-  assert.equal(withBackup.filter(t => t.backup).length, 0, 'nothing is gated in either kitchen any more');
-  assert.deepEqual(withBackup.map(t => t.id), allTools.map(t => t.id),
-    'and the test kitchen resolves the same utilities in the same order');
+  const staged = backupToolAdditions[0];
+  assert.equal(withBackup.length, allTools.length + 1);
+  assert.deepEqual(withBackup.filter(t => t.backup).map(t => t.id), [staged.id],
+    'exactly the staged tool is gated, and nothing that has shipped is');
+  const at = withBackup.findIndex(t => t.id === staged.id);
+  assert.ok(at > 0, 'it is on a shelf rather than appended after the last one');
+  assert.equal(withBackup[at - 1].id, staged.after, 'directly after the tool it is the next step up from');
+  assert.equal(withBackup[at].cupboard, staged.cupboard, 'on the shelf it was staged for');
+  assert.equal(withBackup[at].star, false, 'and it does not take the plinth from the tool already standing there');
+  assert.deepEqual(withBackup.filter(t => !t.backup).map(t => t.id), allTools.map(t => t.id),
+    'take the experiment out and the test kitchen is the public one, in the same order');
   assert.equal(resolveCupboards(true), cupboards, 'the cupboards resolve to the shipped array itself, both ways');
   assert.ok(cupboards.find(c => c.id === 'art'), 'the Art & Coloring cupboard still exists');
   assert.ok(cupboards.find(c => c.id === 'fidgets'), 'and Fidgets & Gimmicks is a shipped cupboard now');

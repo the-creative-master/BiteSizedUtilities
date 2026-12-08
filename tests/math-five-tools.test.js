@@ -305,8 +305,18 @@ test('the cupboard is fifteen deep, and the five are in it and in the catalogue'
     server — but it is the cupboard where you write things down. Named as an exception
     rather than folded into a new uniform number, so the next tool that arrives has to
     argue with this line instead of sliding past it.
+
+    Argued with, then. Coding & Developing is also sixteen here, for the opposite
+    reason: it ships fifteen, and Utility Studio is staged in `backupToolAdditions`,
+    which this call counts because it passes `true`. Two shelves reading sixteen for
+    opposite reasons is the sort of thing that looks like a typo a year from now, so
+    the two are pinned separately below rather than left to a shared number.
   */
-  const DEPTH = { text: 16 };
+  const DEPTH = { text: 16, code: 16 };
+  assert.equal(cupboards.find(c => c.id === 'text').tools.length, 16,
+    'the text sixteen is shipped: it is in the catalogue itself');
+  assert.equal(cupboards.find(c => c.id === 'code').tools.length, 15,
+    'and the code sixteen is not: fifteen ship, and one is staged behind the backup door');
   for (const c of cupboards) {
     assert.equal(cupboardToolCount(c.id, true), DEPTH[c.id] || 15,
       `${c.id} is ${cupboardToolCount(c.id, true)} deep`);

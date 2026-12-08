@@ -99,16 +99,24 @@ export const allTools=cupboards.flatMap(c=>c.tools.map(([id,name,description])=>
  * tests/catalog.test.js pins keeps holding. `resolveTools(true)` splices them
  * into their cupboard, and only `backup.html` (data-backup="1") ever asks for that.
  *
- * Empty since 1.3.5. The fifteen fidgets that first used this list graduated into
- * `cupboards` along with their cupboard, and nothing has been staged here since.
- * `resolveTools(true)` therefore returns the identical `allTools` array today, by
- * identity and not just by count — which the test suite pins, so the next thing
- * staged here cannot quietly change what the public page resolves to.
+ * Empty from 1.3.5 until 1.4KC1, when the fifteen fidgets that first used this
+ * list having graduated into `cupboards` stopped being the only story: Utility
+ * Studio is staged here because it is alpha, and `resolveTools(true)` therefore
+ * answers 137 rather than the shipped 136. `resolveTools(false)` still hands back
+ * the `allTools` array itself, by identity, which is the invariant that matters and
+ * the one the test suite pins — nothing on the public page can change because
+ * something is being tried behind the backup door.
  *
  * Each entry names the shipped tool it sits next to, so the experiment appears
  * right after the thing it is an upgrade of instead of at the end of a shelf.
  */
 export const backupToolAdditions=[
+  // Utility Studio builds a utility out of twenty elements and says what they do in
+  // WaffleScript. It sits beside CodeHub because that is the thing it is the next
+  // step up from: CodeHub runs the code you write, this runs the utility you build.
+  // Alpha means the language underneath it may still change, so it stays behind the
+  // backup door until it has been used rather than shipped on the strength of tests.
+  {cupboard:'code',after:'codehub',id:'utility-studio',name:'Utility Studio',description:'Build a utility out of elements, and say what they do'}
 ];
 
 /**

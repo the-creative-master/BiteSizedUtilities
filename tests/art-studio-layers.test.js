@@ -76,20 +76,24 @@ test('resolveTools(false) is the identical shipped array, and the layered studio
   assert.equal(resolveTools(false), allTools, 'the public kitchen must not get a copy or a re-sort');
   assert.equal(resolveTools(false).length, 136);
   const withExtras = resolveTools(true);
-  // The layered studio became Art Studio in 1.1.1, so it added no tile. And as of
-  // 1.3.5 nothing is gated anywhere: the Fidgets & Gimmicks cupboard that 1.4S2
-  // grew in the test kitchen shipped, so both kitchens resolve to the same fifteen
-  // per cupboard. `resolveTools(true)` still rebuilds rather than handing back
-  // `allTools` — the flag is read here and not passed down, so the moment something
-  // is staged again the two paths answer separately — which is why this pins the
-  // ids in order rather than asserting identity it would not get.
-  assert.equal(withExtras.length, 136);
-  assert.deepEqual(withExtras.map(t => t.id), allTools.map(t => t.id),
-    'the test kitchen resolves the same utilities, in the same order');
-  assert.equal(withExtras.filter(t => t.backup).length, 0, 'and nothing in either kitchen is gated');
-  assert.equal(withExtras.filter(t => t.cupboard === 'art').length, 15);
+  // The layered studio became Art Studio in 1.1.1, so it added no tile, and it still
+  // adds none now that something else is staged: as of 1.4KC1 Utility Studio sits in
+  // `backupToolAdditions`, so the test kitchen resolves one more utility than the
+  // public one and one of them is gated. That is a fact about the code shelf. This
+  // test is here for the art one, which is that neither kitchen grew a second art
+  // studio — so the general claim is written as "the shipped list, plus what is
+  // staged" rather than as a number that goes stale the next time something is.
+  // `resolveTools(true)` rebuilds rather than handing back `allTools` — the flag is
+  // read here and not passed down — which is why this pins ids rather than identity.
+  assert.equal(withExtras.length, allTools.length + backupToolAdditions.length,
+    'the test kitchen is the public one plus everything staged');
+  assert.deepEqual(withExtras.filter(t => t.backup).map(t => t.id), backupToolAdditions.map(b => b.id),
+    'and what is gated is exactly what is staged, nothing shipped');
+  assert.deepEqual(withExtras.filter(t => !t.backup).map(t => t.id), allTools.map(t => t.id),
+    'take the staged ones out and the test kitchen resolves the shipped utilities, in the same order');
+  assert.equal(withExtras.filter(t => t.cupboard === 'art').length, 15, 'the art shelf is fifteen in both kitchens');
   assert.ok(!withExtras.some(t => t.id === LAYERS_STUDIO_ID), 'the layered studio is not a separate tile in either kitchen');
-  assert.equal(new Set(withExtras.map(t => t.id)).size, 136, 'and no id is duplicated to get there');
+  assert.equal(new Set(withExtras.map(t => t.id)).size, withExtras.length, 'and no id is duplicated to get there');
   assert.equal(cupboardToolCount('art', true), 15);
   assert.equal(cupboardToolCount('math', true), 15, 'and Math & Numbers is 15 now that the five new ones are in it');
 });
@@ -104,7 +108,8 @@ test('Art Studio itself is the layered studio, and no separate tile remains', ()
   assert.match(shipped.description, /Layers/, 'the tile says what it now does');
   assert.match(shipped.description, /4096/, 'and what it can hold');
   assert.ok(!/beta/i.test(shipped.name), 'no release stage in the name');
-  assert.equal(backupToolAdditions.length, 0, 'nothing is held back for the backup kitchen any more');
+  assert.ok(!backupToolAdditions.some(b => b.cupboard === 'art'),
+    'nothing is held back on the art shelf any more');
 });
 
 test('the layered studio gets its own hand-drawn 2.5D icon, distinct from all 120', () => {

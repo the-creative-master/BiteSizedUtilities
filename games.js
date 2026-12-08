@@ -603,6 +603,31 @@ export async function mountGames(root) {
     gameCount = valid.length;
     rebuildGenreChips();
 
+    /**
+     * One shelf per genre, biggest first, alphabetical inside.
+     *
+     * Two of the orders need this and they need it to mean the same thing, so it is
+     * one function: the genre order shelves everything this way, and the featured
+     * order shelves whatever is left after the favourites. A genre with one game in
+     * it gets a shelf of its own rather than disappearing into a catch-all, and the
+     * heading carries the count so a shelf says how much of the cabinet is on it.
+     */
+    const appendGenreShelves = (list, stars) => {
+      const groups = new Map();
+      for (const game of list) {
+        const name = genre(game);
+        if (!groups.has(name)) groups.set(name, []);
+        groups.get(name).push(game);
+      }
+      const names = [...groups.keys()]
+        .sort((a, b) => groups.get(b).length - groups.get(a).length || a.localeCompare(b));
+      for (const name of names) {
+        const shelf = groups.get(name).sort((a, b) => String(a.title).localeCompare(String(b.title)));
+        shelvesHost.append(renderShelfSection(`${name.toUpperCase()} · ${shelf.length}`, shelf, stars));
+      }
+      return names.length;
+    };
+
     render = () => {
       const query = searchKey(search.value);
       const stars = starIds();
@@ -638,7 +663,15 @@ export async function mountGames(root) {
         const featured = ordered.filter(g => g.featured);
         const rest = ordered.filter(g => !g.featured);
         if (featured.length) shelvesHost.append(renderShelfSection('★ FAN FAVORITES & FANCADE', featured, stars));
-        if (rest.length) shelvesHost.append(renderShelfSection('✦ MORE ARCADE & PUZZLES', rest, stars));
+        /*
+          And everything else by genre. This used to be one shelf called
+          "✦ MORE ARCADE & PUZZLES", which is not a category — it is the games nobody
+          marked featured, so the cabinet came with a shelf and a pile beside it, and
+          the pile said nothing about the forty-odd games on it. Same games, same
+          order inside, but now the shelf under the favourites is the same kind of
+          thing as the genre order's shelves: what is in here, and how much of it.
+        */
+        if (rest.length) appendGenreShelves(rest, stars);
       } else if (sortMode === 'recent' && !recent.length) {
         shelvesHost.append(nothingYet(SORT_BANNERS.recent,
           'Nothing has been opened from this browser yet, so there is no recent shelf to show. Open a game and it will appear here.'));
@@ -657,18 +690,7 @@ export async function mountGames(root) {
           what is actually in here, and a genre with one game in it gets a shelf of
           its own rather than disappearing into a catch-all.
         */
-        const groups = new Map();
-        for (const game of shown) {
-          const name = genre(game);
-          if (!groups.has(name)) groups.set(name, []);
-          groups.get(name).push(game);
-        }
-        const names = [...groups.keys()]
-          .sort((a, b) => groups.get(b).length - groups.get(a).length || a.localeCompare(b));
-        for (const name of names) {
-          const shelf = groups.get(name).sort((a, b) => String(a.title).localeCompare(String(b.title)));
-          shelvesHost.append(renderShelfSection(`${name.toUpperCase()} · ${shelf.length}`, shelf, stars));
-        }
+        appendGenreShelves(shown, stars);
       } else if (ordered.length) {
         shelvesHost.append(renderShelfSection(SORT_BANNERS[sortMode], ordered, stars));
       }

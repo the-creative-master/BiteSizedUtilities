@@ -321,14 +321,48 @@ test('shelves can be ordered, and the order is the one the chip promises', async
     assert.equal(sortChip('Featured first').getAttribute('aria-pressed'), 'false');
   });
 
-  await t.test('featured first puts the featured games on the top shelf', () => {
+  await t.test('featured first puts the featured games on top, and shelves the rest by genre', () => {
     c.click(sortChip('Featured first'));
-    const banners = c.banners();
-    assert.deepEqual(banners, ['★ FAN FAVORITES & FANCADE', '✦ MORE ARCADE & PUZZLES']);
-    const top = c.$('.arcade-section')[0];
-    for (const card of Array.from(top.querySelectorAll('.arcade-cartridge'))) {
+    // The recently played shelf is its own thing and only appears once something has
+    // been opened, so it is filtered out here the way the other orders filter it.
+    const sections = c.$('.arcade-section')
+      .filter(sec => !sec.querySelector('.arcade-section-banner').textContent.startsWith('⟲'));
+    const banners = sections.map(sec => sec.querySelector('.arcade-section-banner').textContent);
+
+    assert.equal(banners[0], '★ FAN FAVORITES & FANCADE', 'the favourites are the top shelf');
+    assert.ok(banners.length > 2, `and the cabinet is not one shelf with a pile beside it: ${banners.join(' | ')}`);
+    assert.ok(!banners.some(b => /MORE/i.test(b)),
+      'nothing is called "more": every game nobody marked featured is not a category, and saying so told you nothing about forty-odd games');
+
+    for (const card of Array.from(sections[0].querySelectorAll('.arcade-cartridge'))) {
       assert.ok(GAMES.find(g => g.id === card.dataset.gameId).featured, `${card.dataset.gameId} is on the featured shelf`);
     }
+
+    // Under the favourites: one shelf per genre, biggest first, its own games on it,
+    // its count in the heading, and between them every remaining game exactly once.
+    const expected = new Map();
+    for (const g of GAMES.filter(x => !x.featured)) {
+      const name = genreOf(g);
+      expected.set(name, (expected.get(name) || 0) + 1);
+    }
+    const order = [...expected.keys()].sort((a, b) => expected.get(b) - expected.get(a) || a.localeCompare(b));
+    assert.deepEqual(banners.slice(1), order.map(name => `${name.toUpperCase()} · ${expected.get(name)}`),
+      'the shelves underneath are the genres that are left, biggest first, with their counts');
+
+    const seen = [];
+    for (const sec of sections.slice(1)) {
+      const name = sec.querySelector('.arcade-section-banner').textContent.split(' · ')[0];
+      const titles = [];
+      for (const card of Array.from(sec.querySelectorAll('.arcade-cartridge'))) {
+        const game = GAMES.find(g => g.id === card.dataset.gameId);
+        assert.equal(genreOf(game).toUpperCase(), name, `${game.title} is on the ${name} shelf and no other`);
+        seen.push(game.id);
+        titles.push(game.title);
+      }
+      assert.deepEqual(titles, [...titles].sort((a, b) => a.localeCompare(b)), 'alphabetical inside the shelf');
+    }
+    assert.deepEqual([...seen].sort(), GAMES.filter(g => !g.featured).map(g => g.id).sort(),
+      'and every game that is not a favourite is on exactly one of them');
   });
 
   await t.test('an order with nothing to order says so instead of pretending', () => {

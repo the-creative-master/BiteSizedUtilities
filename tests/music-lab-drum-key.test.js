@@ -128,6 +128,12 @@ function open(id = 'waffle-music-lab', modeTab = null) {
     click(tab);
     heard.freqs.length = 0; heard.ramps.length = 0; heard.filters.length = 0;
   }
+  const cellAt = (row, step = 1) => {
+    const at = new RegExp(`^Note row ${row} step ${step}(?:,|$)`);
+    const b = $$('button').find(x => at.test(x.getAttribute('aria-label') || ''));
+    assert.ok(b, `row ${row} has a step ${step}`);
+    return b;
+  };
   return {
     /**
      * Plays one cell of a drum row, which is labelled with the drum's own name.
@@ -147,9 +153,14 @@ function open(id = 'waffle-music-lab', modeTab = null) {
       if (wasLit) click(b);
       return b;
     },
+    /**
+     * A cell is found by the front of its label, not the whole of it: a lit cell
+     * also says which instrument is on it, so `step 1` would otherwise match
+     * `step 10` and an unlit `step 1`.
+     */
+    cell: cellAt,
     note: (row, step = 1) => {
-      const b = $(`button[aria-label="Note row ${row} step ${step}"]`);
-      assert.ok(b, `row ${row} has a step ${step}`);
+      const b = cellAt(row, step);
       click(b);
       return b;
     },
@@ -326,41 +337,103 @@ test('the instruments are recipes rather than four oscillator types', () => {
   assert.ok(heardFreq(top / 2), `the Bass voice sounds an octave under the note it is given: heard ${heard.freqs.join(', ')}`);
 });
 
-test('two rows on two instruments sound at the same time, which one voice for the grid could not do', () => {
+test('a note is not married to an instrument: the same pitch plays on any voice', () => {
   const h = open('waffle-music-lab');
-  // The rows open spread across the voices, so the first two are already different
-  // instruments; that spread is the feature, not a setup step.
-  const chips = $$('button').filter(b => /^Row \d+ plays /.test(b.getAttribute('aria-label') || ''));
-  assert.equal(chips.length, 14, 'every row has a chip saying what plays it');
-  const voices = chips.map(b => /^Row \d+ plays (.+)\./.exec(b.getAttribute('aria-label'))[1]);
-  assert.notEqual(voices[0], voices[1], 'and two neighbouring rows are not the same voice');
 
+  // The gutter names the note each row is, which nothing on screen said before, and
+  // the names follow the key and the scale instead of being written once at build.
+  const chips = $$('button').filter(b => /^Row \d+ is /.test(b.getAttribute('aria-label') || ''));
+  assert.equal(chips.length, 14, 'every row has a chip naming its note');
+  assert.match(chips[0].getAttribute('aria-label'), /^Row 1 is B5/, 'the top row is the highest note of the key');
+  assert.match(chips[13].getAttribute('aria-label'), /^Row 14 is C4/, 'and the bottom row is the key itself');
+
+  // An empty grid, so every frequency heard below belongs to a note drawn here.
+  click(h.btn('Clear'));
+  const rowOne = midiToFreq(60 + 12 + 11);
+
+  // One row, one pitch, two instruments: the thing a voice per row could not say.
+  click(h.tab('Instrument', 'Organ'));
   clearHeard();
   h.note(1);
-  h.note(2);
-  const playBtn = h.play();
-  // Row 1 is Marimba (a triangle and a fourth partial), row 2 is Bell (a sine, an
-  // inharmonic 2.76 and a 5.4), and the starter melody has a note in the same
-  // column. All three sound in one tick, on their own oscillators.
-  const rowOne = midiToFreq(60 + 12 + 11);
-  const rowTwo = midiToFreq(60 + 12 + 9);
-  assert.ok(heardFreq(rowOne), 'the first row sounded');
-  assert.ok(heardFreq(rowOne * 4), 'on Marimba, which carries a fourth partial a plain triangle does not');
-  assert.ok(heardFreq(rowTwo), 'the second row sounded in the same tick');
-  assert.ok(heardFreq(rowTwo * 2.76), 'on Bell, whose partials are inharmonic');
-  assert.ok(heardFreq(midiToFreq(60)), 'and so did the starter melody\u2019s note in that column: three notes at once');
+  assert.equal(h.cell(1).dataset.voice, 'Organ', 'a cell keeps the voice it was drawn with');
+  assert.ok(heardFreq(rowOne), 'the note itself');
+  assert.ok(heardFreq(rowOne * 3), 'on Organ, which carries a third partial a sine does not');
 
+  click(h.tab('Instrument', 'Bass'));
+  clearHeard();
+  h.note(1, 2);
+  assert.equal(h.cell(1, 2).dataset.voice, 'Bass', 'and the cell beside it is a different voice');
+  assert.ok(heardFreq(rowOne / 2), `the same pitch on Bass sounds an octave down: heard ${heard.freqs.join(', ')}`);
+  assert.ok(!heardFreq(rowOne * 3), 'and it did not inherit the Organ sitting one step behind it');
+
+  // Two voices in one tick. They have to be in the same column to sound together,
+  // and they are on two different rows, so this is the polyphony half of the same
+  // fix: a chord across rows is several instruments at once, not one instrument
+  // retriggered, and nothing waits for a previous note to stop.
+  const rowTwo = midiToFreq(60 + 12 + 9);
+  click(h.tab('Instrument', 'Bell'));
+  clearHeard();
+  h.note(2);
+  assert.ok(heardFreq(rowTwo * 2.76), 'Bell, whose partials are inharmonic');
+  clearHeard();
+  const playBtn = h.play();
+  assert.ok(heardFreq(rowOne * 3), 'the Organ note sounded');
+  assert.ok(heardFreq(rowTwo * 2.76), 'and the Bell note in the same column sounded in the same tick');
   // Stop before moving on: the button is the same one, now labelled Stop, and
   // leaving it running would keep a timer alive for the rest of the file.
   click(playBtn);
   assert.match(playBtn.textContent, /Play Song/, 'and it says it is stopped');
 
-  // Cycling a row's own chip moves that row and leaves the others alone.
-  const before = chips.map(b => b.textContent);
+  // Re-voicing a note is one click on it with a different brush, and the note stays
+  // exactly where it was. That is the whole difference from a row owning its voice:
+  // before, the only way to change one note was to change the row it was in.
+  click(h.tab('Instrument', 'Pluck'));
   clearHeard();
-  click(chips[0]);
-  assert.notEqual(chips[0].textContent, before[0], 'the chip says the new voice');
-  assert.equal(chips[1].textContent, before[1], 'and the row underneath still says the old one');
+  click(h.cell(1));
+  assert.equal(h.cell(1).dataset.voice, 'Pluck', 'the note kept its place and changed its voice');
+  assert.ok(heardFreq(rowOne), 'and sounded on the new one');
+  assert.ok(!heardFreq(rowOne * 3), 'with none of the Organ partials it had before');
+
+  // A click with the brush it already has is the eraser. There is no other mode to
+  // switch into and nothing to drag off the grid.
+  clearHeard();
+  click(h.cell(1));
+  assert.equal(h.cell(1).dataset.voice, '', 'the same brush again takes the note out');
+  assert.equal(heard.freqs.length, 0, 'which makes no sound at all');
+});
+
+test('the row chip voices a whole row, and one button voices the whole song', () => {
+  const h = open('waffle-music-lab');
+  click(h.btn('Clear'));
+  const chips = $$('button').filter(b => /^Row \d+ is /.test(b.getAttribute('aria-label') || ''));
+
+  click(h.tab('Instrument', 'Flute'));
+  h.note(3);
+  click(h.tab('Instrument', '8-Bit'));
+  h.note(3, 5);
+  assert.equal(h.cell(3).dataset.voice, 'Flute', 'two notes in one row');
+  assert.equal(h.cell(3, 5).dataset.voice, '8-Bit', 'on two different voices');
+
+  // The chip is the batch edit: everything already in that row takes the brush, and
+  // not one note moves. It counts the row first, so it answers before you tap it.
+  click(h.tab('Instrument', 'Synth'));
+  assert.match(chips[2].getAttribute('aria-label'), /2 notes in it/, 'the chip says how many notes its row holds');
+  clearHeard();
+  click(chips[2]);
+  assert.equal(h.cell(3).dataset.voice, 'Synth', 'one tap voiced the first note');
+  assert.equal(h.cell(3, 5).dataset.voice, 'Synth', 'and the second, without moving either');
+  assert.equal(h.cell(4).dataset.voice, '', 'leaving the row underneath alone');
+  assert.ok(heard.freqs.length > 0, 'and the chip blips the row so you can hear the voice it just chose');
+
+  // The whole song, from a button that says which voice it is holding — because the
+  // tabs are a brush now, and no longer reach into the grid behind your back.
+  assert.ok(h.btn('🎨 Voice the song: Synth'), 'the button names the brush it has');
+  click(h.tab('Instrument', 'Bell'));
+  const all = h.btn('🎨 Voice the song: Bell');
+  assert.ok(all, 'and follows the brush when it moves');
+  click(all);
+  assert.equal(h.cell(3).dataset.voice, 'Bell', 'every note in the song is on it now');
+  assert.equal(h.cell(3, 5).dataset.voice, 'Bell');
 });
 
 test('the exported WAV follows the key, because the export writes its own samples', () => {
@@ -371,4 +444,105 @@ test('the exported WAV follows the key, because the export writes its own sample
   assert.match(musicSrc, /const note = audio\.drumNote\(spec\);/, 'the export asks the engine what each drum is tuned to');
   assert.match(musicSrc, /drumRows\.forEach\(\(id, d\) => \{/, 'and it writes every drum row, not the two it used to');
   assert.doesNotMatch(musicSrc, /120 \* dp/, 'with no leftover multiplier from the slider that is gone');
+});
+
+test('the exported WAV is the song on screen, instruments and all', async () => {
+  const h = open('waffle-music-lab');
+  click(h.btn('Clear'));
+
+  /** Runs the export and hands back the bytes it wrote, with no real download. */
+  const exported = async () => {
+    const made = [];
+    const realCreate = URL.createObjectURL;
+    const realRevoke = URL.revokeObjectURL;
+    const realClick = window.HTMLAnchorElement.prototype.click;
+    URL.createObjectURL = blob => { made.push(blob); return 'blob:waffle-test'; };
+    URL.revokeObjectURL = () => {};
+    window.HTMLAnchorElement.prototype.click = function () {};
+    try {
+      click(h.btn('⬇ Export WAV'));
+    } finally {
+      if (realCreate) URL.createObjectURL = realCreate; else delete URL.createObjectURL;
+      if (realRevoke) URL.revokeObjectURL = realRevoke; else delete URL.revokeObjectURL;
+      window.HTMLAnchorElement.prototype.click = realClick;
+    }
+    assert.equal(made.length, 1, 'one file was written');
+    return made[0].arrayBuffer();
+  };
+
+  /** Reads the file the way a player would: the header, then 16-bit mono samples. */
+  const read = ab => {
+    const buf = new Uint8Array(ab);
+    const at = o => String.fromCharCode(...buf.slice(o, o + 4));
+    assert.equal(at(0), 'RIFF', 'it is a RIFF file');
+    assert.equal(at(8), 'WAVE', 'and a WAVE one');
+    const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    assert.equal(v.getUint16(22, true), 1, 'one channel');
+    assert.equal(v.getUint32(24, true), 22050, 'at the rate it was rendered at');
+    const count = v.getUint32(40, true) / 2;
+    const sample = i => v.getInt16(44 + i * 2, true) / 32768;
+    let peak = 0;
+    for (let i = 0; i < count; i++) peak = Math.max(peak, Math.abs(sample(i)));
+    return { count, sample, peak };
+  };
+
+  /** How much of one frequency is in a window of the file: a Goertzel bin. */
+  const level = (wav, freq, from, count) => {
+    const sr = 22050;
+    const k = Math.round(count * freq / sr);
+    const coeff = 2 * Math.cos(2 * Math.PI * k / count);
+    let s1 = 0;
+    let s2 = 0;
+    for (let i = 0; i < count; i++) {
+      const next = wav.sample(from + i) + coeff * s1 - s2;
+      s2 = s1;
+      s1 = next;
+    }
+    return Math.sqrt(Math.max(0, s1 * s1 + s2 * s2 - coeff * s1 * s2)) / count;
+  };
+
+  // One note on the bottom row, which is the key itself: C4 while the lab is in C.
+  const f = midiToFreq(60);
+  const from = 1200;
+  const win = 3000;
+  click(h.tab('Instrument', 'Bell'));
+  h.note(14);
+  const bell = read(await exported());
+
+  // The same note, same place, on a different instrument — one click, because a lit
+  // cell takes the brush rather than going out.
+  click(h.tab('Instrument', 'Organ'));
+  click(h.cell(14));
+  assert.equal(h.cell(14).dataset.voice, 'Organ', 'the note stayed where it was and changed voice');
+  const organ = read(await exported());
+
+  assert.equal(bell.count, 16 * 0.25 * 22050, 'sixteen steps of eighth notes at 120 BPM, and no more');
+  const bellFund = level(bell, f, from, win);
+  const organFund = level(organ, f, from, win);
+  assert.ok(bellFund > 0.01 && organFund > 0.01, 'the note itself is in both files');
+
+  /*
+    Bell is a sine, an inharmonic 2.76 and a 5.4; Organ is 1, 2 and 3. Two exports of
+    the same pitch on two instruments have to come out measurably different, or the
+    file is a whistle and the instruments never reached it — which is exactly what
+    this export used to write, one sine per note, whatever the grid said.
+  */
+  assert.ok(level(bell, f * 2.76, from, win) > bellFund * 0.2,
+    `Bell's inharmonic 2.76 partial is in the file (${level(bell, f * 2.76, from, win).toFixed(5)} against a fundamental of ${bellFund.toFixed(5)})`);
+  assert.ok(level(bell, f * 5.4, from, win) > bellFund * 0.05, 'and so is its 5.4');
+  assert.ok(level(bell, f * 2.76, from, win) > level(organ, f * 2.76, from, win) * 5,
+    'which the Organ export does not carry');
+  assert.ok(level(organ, f * 3, from, win) > organFund * 0.2,
+    `the Organ export carries its third partial instead (${level(organ, f * 3, from, win).toFixed(5)})`);
+  assert.ok(level(organ, f * 3, from, win) > level(bell, f * 3, from, win) * 5,
+    'and the Bell one does not: each file is the instrument that was on screen');
+
+  // Fourteen notes in one column, all on Organ: the loudest thing this grid can be
+  // asked to write. The writer clips at full scale, so the export turns the whole
+  // file down to fit instead of handing back a song that arrived as distortion.
+  for (let r = 1; r <= 13; r++) h.note(r);
+  const loud = read(await exported());
+  assert.ok(loud.peak > 0.6, `a full column is still a loud song: peak ${loud.peak.toFixed(3)}`);
+  assert.ok(loud.peak <= 0.951,
+    `and it is mixed down to fit rather than clipped at full scale: peak ${loud.peak.toFixed(3)}`);
 });

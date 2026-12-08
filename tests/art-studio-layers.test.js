@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { cupboards, allTools, backupToolAdditions, resolveTools, cupboardToolCount } from '../catalog.js';
+import { cupboards, allTools, backupToolAdditions, backupCupboards, resolveTools, cupboardToolCount } from '../catalog.js';
 import { isBackupBuild } from '../build-mode.js';
 import { toolPropSVG } from '../icons-25d.js';
 import {
@@ -77,17 +77,23 @@ test('resolveTools(false) is the identical shipped array, and the layered studio
   assert.equal(resolveTools(false).length, 136);
   const withExtras = resolveTools(true);
   // The layered studio became Art Studio in 1.1.1, so it added no tile, and it still
-  // adds none now that something else is staged: as of 1.4KC1 Utility Studio sits in
-  // `backupToolAdditions`, so the test kitchen resolves one more utility than the
-  // public one and one of them is gated. That is a fact about the code shelf. This
+  // adds none now that something else is staged: as of 1.4KC1 Utility Studio has a
+  // cupboard of its own in `backupCupboards`, so the test kitchen resolves one more
+  // utility than the public one and one of them is gated. That is a fact about the
+  // workshop shelf, and it was a fact about the code shelf for one commit before
+  // that. Either way it is not a fact about art. This
   // test is here for the art one, which is that neither kitchen grew a second art
   // studio — so the general claim is written as "the shipped list, plus what is
   // staged" rather than as a number that goes stale the next time something is.
   // `resolveTools(true)` rebuilds rather than handing back `allTools` — the flag is
   // read here and not passed down — which is why this pins ids rather than identity.
-  assert.equal(withExtras.length, allTools.length + backupToolAdditions.length,
-    'the test kitchen is the public one plus everything staged');
-  assert.deepEqual(withExtras.filter(t => t.backup).map(t => t.id), backupToolAdditions.map(b => b.id),
+  const stagedIds = [
+    ...backupToolAdditions.map(b => b.id),
+    ...backupCupboards.flatMap(c => c.tools.map(([id]) => id))
+  ];
+  assert.equal(withExtras.length, allTools.length + stagedIds.length,
+    'the test kitchen is the public one plus everything staged, by either mechanism');
+  assert.deepEqual(withExtras.filter(t => t.backup).map(t => t.id), stagedIds,
     'and what is gated is exactly what is staged, nothing shipped');
   assert.deepEqual(withExtras.filter(t => !t.backup).map(t => t.id), allTools.map(t => t.id),
     'take the staged ones out and the test kitchen resolves the shipped utilities, in the same order');
@@ -108,7 +114,7 @@ test('Art Studio itself is the layered studio, and no separate tile remains', ()
   assert.match(shipped.description, /Layers/, 'the tile says what it now does');
   assert.match(shipped.description, /4096/, 'and what it can hold');
   assert.ok(!/beta/i.test(shipped.name), 'no release stage in the name');
-  assert.ok(!backupToolAdditions.some(b => b.cupboard === 'art'),
+  assert.ok(!backupToolAdditions.some(b => b.cupboard === 'art') && !backupCupboards.some(c => c.id === 'art'),
     'nothing is held back on the art shelf any more');
 });
 

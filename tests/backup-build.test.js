@@ -412,32 +412,42 @@ test('the public kitchen holds the shipped 136, and the test kitchen holds those
   assert.equal(resolveTools(false), allTools, 'the public list is the shipped array itself');
   assert.equal(resolveTools(false).length, 136);
   assert.ok(!resolveTools(false).some(t => t.backup), 'nothing on the public page is gated');
-  assert.equal(backupToolAdditions.length, 1,
-    '1.1.1 folded the layered studio into Art Studio and nothing was spliced beside a shipped tool until 1.4KC1 staged Utility Studio');
-  assert.equal(backupCupboards.length, 0,
-    'and 1.3.5 shipped the cupboard 1.4S2 grew in the test kitchen, so the list it grew in is empty again');
+  assert.equal(backupToolAdditions.length, 0,
+    'nothing is spliced beside a shipped tool. 1.1.1 folded the layered studio into Art Studio and emptied this list; 1.4KC1 put Utility Studio in it for one commit and then gave the studio a shelf of its own, which is where it belongs');
+  assert.equal(backupCupboards.length, 1,
+    'and that shelf is the one cupboard staged behind the door — the mechanism 1.4S2 grew, 1.3.5 emptied, and 1.4KC1 used for the first time');
 
   // The seam is easier to see with something staged on one side of it than with
-  // nothing, which is the one good thing about the list no longer being empty.
-  // `resolveTools(true)` rebuilds the list from the cupboards instead of returning
-  // `allTools`, so the test kitchen has to be the public one with each staged tool
-  // spliced in directly after the tool it sits beside: same utilities, same order,
-  // and only the experiment flagged. A splice that put it at the end of the shelf,
-  // dropped a neighbour, took the plinth, or flagged something shipped would pass
-  // a count and fail this.
+  // nothing. `resolveTools(true)` rebuilds the list from the cupboards instead of
+  // returning `allTools`, so the test kitchen has to be the public one with each
+  // staged cupboard's tools appended after it: same utilities, same order, and only
+  // the experiment flagged. A rebuild that dropped a neighbour, flagged something
+  // shipped, or reordered the shelves would pass a count and fail this.
   const withBackup = resolveTools(true);
-  const staged = backupToolAdditions[0];
-  assert.equal(withBackup.length, allTools.length + 1);
-  assert.deepEqual(withBackup.filter(t => t.backup).map(t => t.id), [staged.id],
-    'exactly the staged tool is gated, and nothing that has shipped is');
-  const at = withBackup.findIndex(t => t.id === staged.id);
-  assert.ok(at > 0, 'it is on a shelf rather than appended after the last one');
-  assert.equal(withBackup[at - 1].id, staged.after, 'directly after the tool it is the next step up from');
-  assert.equal(withBackup[at].cupboard, staged.cupboard, 'on the shelf it was staged for');
-  assert.equal(withBackup[at].star, false, 'and it does not take the plinth from the tool already standing there');
+  const staged = backupCupboards.flatMap(c => c.tools.map(([id]) => ({ id, cupboard: c.id, star: c.star })));
+  assert.equal(withBackup.length, allTools.length + staged.length,
+    'one utility per thing staged, by either mechanism, and no more than that');
+  assert.deepEqual(withBackup.filter(t => t.backup).map(t => t.id), staged.map(s => s.id),
+    'exactly the staged tools are gated, and nothing that has shipped is');
   assert.deepEqual(withBackup.filter(t => !t.backup).map(t => t.id), allTools.map(t => t.id),
     'take the experiment out and the test kitchen is the public one, in the same order');
-  assert.equal(resolveCupboards(true), cupboards, 'the cupboards resolve to the shipped array itself, both ways');
+  for (const s of staged) {
+    const at = withBackup.findIndex(t => t.id === s.id);
+    assert.ok(at >= allTools.length,
+      'a staged cupboard arrives after every shipped tool rather than in the middle of a shelf');
+    assert.equal(withBackup[at].cupboard, s.cupboard, 'on the shelf it was staged for');
+    // A guest on a shipped cupboard can never be the star, because the tool it sits
+    // beside already has the plinth. A cupboard that only exists behind the door has
+    // nothing shipped on it, so it keeps the star its own declaration names — otherwise
+    // the door would open onto a bare row with no flagship.
+    assert.equal(withBackup[at].star, s.id === s.star,
+      'and it holds the plinth only if its own cupboard named it for that');
+  }
+  assert.deepEqual(resolveCupboards(true).slice(0, cupboards.length), cupboards,
+    'the shipped cupboards come through untouched and in order, with the staged ones after');
+  assert.equal(resolveCupboards(true).length, cupboards.length + backupCupboards.length,
+    'and the test kitchen draws exactly that many more doors');
+  assert.equal(resolveCupboards(false), cupboards, 'the public kitchen still gets the shipped array itself');
   assert.ok(cupboards.find(c => c.id === 'art'), 'the Art & Coloring cupboard still exists');
   assert.ok(cupboards.find(c => c.id === 'fidgets'), 'and Fidgets & Gimmicks is a shipped cupboard now');
 

@@ -4,6 +4,9 @@ import { waffleMascotSVG, cupboardIconSVG, toolPropSVG, uiIconSVG } from './icon
 import { isMuted, toggleMute, playPop, playBoing, playCupboardOpen, playSquish, playSparkle } from './sfx.js';
 import { mountMathScience } from './tools-math-science.js';
 import { mountCode } from './tools-code.js';
+// The workshop has a shelf of its own, so its one tool is dispatched from here
+// rather than delegated to from another cupboard's mount.
+import { mountUtilityStudio } from './utility-studio.js';
 import { mountTextArt } from './tools-text-art.js';
 import { mountEnglish } from './tools-english.js';
 import { mountMusic } from './tools-music.js';
@@ -134,7 +137,11 @@ const CUPBOARD_THEME = {
   music:   { color: '#f3b07c', trim: '#ba6e3a', doodles: ['♪', '♫'], tagline: 'COMPOSE. PLAY. GROOVE.' },
   video:   { color: '#84b4eb', trim: '#4b78b3', doodles: ['🎬', '✦'], tagline: 'EDIT. GRADE. RENDER.' },
   fidgets: { color: '#e79a6e', trim: '#b5643c', doodles: ['◉', '✧'], tagline: 'FIFTEEN THINGS FOR YOUR HANDS.' },
-  games:   { color: '#d7b5eb', trim: '#9875b4', doodles: ['★', '♧'], tagline: '67 GAMES + ROPER FANCADE' }
+  games:   { color: '#d7b5eb', trim: '#9875b4', doodles: ['★', '♧'], tagline: '67 GAMES + ROPER FANCADE' },
+  // Backup-door only, and the tagline says what the shelf is for rather than how
+  // many tools are on it: a count on a door with one tool behind it invites the
+  // reader to conclude the kitchen is unfinished.
+  studio:  { color: '#d9c6eb', trim: '#a48bc9', doodles: ['🛠', '✥'], tagline: 'BUILD ONE OF YOUR OWN.' }
 };
 
 // Backup-only surface (see `backupToolAdditions` and `backupCupboards` in
@@ -550,7 +557,11 @@ function woodenSignboardHTML({ kicker, title, leftDoodle = '', rightDoodle = '',
 
 function cupboardCard(c) {
   const theme = CUPBOARD_THEME[c.id] || { color: c.color, trim: c.trim };
-  const countText = c.id === 'games' ? '67 GAMES' : `${cupboardToolCount(c.id, BACKUP_BUILD)} UTILITIES`;
+  // Singular, because a cupboard can hold one tool: the workshop does, and
+  // "1 UTILITIES" on its door is the kind of small wrong that makes a whole shelf
+  // look unmade.
+  const nTools = cupboardToolCount(c.id, BACKUP_BUILD);
+  const countText = c.id === 'games' ? '67 GAMES' : `${nTools} ${nTools === 1 ? 'UTILITY' : 'UTILITIES'}`;
   return `
     <article class="cupboard-card" style="--cup:${theme.color};--trim:${theme.trim}" data-cupboard="${c.id}">
       <div class="cupboard-crown" aria-hidden="true"></div>
@@ -893,7 +904,9 @@ function openTool(id) {
                 ? mountVideo(id, rootEl)
                 : t.cupboard === 'fidgets'
                   ? mountFidgets(id, rootEl)
-                  : mountTextArt(id, rootEl)
+                  : t.cupboard === 'studio'
+                    ? mountUtilityStudio(id, rootEl)
+                    : mountTextArt(id, rootEl)
     });
     if (typeof result === 'function') toolCleanup = result;
     if (!result) rootEl.textContent = 'This toy could not be opened.';

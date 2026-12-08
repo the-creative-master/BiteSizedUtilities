@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cupboards, allTools, backupToolAdditions, resolveTools } from '../catalog.js';
+import { cupboards, allTools, backupToolAdditions, backupCupboards, resolveTools } from '../catalog.js';
 import { mountMathScience } from '../tools-math-science.js';
 import { mountCode } from '../tools-code.js';
 import { mountTextArt } from '../tools-text-art.js';
@@ -213,8 +213,10 @@ test('Art Studio is the layered studio on the public page too, and the old id st
   // and the one thing staged here is not one this suite sweeps.
   assert.ok(!backupToolAdditions.some(b => b.cupboard === 'art'),
     'the extra studio this test is about is still folded into Art Studio');
-  assert.equal(backupToolAdditions.filter(b => b.id === 'utility-studio').length, 1,
-    'and what is staged now is Utility Studio, in the code cupboard, alpha');
+  assert.ok(!backupCupboards.some(c => c.id === 'art'),
+    'and no whole art cupboard is staged behind the door either');
+  assert.equal(resolveTools(true).filter(t => t.id === 'utility-studio').length, 1,
+    'what is staged now is Utility Studio, alpha, and as of 1.4KC1 on a shelf of its own rather than in the code cupboard');
 
   document.documentElement.dataset.backup = '0';
   const publicRoot = new FakeElement('div');

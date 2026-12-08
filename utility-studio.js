@@ -40,11 +40,14 @@
 import { gEl, gameBtn, gameField, gameTabs, gameColorPicker, gameFilePill } from './ui-kit.js';
 import { triggerFileDownload } from './file-tools-client.js';
 import {
-  STUDIO_ELEMENT_TYPES, STUDIO_TYPE_COUNT, elementType, elementsByGroup,
+  STUDIO_ELEMENT_TYPES, STUDIO_TYPE_COUNT, elementType, elementsByGroup, elementStartValue,
   defaultProps, canDisplay, propOf
 } from './utility-studio-elements.js';
 import {
-  parseWaffleScript, createWaffleRuntime, WFS_TRIGGERS, WFS_PREDICATES, WFS_FUNCTIONS
+  askSirWaffle as askKitchenAi, AI_MODELS
+} from './utility-studio-ai.js';
+import {
+  parseWaffleScript, createWaffleRuntime, WFS_TRIGGERS, WFS_PREDICATES, WFS_FUNCTIONS,
 } from './waffle-script.js';
 
 export const STUDIO_TOOL_ID = 'utility-studio';
@@ -96,6 +99,91 @@ export function newProject(name = 'Untitled utility') {
     elements: []
   };
 }
+
+/** One element of an example, placed and scripted in one go. */
+function exampleElement(type, x, y, props, script, z = 1) {
+  const el = newElement(type, x, y, z);
+  if (props) Object.assign(el.props, props);
+  el.script = script || '';
+  return el;
+}
+
+/**
+ * Three utilities that work, so a blank canvas is never the first thing anybody meets.
+ *
+ * They are projects and not pictures of projects: each one is built out of the same
+ * element table and the same language the person using it will be writing, so opening
+ * one and pressing Preview does something, and reading its scripts teaches the idiom
+ * rather than describing it. Each is also a test — an example that stopped parsing
+ * would be a lie told in the friendliest place in the tool.
+ *
+ * What each one is for:
+ *
+ *   Addition Calculator — the smallest thing that reads one element and writes to
+ *   another. Two inputs, a function, and a box the result is routed to.
+ *
+ *   Name Greeter — the same wire with words instead of numbers, and the one that shows
+ *   a limit honestly: WaffleScript has no literal strings, so the words "Hello, " have
+ *   to live in an element that holds them. Rather than hide that, the example is built
+ *   out of it and the note says so.
+ *
+ *   Ask Sir Waffle — a button that asks the kitchen's own on-device model and shows the
+ *   answer. The prompt is the one the language was asked to support, word for word.
+ */
+export const STUDIO_EXAMPLES = [
+  {
+    id: 'addition-calculator',
+    name: 'Addition Calculator',
+    says: 'Two number boxes, a button, and a box that shows the sum. The shortest wire from one element to another.',
+    build() {
+      const p = newProject('Addition Calculator');
+      p.elements = [
+        exampleElement('number-input', 24, 24, { label: 'First number' },
+          'SaveAs First\nOnUserInput - SaveAs First'),
+        exampleElement('number-input', 24, 106, { label: 'Second number' },
+          'SaveAs Second\nOnUserInput - SaveAs Second'),
+        exampleElement('button', 24, 190, { label: 'Add them' },
+          'OnButtonClick - DoFunction - First_Second - Function.Add\nDisplayResult - Sum'),
+        exampleElement('box', 24, 262, { text: '' }, 'NameElementAs Sum')
+      ];
+      return p;
+    }
+  },
+  {
+    id: 'name-greeter',
+    name: 'Name Greeter',
+    says: 'A typed name joined to a greeting and shown somewhere else. The box at the top is where the words "Hello, " live, because the language has no literal strings — only values an element holds.',
+    build() {
+      const p = newProject('Name Greeter');
+      p.elements = [
+        exampleElement('box', 24, 24, { text: 'Hello, ' }, 'SaveAs Greeting'),
+        exampleElement('text-input', 24, 140, { label: 'Your name', placeholder: 'Type it here' },
+          'SaveAs Who\nOnUserInput - SaveAs Who'),
+        exampleElement('button', 24, 224, { label: 'Greet me' },
+          'OnButtonClick - DoFunction - Greeting_Who - Function.Concat\nDisplayResult - Said'),
+        exampleElement('box', 24, 296, { text: '' }, 'NameElementAs Said')
+      ];
+      return p;
+    }
+  },
+  {
+    id: 'ask-sir-waffle',
+    name: 'Ask Sir Waffle',
+    says: 'A button that asks the kitchen\u2019s own model, running in this tab, and shows the answer. Change the words after Response_ to ask something else.',
+    build() {
+      const p = newProject('Ask Sir Waffle');
+      p.elements = [
+        exampleElement('button', 24, 24, { label: 'Ask Sir Waffle' },
+          'OnButtonClick - SirWaffle - Response_Hello! How are you? - Model: Current\nDisplayResult - Answer'),
+        exampleElement('box', 24, 94, { text: '' }, 'NameElementAs Answer'),
+        exampleElement('note', 24, 210, {
+          text: 'The answer is written by a model running in this browser tab. Nothing is uploaded, and there is no way to point this at an API key.'
+        }, '')
+      ];
+      return p;
+    }
+  }
+];
 
 /** What goes into a file and into storage. No derived fields, so nothing can go stale. */
 export function serializeProject(project) {
@@ -161,7 +249,7 @@ export function parseProject(text) {
 
 /** The element's name, from the `NameElementAs` line in its script — the only place a name lives. */
 export function nameInScript(script) {
-  const { lines } = parseWaffleScript(script || '');
+  const { lines } = parseWaffleScript(script || '', AI_PARSE);
   for (const line of lines) {
     for (const a of walkActions(line)) if (a.op === 'NameElementAs') return a.name;
   }
@@ -174,7 +262,7 @@ export function projectScriptProblems(project) {
   const out = [];
   for (const el of project.elements) {
     if (!String(el.script || '').trim()) continue;
-    const { errors } = parseWaffleScript(el.script);
+    const { errors } = parseWaffleScript(el.script, AI_PARSE);
     if (errors.length) out.push({ id: el.id, type: el.type, errors });
   }
   return out;
@@ -198,12 +286,34 @@ const WORD_NOTES = {
   DisplayResult: 'Shows the last result on a named element. Alone on its line.',
   DisplayInput: 'Shows what was last typed. Alone on its line.',
   'Function.Recieve': 'Waits for a named value and shows it here when it arrives.',
-  If: 'Runs the rest of the line only if the condition before the next dash holds.'
+  If: 'Runs the rest of the line only if the condition before the next dash holds.',
+  SirWaffle: 'Asks Sir Waffle the question after it. The answer appears on this element.',
+  'Response_': 'The question itself: everything after the underscore, spaces and punctuation included.',
+  'Model:': 'Which model answers. Leave it out and the one Settings has chosen answers.',
+  'Model: Current': 'Whichever model the kitchen is using now — decided when the button is pressed, not when the utility was built.'
 };
 
-export function mountUtilityStudio(id, root) {
+/**
+ * Which models a `Model:` part may name.
+ *
+ * Handed to the parser at every call site rather than left to the runtime, so a
+ * misnamed model is a red line in the script editor before Preview is ever pressed.
+ * The list is the kitchen's own, read out of it, so a model the kitchen gains or loses
+ * is gained or lost here too — a second copy written down in this file would be a
+ * second opinion about what exists, and the two would drift.
+ */
+const AI_PARSE = { aiModels: AI_MODELS };
+
+export function mountUtilityStudio(id, root, deps = {}) {
   if (id !== STUDIO_TOOL_ID) return false;
   if (!root || typeof root.replaceChildren !== 'function') return false;
+  // The one seam in the mount. Nothing in the kitchen passes it, so a real visitor gets
+  // the kitchen's own on-device model and nothing else. It exists because two things
+  // about asking a model cannot be tested any other way: that an answer arrives on the
+  // element, and that closing the studio aborts a question still being answered. A test
+  // that could only assert the second by reading this file's source would be asserting
+  // that the words `cancelAi()` appear somewhere, which is not the same claim.
+  const askAi = typeof deps.askSirWaffle === 'function' ? deps.askSirWaffle : askKitchenAi;
 
   /* --------------------------------------------------------------- the state */
 
@@ -216,6 +326,10 @@ export function mountUtilityStudio(id, root) {
   let selectedId = null;
   let panel = 'elements';
   let live = null;           // the running runtime, in preview mode only
+  // A `SirWaffle` line starts a model, and a model can take a while. This is what
+  // stops one that is still running when the preview ends or the tool is closed —
+  // declared up here with the rest of the state for the same reason as `live`.
+  let aiAbort = null;
   const nodes = new Map();   // element id -> its DOM wrapper on the canvas
   const trackers = [];       // intervals and subscriptions a running preview opened
 
@@ -231,6 +345,7 @@ export function mountUtilityStudio(id, root) {
     // and disposing the tool mid-preview without draining it leaves a timer ticking
     // behind a bench that no longer exists.
     for (const fn of trackers.splice(0)) { try { fn(); } catch { /* a cleanup that throws must not stop the others */ } }
+    cancelAi();
     live = null;
     for (const fn of cleanups.splice(0)) { try { fn(); } catch { /* nor here */ } }
   };
@@ -243,6 +358,13 @@ export function mountUtilityStudio(id, root) {
   const observer = new MutationObserver(() => { if (!root.isConnected) dispose(); });
   observer.observe(root.ownerDocument.documentElement, { childList: true, subtree: true });
   cleanups.push(() => observer.disconnect());
+
+  // Rotating a phone, or a desktop window being narrowed, changes the width the
+  // stage has to fit into. Without this the scale is whatever it was when the tool
+  // opened, and after a rotation the canvas is either cut off or floating in a gap.
+  const onResize = () => fitStage();
+  window.addEventListener('resize', onResize);
+  cleanups.push(() => window.removeEventListener('resize', onResize));
 
 
   function loadSaved() {
@@ -268,11 +390,18 @@ export function mountUtilityStudio(id, root) {
   const status = gEl('div', { class: 'us-status', role: 'status', 'aria-live': 'polite' });
   const sidebar = gEl('nav', { class: 'us-sidebar', 'aria-label': 'Studio sections' });
   const canvas = gEl('div', { class: 'us-canvas', tabindex: 0, 'aria-label': 'The utility being built' });
+  // The stage is a fixed pixel canvas and a phone is narrower than it is wide, so
+  // the stage is scaled to fit inside a wrapper that takes the *scaled* size in
+  // layout. Scaling the stage alone would leave its unscaled box behind and the
+  // canvas would still scroll sideways to reach elements that are on screen but
+  // outside the box — unreachable, which is worse than small.
+  const stageFit = gEl('div', { class: 'us-stage-fit' });
   const stage = gEl('div', { class: 'us-stage' });
   const sidePanel = gEl('section', { class: 'us-panel', 'aria-label': 'Studio panel' });
-  canvas.append(stage);
+  stageFit.append(stage);
+  canvas.append(stageFit);
   canvas.addEventListener('click', ev => {
-    if (ev.target !== canvas && ev.target !== stage) return;
+    if (ev.target !== canvas && ev.target !== stage && ev.target !== stageFit) return;
     if (mode === 'preview' || !selectedId) return;
     selectedId = null;
     redrawCanvas();
@@ -333,6 +462,35 @@ export function mountUtilityStudio(id, root) {
 
   /* --------------------------------------------------------------- the canvas */
 
+  /**
+   * How far the stage is currently scaled down to fit, 1 when it fits already.
+   *
+   * Dragging has to divide by this. A finger that moves 40 screen pixels on a
+   * stage drawn at half size has moved 80 canvas pixels, and without the division
+   * an element creeps at half the speed of the finger that is dragging it — which
+   * on a phone reads as the element not really being held.
+   */
+  let stageScale = 1;
+
+  /** Shrink the stage to the width it has, never below a floor, never above 1. */
+  function fitStage() {
+    const w = Number(project.stage.width) || DEFAULT_STAGE.width;
+    const h = Number(project.stage.height) || DEFAULT_STAGE.height;
+    // clientWidth is 0 in a document that has not been laid out, which includes
+    // every jsdom run: there the answer is "do not scale", and the canvas keeps
+    // the size it was given.
+    const avail = (canvas.clientWidth || 0) - 24;
+    const s = avail > 40 && w > avail ? Math.max(0.3, avail / w) : 1;
+    stageScale = s;
+    stageFit.style.width = `${Math.round(w * s)}px`;
+    stageFit.style.height = `${Math.round(h * s)}px`;
+    stage.style.transform = s === 1 ? '' : `scale(${s})`;
+    // The resize handle is a corner badge, and at half scale a 15px badge is 7px
+    // on screen — under any finger. It grows in canvas units so it stays the same
+    // size on the glass whatever the stage is scaled to.
+    stage.style.setProperty('--us-scale', String(s));
+  }
+
   function paintBackground() {
     const bg = project.background;
     stage.style.width = `${project.stage.width}px`;
@@ -348,6 +506,9 @@ export function mountUtilityStudio(id, root) {
     if (bg.kind === 'Grid' || bg.kind === 'Checker') stage.style.backgroundSize = `${bg.snap * 4}px ${bg.snap * 4}px`;
     else stage.style.backgroundSize = '';
     stage.dataset.snap = bg.grid ? String(bg.snap) : '0';
+    // The stage's own size is set just above, so the fit follows it rather than
+    // being something the caller has to remember to ask for.
+    fitStage();
   }
 
   function buildNode(el) {
@@ -415,6 +576,7 @@ export function mountUtilityStudio(id, root) {
       `${project.elements.length} element${project.elements.length === 1 ? '' : 's'}`,
       spec ? `selected: ${spec.name}` : 'nothing selected'
     ];
+    if (!project.elements.length) bits.push('nothing on the canvas yet — Project has three examples that work');
     if (problems.length) bits.push(`${problems.length} script${problems.length === 1 ? '' : 's'} with errors`);
     if (live) bits.push(`${live.errors.length} runtime message${live.errors.length === 1 ? '' : 's'}`);
     if (extra) bits.push(extra);
@@ -434,7 +596,8 @@ export function mountUtilityStudio(id, root) {
     const startX = ev.clientX, startY = ev.clientY;
     const origin = { x: el.x, y: el.y, w: el.w, h: el.h };
     const move = e2 => {
-      const dx = e2.clientX - startX, dy = e2.clientY - startY;
+      // Screen pixels in, canvas pixels out. See `stageScale`.
+      const dx = (e2.clientX - startX) / stageScale, dy = (e2.clientY - startY) / stageScale;
       if (handle) {
         el.w = Math.max(24, snapTo(origin.w + dx));
         el.h = Math.max(20, snapTo(origin.h + dy));
@@ -445,15 +608,46 @@ export function mountUtilityStudio(id, root) {
       node.style.left = `${el.x}px`; node.style.top = `${el.y}px`;
       node.style.width = `${el.w}px`; node.style.height = `${el.h}px`;
     };
-    const up = () => {
+    let done = false;
+    const endDrag = wasCancelled => {
+      if (done) return;
+      done = true;
       window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      if (node.releasePointerCapture && ev.pointerId != null) {
+        try { node.releasePointerCapture(ev.pointerId); } catch { /* already released */ }
+      }
+      // A cancelled drag — the browser took the touch for a scroll or a system
+      // gesture — still has to land the element where the finger left it and
+      // still has to redraw the panel. Dropping the move instead would leave the
+      // element in one place on the canvas and another in the saved project.
       save();
       drawPanel();
+      if (wasCancelled) say('That drag was interrupted. The element stayed where you left it.');
     };
+    // Wrappers rather than `endDrag` itself, because a listener hands its handler
+    // the event and an event object is truthy: wired directly, every ordinary drag
+    // would have announced itself interrupted.
+    const onUp = () => endDrag(false);
+    const onCancel = () => endDrag(true);
     window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    track(() => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); });
+    window.addEventListener('pointerup', onUp);
+    // A touch that turns into something else arrives as pointercancel and never as
+    // pointerup, so without this the listeners stay on the window for the life of
+    // the tool and the next drag has two of them fighting over one element.
+    window.addEventListener('pointercancel', onCancel);
+    // Capture keeps the stream of moves coming to this element even when the finger
+    // slides off it, which on a phone happens constantly. jsdom has no pointer
+    // capture at all, so it is asked for rather than assumed.
+    if (node.setPointerCapture && ev.pointerId != null) {
+      try { node.setPointerCapture(ev.pointerId); } catch { /* not capturable */ }
+    }
+    track(() => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+    });
   }
 
   function onElementClick(el) {
@@ -521,27 +715,64 @@ export function mountUtilityStudio(id, root) {
     });
   }
 
+  /**
+   * Put a value on an element's own face.
+   *
+   * One function because three things need it — `DisplayResult`, a `Function.Recieve`
+   * that has been waiting, and an answer arriving token by token — and an element that
+   * showed a streamed answer differently from a computed one would be two behaviours
+   * where one is enough. An element with no `show` of its own is left alone rather than
+   * having text forced into it.
+   */
+  function displayOn(elementId, value) {
+    const el = project.elements.find(e => e.id === elementId);
+    const node = nodes.get(elementId);
+    if (!el || !node) return;
+    const spec = elementType(el.type);
+    const inner = node.firstElementChild || node.children[0];
+    if (spec && typeof spec.show === 'function' && inner) {
+      spec.show(inner, value === undefined || value === null ? '' : String(value));
+    }
+  }
+
   async function startPreview() {
     const problems = projectScriptProblems(project);
     if (problems.length) {
       const first = problems[0];
       say(`${problems.length} script${problems.length === 1 ? '' : 's'} do not parse — ${elementType(first.type).name}: ${first.errors[0].message}`);
     }
+    cancelAi();
+    aiAbort = new AbortController();
     live = createWaffleRuntime({
       askUser: ({ elementId }) => askUser(elementId),
-      onDisplay: (elementId, value) => {
-        const el = project.elements.find(e => e.id === elementId);
-        const node = nodes.get(elementId);
-        if (!el || !node) return;
-        const spec = elementType(el.type);
-        const inner = node.firstElementChild || node.children[0];
-        if (spec && typeof spec.show === 'function' && inner) spec.show(inner, value === undefined || value === null ? '' : String(value));
-      }
+      // Sir Waffle, when a script asks. The studio supplies the kitchen's own local
+      // runtime and nothing else: there is no key to hand over and no endpoint to
+      // point at, which is the whole of the reason this is a parameter rather than
+      // something the language reaches out and does itself.
+      askSirWaffle: opts => askAi({ ...opts, signal: aiAbort ? aiAbort.signal : null }),
+      // The runtime parses each script again when it loads it, and it has to be told
+      // the same list the editor was: a model name that was legal on the way in cannot
+      // become illegal on the way through.
+      aiModels: AI_MODELS,
+      onAiStatus: ({ elementId, state, detail, partial, label }) => {
+        if (state === 'generating' && partial) {
+          // Show the answer being written rather than a box that stays empty and then
+          // fills all at once. Same path a DisplayResult takes, so a streaming answer
+          // and a computed one land on the element the same way.
+          displayOn(elementId, partial);
+          sayStatus(label ? `Sir Waffle is answering · ${label}` : 'Sir Waffle is answering');
+          return;
+        }
+        if (detail) sayStatus(`Sir Waffle · ${detail}`);
+      },
+      onDisplay: displayOn
     });
     await live.load({
       elements: project.elements
         .filter(e => !elementType(e.type).absentInPreview)
-        .map(e => ({ id: e.id, type: e.type, props: e.props, script: e.script }))
+        // `value` is what the element is showing before anybody touches it, so a
+        // script that reads an input reads the input rather than a name nothing saved.
+        .map(e => ({ id: e.id, type: e.type, props: e.props, script: e.script, value: elementStartValue(e) }))
     });
     afterRun();
   }
@@ -553,8 +784,16 @@ export function mountUtilityStudio(id, root) {
     drawPanel();
   }
 
+  /** Stops an inference that is still running, and forgets the controller. */
+  function cancelAi() {
+    if (!aiAbort) return;
+    try { aiAbort.abort(); } catch { /* already settled */ }
+    aiAbort = null;
+  }
+
   function stopPreview() {
     for (const fn of trackers.splice(0)) { try { fn(); } catch { /* as above */ } }
+    cancelAi();
     live = null;
   }
 
@@ -734,6 +973,15 @@ export function mountUtilityStudio(id, root) {
     kids.push(gEl('p', { class: 'us-fine' }, 'Generic, and namespaced. The operands go before it as names joined with "_", and it has no idea which element they came from.'));
     for (const f of Object.keys(WFS_FUNCTIONS)) kids.push(wordRow(`Function.${f}`, FUNCTION_NOTES[f] || ''));
 
+    // The model list is read out of the kitchen's own table, so this panel cannot
+    // claim a model that no longer exists or miss one that was added this morning.
+    kids.push(gEl('h4', { class: 'us-group-h' }, 'Asking Sir Waffle'));
+    kids.push(gEl('p', { class: 'us-fine' }, 'A question, answered on this device by the model runtime the kitchen already has. The answer shows on the element that asked, and is also the last result, so a DisplayResult on the next line can send it somewhere else.'));
+    for (const w of ['SirWaffle', 'Response_', 'Model:', 'Model: Current']) kids.push(wordRow(w, WORD_NOTES[w] || ''));
+    kids.push(gEl('p', { class: 'us-fine' }, `One line looks like: OnButtonClick - SirWaffle - Response_What should I call this? - Model: Current`));
+    kids.push(gEl('p', { class: 'us-fine' }, `The ${AI_MODELS.length} models it can be named, which is the kitchen's list and not one written down here: ${AI_MODELS.map(m => m.label).join(', ')}.`));
+    kids.push(gEl('p', { class: 'us-fine' }, 'There is no spelling of this that reaches an API key or a server of your own. A project is a file people share, and a shared file that could spend the opener\u2019s credit would be doing it where they could not see.'));
+
     kids.push(gEl('h4', { class: 'us-group-h' }, 'Two rules that are not words'));
     kids.push(gEl('p', { class: 'us-fine' }, 'Displaying a variable, and displaying a result on another element, each need a line to themselves. A line that both computes and displays does not read in any order.'));
     kids.push(gEl('p', { class: 'us-fine' }, 'A line with no trigger of its own belongs to the triggered line above it. That is how a guarded line stays part of one handler.'));
@@ -758,6 +1006,22 @@ export function mountUtilityStudio(id, root) {
       gEl('code', { class: 'us-word-code' }, word),
       note ? gEl('span', { class: 'us-word-note' }, note) : null
     );
+  }
+
+  /**
+   * Put one of the three examples on the canvas.
+   *
+   * Built rather than stored: an example is a function that returns a project, so it
+   * cannot be edited by the person who opened it and then silently changed for the next
+   * one. It replaces what is on the canvas, which is what "New, empty" does too, and the
+   * message says how many elements arrived so a replaced project is not a mystery.
+   */
+  function openExample(example) {
+    project = example.build();
+    selectedId = null;
+    if (mode === 'preview') setMode('drag');
+    save(); paintBackground(); redrawCanvas(); drawPanel();
+    say(`Opened the ${example.name} example — ${project.elements.length} elements, every script parsing. Press Preview to run it.`);
   }
 
   function drawProjectPanel() {
@@ -786,6 +1050,12 @@ export function mountUtilityStudio(id, root) {
         gameBtn('Rename', '', () => { project.name = nameField.value.trim() || 'Untitled utility'; save(); say(`Called "${project.name}".`); }),
         gameBtn('Save in this browser', 'primary', () => say(save(false) ? 'Saved in this browser. It is not anywhere else.' : 'This browser will not store it.'))
       ),
+      gEl('h4', { class: 'us-group-h' }, `Start from one of these \u00b7 ${STUDIO_EXAMPLES.length}`),
+      gEl('p', { class: 'us-fine' }, 'Three utilities that work. Opening one replaces what is on the canvas, and every script in it is written in the language you would be writing yourself.'),
+      ...STUDIO_EXAMPLES.map(ex => gEl('div', { class: 'us-example' },
+        gameBtn(ex.name, '', () => openExample(ex)),
+        gEl('p', { class: 'us-fine' }, ex.says)
+      )),
       gEl('h4', { class: 'us-group-h' }, 'Move it somewhere'),
       gEl('p', { class: 'us-fine' }, 'A project is one JSON file. Exporting writes it to your downloads; opening one replaces what is on the canvas.'),
       gEl('div', { class: 'us-row' },
@@ -828,7 +1098,7 @@ export function mountUtilityStudio(id, root) {
     const el = selected();
     if (!el) return drawNoSelection('WaffleScript', 'Click an element on the canvas to write what it does.');
     const spec = elementType(el.type);
-    const parsed = parseWaffleScript(el.script || '');
+    const parsed = parseWaffleScript(el.script || '', AI_PARSE);
     const name = nameInScript(el.script || '');
 
     const area = gEl('textarea', {
@@ -842,7 +1112,7 @@ export function mountUtilityStudio(id, root) {
     const errors = gEl('div', { class: 'us-errors', role: 'status' });
 
     const paintErrors = () => {
-      const p = parseWaffleScript(area.value);
+      const p = parseWaffleScript(area.value, AI_PARSE);
       errors.replaceChildren();
       if (!p.errors.length) {
         errors.append(gEl('p', { class: area.value.trim() ? 'us-ok' : 'us-fine' }, area.value.trim() ? 'That parses.' : 'Nothing written yet.'));
@@ -1011,7 +1281,11 @@ export function mountUtilityStudio(id, root) {
     redrawCanvas();
     drawPanel();
     save();
-    say(`Utility Studio, alpha. ${project.elements.length} element${project.elements.length === 1 ? '' : 's'} in "${project.name}".`);
+    // The opening line is the last thing written to the status strip, so it is where an
+    // empty canvas has to say what is on offer — a hint pushed by `sayStatus` a moment
+    // earlier is a hint this line overwrites.
+    const opening = `Utility Studio, alpha. ${project.elements.length} element${project.elements.length === 1 ? '' : 's'} in "${project.name}".`;
+    say(project.elements.length ? opening : `${opening} Project has three examples that work.`);
   });
 
   return dispose;

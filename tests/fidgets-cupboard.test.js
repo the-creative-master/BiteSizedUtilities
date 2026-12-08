@@ -44,7 +44,12 @@ const CUPBOARD_NAME = 'Fidgets & Gimmicks';
 /* ==================== the catalogue boundary ==================== */
 
 test('the cupboard ships in the nine, with fifteen utilities of its own', () => {
-  assert.equal(backupCupboards.length, 0, 'nothing is staged in the snapshot kitchen any more');
+  // This used to assert the newer mechanism was empty, which it was from 1.3.5 until
+  // 1.4KC1 gave Utility Studio a shelf of its own. What this suite is about is the
+  // fidgets, so that is what it asks: nothing is staged onto *this* cupboard, by
+  // either mechanism, and the workshop being on the list does not change that.
+  assert.equal(backupCupboards.filter(c => c.id === 'fidgets').length, 0,
+    'the fidgets are not staged anywhere: they shipped');
   const c = cupboards.find(x => x.id === 'fidgets');
   assert.ok(c, 'the cupboard is a shipped one');
   assert.equal(c.name, CUPBOARD_NAME, 'the exact name, ampersand and all');
@@ -90,11 +95,13 @@ test('the test kitchen hides nothing on this shelf, and the fifteen fidgets stay
   // so the test kitchen is one deeper than the public one again — and that is a fact
   // about the code cupboard, not this one. What this test has always been for is
   // that the fidgets shipped and stayed shipped, so that is what it now asks.
-  assert.equal(tools.length, allTools.length + backupToolAdditions.length,
-    'one utility per thing staged, and no more than that');
+  const stagedShelves = backupCupboards.reduce((n, c) => n + c.tools.length, 0);
+  assert.equal(tools.length, allTools.length + backupToolAdditions.length + stagedShelves,
+    'one utility per thing staged, by either mechanism, and no more than that');
   assert.equal(backupToolAdditions.filter(b => b.cupboard === 'fidgets').length, 0,
     'the older mechanism splices nothing onto this shelf');
-  assert.equal(backupCupboards.length, 0, 'the newer one is empty again');
+  assert.equal(backupCupboards.filter(c => c.id === 'fidgets').length, 0,
+    'and the newer one stages no cupboard of fidgets either');
   assert.equal(tools.filter(t => t.backup && t.cupboard === 'fidgets').length, 0,
     'and no fidget is flagged as an experiment: all fifteen shipped in 1.3.5');
   const fidgets = tools.filter(t => t.cupboard === 'fidgets');
@@ -103,9 +110,12 @@ test('the test kitchen hides nothing on this shelf, and the fifteen fidgets stay
   assert.equal(fidgets.find(t => t.star).id, cupboards.find(c => c.id === 'fidgets').star);
 
   const cups = resolveCupboards(true);
-  assert.equal(cups.length, 9);
-  assert.equal(cups, cupboards, 'with nothing staged, the cupboard list resolves to the shipped array itself');
-  assert.equal(cups[8].id, 'fidgets', 'and the door is last, before the games cabinet the kitchen adds itself');
+  assert.equal(cups.length, cupboards.length + backupCupboards.length,
+    'the shipped nine, plus whatever shelf is staged behind the door');
+  assert.deepEqual(cups.slice(0, cupboards.length), cupboards,
+    'and the shipped nine come through untouched and in order, with the staged ones after');
+  assert.equal(cups[cupboards.length - 1].id, 'fidgets',
+    'so this door is still the last shipped one, before anything staged and before the games cabinet the kitchen adds itself');
   assert.equal(cupboardToolCount('fidgets', true), 15, 'so the door advertises the right number');
 
   // A cupboard with two stars, or none, is a shelf the layout was never written
@@ -532,6 +542,6 @@ test('the public page reaches the cupboard, and the flag no longer decides who d
     'with all fifteen utilities behind it');
   globalThis.document = { documentElement: { dataset: { backup: '1' } } };
   assert.equal(isBackupBuild(), true);
-  assert.equal(resolveCupboards(isBackupBuild()).length, 9,
-    'and the test kitchen resolves the same nine — the flag still works, it just has nothing left to withhold');
+  assert.equal(resolveCupboards(isBackupBuild()).length, cupboards.length + backupCupboards.length,
+    'and the test kitchen resolves the shipped nine plus whatever is staged — the flag still works, it just withholds nothing from this shelf');
 });

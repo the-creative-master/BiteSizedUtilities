@@ -306,17 +306,18 @@ test('the cupboard is fifteen deep, and the five are in it and in the catalogue'
     rather than folded into a new uniform number, so the next tool that arrives has to
     argue with this line instead of sliding past it.
 
-    Argued with, then. Coding & Developing is also sixteen here, for the opposite
-    reason: it ships fifteen, and Utility Studio is staged in `backupToolAdditions`,
-    which this call counts because it passes `true`. Two shelves reading sixteen for
-    opposite reasons is the sort of thing that looks like a typo a year from now, so
-    the two are pinned separately below rather than left to a shared number.
+    Argued with, then — and then argued with again. Coding & Developing read sixteen
+    here for one commit, because Utility Studio was staged onto it as an extra tool.
+    The studio has a shelf of its own now, so this cupboard is fifteen deep like every
+    other one and the exception list is back to a single entry. It is written down
+    rather than left as a bare number so that the next tool to arrive on any shelf has
+    to say which shelf and why.
   */
-  const DEPTH = { text: 16, code: 16 };
+  const DEPTH = { text: 16 };
   assert.equal(cupboards.find(c => c.id === 'text').tools.length, 16,
     'the text sixteen is shipped: it is in the catalogue itself');
   assert.equal(cupboards.find(c => c.id === 'code').tools.length, 15,
-    'and the code sixteen is not: fifteen ship, and one is staged behind the backup door');
+    'and the code cupboard ships fifteen, with nothing staged onto it');
   for (const c of cupboards) {
     assert.equal(cupboardToolCount(c.id, true), DEPTH[c.id] || 15,
       `${c.id} is ${cupboardToolCount(c.id, true)} deep`);

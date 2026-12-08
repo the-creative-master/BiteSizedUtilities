@@ -579,3 +579,38 @@ export function tableProblems() {
   return problems;
 }
 
+
+/**
+ * What an input element holds before anybody has touched it.
+ *
+ * A script that reads a Number Box has to get the number the box is *showing*, and
+ * without this it got nothing at all: the runtime learns an input's value when the
+ * input fires, so a freshly opened utility had two boxes on screen reading 0 and two
+ * names with no value behind them. An example calculator that adds blanks is worse
+ * than no example, because it reads as broken rather than as unfinished.
+ *
+ * Each answer is whatever the element's own `build` starts the control at, read from
+ * the same property, so the two cannot disagree: a slider starts at its smallest, a
+ * picker starts at its first pill, a toggle starts on or off as declared.
+ *
+ * Display and Decoration elements are deliberately absent — they hold text, and the
+ * runtime already reads `props.text` for those.
+ */
+export function elementStartValue(el) {
+  const props = (el && el.props) || {};
+  const num = (k, d) => { const n = Number(props[k]); return Number.isFinite(n) ? n : d; };
+  switch (el && el.type) {
+    case 'counter': return String(num('start', 0));
+    case 'number-input':
+    case 'slider': return String(num('min', 0));
+    case 'toggle': return props.on ? 'on' : 'off';
+    case 'text-input': return '';
+    case 'file-box': return '';
+    case 'swatch': return String(props.colour || '#e78167');
+    case 'picker': {
+      const choices = String(props.options || 'one, two, three').split(',').map(s => s.trim()).filter(Boolean);
+      return choices.length ? choices[0] : 'one';
+    }
+    default: return undefined;
+  }
+}

@@ -100,23 +100,24 @@ export const allTools=cupboards.flatMap(c=>c.tools.map(([id,name,description])=>
  * into their cupboard, and only `backup.html` (data-backup="1") ever asks for that.
  *
  * Empty from 1.3.5 until 1.4KC1, when the fifteen fidgets that first used this
- * list having graduated into `cupboards` stopped being the only story: Utility
- * Studio is staged here because it is alpha, and `resolveTools(true)` therefore
- * answers 137 rather than the shipped 136. `resolveTools(false)` still hands back
- * the `allTools` array itself, by identity, which is the invariant that matters and
- * the one the test suite pins — nothing on the public page can change because
- * something is being tried behind the backup door.
+ * list having graduated into `cupboards` stopped being the only story. Utility
+ * Studio was staged here for one commit, spliced in after CodeHub on the
+ * assumption that a thing which builds utilities belongs on the shelf where code
+ * is written. It does not: it is not a next step up from CodeHub, it is a
+ * different kind of thing, and burying it as the sixteenth tool on somebody
+ * else's shelf is how it went unfound. It has its own cupboard in
+ * `backupCupboards` below, and this list is empty again.
+ *
+ * `resolveTools(true)` still answers 137 rather than the shipped 136, and
+ * `resolveTools(false)` still hands back the `allTools` array itself, by
+ * identity, which is the invariant that matters and the one the test suite pins —
+ * nothing on the public page can change because something is being tried behind
+ * the backup door.
  *
  * Each entry names the shipped tool it sits next to, so the experiment appears
  * right after the thing it is an upgrade of instead of at the end of a shelf.
  */
 export const backupToolAdditions=[
-  // Utility Studio builds a utility out of twenty elements and says what they do in
-  // WaffleScript. It sits beside CodeHub because that is the thing it is the next
-  // step up from: CodeHub runs the code you write, this runs the utility you build.
-  // Alpha means the language underneath it may still change, so it stays behind the
-  // backup door until it has been used rather than shipped on the strength of tests.
-  {cupboard:'code',after:'codehub',id:'utility-studio',name:'Utility Studio',description:'Build a utility out of elements, and say what they do'}
 ];
 
 /**
@@ -140,8 +141,18 @@ export const backupToolAdditions=[
  * cannot express one. Promoting a cupboard out of this list is the whole of the
  * work — the icons, the theme, the mount dispatch and the route are written
  * against the cupboard's id and never cared which list it came from.
+ *
+ * 1.4KC1 is that next snapshot. Utility Studio was staged as an extra tool on
+ * Coding & Developing first, and the person it was built for could not find it:
+ * a sixteenth tool on a shelf of fifteen reads as one more coding utility, not as
+ * a place where you make your own. It gets a shelf, which is what this list was
+ * kept for. One tool on it is not a half-built cupboard — the shelf is named for
+ * the activity, and the next thing that belongs there is the next thing built.
  */
 export const backupCupboards=[
+  {id:'studio',name:'Utility Workshop',short:'Build one of your own',icon:'🛠',color:'#d9c6eb',trim:'#a48bc9',star:'utility-studio',tools:[
+    ['utility-studio','Utility Studio','Build a utility out of elements, and say what they do']
+  ]}
 ];
 
 /**

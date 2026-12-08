@@ -375,9 +375,14 @@ test('a number rendered on a cupboard agrees with its translation in all fourtee
     }
   }
 
-  // Three taglines were never in the table, so those cupboards show theirs in English.
+  // Four taglines were never in the table, so those cupboards show theirs in English.
   // That is a gap and not a falsehood, and it is named here so it cannot grow quietly.
+  // The fourth is the Utility Workshop, added in 1.4KC1: it is a cupboard that only
+  // exists behind the backup door, and its tagline went on the list rather than into
+  // fourteen dictionaries as invented translations nobody could check. Growing this
+  // array is the loud part — it is a change to a test that says "and only those".
   assert.deepEqual(untranslated.sort(), [
+    'BUILD ONE OF YOUR OWN.',
     'COMPOSE. PLAY. GROOVE.',
     'EDIT. GRADE. RENDER.',
     'FIFTEEN THINGS FOR YOUR HANDS.'

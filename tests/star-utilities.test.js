@@ -23,7 +23,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { cupboards, allTools, resolveTools, resolveCupboards } from '../catalog.js';
+import { cupboards, allTools, resolveTools, resolveCupboards, backupCupboards } from '../catalog.js';
 import { APP_VERSION, CHANGELOG, appVersionLabel } from '../changelog.js';
 
 const appSrc = fs.readFileSync(path.join(process.cwd(), 'app.js'), 'utf8');
@@ -71,6 +71,12 @@ test('a backup extra is never a star, however good it is', () => {
   // would leave a ninth door opening onto a bare shelf with no flagship. It is the
   // only exception, it is spelled out in the expression rather than left implicit,
   // and it still cannot apply to anything spliced into a shipped cupboard.
+  //
+  // 1.4KC1 is the first snapshot to actually use it: Utility Workshop is a
+  // cupboard of its own with Utility Studio as its plinth. The exception below used
+  // to name Fidgets & Gimmicks outright, which was already stale once the fidgets
+  // shipped and would have gone stale again here — it now asks the catalogue which
+  // shelves are backup-only, so it follows the rule instead of a memory of it.
   assert.match(catalogSrc, /const ownCupboard=backupCupboards\.indexOf\(c\)>=0;/,
     'the exception is decided by whether the cupboard itself is backup-only');
   assert.match(catalogSrc, /star:backup&&!ownCupboard\?false:id===c\.star/,
@@ -81,7 +87,8 @@ test('a backup extra is never a star, however good it is', () => {
     assert.equal(withBackup.filter(t => t.cupboard === c.id && t.star).length, 1,
       `${c.id} still resolves to exactly one star in the test kitchen`);
   }
-  assert.equal(withBackup.filter(t => t.backup && t.star && t.cupboard !== 'fidgets').length, 0,
+  const backupShelves = new Set(backupCupboards.map(c => c.id));
+  assert.equal(withBackup.filter(t => t.backup && t.star && !backupShelves.has(t.cupboard)).length, 0,
     'and no experiment spliced into a shipped cupboard took the plinth from its flagship');
 });
 

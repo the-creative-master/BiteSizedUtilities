@@ -3,8 +3,10 @@
 //
 // Two things are pinned here that are easy to break by accident:
 //   1. index.html reports a plain release version and never sees a TVBR entry;
-//   2. the retired wording for the second build is gone from every source file,
-//      apart from the one legacy constant that keeps old drawings openable.
+//   2. the retired wording for the second build is gone from the app's own source,
+//      apart from the one legacy constant that keeps old drawings openable — and, in
+//      documentation, gone from everything except prose. The README may address the
+//      people who test this build; see RETIRED_SHAPES below for the line between them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -451,12 +453,10 @@ const ALLOWED = new Map([
   // to avoid: a 404 from a wrong path reads to the person holding the key as "your
   // key is broken".
   ['waffle-byok.js', "Google's OpenAI-compatible base URL is literally /v1beta/openai"],
-  ['tests/waffle-byok.test.js', 'pins that base URL, so it has to write it down'],
-  // The README hands the door string to the people testing this build, and that
-  // sentence has to be able to call them beta testers. It is prose aimed at humans
-  // who are meant to read it: no code reads it, no artefact carries it, and the
-  // pin below keeps the exemption to the one line that needs it.
-  ['README.md', 'the instruction that hands the door string to beta testers']
+  ['tests/waffle-byok.test.js', 'pins that base URL, so it has to write it down']
+  // The README is deliberately not here. It has told testers how to get into the
+  // backup kitchen since before the rename, and it needs no exemption to do it: the
+  // rule for documentation is narrower than the rule for source.
 ]);
 
 function* walk(dir) {
@@ -474,39 +474,84 @@ function* walk(dir) {
   }
 }
 
+// Written for people, so judged by what they say rather than by one word in them.
+const DOC_EXT = new Set(['.md', '.txt']);
+
+// The shapes the second build used to advertise itself in, taken from the commit
+// that renamed it: something code names, something the app draws, or a way in and
+// out of it that a visitor could read. `isBetaTesting`, `BETA_BUILD`, `beta-banner`,
+// `shelf-beta-badge`, `beta.html`, `art-studio-beta.js`, `waffle-beta-progress`,
+// `🧪 BETA TESTING`, `Art Studio (Beta)`, `Leave beta` — every one of these matches,
+// and a sentence telling testers how to get in matches none of them.
+const RETIRED_SHAPES = [
+  [/[A-Za-z0-9_$./-]beta|beta[A-Za-z0-9_$./-]/i, 'glued into an identifier, class, filename or URL'],
+  [/\bBETA\b/, 'shouted as a badge'],
+  [/Art Studio \((?:Beta|beta)\)/, 'the retired name of a tool'],
+  [/(?:Leave|Enter) beta\b/i, 'the retired way in or out of it']
+];
+
+/**
+ * Every line of `src` that carries the retired wording, as `file:line: why: text`.
+ *
+ * Two rules, because two different things are being protected. In the app's own
+ * source the word is simply gone, in any shape, as it has been since the rename:
+ * nothing a visitor loads may say it. In documentation the rule is the shapes above
+ * and nothing more, because documentation is prose written for people — and people
+ * testing this build are entitled to be told they are testing this build. Sweeping
+ * documentation for the bare word made the README's instructions to its testers
+ * contraband, which is how main came to sit red: the rule was aimed at advertising
+ * and hit documentation instead.
+ */
+function retiredWordingIn(rel, src) {
+  const isDoc = DOC_EXT.has(path.extname(rel));
+  const out = [];
+  src.split('\n').forEach((line, i) => {
+    const at = `${rel}:${i + 1}`;
+    const text = line.trim().slice(0, 110);
+    if (!isDoc) {
+      if (line.toLowerCase().includes('beta')) out.push(`${at}: the word itself, in source: ${text}`);
+      return;
+    }
+    for (const [shape, what] of RETIRED_SHAPES) {
+      if (shape.test(line)) out.push(`${at}: ${what}: ${text}`);
+    }
+  });
+  return out;
+}
+
 test('the retired wording for the second build is gone from the whole repository', () => {
-  const needle = 'beta';
   const offenders = [];
   let scanned = 0;
   for (const file of walk('.')) {
     const rel = path.relative('.', file).split(path.sep).join('/');
     scanned += 1;
     if (ALLOWED.has(rel)) continue;
-    const src = fs.readFileSync(file, 'utf8');
-    const hits = src.split('\n')
-      .map((line, i) => (line.toLowerCase().includes(needle) ? `${rel}:${i + 1}: ${line.trim().slice(0, 110)}` : null))
-      .filter(Boolean);
-    offenders.push(...hits);
+    offenders.push(...retiredWordingIn(rel, fs.readFileSync(file, 'utf8')));
   }
   assert.ok(scanned > 40, `the sweep really walked the repository (${scanned} files)`);
-  assert.deepEqual(offenders, [], 'every source file is free of the retired wording');
+  assert.deepEqual(offenders, [], 'nothing names, draws or ships the retired wording');
 
-  // The allowlist has to stay honest: each entry still exists and still needs it.
+  // Stated again on its own, because it is the guarantee that matters most and it
+  // should not quietly disappear if the changelog is ever allowlisted for something:
+  // the published release notes never advertise the second build, in any shape.
+  assert.ok(!/beta/i.test(fs.readFileSync('changelog.js', 'utf8')),
+    'the release notes do not say it at all');
+
+  // The allowlist has to stay honest: each entry still exists, and still trips the
+  // rule it is exempted from. An exemption that no longer does anything is a hole
+  // that looks like a rule.
   for (const [rel, reason] of ALLOWED) {
     if (rel === 'tests/backup-build.test.js') continue;
     assert.ok(fs.existsSync(rel), `${rel} still exists (${reason})`);
+    assert.ok(retiredWordingIn(rel, fs.readFileSync(rel, 'utf8')).length > 0,
+      `${rel} still needs its exemption (${reason})`);
   }
   const studio = fs.readFileSync('art-studio-layers.js', 'utf8');
   assert.match(studio, /LEGACY_PROJECT_MAGIC/, 'the one surviving mention is the legacy project magic');
 
-  // Same discipline for the README: the sweep skips the file, so this is what stops
-  // the skip from becoming a place where a second build could hide under the old
-  // name. One line may say it, and that line has to be the instruction to testers.
-  const said = fs.readFileSync('README.md', 'utf8').split('\n')
-    .filter((line) => line.toLowerCase().includes(needle));
-  assert.equal(said.length, 1, 'the README says it on exactly one line');
-  assert.match(said[0], /Beta Testers, go to waffleAI and type /,
-    'and that line is the instruction to testers, not the retired name of a build');
+  // And the README stays off that list. Handing testers the way in is documentation,
+  // not advertising; whether the way in still works is pinned in tests/backup-door.test.js.
+  assert.ok(!ALLOWED.has('README.md'), 'the README needs no exemption to address its testers');
 });
 
 test('the tap gesture is gone, and nothing explains the door that replaced it', () => {

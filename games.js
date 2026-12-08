@@ -1,4 +1,13 @@
-/** 2.5D Offline Arcade — 57 Games (offline cabinet + ten originals + two MIT guests + Roper Fancade) */
+/*
+ * 2.5D Offline Arcade — 67 games.
+ *
+ * Eight were drawn for this repository. Fifteen were fetched from their own
+ * repositories and ship their upstream licence beside the artefact; twelve of
+ * those fifteen are fetched by `scripts/fetch-games.mjs`, which refuses a game
+ * whose repository has no licence at all. The remaining forty-four have no
+ * recorded provenance, and `games/ATTRIBUTION.md` says so rather than leaving
+ * them in a table with nothing marked against them.
+ */
 import { gamePropSVG } from './icons-25d.js';
 import { playPop, playSquish, playSparkle } from './sfx.js';
 import {
@@ -202,7 +211,7 @@ export async function mountGames(root) {
   shell.append(topBar, filterBar, status, player, shelvesHost, historyRow, credits);
 
   // ---- keyboard: arrow keys walk the shelf, Escape closes the player ----
-  // Roving with the arrows rather than relying on Tab alone, because a shelf of 57
+  // Roving with the arrows rather than relying on Tab alone, because a shelf of 67
   // cartridges is a long way to tab across and the grid is two-dimensional.
   function onShelfKeydown(event) {
     const cards = Array.from(shelvesHost.querySelectorAll('.arcade-cartridge'));
@@ -676,7 +685,7 @@ export async function mountGames(root) {
         shelvesHost.append(nothingYet(SORT_BANNERS.recent,
           'Nothing has been opened from this browser yet, so there is no recent shelf to show. Open a game and it will appear here.'));
       } else if (sortMode === 'played' && !distinctPlays(history)) {
-        // Drawing all 57 under "MOST PLAYED HERE" when every count is zero would be a
+        // Drawing all 67 under "MOST PLAYED HERE" when every count is zero would be a
         // banner describing an ordering that has not happened. Say so instead.
         shelvesHost.append(nothingYet(SORT_BANNERS.played,
           'Nothing has been played from this browser yet, so there is nothing to order. Open a game and the counts will start here, and stay here.'));

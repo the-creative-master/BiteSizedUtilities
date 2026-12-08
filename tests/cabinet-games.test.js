@@ -1,4 +1,4 @@
-// Runs the ten original cabinet games headlessly inside a real VM sandbox:
+// Runs the eight original cabinet games headlessly inside a real VM sandbox:
 // a DOM shim built from each file's own markup, a fake clock, timers, rAF,
 // localStorage, Web Audio, and a recording 2D canvas. Then drives them with
 // pointer/keyboard events and asserts on what they actually render.
@@ -13,15 +13,18 @@ const ORIGINALS = [
   { file: 'kitchen-snake.html', title: 'Kitchen Snake' },
   { file: 'waffle-whisk.html', title: 'Waffle Whisk' },
   { file: 'syrup-glide.html', title: 'Syrup Glide' },
-  // Six more drawn for this repo, each the only game on its own shelf: the arcade
+  // Four more drawn for this repo, each the only game on its own shelf: the arcade
   // sorts by what the catalog says a game is, so a new genre is a new chip, and a
   // chip with one game behind it had better be a game that runs.
+  //
+  // Syrup Reflex and Spice Sequence were drawn for this repo too, and have gone:
+  // Waffle Whisk already measures a reflex, and Muffin Memory already plays a
+  // sequence back. Two shelves a kitchen game was the only thing on are now two
+  // shelves nobody has to look at. The arcade's own games are fetched, not baked.
   { file: 'waffle-words.html', title: 'Waffle Words' },
   { file: 'muffin-memory.html', title: 'Muffin Memory' },
   { file: 'toast-tally.html', title: 'Toast Tally' },
-  { file: 'bakery-sort.html', title: 'Bakery Sort' },
-  { file: 'syrup-reflex.html', title: 'Syrup Reflex' },
-  { file: 'spice-sequence.html', title: 'Spice Sequence' }
+  { file: 'bakery-sort.html', title: 'Bakery Sort' }
 ];
 
 /* ------------------------------------------------------------ markup parse */
@@ -620,7 +623,7 @@ function matches(el, part) {
 
 /* ------------------------------------------------------- static hygiene */
 
-test('the ten original cabinet games are complete, self-contained HTML documents', () => {
+test('the eight original cabinet games are complete, self-contained HTML documents', () => {
   for (const { file, title } of ORIGINALS) {
     const html = fs.readFileSync(`${CABINET}/${file}`, 'utf8');
     assert.ok(html.startsWith('<!DOCTYPE html>'), `${file} starts with a doctype`);
@@ -795,7 +798,7 @@ test('every cabinet game in the catalogue exists, and no entry points outside th
     assert.ok(fs.statSync(g.entrypoint).size > 200, `${g.id}: entrypoint is not a stub`);
   }
   const originals = games.filter(g => ORIGINALS.some(o => o.file === g.entrypoint.split('/').pop()));
-  assert.equal(originals.length, ORIGINALS.length, 'all ten originals are catalogued');
+  assert.equal(originals.length, ORIGINALS.length, 'all eight originals are catalogued');
   for (const g of originals) {
     assert.equal(g.origin, 'github');
     assert.equal(g.repo, 'https://github.com/the-creative-master/BiteSizedUtilities');
@@ -1810,101 +1813,4 @@ test('Bakery Sort refuses a pour the rules do not allow, and taking one back sti
   g.click('undo');
   assert.deepEqual(read(), dealt, 'undo works again on the next pour');
   assert.equal(g.text('moves'), '4', 'and each of the three pours and this undo is counted');
-});
-
-test('Syrup Reflex measures from green, and going early costs a try rather than the game', () => {
-  const g = bootGame('syrup-reflex.html', { random: 0 });
-  const pad = g.byId('pad');
-  assert.equal(pad.getAttribute('data-state'), 'idle');
-  assert.equal(g.text('padBig'), 'Tap to begin');
-  assert.equal(g.text('last'), '—', 'nothing is recorded before anything happens');
-
-  g.key(' ');
-  assert.equal(pad.getAttribute('data-state'), 'wait', 'it goes red first');
-  assert.equal(g.text('padBig'), 'Wait…');
-  g.key(' ');
-  assert.equal(pad.getAttribute('data-state'), 'soon', 'and pressing early is caught');
-  assert.equal(g.text('padBig'), 'Too soon');
-  assert.equal(g.text('tries'), '1', 'counted as a try, because that is what it was');
-  assert.equal(g.text('best'), '—', 'with no time recorded for it');
-  assert.equal(g.document.querySelectorAll('.chip').length, 0, 'and nothing on the row of times');
-
-  // The wait is 900ms with the randomness pinned at zero, so the pad has been green
-  // for exactly as long as the clock says.
-  g.key(' ');
-  assert.equal(pad.getAttribute('data-state'), 'wait');
-  g.wait(3000);
-  assert.equal(pad.getAttribute('data-state'), 'go', 'it turned green while nothing was happening');
-  g.key(' ');
-  assert.equal(g.text('last'), '2100 ms', 'measured from green to press, not from the start of the wait');
-  assert.equal(g.text('best'), '2100 ms');
-  assert.equal(g.text('tries'), '2');
-  assert.equal(g.text('avg'), '2100 ms');
-  const chips = g.document.querySelectorAll('.chip');
-  assert.equal(chips.length, 1, 'and the time is on the row of times');
-  assert.match(chips[0].textContent, /2100 ms ★/, 'marked as the best, which is the one worth finding again');
-  assert.deepEqual(JSON.parse(g.localStorage.getItem('syrup-reflex-v1')).times, [2100], 'kept');
-
-  g.click('reset');
-  assert.equal(g.text('last'), '—', 'Clear empties the record');
-  assert.equal(g.text('best'), '—');
-  assert.equal(g.text('avg'), '—');
-  assert.equal(g.text('tries'), '0');
-  assert.equal(g.document.querySelectorAll('.chip').length, 0,
-    'and the row of times is emptied rather than left showing what was cleared');
-  assert.equal(pad.getAttribute('data-state'), 'idle', 'back to the beginning');
-});
-
-test('Spice Sequence plays a round back, adds a step, and names the jar that was wrong', () => {
-  const g = bootGame('spice-sequence.html', { random: 0 });
-  const jars = g.document.querySelectorAll('.jar');
-  assert.equal(jars.length, 4, 'four jars');
-  assert.equal(g.text('round'), '0');
-  assert.equal(g.text('best'), '0');
-  assert.deepEqual(jars.map(j => j.getAttribute('data-spice')), ['cinnamon', 'mint', 'berry', 'lemon'],
-    'each named, so the sequence can be followed without the sound');
-
-  // Answering before there is anything to answer.
-  g.click(jars[1]);
-  assert.match(g.text('status'), /Nothing to repeat yet/, 'and a jar pressed too early says so');
-  assert.equal(g.text('round'), '0', 'without starting a round');
-
-  g.click('play');
-  assert.equal(g.text('round'), '1');
-  assert.equal(g.byId('play').textContent, 'Playing', 'and the button says the sequence is still being shown');
-  g.wait(1200);
-  assert.match(g.text('status'), /Your turn — 1 jar\./);
-  assert.equal(g.text('of'), '1');
-  assert.equal(g.byId('play').textContent, 'Restart', 'and once it is your turn the button says what it now does');
-
-  g.key('1');
-  assert.equal(g.text('best'), '1', 'a round completed is a round scored, from the keyboard as well as a tap');
-  g.wait(2600);
-  assert.equal(g.text('round'), '2', 'the next round has one more step in it');
-  assert.match(g.text('status'), /Your turn — 2 jars\./);
-  assert.equal(g.text('of'), '2');
-
-  g.click(jars[1]);
-  assert.match(g.text('status'), /That was mint, and the round wanted cinnamon/,
-    'a wrong jar is named, and so is the one the round wanted');
-  assert.equal(g.text('best'), '1', 'the best is the round reached, and a miss does not take it back');
-  assert.equal(JSON.parse(g.localStorage.getItem('spice-sequence-v1')).best, 1, 'and it is kept');
-  assert.equal(g.text('round'), '0', 'the sequence starts over');
-  assert.equal(g.byId('play').textContent, 'Play', 'with the button back to starting one');
-});
-
-test('Spice Sequence plays with the sound off, because the colours carry the sequence', () => {
-  const g = bootGame('spice-sequence.html', { random: 0 });
-  const sound = g.byId('sound');
-  assert.equal(sound.getAttribute('aria-pressed'), 'true');
-  g.click(sound);
-  assert.equal(sound.getAttribute('aria-pressed'), 'false', 'the toggle says which way it is set');
-  assert.match(sound.textContent, /Sound/, 'and is still labelled as the sound toggle');
-  assert.equal(JSON.parse(g.localStorage.getItem('spice-sequence-v1')).sound, false, 'the choice is kept');
-  assert.match(g.text('status'), /still light/, 'which is why turning it off is not a loss');
-
-  g.click('play');
-  g.wait(1200);
-  g.key('1');
-  assert.equal(g.text('best'), '1', 'and the round is scored exactly the same way with the tones off');
 });

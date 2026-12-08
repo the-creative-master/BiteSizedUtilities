@@ -66,8 +66,13 @@ export const APP_VERSION = '1.3.10';
 // tests/fidgets-cupboard.test.js.
 //
 // A cycle restarts the counter at 1 rather than counting on from the last one.
-// 1.3 closed at TVAR 1; 1.4 opened at S1 and the newest snapshot of it is S5.
-export const TVBR = 6;
+// 1.3 closed at TVAR 1; 1.4 opened at S1 and ran six snapshots to S6. This is the
+// first *candidate* of that same open cycle, so the counter is 1 again rather than
+// 7 — it is not the seventh snapshot, it is the first of a different kind of build,
+// and a counter that carried on would have spelled that as a continuation and
+// hidden the only interesting fact about it. The six snapshots below keep their own
+// numbers, as they have always kept theirs.
+export const TVBR = 1;
 
 /**
  * The release the open test build comes *before*.
@@ -108,18 +113,29 @@ export const TVBR_CYCLE = '1.4';
  * spellings and keep them, because relabelling an entry would rewrite the history
  * of a build a person can still open.
  *
- * From this cycle the spelling is a snapshot: `S` and the counter, with no word
- * for where the build sits relative to a release, because that is no longer the
- * interesting fact about it. What is interesting is that it is unfinished work
- * somebody can open and try, which is what a snapshot says. The template is still
- * one line, so the next cycle re-spells it in one line.
+ * Six builds of this cycle spelled themselves snapshots: `S` and the counter,
+ * with no word for where the build sits relative to a release, because that was
+ * not the interesting fact about them. What was interesting is that a snapshot is
+ * unfinished work somebody can open and try, and nothing more.
+ *
+ * This one is a candidate, and `KC` is the spelling: a Kitchen Candidate. The two
+ * words answer different questions. A snapshot says what the build *is*. A
+ * candidate says what it is being *considered for* — a body of work put forward
+ * for the release it sits in the cycle of, which may or may not make it. That is a
+ * claim about intent rather than about state, and it is the one worth making now,
+ * because nothing in this build is promised to reach 1.4 and the label should not
+ * imply otherwise.
+ *
+ * The six snapshots keep their spelling. Relabelling them would rewrite the history
+ * of builds a person can still open, and they were snapshots: none of them was put
+ * forward for anything.
  *
  * The constants are still called TVBR, TVBR_CYCLE and TVBR_LOG. Renaming them
  * would touch every one of those entries and every test that reads them by
  * name, to no effect on a single visitor: the only place the spelling reaches
  * the screen is this template.
  */
-export const APP_VERSION_EXTENDED = `${TVBR_CYCLE}S${TVBR}`;
+export const APP_VERSION_EXTENDED = `${TVBR_CYCLE}KC${TVBR}`;
 
 /** What the footer of the changelog should call this build. */
 export function appVersionLabel() {
@@ -133,6 +149,51 @@ export function appVersionLabel() {
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: "1.4KC1",
+    date: 'December 8, 2026',
+    title: 'Twelve games fetched from their own repositories, a note that is free of its instrument, and one arcade shelf where there were two',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1F3B9} A note is a pitch, and an instrument is a voice, and the lab had been treating them as one thing',
+        items: [
+          'The build below this one gave every Song Maker row an instrument of its own and called it freedom. It was the opposite. A row was both a pitch and a voice, so the twelve rows were welded to the twelve instruments in order and the grid could not hold two notes of the same pitch on different voices \u2014 or the same voice on two pitches. The chip gutter beside the grid looked like a choice and behaved like a label.',
+          'The weld is gone: there is no per-row instrument array anywhere in the module, and the tests pin its absence by name rather than by counting sliders. What replaced it is the arrangement the lab always described out loud and never actually had. A cell holds a pitch *and* the voice that plays it. The instrument tabs are a brush: you pick Marimba, and the next note you place is a Marimba note. Clicking a lit cell re-voices it instead of erasing it, unless the brush already matches, in which case it erases \u2014 three outcomes from one click, each of which is what the cell looks like it should do.',
+          'Anything can play anything now, which is the whole ask. A Bell note on the bottom row and a Bass note on the top row is a song; two Bells in the same column is a chord; a whole row voiced at once is one button, and it says out loud what it is about to do rather than doing it silently to a grid somebody spent a minute painting.',
+          'The WAV export was wrong in the same way and had no test at all, which is how it stayed wrong. It synthesised a plain sine for every note, so a Song Maker full of Bells and Organs exported as twelve identical beeps. It renders each cell\u2019s own instrument now \u2014 the recipe\u2019s layers, ratios, levels, detune and envelope \u2014 and normalises the peak when several voices land in one column, because they add up past full scale and the old writer simply clipped.'
+        ]
+      },
+      {
+        label: '\u{1F579}\u{FE0F} Twelve games fetched, and a script that refuses a repository with no licence',
+        items: [
+          'The games were asked for and then invented, which was the wrong way round. They are fetched now, by `scripts/fetch-games.mjs`, which downloads each one from the upstream ref named in its own manifest, looks for a licence file, and refuses the game outright if there is not one \u2014 no licence means all rights reserved, however free the game looks and whatever its readme says. Twelve games from ten repositories: Tetris, Pong, Racer, Gauntlet, Delta and Snakes from Jake Gordon, Pac-Man from mumuy, Asteroids from Doug McInnes, Floppy Bird from nebez under Apache-2.0, Star Crasher from Deathray Games, Duck Hunt from Matt Surabian and Zero Distraction from Colin van Eenige.',
+          'Five of the twelve were compiled into one HTML document each, because a single file cannot quietly lose an asset and because that is what the cabinet prefers. The script inlines the stylesheets, scripts, images, sounds and fonts the page refers to \u2014 including the unquoted `url()` in an inline style block and the favicon, which are both requests the browser makes on its own \u2014 then scans the result for anything that still looks like a local file and gives up if one is left. It gave up on seven, and those seven ship as folders, because a game that asks for its own sprites from its own code at runtime cannot be bundled by reading its page and pretending otherwise would have shipped seven broken games.',
+          'Three of them arrived wired to somebody else\u2019s website, which is exactly what this cabinet exists to avoid. Pac-Man was a page on its author\u2019s site wearing that site\u2019s stylesheet, logo, project list and a personal analytics script \u2014 eight tags reaching `passer-by.com`, removed. Floppy Bird carried one script from `yummy.nebez.dev`; Delta asked Google for a webfont. Each removal is recorded in `games/ATTRIBUTION.md`, because it is a change to somebody\u2019s work and changes to somebody\u2019s work are not done quietly.',
+          'Nothing else was edited, and one line was added to each: the same back-to-arcade button every cabinet game carries, at the depth the page now sits at. The folder games are the upstream trees, development furniture excepted \u2014 readmes, build files, editor sources, screenshots for the repository\u2019s own front page, a 9 MB zip of Snakes wrapped as a Chrome app, and the font foundry\u2019s demo pages that shipped inside it, each of which pulled jQuery from Google. Snakes went from 35 MB to 15.6 MB that way, and not one byte of the game moved.',
+          'Four of the fetched games bundle their music in both `.mp3` and `.ogg` and both are kept, because the upstream code declares `formats: [\'mp3\', \'ogg\']` and picks whichever the browser supports at runtime. Dropping one would have saved megabytes and broken audio on whichever browser wanted it. The twelve add 57.3 MB to a cabinet that was already 125.8 MB, which is now 183.1 MB and worth saying out loud rather than leaving to be discovered.'
+        ]
+      },
+      {
+        label: '\u{1F9F9} Two games the kitchen had already made, removed, and one shelf where there were two',
+        items: [
+          'Syrup Reflex and Spice Sequence are gone. Waffle Whisk already measures a reflex and Muffin Memory already plays a sequence back, so both were a second way to do a thing the kitchen could already do \u2014 and both were the only game on their own shelf, which is a shelf nobody has a reason to visit. Eight of the sixty-seven are drawn here now, and the two genres went with the games rather than being left as chips with nothing behind them.',
+          'The question "why are there Games and More Games" had a bad answer, which was that there were two shelves because one of them was a pile. `\u2726 MORE ARCADE & PUZZLES` was where a game went when it did not fit a genre, and a catch-all like that only ever grows. Both the genre sort and the featured view now call one shared grouping, so there is one set of shelves, ordered widest first, and a game that does not fit any of them makes a new shelf instead of joining a pile.',
+          'Fourteen genres over sixty-seven games: six of them new with the fetched games \u2014 Shooter, Maze, Sports, Racing, Adventure and Arcade \u2014 and Memory up to two, because Zero Distraction turns out not to be a shooter at all but a memory test drawn in WebGL. The test that used to name six singleton genres by hand now reads the rule off the catalog, because a hardcoded list does not fail when a game is removed and fails when one is added, which is backwards.'
+        ]
+      },
+      {
+        label: '\u26A0\uFE0F What this build does not fix, and the one it makes worse before it makes it better',
+        items: [
+          'Forty-four games in this cabinet have no recorded provenance, and the catalog claims this repository as both their origin and their licence. For the eight originals that is true. For those forty-four it has never been checked and is unlikely to be: several are commercial releases by identifiable rights holders, and the attribution file now says so in its own section instead of listing them in a table with nothing marked against them, which reads as though the question had been asked. Describing a problem is not solving it. The honest options are to find each licence and credit it, or to remove the game.',
+          'One source was looked at for this release and deliberately not used. `CoolDude2349/Offline-HTML-Games-Pack` is a pack of single-file "unblocked" games with no licence file at all, whose own readme says the games come from the Ultimate Game Stash and whose largest entry is a 57 MB copy of a commercial title. It was the obvious answer to the ask and it is the wrong one.',
+          'Nothing here was opened in a real browser. No fetched game was played, no exported WAV was listened to, and the instrument freedom is asserted through the lab\u2019s own engine and grid rather than through a pair of ears. The fetch script needs network to run, so CI does not run it; what CI checks is the artefacts it left behind, which is a weaker guarantee and is not presented as a stronger one.',
+          'The export reproduces each voice\u2019s oscillator layers, ratios, levels, detune and envelope, and it does not reproduce its filters. A Bell\u2019s inharmonic partial is in the file and a Marimba\u2019s lowpass is not, so an exported song is an approximation of the timbre you heard rather than a recording of it. That limit is asserted in a test rather than mentioned in a comment.',
+          'Suggest A Utility, and the self-hosted accounts behind it, are not in this build.'
+        ]
+      }
+    ]
+  },
   {
     version: "1.4S6",
     date: 'December 7, 2026',

@@ -53,6 +53,25 @@
     "controls": "A D / Arrows / Space or P pause / E enter / M mute / F full screen"
   },
   {
+    "id": "asteroids-html5",
+    "title": "Asteroids",
+    "category": "Shooter",
+    "tags": [
+      "Shooter",
+      "Arcade",
+      "Action"
+    ],
+    "description": "Turn and thrust a ship around a field of rocks, break them into smaller ones, and stay alive while they multiply.",
+    "emoji": "☄️",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/dmcinnes/HTML5-Asteroids",
+    "website": "https://github.com/dmcinnes/HTML5-Asteroids",
+    "license": "MIT (Doug McInnes)",
+    "entrypoint": "games/cabinet/asteroids-html5.html",
+    "controls": "Keyboard: ← → turn, ↑ thrust, Space starts and fires, P pauses — or tap on a tablet"
+  },
+  {
     "id": "bakery-sort",
     "title": "Bakery Sort",
     "category": "Logic",
@@ -176,6 +195,25 @@
     "controls": "Keyboard / Mouse / Touch"
   },
   {
+    "id": "delta-html5",
+    "title": "Delta",
+    "category": "Shooter",
+    "tags": [
+      "Shooter",
+      "Arcade",
+      "Action"
+    ],
+    "description": "A side-scrolling shooter: arrow keys to fly, spacebar to shoot, and a lot of scenery trying to end your run.",
+    "emoji": "✈️",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/jakesgordon/javascript-delta",
+    "website": "https://jakesgordon.com/writing/javascript-delta/",
+    "license": "MIT (Jake Gordon and contributors)",
+    "entrypoint": "games/cabinet/delta-html5/index.html",
+    "controls": "Keyboard: arrows to move, Space shoots and starts"
+  },
+  {
     "id": "doodle-jump",
     "title": "Doodle Jump",
     "category": "Casual",
@@ -228,6 +266,44 @@
     "controls": "Arrow keys / WASD / Mouse (Fancade)"
   },
   {
+    "id": "duck-hunt-js",
+    "title": "Duck Hunt",
+    "category": "Shooter",
+    "tags": [
+      "Shooter",
+      "Arcade",
+      "Mouse"
+    ],
+    "description": "Ducks fly out of the grass, you shoot them, and the dog brings them back — or laughs at you when you miss.",
+    "emoji": "🦆",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/MattSurabian/DuckHunt-JS",
+    "website": "https://duckhuntjs.com",
+    "license": "MIT (Matt Surabian)",
+    "entrypoint": "games/cabinet/duck-hunt-js/index.html",
+    "controls": "Mouse: click to shoot · Touch: tap"
+  },
+  {
+    "id": "floppy-bird",
+    "title": "Floppy Bird",
+    "category": "Casual",
+    "tags": [
+      "Casual",
+      "Arcade",
+      "Timing"
+    ],
+    "description": "One input and one gap at a time: flap between the pillars, and they keep coming until you clip one.",
+    "emoji": "🐤",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/nebez/floppybird",
+    "website": "https://nebezb.com/floppybird/",
+    "license": "Apache-2.0 (nebez)",
+    "entrypoint": "games/cabinet/floppy-bird.html",
+    "controls": "Keyboard: Space · Mouse: click · Touch: tap"
+  },
+  {
     "id": "fluidsimulator",
     "title": "Fluid Simulator",
     "category": "Casual",
@@ -243,6 +319,25 @@
     "license": "BiteSizedUtilities (the-creative-master)",
     "entrypoint": "games/cabinet/fluidsimulator.html",
     "controls": "Keyboard / Mouse / Touch"
+  },
+  {
+    "id": "gauntlet-html5",
+    "title": "Gauntlet",
+    "category": "Adventure",
+    "tags": [
+      "Adventure",
+      "Arcade",
+      "Action"
+    ],
+    "description": "Pick one of four heroes and walk a scrolling dungeon, shooting your way to the keys that open the exits.",
+    "emoji": "🗝️",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/jakesgordon/javascript-gauntlet",
+    "website": "https://jakesgordon.com/games/gauntlet/",
+    "license": "MIT (Jake Gordon and contributors)",
+    "entrypoint": "games/cabinet/gauntlet-html5/index.html",
+    "controls": "Keyboard: 1–4 pick a hero, arrows move, Space fires"
   },
   {
     "id": "get-on-top",
@@ -523,6 +618,25 @@
     "controls": "Keyboard / Mouse / Touch"
   },
   {
+    "id": "pacman-html5",
+    "title": "Pac-Man",
+    "category": "Maze",
+    "tags": [
+      "Maze",
+      "Arcade",
+      "Action"
+    ],
+    "description": "The maze game, stages and maps intact: eat every bean, dodge what hunts you, and Space pauses it.",
+    "emoji": "👻",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/mumuy/pacman",
+    "website": "https://passer-by.com/pacman/",
+    "license": "MIT (Haole Zheng)",
+    "entrypoint": "games/cabinet/pacman-html5.html",
+    "controls": "Keyboard: arrows or WASD, Space pauses"
+  },
+  {
     "id": "paper-io-2",
     "title": "Paper.io 2",
     "category": "Casual",
@@ -555,6 +669,44 @@
     "license": "BiteSizedUtilities (the-creative-master)",
     "entrypoint": "games/cabinet/pixel-speedrun.html",
     "controls": "Keyboard / Mouse / Touch"
+  },
+  {
+    "id": "pong-classic",
+    "title": "Pong",
+    "category": "Sports",
+    "tags": [
+      "Sports",
+      "Arcade",
+      "Two Player"
+    ],
+    "description": "One player against the computer, two players on one keyboard, or press 0 to watch the computer play itself.",
+    "emoji": "🏓",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/jakesgordon/javascript-pong",
+    "website": "https://jakesgordon.com/games/pong/",
+    "license": "MIT (Jake Gordon and contributors)",
+    "entrypoint": "games/cabinet/pong-classic.html",
+    "controls": "Keyboard: Q/A move the left paddle, P/L the right; 1 single, 2 double, 0 demo; Esc abandons a game"
+  },
+  {
+    "id": "outrun-racer",
+    "title": "Racer",
+    "category": "Racing",
+    "tags": [
+      "Racing",
+      "Arcade",
+      "Action"
+    ],
+    "description": "A pseudo-3D road in the OutRun mould — straights, curves and hills — drawn from a sprite sheet on a fixed-frame game loop.",
+    "emoji": "🚦",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/jakesgordon/javascript-racer",
+    "website": "https://jakesgordon.com/games/racer/",
+    "license": "MIT (Jake Gordon and contributors)",
+    "entrypoint": "games/cabinet/outrun-racer/index.html",
+    "controls": "Keyboard: arrows or WASD"
   },
   {
     "id": "radiusraid",
@@ -662,6 +814,25 @@
     "controls": "Keyboard / Mouse / Touch"
   },
   {
+    "id": "battle-snakes",
+    "title": "Snakes",
+    "category": "Arcade",
+    "tags": [
+      "Arcade",
+      "Grid",
+      "Action"
+    ],
+    "description": "The arcade snake with a menu and a soundtrack: eat, grow, and stay off yourself and the walls.",
+    "emoji": "🪱",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/jakesgordon/javascript-snakes",
+    "website": "https://jakesgordon.com/games/snakes/",
+    "license": "MIT (Jake Gordon and contributors)",
+    "entrypoint": "games/cabinet/battle-snakes/index.html",
+    "controls": "Keyboard: arrows or WASD; Space or Return starts; N for a new game"
+  },
+  {
     "id": "soccer-random",
     "title": "Soccer Random",
     "category": "Action",
@@ -716,25 +887,6 @@
     "controls": "Arrow keys / WASD / Mouse (Fancade)"
   },
   {
-    "id": "spice-sequence",
-    "title": "Spice Sequence",
-    "category": "Sequence",
-    "tags": [
-      "Sequence",
-      "Memory",
-      "Sound"
-    ],
-    "description": "Four jars light and sound in turn, then you repeat it back. One more step every round, and the tones are optional.",
-    "emoji": "🌿",
-    "featured": false,
-    "origin": "github",
-    "repo": "https://github.com/the-creative-master/BiteSizedUtilities",
-    "website": "https://the-creative-master.github.io/BiteSizedUtilities/",
-    "license": "BiteSizedUtilities (the-creative-master)",
-    "entrypoint": "games/cabinet/spice-sequence.html",
-    "controls": "Touch / Click / Keys 1-4"
-  },
-  {
     "id": "stack",
     "title": "Stack",
     "category": "Casual",
@@ -768,6 +920,25 @@
     "license": "BiteSizedUtilities (the-creative-master)",
     "entrypoint": "games/cabinet/stacktris.html",
     "controls": "Arrow keys / WASD / Mouse (Fancade)"
+  },
+  {
+    "id": "star-crasher",
+    "title": "Star Crasher",
+    "category": "Shooter",
+    "tags": [
+      "Shooter",
+      "Space",
+      "Action"
+    ],
+    "description": "A six-degrees-of-freedom flight through a voxel asteroid field: haul cargo between the stations without putting a rock through the hull.",
+    "emoji": "🛸",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/deathraygames/star-crasher",
+    "website": "https://deathraygames.com/play-online/star-crasher/js13k/",
+    "license": "MIT (Deathray Games)",
+    "entrypoint": "games/cabinet/star-crasher/index.html",
+    "controls": "Keyboard: WASD or arrows to move, R/F up and down, Q/E pitch"
   },
   {
     "id": "stickman-hook",
@@ -806,25 +977,6 @@
     "controls": "Tap / Click / Space / Up arrow"
   },
   {
-    "id": "syrup-reflex",
-    "title": "Syrup Reflex",
-    "category": "Reflex",
-    "tags": [
-      "Reflex",
-      "Timing",
-      "Arcade"
-    ],
-    "description": "Wait for green, then tap. Scored in milliseconds, and going early costs that try rather than the game.",
-    "emoji": "⏱️",
-    "featured": false,
-    "origin": "github",
-    "repo": "https://github.com/the-creative-master/BiteSizedUtilities",
-    "website": "https://the-creative-master.github.io/BiteSizedUtilities/",
-    "license": "BiteSizedUtilities (the-creative-master)",
-    "entrypoint": "games/cabinet/syrup-reflex.html",
-    "controls": "Touch / Click / Space"
-  },
-  {
     "id": "territorial-io",
     "title": "Territorial Io",
     "category": "Action",
@@ -840,6 +992,25 @@
     "license": "BiteSizedUtilities (the-creative-master)",
     "entrypoint": "games/cabinet/territorial-io.html",
     "controls": "Keyboard / Mouse / Touch"
+  },
+  {
+    "id": "tetris-classic",
+    "title": "Tetris",
+    "category": "Puzzle",
+    "tags": [
+      "Puzzle",
+      "Blocks",
+      "Arcade"
+    ],
+    "description": "The falling-block classic on one canvas: rotate and slide the pieces, clear whole rows, and beat your own score.",
+    "emoji": "🧱",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/jakesgordon/javascript-tetris",
+    "website": "https://jakesgordon.com/games/tetris/",
+    "license": "MIT (Jake Gordon and contributors)",
+    "entrypoint": "games/cabinet/tetris-classic.html",
+    "controls": "Keyboard: ← → move, ↑ rotate, ↓ drop, Space starts"
   },
   {
     "id": "the-impossible-quiz",
@@ -984,6 +1155,25 @@
     "license": "BiteSizedUtilities (the-creative-master)",
     "entrypoint": "games/cabinet/wordle-unlimited.html",
     "controls": "Keyboard / Mouse / Touch"
+  },
+  {
+    "id": "zero-distraction",
+    "title": "Zero Distraction",
+    "category": "Memory",
+    "tags": [
+      "Memory",
+      "Puzzle",
+      "WebGL"
+    ],
+    "description": "A memory test drawn in WebGL: a grid of nine cubes flashes four times with one always missing, and you name the missing numbers before they are gone.",
+    "emoji": "🔢",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/vaneenige/zero-distraction-js13k",
+    "website": "https://github.com/vaneenige/zero-distraction-js13k",
+    "license": "MIT (Colin van Eenige)",
+    "entrypoint": "games/cabinet/zero-distraction/index.html",
+    "controls": "Keyboard: 1–9 · Mouse or touch: click the pad"
   },
   {
     "id": "zrist",

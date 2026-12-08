@@ -112,7 +112,25 @@ test('the whole catalog reaches the shelf', async t => {
     assert.ok(genres.includes('Action') && genres.includes('Puzzle')
       && genres.includes('Casual') && genres.includes('Fancade'),
       'the four the cabinet has always led with are still there');
-    for (const fresh of ['Word', 'Memory', 'Quiz', 'Logic', 'Reflex', 'Sequence']) {
+    /*
+      Read off the catalog, for the reason this test was rewritten in the first place:
+      the six singleton genres used to be named here by hand, and two of them stopped
+      existing when the games behind them went. A hardcoded list does not fail when a
+      game is removed, it fails when a game is *added*, which is backwards.
+
+      So the rule is stated as a rule instead: every category the catalog uses is
+      offered as a chip, and any genre with exactly one game behind it — counted the
+      same way the chip counts, by category or by tag — still gets its own chip rather
+      than being folded into something bigger.
+    */
+    const behind = name => GAMES.filter(x => genreOf(x) === name
+      || (Array.isArray(x.tags) && x.tags.map(tag => String(tag).toLowerCase()).includes(name.toLowerCase()))).length;
+    for (const cat of new Set(GAMES.map(g => g.category))) {
+      assert.ok(genres.includes(cat), `every category the catalog uses is offered as a chip: ${cat}`);
+    }
+    const singletons = [...new Set(GAMES.map(g => genreOf(g)))].filter(name => behind(name) === 1);
+    assert.ok(singletons.length > 0, 'the catalog does still have genres only one game is behind');
+    for (const fresh of singletons) {
       assert.ok(genres.includes(fresh), `a genre with one game in it still gets its own chip: ${fresh}`);
     }
 
@@ -369,7 +387,7 @@ test('shelves can be ordered, and the order is the one the chip promises', async
     c.click(sortChip('Most played'));
     assert.deepEqual(c.banners(), ['▣ MOST PLAYED HERE'], 'the chip still reads as selected');
     assert.equal(c.cards().length, 0,
-      'all 57 under a "most played" banner when every count is zero would claim an ordering that has not happened');
+      'all 67 under a "most played" banner when every count is zero would claim an ordering that has not happened');
     const note = c.root.querySelector('.arcade-nothing-yet');
     assert.ok(note, 'with the reason underneath');
     assert.match(note.textContent, /Nothing has been played/);

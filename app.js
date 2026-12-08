@@ -134,7 +134,7 @@ const CUPBOARD_THEME = {
   music:   { color: '#f3b07c', trim: '#ba6e3a', doodles: ['♪', '♫'], tagline: 'COMPOSE. PLAY. GROOVE.' },
   video:   { color: '#84b4eb', trim: '#4b78b3', doodles: ['🎬', '✦'], tagline: 'EDIT. GRADE. RENDER.' },
   fidgets: { color: '#e79a6e', trim: '#b5643c', doodles: ['◉', '✧'], tagline: 'FIFTEEN THINGS FOR YOUR HANDS.' },
-  games:   { color: '#d7b5eb', trim: '#9875b4', doodles: ['★', '♧'], tagline: '57 GAMES + ROPER FANCADE' }
+  games:   { color: '#d7b5eb', trim: '#9875b4', doodles: ['★', '♧'], tagline: '67 GAMES + ROPER FANCADE' }
 };
 
 // Backup-only surface (see `backupToolAdditions` and `backupCupboards` in
@@ -151,7 +151,7 @@ const BACKUP_BUILD = isBackupBuild();
 // `undefined` then renders as a cupboard with no name, no trim colour and no star.
 const ALL_CUPBOARDS = [
   ...resolveCupboards(BACKUP_BUILD),
-  { id: 'games', name: 'Games & Fun', short: '57 offline arcade & Fancade hits, ten of them drawn in-house', icon: '♧', color: '#d7b5eb', trim: '#9875b4', star: 'games', tools: [] }
+  { id: 'games', name: 'Games & Fun', short: '67 offline arcade & Fancade hits, eight of them drawn in-house', icon: '♧', color: '#d7b5eb', trim: '#9875b4', star: 'games', tools: [] }
 ];
 
 // The console log is a test-kitchen instrument as of 1.3.1. It is switched off
@@ -550,7 +550,7 @@ function woodenSignboardHTML({ kicker, title, leftDoodle = '', rightDoodle = '',
 
 function cupboardCard(c) {
   const theme = CUPBOARD_THEME[c.id] || { color: c.color, trim: c.trim };
-  const countText = c.id === 'games' ? '57 GAMES' : `${cupboardToolCount(c.id, BACKUP_BUILD)} UTILITIES`;
+  const countText = c.id === 'games' ? '67 GAMES' : `${cupboardToolCount(c.id, BACKUP_BUILD)} UTILITIES`;
   return `
     <article class="cupboard-card" style="--cup:${theme.color};--trim:${theme.trim}" data-cupboard="${c.id}">
       <div class="cupboard-crown" aria-hidden="true"></div>
@@ -745,7 +745,7 @@ async function collection(id) {
         <div class="cabinet-bookcase arcade-bookcase">
           <div class="cabinet-crown" aria-hidden="true"></div>
           <div class="cabinet-interior" id="game-root">
-            <p class="empty-msg">Loading 57 Arcade & Fancade games…</p>
+            <p class="empty-msg">Loading 67 Arcade & Fancade games…</p>
           </div>
         </div>
       </section>

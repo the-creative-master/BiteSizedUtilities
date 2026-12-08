@@ -125,7 +125,7 @@ document.documentElement.dataset.kitchenTheme = kitchenTheme;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const CUPBOARD_THEME = {
-  math:    { color: '#e68b76', trim: '#b45a47', doodles: ['×', '÷'], tagline: 'ONE CUPBOARD. TEN TOOLS.' },
+  math:    { color: '#e68b76', trim: '#b45a47', doodles: ['×', '÷'], tagline: 'ONE CUPBOARD. FIFTEEN TOOLS.' },
   code:    { color: '#7eb7b5', trim: '#4e8785', doodles: ['<', '/>'], tagline: 'BUILD IT. RUN IT. SEE IT.' },
   text:    { color: '#a595c4', trim: '#756495', doodles: ['Aa', '✎'], tagline: 'A PLACE FOR EVERY WORD.' },
   art:     { color: '#e895bf', trim: '#b8638e', doodles: ['✿', '◈'], tagline: 'MAKE A COLORFUL MESS.' },
@@ -140,7 +140,7 @@ const CUPBOARD_THEME = {
 // Backup-only surface (see `backupToolAdditions` and `backupCupboards` in
 // catalog.js). Both are empty as of 1.3.5 — the fifteen fidgets that used them
 // graduated into `cupboards` — so the public kitchen and the snapshot kitchen now
-// resolve to the identical nine-cupboard, 135-tool array, by identity and not
+// resolve to the identical nine-cupboard, 136-tool array, by identity and not
 // just by count. The flag stays read here rather than passed down, because the
 // moment something is staged again both paths have to keep answering separately.
 const BACKUP_BUILD = isBackupBuild();

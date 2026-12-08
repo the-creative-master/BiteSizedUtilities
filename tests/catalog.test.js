@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { cupboards, allTools } from '../catalog.js';
 import { toolPropSVG, gamePropSVG } from '../icons-25d.js';
 
-test('Math & Numbers cupboard contains exact 15 utilities and the other eight cupboards (including English, Music & Composing, Videography & Editing, and Fidgets & Gimmicks) contain 15 each', () => {
+test('Math & Numbers cupboard contains exact 15 utilities, seven others contain 15 each, and Text & Files contains 16', () => {
   // 1.3.5 is the release the ninth cupboard arrives in for real: Fidgets &
   // Gimmicks was built in the 1.4S2 snapshot kitchen and graduated here, so
   // `cupboards` grew and `backupCupboards` went empty in the same commit.
@@ -51,19 +51,28 @@ test('Math & Numbers cupboard contains exact 15 utilities and the other eight cu
   assert.deepEqual(fidgets.tools.map(t => t[0]).slice(0, 3),
     ['pop-it', 'bubble-wrap', 'fidget-spinner'], 'fifteen deep, pop-it first');
 
+  /*
+    Fifteen each, with one exception that is named rather than absorbed into a new
+    uniform number: Text & Files holds sixteen, because Suggest A Utility lives there.
+    It is not a text tool — it is the one utility that talks to a server — but it is the
+    cupboard where you write things down, so that is where it sits. If a seventeenth
+    arrives, this is the line that has to be argued with.
+  */
+  const HOLDS = { text: 16 };
   for (const c of cupboards) {
-    if (c.id !== 'math') assert.equal(c.tools.length, 15, c.name);
+    if (c.id === 'math') continue;
+    assert.equal(c.tools.length, HOLDS[c.id] || 15, c.name);
   }
-  assert.equal(allTools.length, 135);
+  assert.equal(allTools.length, 136);
 });
 
-test('every single one of the 135 utilities has its own unique 2.5D SVG icon', () => {
+test('every single one of the 136 utilities has its own unique 2.5D SVG icon', () => {
   const svgs = allTools.map(t => toolPropSVG(t.id));
-  assert.equal(new Set(svgs).size, 135, 'Every tool across all cupboards must have a distinct SVG');
+  assert.equal(new Set(svgs).size, 136, 'Every tool across all cupboards must have a distinct SVG');
 });
 
 test('tool identifiers are unique and every cupboard has its star', () => {
-  assert.equal(new Set(allTools.map(t => t.id)).size, 135);
+  assert.equal(new Set(allTools.map(t => t.id)).size, 136);
   for (const c of cupboards) assert.ok(c.tools.some(t => t[0] === c.star));
 });
 
@@ -328,4 +337,56 @@ test('Waffle AI chatbot, streaming code boxes, DOCX creation/parsing, single Waf
   assert.ok(!englishSrc.includes('english-disclaimer-card'), 'Individual English tools do not show big inline disclaimer card');
   assert.ok(appSrc.includes('exp-warning-overlay') && appSrc.includes('Experienced Users Only') && browserAiSrc.includes('getAiTemperature'), 'Temperature tweaking is gated behind Experienced Users Only popup');
   assert.ok(['butter', 'matcha', 'berry', 'midnight', 'blueberry', 'citrus', 'lavender', 'mintchoco'].every(t => appSrc.includes(`id: '${t}'`)), 'All 8 Kitchen Mood themes exist in app.js');
+});
+
+/*
+  The cupboard headers carry numbers, and those numbers are translated — which means a
+  stale one is a false claim in fifteen languages rather than in one. That happened twice:
+  the arcade grew from 51 games to 67 and the dictionaries kept saying 51 in every
+  language, and Math & Numbers grew from ten tools to fifteen while its tagline went on
+  saying ten, spelled out in fourteen languages.
+
+  Digits do not need translating, so those are checked against every language. A number
+  written as a word does, and guessing at "fifteen" in fourteen languages is not a thing
+  to do in a commit, so that entry is deliberately left empty and the English shows; the
+  assertion below pins that decision so it cannot quietly become a wrong word again.
+*/
+test('a number rendered on a cupboard agrees with its translation in all fourteen languages', async () => {
+  const { EN_KEYS, NATIVE_DICTS } = await import('../i18n-dicts.js');
+  const appSrc = fs.readFileSync('app.js', 'utf8');
+  const digits = str => (String(str).match(/\d+/g) || []).join(',');
+
+  const taglines = [...appSrc.matchAll(/tagline: '([^']+)'/g)].map(m => m[1]);
+  const counts = [...appSrc.matchAll(/'(\d+ GAMES)'/g)].map(m => m[1]);
+  const loading = [...appSrc.matchAll(/<p class="empty-msg">(Loading \d+[^<]*)<\/p>/g)].map(m => m[1]);
+  assert.ok(taglines.length >= 10, `found the cupboard taglines (${taglines.length})`);
+  assert.ok(counts.includes('67 GAMES'), `found the arcade count (${counts.join(', ')})`);
+  assert.equal(loading.length, 1, 'found the arcade loading line');
+
+  const untranslated = [];
+  for (const str of [...taglines, ...counts, ...loading]) {
+    const i = EN_KEYS.indexOf(str);
+    if (i < 0) { untranslated.push(str); continue; }
+    for (const [code, list] of Object.entries(NATIVE_DICTS)) {
+      const dst = list[i];
+      if (!dst) continue; // empty means "show the English", which getDict skips
+      assert.equal(digits(dst), digits(str),
+        `${code} renders "${str}" as "${dst}" — the number disagrees with what the cupboard says`);
+    }
+  }
+
+  // Three taglines were never in the table, so those cupboards show theirs in English.
+  // That is a gap and not a falsehood, and it is named here so it cannot grow quietly.
+  assert.deepEqual(untranslated.sort(), [
+    'COMPOSE. PLAY. GROOVE.',
+    'EDIT. GRADE. RENDER.',
+    'FIFTEEN THINGS FOR YOUR HANDS.'
+  ].sort(), 'the cupboard strings that show in English, and only those');
+
+  const mathIdx = EN_KEYS.indexOf('ONE CUPBOARD. FIFTEEN TOOLS.');
+  assert.ok(mathIdx >= 0, 'the corrected math tagline is in the table');
+  for (const [code, list] of Object.entries(NATIVE_DICTS)) {
+    assert.equal(list[mathIdx], '',
+      `${code} translates the math tagline as "${list[mathIdx]}"; it was blanked because it said ten. Replace this assertion with a real translation of fifteen — do not just fill the slot in.`);
+  }
 });

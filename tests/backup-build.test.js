@@ -407,10 +407,10 @@ test('backup.html is the only page that switches the extra build on', () => {
     'apart from the flag, the title, the description and the noindex tag, the two pages are the same document');
 });
 
-test('the public kitchen and the test kitchen hold the same 135, because the fidgets shipped', () => {
+test('the public kitchen and the test kitchen hold the same 136, because the fidgets shipped', () => {
   pageWith({});
   assert.equal(resolveTools(false), allTools, 'the public list is the shipped array itself');
-  assert.equal(resolveTools(false).length, 135);
+  assert.equal(resolveTools(false).length, 136);
   assert.ok(!resolveTools(false).some(t => t.backup), 'nothing on the public page is gated');
   assert.equal(backupToolAdditions.length, 0,
     '1.1.1 folded the layered studio into Art Studio, and nothing has been spliced beside a shipped tool since');
@@ -424,7 +424,7 @@ test('the public kitchen and the test kitchen hold the same 135, because the fid
   // unflagged, in the same order — a move that quietly dropped a fidget or left it
   // marked as an experiment would pass a count and fail this.
   const withBackup = resolveTools(true);
-  assert.equal(withBackup.length, 135);
+  assert.equal(withBackup.length, 136);
   assert.equal(withBackup.filter(t => t.backup).length, 0, 'nothing is gated in either kitchen any more');
   assert.deepEqual(withBackup.map(t => t.id), allTools.map(t => t.id),
     'and the test kitchen resolves the same utilities in the same order');
@@ -596,16 +596,16 @@ test('the tap gesture is gone, and nothing explains the door that replaced it', 
 
 test('the paused-AI notice quotes the current cabinet and keeps its promise', () => {
   const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
-  assert.match(aiSrc, /all 135 utilities and all 67 games/, 'the notice counts what the kitchen actually has');
+  assert.match(aiSrc, /all 136 utilities and all 67 games/, 'the notice counts what the kitchen actually has');
   assert.ok(!aiSrc.includes('all 45 games'), 'and not the number from launch day');
 
   const games = JSON.parse(fs.readFileSync('games/catalog.json', 'utf8'));
   assert.equal(games.length, 67, 'which is the real cabinet size');
   // The notice is the one place a visitor reads a count of the whole kitchen, and
   // 1.3.5 moved it: fifteen fidgets stopped being an experiment and became a door.
-  // A notice that says 120 while the shelves hold 135 is a small lie in the one
+  // A notice that says 120 while the shelves hold 136 is a small lie in the one
   // sentence that is trying to reassure somebody.
-  assert.equal(allTools.length, 135, 'and the real tool count');
+  assert.equal(allTools.length, 136, 'and the real tool count');
 });
 
 /* ============================== the open build's own entry ============================== */

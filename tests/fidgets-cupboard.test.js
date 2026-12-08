@@ -69,7 +69,7 @@ test('the public kitchen still resolves by identity, and the fidgets are on its 
   // The identity is the part that did not change, and it is the part worth keeping
   // first: shipping a cupboard by editing a list must not have turned the public
   // path into something that rebuilds per render.
-  assert.equal(allTools.length, 135);
+  assert.equal(allTools.length, 136);
   assert.equal(resolveTools(false), allTools, 'the same array object, so nothing per-render is rebuilt');
   assert.equal(resolveCupboards(false), cupboards, 'and the same cupboard list');
   assert.equal(resolveCupboards(false).length, 9);

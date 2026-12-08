@@ -5062,3 +5062,116 @@ html[data-kitchen-theme="sesame"] .english-device-note {
 .standalone-failed h2 {
   margin: 0 0 10px;
 }
+
+/* ============ Suggest A Utility ============
+   The one tool that talks to a server, so it has one state the others do not: nothing
+   answering. That state is styled like the rest of the kitchen rather than like an error
+   page, because on the static site it is the normal condition and not a failure. */
+.suggest-wrap { display: flex; flex-direction: column; gap: 14px; }
+.suggest-title {
+  margin: 0;
+  font-size: 26px;
+  color: var(--ink);
+  letter-spacing: 0.5px;
+}
+.suggest-lede {
+  margin: 0;
+  color: var(--ink-soft);
+  font-weight: 600;
+  line-height: 1.5;
+  max-width: 62ch;
+}
+.suggest-h { margin: 0 0 8px; font-size: 18px; color: var(--ink); }
+.suggest-p { margin: 0 0 10px; color: var(--ink-soft); font-weight: 600; line-height: 1.5; }
+.suggest-fine {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  font-weight: 600;
+  line-height: 1.45;
+}
+.suggest-list {
+  margin: 0 0 12px;
+  padding-left: 22px;
+  color: var(--ink-soft);
+  font-weight: 600;
+  line-height: 1.7;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 13px;
+}
+.suggest-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.suggest-counts { display: flex; flex-wrap: wrap; gap: 10px; }
+.suggest-body { display: flex; flex-direction: column; gap: 14px; }
+.suggest-input, .suggest-area {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+}
+.suggest-area { resize: vertical; min-height: 62px; line-height: 1.5; }
+.suggest-input:focus, .suggest-area:focus { outline: 3px solid var(--butter); outline-offset: 2px; }
+.suggest-note {
+  min-height: 20px;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.suggest-board { display: flex; flex-direction: column; gap: 10px; }
+.suggest-item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 12px;
+  background: #fffdf5;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+}
+.suggest-item-main { flex: 1 1 auto; min-width: 0; }
+.suggest-item-side { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
+.suggest-item-title { font-size: 16px; font-weight: 800; color: var(--ink); }
+.suggest-item-what {
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.suggest-chip {
+  display: inline-block;
+  padding: 2px 9px;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--cream);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--ink);
+  vertical-align: middle;
+}
+.suggest-chip.suggest-built { background: #bde2b3; }
+.suggest-chip.suggest-looking { background: var(--butter); }
+.suggest-chip.suggest-declined { background: #e8cfcf; }
+.suggest-declined {
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: #fbeeee;
+  border-left: 4px solid var(--ink);
+  border-radius: 8px;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.suggest-offline { border-style: dashed; }
+@media (max-width: 640px) {
+  .suggest-item { flex-direction: column; }
+  .suggest-item-side { flex-direction: row; }
+}

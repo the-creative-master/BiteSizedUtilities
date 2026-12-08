@@ -6,14 +6,14 @@
 
 [![Version](https://img.shields.io/badge/Version-1.3.10-red)](#)
 [![Built for the web](https://img.shields.io/badge/Built%20for-the%20web-orange)](#)
-[![Utilities](https://img.shields.io/badge/Utilities-135-green)](#)
+[![Utilities](https://img.shields.io/badge/Utilities-136-green)](#)
 [![Games](https://img.shields.io/badge/Games-67-purple)](#)
 
 ---
 
 ## ✨ Highlights
 
-- **135 utility tools** across nine cupboards
+- **136 utility tools** across nine cupboards
 - **67 offline arcade and puzzle games**
 - **No account required** and mostly browser-powered
 - **Favorites and recently opened tools** saved in local browser storage

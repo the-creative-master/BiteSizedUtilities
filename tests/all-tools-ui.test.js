@@ -157,14 +157,14 @@ function makeDOMShim() {
   return { FakeElement };
 }
 
-test('all 135 utilities across all 9 cupboards render with cozy 2.5D game UI and zero default HTML select/range/checkbox/color controls', () => {
+test('all 136 utilities across all 9 cupboards render with cozy 2.5D game UI and zero default HTML select/range/checkbox/color controls', () => {
   const { FakeElement } = makeDOMShim();
   // 1.3.5 ships Fidgets & Gimmicks, so this sweep covers fifteen more mounts than
   // it did in 1.3.2 — and it covers them under this shim rather than under jsdom,
   // which is a different question from the one tests/fidgets-cupboard.test.js
   // asks. That suite drives them; this one only insists that each of them mounts,
   // uses the shared cozy panel, and reaches for no default browser control.
-  assert.equal(allTools.length, 135);
+  assert.equal(allTools.length, 136);
 
   for (const t of allTools) {
     const root = new FakeElement('div');

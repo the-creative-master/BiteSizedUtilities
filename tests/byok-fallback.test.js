@@ -44,11 +44,12 @@ globalThis.confirm = () => true;
 
 const {
   byokSnapshot, byokIsSelected, byokSaveEntry, byokRemoveEntry,
-  byokSelectModel, byokFetchModels, byokIdFor
+  byokSelectModel, byokFetchModels, byokIdFor, streamWaffleChat
 } = await import('../waffle-ai.js');
 const { BYOK_LS_KEY, BYOK_PROVIDERS, BYOK_MAX_TOKENS, loadByok } = await import('../waffle-byok.js');
 const {
-  getSelectedTextModel, TEXT_MODELS, defaultReplyTokens, setAiSamplingField, resetAiSampling
+  getSelectedTextModel, TEXT_MODELS, defaultReplyTokens, setAiSamplingField, resetAiSampling,
+  estimateWasmBudgetBytes
 } = await import('../waffle-browser-ai.js');
 
 const KEY = 'sk-proj-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789';
@@ -388,4 +389,154 @@ test('the reply-token budget in Settings reaches a key of your own too', () => {
   setAiSamplingField('replyTokens', 1024);
   assert.equal(defaultReplyTokens(BYOK_MAX_TOKENS), 1024, 'or to the top of the slider, and gets that');
   resetAiSampling();
+});
+
+/* ------------------------- what the screen says, and when ------------------------- *
+ *
+ * Everything above this line asks what the kitchen does. These ask what it says while
+ * doing it, because a status line is a claim about the present moment and a wrong one
+ * is read as a wrong decision: "Qwen 2.5 0.5B is ~320 MB but this device can only hold
+ * ~250 MB — trying a smaller quant…" is a true sentence about a model that is not being
+ * loaded, shown to somebody whose key was about to answer without downloading anything.
+ *
+ * Driven rather than pinned. `fetch` is already stubbed in this file, which is all a
+ * BYOK attempt needs, so the real chain runs here and the statuses are collected in the
+ * order they arrive. A source pin could only have said that the two statements appear
+ * in a certain order in the file, which is not the same claim as what a visitor reads.
+ */
+
+/** An OpenAI-shaped answer, as a stream, because that is the only shape it arrives in. */
+const sseAnswer = text => ({
+  ok: true,
+  status: 200,
+  headers: new Map([['content-type', 'text/event-stream']]),
+  body: {
+    getReader: () => {
+      const chunks = [new TextEncoder().encode(
+        `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n`)];
+      let i = 0;
+      return { read: async () => (i < chunks.length ? { value: chunks[i++], done: false } : { value: undefined, done: true }) };
+    }
+  }
+});
+
+/** Runs one real turn and collects every status line in the order it was said. */
+async function driveTurn(modelId) {
+  const said = [];
+  let threw = null;
+  try {
+    await streamWaffleChat({
+      modelId,
+      messages: [{ role: 'user', content: 'hi' }],
+      onStatus: p => said.push(String(p.detail || p.state)),
+      onToken: () => {}
+    });
+  } catch (err) {
+    threw = String(err?.message || err);
+  }
+  return { said, threw };
+}
+
+// The heaviest model on the menu, and a check that it really is too big for this
+// environment rather than assuming it: without that, the first test below would pass
+// for the wrong reason, because a note about weights that fit is never said at all.
+const HEAVIEST = TEXT_MODELS.reduce((a, b) => (Number(b.ggufMB) > Number(a.ggufMB) ? b : a));
+const BUDGET_MIB = Math.round(estimateWasmBudgetBytes({
+  hasWebGPU: false, gpuHoldsWeights: false, deviceMemoryGB: null, memoryTightPlatform: false
+}) / 1024 ** 2);
+
+test('a key that answers is what the screen says first, not a model on this device', async () => {
+  assert.ok(Number(HEAVIEST.ggufMB) > BUDGET_MIB,
+    `${HEAVIEST.id} at ${HEAVIEST.ggufMB} MB really is too big for the ${BUDGET_MIB} MiB this environment can hold, so the note would fire if it were still said up front`);
+  reset();
+  byokSaveEntry({ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: KEY });
+  byokSelectModel(byokIdFor('openai', 'my-typed-model'));
+  fetchPlan.push(sseAnswer('answered by the key'));
+
+  const { said, threw } = await driveTurn(HEAVIEST.id);
+  assert.equal(threw, null, `the key answered: ${threw}`);
+  assert.match(said[0], /Asking /, 'the first thing said is that a question is being asked');
+  assert.match(said[0], /your key/, 'and that it is being asked of the key');
+  assert.match(said[0], /my-typed-model/, 'naming the model that was typed, not the one in the picker');
+  for (const line of said) {
+    assert.ok(!/MB but this device can only hold/.test(line),
+      `nothing on screen described a download that was not happening: ${line}`);
+    assert.ok(!line.includes(HEAVIEST.label),
+      `and the model that was not asked is not named: ${line}`);
+  }
+});
+
+test('the weights note still arrives, at the moment the chain needs it', async () => {
+  // The fix above moved a sentence rather than deleting it. If it had been deleted,
+  // a visitor whose key is out of credit would watch a local model load with no
+  // explanation of why it is slow and why it is a smaller one than they picked.
+  reset();
+  byokSaveEntry({ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: KEY });
+  byokSelectModel(byokIdFor('openai', 'my-typed-model'));
+  fetchPlan.length = 0;   // every request fails, so the key fails and the chain walks
+
+  const { said, threw } = await driveTurn(HEAVIEST.id);
+  assert.ok(threw, 'with no engine able to answer, the turn says so rather than returning nothing');
+  const note = said.findIndex(l => /MB but this device can only hold/.test(l));
+  assert.ok(note > -1, `the explanation is still there: ${JSON.stringify(said)}`);
+  const switched = said.findIndex(l => l.startsWith('Switching to'));
+  assert.ok(switched > -1, 'the chain did fall through to a model on this device');
+  assert.ok(note > switched,
+    `and the note is said when that model is reached (line ${note}), not before the switch (line ${switched})`);
+  assert.ok(said.findIndex(l => /Asking .*your key/.test(l)) < note,
+    'the key was still asked first, which is the order the chain is built in');
+});
+
+test('a model typed by hand is saved onto the key it belongs to', () => {
+  reset();
+  byokSaveEntry({ providerId: 'llamacpp', baseUrl: 'http://localhost:8080/v1', apiKey: 'llama-server-does-not-check-0' });
+  assert.deepEqual(byokSnapshot().entries[0].models, [], 'no list, because the endpoint was never asked');
+
+  const out = byokSelectModel(byokIdFor('llamacpp', 'my-local-model:q8'));
+  assert.equal(out.ok, true);
+  assert.equal(out.onKey, true, 'and the caller is told the name is on the key now');
+  assert.deepEqual(byokSnapshot().entries[0].models, ['my-local-model:q8'],
+    'the name is in the key\u2019s own list, which is what the picker draws chips from');
+  assert.equal(byokSnapshot().selected.model, 'my-local-model:q8', 'and it is still what answers');
+  assert.equal(loadByok().entries[0].apiKey.length > 0, true, 'saving the name did not touch the key');
+});
+
+test('picking a model from a fetched list changes nothing about the list', () => {
+  // The other direction, so the fix is not "always prepend": a name that is already
+  // on the list must not be duplicated by choosing it.
+  reset();
+  byokSaveEntry({ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: KEY, models: ['gpt-4o-mini', 'gpt-4o'] });
+  const out = byokSelectModel(byokIdFor('openai', 'gpt-4o'));
+  assert.equal(out.ok, true);
+  assert.equal(out.onKey, true, 'it is on the key, which is what was asked');
+  assert.deepEqual(byokSnapshot().entries[0].models, ['gpt-4o-mini', 'gpt-4o'],
+    'and the list is not reordered or duplicated by a choice');
+});
+
+test('asking a provider what it serves keeps the model that was typed', async () => {
+  reset();
+  byokSaveEntry({ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: KEY });
+  byokSelectModel(byokIdFor('openai', 'my-fine-tune'));
+  // Hand-typing exists for exactly the models this answer will not contain.
+  fetchPlan.push(okJson({ data: [{ id: 'gpt-4o-mini' }, { id: 'gpt-4o' }] }));
+  const out = await byokFetchModels('openai');
+  assert.equal(out.ok, true);
+  assert.deepEqual(out.models, ['my-fine-tune', 'gpt-4o-mini', 'gpt-4o'],
+    'the typed name survives the fetch, and first, because the list is capped');
+  assert.equal(byokSnapshot().selected.model, 'my-fine-tune', 'and it is still what answers');
+  assert.deepEqual(byokSnapshot().entries[0].models, ['my-fine-tune', 'gpt-4o-mini', 'gpt-4o'],
+    'saved that way, not just reported that way');
+});
+
+test('turning the key off leaves the list it was added to alone', () => {
+  // Choosing the device's models again is not removing a model from a key. Deleting
+  // the name here would make the next person who turns the key back on find the
+  // model they typed had gone, which reads as the key having been reset.
+  reset();
+  byokSaveEntry({ providerId: 'llamacpp', baseUrl: 'http://localhost:8080/v1', apiKey: 'llama-server-does-not-check-0' });
+  byokSelectModel(byokIdFor('llamacpp', 'my-local-model:q8'));
+  byokSelectModel('');
+  assert.equal(byokSnapshot().selected, null, 'nothing of yours is answering');
+  assert.deepEqual(byokSnapshot().entries[0].models, ['my-local-model:q8'],
+    'and the name is still on the key, ready to be picked again');
 });

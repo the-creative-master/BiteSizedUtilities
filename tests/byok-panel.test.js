@@ -374,3 +374,103 @@ test('a typed-in model name is offered even when no list ever arrived', () => {
   assert.equal(byokSnapshot().selected.model, 'my-local-model:q8', 'trimmed, with the tag intact');
   assert.match(text(), /Answering with/, 'and the panel says what answers now');
 });
+
+/* --------------------- the typed model, on the key it belongs to --------------------- */
+
+test('a model typed by hand becomes a chip on its key, marked as the one answering', () => {
+  reset();
+  byokSaveEntry({ providerId: 'llamacpp', baseUrl: 'http://localhost:8080/v1', apiKey: 'llama-server-does-not-check-0' });
+  draw();
+  assert.equal($$('[data-byok-use]').length, 0, 'nothing to pick yet');
+
+  typeInto('[data-byok-model-typed="llamacpp"]', 'my-local-model:q8');
+  click(host().querySelector('[data-byok-use-typed="llamacpp"]'));
+
+  const chips = $$('[data-byok-use]');
+  assert.equal(chips.length, 1, 'and now there is one, because the name is on the key');
+  assert.equal(chips[0].textContent.trim(), 'my-local-model:q8');
+  assert.equal(chips[0].getAttribute('aria-pressed'), 'true', 'marked as the model that answers');
+  assert.ok(chips[0].className.includes('selected'), 'and drawn as picked, not merely present');
+  assert.match(text(), /1 model\b/, 'the row counts it, where before it said no model list yet');
+});
+
+test('a typed model is still a chip after the provider is asked what it serves', async () => {
+  reset();
+  byokSaveEntry({ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: KEY });
+  draw();
+  typeInto('[data-byok-model-typed="openai"]', 'my-fine-tune');
+  click(host().querySelector('[data-byok-use-typed="openai"]'));
+  assert.equal($$('[data-byok-use]').length, 1);
+
+  // The provider lists what it lists. A fine-tune reached by hand is exactly the
+  // name its answer will not contain, and fetching used to replace the whole list
+  // with that answer — taking the chip away from under the model that was answering.
+  fetchPlan.push({ ok: true, status: 200, json: async () => ({ data: [{ id: 'gpt-4o-mini' }] }), text: async () => '' });
+  click(host().querySelector('[data-byok-fetch="openai"]'));
+  await settle(30);
+
+  const chips = $$('[data-byok-use]');
+  assert.equal(chips.length, 2, 'the fetched one and the typed one');
+  const picked = chips.filter(c => c.getAttribute('aria-pressed') === 'true');
+  assert.equal(picked.length, 1, 'exactly one is marked as answering');
+  assert.equal(picked[0].textContent.trim(), 'my-fine-tune', 'and it is still the one that was typed');
+});
+
+/* ------------------- the picker in Settings, which is not this panel ------------------- *
+ *
+ * Lifted out of app.js the same way the panel above is, for the same reason: this is a
+ * template literal whose names are only in scope inside `renderSettingsModal`, and a
+ * name that is not in scope parses cleanly and throws the first time a person opens the
+ * page. It is tested here rather than in the panel's own tests because the claim is
+ * about the two agreeing — the BYOK panel says a key is answering, and the model list
+ * above it used to highlight a model on this device with nothing to say about the key.
+ */
+
+const PICKER_START = "  const textList = $('#settings-ai-text-list');";
+const PICKER_END = '  renderByokPanel();';
+const pickerFrom = appSrc.indexOf(PICKER_START);
+const pickerTo = appSrc.indexOf(PICKER_END);
+assert.ok(pickerFrom > -1 && pickerTo > pickerFrom, 'the text-model picker still sits in front of renderByokPanel()');
+const pickerSrc = appSrc.slice(pickerFrom, pickerTo);
+assert.ok(pickerSrc.includes('offeredTextModels()'), 'and this really lifted the whole block');
+
+window.document.body.insertAdjacentHTML('beforeend', '<div id="settings-ai-text-list"></div>');
+const { offeredTextModels, getSelectedTextModel } = await import('../waffle-browser-ai.js');
+const pickerList = () => window.document.querySelector('#settings-ai-text-list');
+const pickerOnce = new Function(
+  '$', 'offeredTextModels', 'getSelectedTextModel', 'byokSnapshot', 'setSelectedTextModel', 'playPop', 'renderSettingsModal',
+  `${escLine}\n${pickerSrc}\nreturn textList ? textList.innerHTML : null;`
+);
+/** Draws the picker fresh each time, so it reads the storage as it is now. */
+const drawPicker = () => pickerOnce(
+  sel => window.document.querySelector(sel),
+  offeredTextModels, getSelectedTextModel, byokSnapshot,
+  () => {}, () => {}, () => {}
+);
+
+test('the model list in Settings says when a key is answering instead of it', () => {
+  reset();
+  byokSaveEntry({ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: KEY });
+  byokSelectModel(byokIdFor('openai', 'my-typed-model'));
+
+  const html = drawPicker();
+  assert.match(html, /is answering on your key/, 'the list says so, in the list');
+  assert.match(html, /my-typed-model/, 'and names the model that answers rather than leaving it to the panel below');
+  assert.match(html, /run behind it/, 'which is what these pills are now: the fallback, still worth picking');
+  const pills = [...pickerList().querySelectorAll('[data-set-text]')];
+  assert.equal(pills.length, offeredTextModels().length, 'every model on this device is still offered');
+  assert.ok(pills.every(p => /runs behind your key/.test(p.getAttribute('title') || '')),
+    'and each one says so on hover, because the highlight on one of them still looks like "this is what answers"');
+});
+
+test('with no key saved, the model list says nothing about keys', () => {
+  // The other direction, so the sentence is not a permanent banner. A note that is
+  // always there is read once and then never again, which is the same as not having it.
+  reset();
+  const html = drawPicker();
+  assert.ok(!/your key/.test(html), `nothing about a key: ${html.slice(0, 120)}`);
+  assert.ok(!/answering on/.test(html));
+  const picked = [...pickerList().querySelectorAll('[data-set-text]')].filter(p => p.className.includes('selected'));
+  assert.equal(picked.length, 1, 'and exactly one pill is the picked model on this device, as before');
+  assert.equal(picked[0].dataset.setText, getSelectedTextModel());
+});

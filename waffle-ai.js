@@ -16,7 +16,7 @@ import {
 import {
   BYOK_PROVIDERS, BYOK_MAX_TOKENS,
   loadByok, saveByok, withEntry, withoutEntry, heldKeys, entryIsUsable,
-  byokProvider, sanitizeByokEntry, resolveByokSelection, byokModelId,
+  byokProvider, sanitizeByokEntry, resolveByokSelection, byokModelId, parseByokModelId,
   maskApiKey, redactSecrets, checkApiKey, checkBaseUrl,
   listByokModels, streamByokChat, classifyByokFailure
 } from './waffle-byok.js';
@@ -761,20 +761,6 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     }
   }
 
-  if (!fitsOnCpu && !gpuHoldsWeights && !hasImages) {
-    // Both numbers, and the reason the second one is not bigger. A GPU the
-    // visitor can see listed in their own device report and still cannot use
-    // is the confusing case, so it is named rather than left to be inferred
-    // from a budget that looks too small for no stated reason.
-    const whyNoGpu = gpuOk
-      ? ', and its GPU cannot take the weights because llama.cpp needs FP16 and this browser does not expose it through WebGPU'
-      : ' without WebGPU';
-    onStatus?.({
-      state: 'loading',
-      detail: `${cfg.label} is ~${Math.round(estBytes / 1024 ** 2)} MB but this device can only hold ~${Math.round(budgetBytes / 1024 ** 2)} MB in its WASM heap${whyNoGpu} — trying a smaller quant…`
-    });
-  }
-
   // A key of your own goes at the FRONT of the same chain rather than replacing
   // it. That is the whole design decision: when the key is out of credit, the host
   // is down, or the model name is wrong, the browser engines still answer behind
@@ -797,6 +783,35 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
       // ever one refactor away from holding a secret.
     });
   }
+
+  // Both numbers, and the reason the second one is not bigger. A GPU the
+  // visitor can see listed in their own device report and still cannot use
+  // is the confusing case, so it is named rather than left to be inferred
+  // from a budget that looks too small for no stated reason.
+  //
+  // Held as a function and said inside the loop, at the first attempt that is a
+  // model on this device, rather than here before the chain starts. It used to be
+  // said here, which made it the first sentence on screen for every turn on a
+  // device the weights do not fit — including a turn a saved key was about to
+  // answer without downloading anything. The sentence was not wrong and its
+  // timing was: a status line is a claim about what is happening now, and what
+  // was happening now was a request to somebody’s provider. Read from the
+  // screen, the kitchen looked as though it preferred its own models to the key
+  // that had just been pasted in, which is the opposite of the order this chain
+  // is built in.
+  const weightsDoNotFit = !fitsOnCpu && !gpuHoldsWeights && !hasImages;
+  let quantNoteSaid = false;
+  const sayQuantNote = () => {
+    if (quantNoteSaid || !weightsDoNotFit) return;
+    quantNoteSaid = true;
+    const whyNoGpu = gpuOk
+      ? ', and its GPU cannot take the weights because llama.cpp needs FP16 and this browser does not expose it through WebGPU'
+      : ' without WebGPU';
+    onStatus?.({
+      state: 'loading',
+      detail: `${cfg.label} is ~${Math.round(estBytes / 1024 ** 2)} MB but this device can only hold ~${Math.round(budgetBytes / 1024 ** 2)} MB in its WASM heap${whyNoGpu} — trying a smaller quant…`
+    });
+  };
 
   // The whole chain, in order, written down before any of it runs. "Many models
   // just don't load" is unanswerable from a log that only records the attempt
@@ -844,9 +859,21 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
         : step.kind === 'browser'
           ? `${stepName} ONNX (${step.dev.toUpperCase()})`
           : 'Server llama.cpp';
-    if (i > 0) {
+    // Every attempt after the first is announced as a switch. The first is not,
+    // because when it is the model picked in Settings the picker has already said
+    // so — but when it is somebody’s key it has not, and the picker beside it
+    // names a model on this device. Without this the only name on screen during a
+    // key’s answer was the one that was not answering.
+    if (i === 0 && step.kind === 'byok') {
+      onStatus?.({ state: 'loading', detail: `Asking ${stepLabel}…` });
+    } else if (i > 0) {
       onStatus?.({ state: 'loading', detail: `Switching to ${stepLabel}…` });
     }
+    // And the weights note, if it applies to this attempt at all — said here
+    // rather than before the loop, at the first attempt that is a model on this
+    // device, so it is never the first thing a visitor reads about a turn their
+    // own key is going to answer.
+    if (weightsDoNotFit && step.kind !== 'byok') sayQuantNote();
     // One inference at a time, and none of them allowed to go quiet forever.
     // Every status and token also feeds the watchdog, so "still downloading"
     // and "still writing" both count as alive.
@@ -1111,9 +1138,33 @@ export function byokSelectModel(modelId) {
   if (next && !resolveByokSelection(config, next)) {
     return { ok: false, reason: 'That model needs a working key for its provider saved here first.' };
   }
-  const saved = saveByok({ ...config, selectedModel: next });
+  // A model typed in by hand joins the list of the key it belongs to.
+  //
+  // The selection was always saved, at the top level of the config, and it survived
+  // a reload, a fetched model list and an edit of the key. What was not saved was
+  // the name against the key, and that is the half a person can see: the picker
+  // draws one chip per name in the entry's list, so a name that is not in the list
+  // has no chip, and a row that says "2 models, list fetched just now" while the
+  // model answering is a third one nobody can point at reads as a choice that did
+  // not take. It is put at the front of the list rather than the end because the
+  // list is capped, and the name somebody went to the trouble of typing is the one
+  // worth keeping when it is trimmed.
+  const parsed = parseByokModelId(next);
+  const entries = parsed
+    ? config.entries.map(e => (e.providerId === parsed.providerId && !e.models.includes(parsed.model)
+      ? sanitizeByokEntry({ ...e, models: [parsed.model, ...e.models] })
+      : e))
+    : config.entries;
+  const saved = saveByok({ ...config, entries, selectedModel: next });
   if (!saved) return { ok: false, reason: 'This browser would not keep that choice.' };
-  return { ok: true, selectedModel: next };
+  // Reported rather than assumed, and reported as the state and not the action:
+  // "the name is on the key now" is true whether this call put it there or it was
+  // already there, and that is the question a caller has. A name longer than the
+  // cap the list is trimmed to comes back shortened, in which case the selection
+  // and the chip would disagree and this says so rather than implying otherwise.
+  const onKey = Boolean(parsed
+    && entries.some(e => e.providerId === parsed.providerId && e.models.includes(parsed.model)));
+  return { ok: true, selectedModel: next, onKey };
 }
 
 /**
@@ -1132,7 +1183,18 @@ export async function byokFetchModels(providerId) {
     return { ok: false, models: [], reason: 'Save a key for that provider first, then ask it what it serves.' };
   }
   try {
-    const models = await listByokModels({ baseUrl: entry.baseUrl, apiKey: entry.apiKey, wire: preset.wire });
+    const listed = await listByokModels({ baseUrl: entry.baseUrl, apiKey: entry.apiKey, wire: preset.wire });
+    // A model somebody typed by hand stays on the key's list when the provider is
+    // asked what it serves. Hand-typing exists for the models an endpoint does not
+    // list — a local server behind a login, a fine-tune, an alias — so replacing
+    // the list with the answer would delete the one name that was there because
+    // the answer did not contain it, and would do it to the model that is
+    // currently answering. It goes first, for the same reason it goes first when
+    // it is typed: the list is capped, and this is the name worth keeping.
+    const chosen = parseByokModelId(config.selectedModel);
+    const models = chosen && chosen.providerId === providerId && !listed.includes(chosen.model)
+      ? [chosen.model, ...listed]
+      : listed;
     const saved = saveByok(withEntry(config, { ...entry, models, modelsFetchedAt: Date.now() }));
     return {
       ok: true,

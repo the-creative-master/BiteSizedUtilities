@@ -4,7 +4,7 @@
 
 **BiteSizedUtilities** is a cozy, browser-first collection of calculators, coding tools, text utilities, art tools, science experiments, music tools, video editors, and offline arcade games. It is presented as a 2.5D kitchen: open a cupboard, pick a toy, and get started.
 
-[![Version](https://img.shields.io/badge/Version-1.3.10-red)](#)
+[![Version](https://img.shields.io/badge/Version-1.3.11-red)](#)
 [![Built for the web](https://img.shields.io/badge/Built%20for-the%20web-orange)](#)
 [![Utilities](https://img.shields.io/badge/Utilities-136-green)](#)
 [![Games](https://img.shields.io/badge/Games-67-purple)](#)

@@ -101,7 +101,7 @@ export const allTools=cupboards.flatMap(c=>c.tools.map(([id,name,description])=>
  *
  * Empty from 1.3.5 until 1.4KC1, when the fifteen fidgets that first used this
  * list having graduated into `cupboards` stopped being the only story. Utility
- * Studio was staged here for one commit, spliced in after CodeHub on the
+ * Studio was staged here for that one build, spliced in after CodeHub on the
  * assumption that a thing which builds utilities belongs on the shelf where code
  * is written. It does not: it is not a next step up from CodeHub, it is a
  * different kind of thing, and burying it as the sixteenth tool on somebody
@@ -142,7 +142,7 @@ export const backupToolAdditions=[
  * work — the icons, the theme, the mount dispatch and the route are written
  * against the cupboard's id and never cared which list it came from.
  *
- * 1.4KC1 is that next snapshot. Utility Studio was staged as an extra tool on
+ * 1.4KC2 is that next build. Utility Studio was staged as an extra tool on
  * Coding & Developing first, and the person it was built for could not find it:
  * a sixteenth tool on a shelf of fifteen reads as one more coding utility, not as
  * a place where you make your own. It gets a shelf, which is what this list was

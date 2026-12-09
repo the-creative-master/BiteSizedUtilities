@@ -1495,12 +1495,24 @@ function renderSettingsModal() {
   const textList = $('#settings-ai-text-list');
   if (textList) {
     const curText = getSelectedTextModel();
-    textList.innerHTML = offeredTextModels().map(m => `
-      <button type="button" class="gbtn waffle-model-pill ${curText === m.id ? 'selected' : ''}" data-set-text="${esc(m.id)}" title="${esc(m.desc)}">
+    // Which of these is picked is not the same question as which one answers,
+    // once a key of your own is saved. This list used to be the only thing on the
+    // screen naming a model, so it read as the answer to both: a visitor who had
+    // pasted a key and chosen a model on it looked up and saw one of these
+    // highlighted, and reasonably concluded the kitchen had ignored the key and
+    // gone back to its own models. It had not — the key is first in the chain and
+    // these run behind it — but nothing here said so, and the BYOK panel that does
+    // say so is a scroll away and drawn after this.
+    const keyAnswering = byokSnapshot().selected;
+    const pills = offeredTextModels().map(m => `
+      <button type="button" class="gbtn waffle-model-pill ${curText === m.id ? 'selected' : ''}" data-set-text="${esc(m.id)}" title="${esc(m.desc)}${keyAnswering ? ' \u00b7 runs behind your key' : ''}">
         <strong>${esc(m.label)}</strong>
         <small>${esc(m.badge)}</small>
       </button>
     `).join('');
+    textList.innerHTML = keyAnswering
+      ? `<p class="waffle-device-detail" style="display:block">\u{1F511} <strong>${esc(keyAnswering.label)}</strong> is answering on your key. These are the models on this device: they run behind it, and take over if the key does not answer.</p>${pills}`
+      : pills;
     textList.querySelectorAll('[data-set-text]').forEach(btn => {
       btn.addEventListener('click', () => {
         setSelectedTextModel(btn.dataset.setText);

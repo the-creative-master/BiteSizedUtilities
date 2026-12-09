@@ -77,10 +77,10 @@ test('resolveTools(false) is the identical shipped array, and the layered studio
   assert.equal(resolveTools(false).length, 136);
   const withExtras = resolveTools(true);
   // The layered studio became Art Studio in 1.1.1, so it added no tile, and it still
-  // adds none now that something else is staged: as of 1.4KC1 Utility Studio has a
+  // adds none now that something else is staged: as of 1.4KC2 Utility Studio has a
   // cupboard of its own in `backupCupboards`, so the test kitchen resolves one more
   // utility than the public one and one of them is gated. That is a fact about the
-  // workshop shelf, and it was a fact about the code shelf for one commit before
+  // workshop shelf, and it was a fact about the code shelf for the one build before
   // that. Either way it is not a fact about art. This
   // test is here for the art one, which is that neither kitchen grew a second art
   // studio — so the general claim is written as "the shipped list, plus what is

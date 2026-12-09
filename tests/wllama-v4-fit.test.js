@@ -110,10 +110,27 @@ test('the diagnostics pass the fact they established, not the adapter they found
 test('the warning fires on the device that needed it, and names both numbers', () => {
   assert.match(aiSrc, /const gpuHoldsWeights = wllamaGpuOk;/,
     'the chat derives it from the runtime that will actually run the model');
-  assert.match(aiSrc, /if \(!fitsOnCpu && !gpuHoldsWeights && !hasImages\) \{/,
+  // The gate, which is the whole claim. 1.3.11 turned this `if` into a named
+  // condition held in a variable, because the sentence is now said inside the
+  // attempt loop at the moment a model on this device is actually reached rather
+  // than before the chain starts — a key of your own answers first, and being
+  // told a download was starting when it was not read as the kitchen ignoring the
+  // key. The shape changed and the condition did not, so this pins the condition
+  // in its new shape and keeps pinning the one substitution that caused the hang.
+  assert.match(aiSrc, /const weightsDoNotFit = !fitsOnCpu && !gpuHoldsWeights && !hasImages;/,
     'the warning is gated on the GPU it can use');
-  assert.ok(!/if \(!fitsOnCpu && !gpuOk && !hasImages\)/.test(aiSrc),
+  assert.ok(!/weightsDoNotFit = !fitsOnCpu && !gpuOk/.test(aiSrc),
     'and not on the adapter that merely exists — that suppression was the silent hang');
+  assert.ok(!/if \(!fitsOnCpu && !gpuOk && !hasImages\)/.test(aiSrc),
+    'in the old shape either');
+  // And that the move is a move: said once, from inside the loop, at an attempt
+  // that is not somebody's key. tests/byok-fallback.test.js drives all three of
+  // those and fails if any is undone; this is the pin that says where to look.
+  const callAt = aiSrc.indexOf("if (weightsDoNotFit && step.kind !== 'byok') sayQuantNote();");
+  const loopAt = aiSrc.indexOf('for (let i = 0; i < attempts.length');
+  assert.ok(callAt > loopAt && loopAt > -1, 'the note is said from inside the attempt loop');
+  const byokFirst = aiSrc.indexOf("attempts.unshift({\n      kind: 'byok'");
+  assert.ok(byokFirst > -1 && byokFirst < callAt, 'which is built after the key is put in front');
   assert.match(aiSrc, /llama\.cpp needs FP16 and this browser does not expose it through WebGPU/,
     'attributed to the browser, which is the layer that was actually measured');
   // Both numbers appear *before* the phrase that names the heap, so the window

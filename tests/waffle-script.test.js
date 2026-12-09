@@ -11,15 +11,24 @@ import {
 } from '../waffle-script.js';
 
 /** A runtime whose prompts answer from a queue, so no test ever waits on a person. */
-function studio(elements = [], answers = []) {
+function studio(elements = [], answers = [], options = {}) {
   const asked = [];
   const shown = [];
+  const aiAsked = [];
   const queue = [...answers];
   const rt = createWaffleRuntime({
     askUser: async ({ elementId }) => { asked.push(elementId); return queue.length ? queue.shift() : ''; },
-    onDisplay: (id, text) => shown.push([id, text])
+    onDisplay: (id, text) => shown.push([id, text]),
+    aiModels: options.aiModels || null,
+    // Left out entirely unless a test asks for it. "There is nothing here that can
+    // answer" is a case the language has to handle honestly, and a default reply would
+    // be the thing hiding it.
+    ...('askSirWaffle' in options
+      ? { askSirWaffle: async o => { aiAsked.push(o); return options.askSirWaffle(o); } }
+      : {}),
+    ...(options.onAiStatus ? { onAiStatus: options.onAiStatus } : {})
   });
-  return { rt, asked, shown, load: () => rt.load({ elements }) };
+  return { rt, asked, shown, aiAsked, load: () => rt.load({ elements }) };
 }
 
 /* ---------------------------------------------------------- the first example */
@@ -286,4 +295,192 @@ test('every element is armed at once, and one click only runs the script of what
   await s.rt.fire('b', 'OnButtonClick');
   assert.equal(s.rt.textOf('b'), 'B');
   assert.equal(s.rt.textOf('a'), 'A', 'and the first one kept what it was showing');
+});
+
+/* ---------------------------------------------------------- asking Sir Waffle */
+
+/**
+ * A small stand-in for the kitchen's model table. The real one is read out of the
+ * kitchen, and the parser is handed whichever list its caller has — that is the whole
+ * reason it takes one, so a second copy of the table cannot grow in this file.
+ */
+const AI_MODELS = [
+  { id: 'qwen2.5-0.5b', label: 'Qwen 2.5 0.5B' },
+  { id: 'smollm2-135m', label: 'SmolLM2 135M' }
+];
+
+/**
+ * The line as it was specified, character for character, including the two spaces in
+ * the model's name and the punctuation in the question. Those spaces are why the parts
+ * after `SirWaffle` are read whole instead of being split on whitespace like every
+ * other keyword's argument: a prompt is a sentence and a model label is three words.
+ */
+const ASK_HELLO = 'OnButtonClick - SirWaffle - Response_Hello! How are you? - Model: Qwen 2.5 0.5B';
+
+test('the specified SirWaffle line parses, question and model and all', () => {
+  const { lines, errors } = parseWaffleScript(ASK_HELLO, { aiModels: AI_MODELS });
+  assert.deepEqual(errors, [], 'nothing about it is wrong');
+  assert.equal(lines.length, 1, 'and it is one instruction, not four');
+  assert.deepEqual(lines[0].actions, [{
+    op: 'SirWaffle',
+    prompt: 'Hello! How are you?',
+    model: { kind: 'named', id: 'qwen2.5-0.5b', label: 'Qwen 2.5 0.5B' }
+  }], 'the question kept its spaces and its punctuation, and the label resolved to a model');
+  assert.equal(lines[0].trigger, 'OnButtonClick', 'under the trigger that opened it');
+});
+
+test('Model: Current means whichever model the kitchen is using, and is also the default', () => {
+  const explicit = parseWaffleScript('OnButtonClick - SirWaffle - Response_Hi - Model: Current', { aiModels: AI_MODELS });
+  assert.deepEqual(explicit.errors, []);
+  assert.deepEqual(explicit.lines[0].actions[0].model, { kind: 'current' }, 'spelled out');
+
+  const omitted = parseWaffleScript('OnButtonClick - SirWaffle - Response_Hi there', { aiModels: AI_MODELS });
+  assert.deepEqual(omitted.errors, [], 'leaving the model out is not an error');
+  assert.deepEqual(omitted.lines[0].actions[0].model, { kind: 'current' },
+    'and means the same thing, because the kitchen already has one chosen');
+  assert.equal(omitted.lines[0].actions[0].prompt, 'Hi there', 'the question kept its space');
+});
+
+test('a model can be named by the id the kitchen stores as well as the label a person reads', () => {
+  const { lines, errors } = parseWaffleScript('OnButtonClick - SirWaffle - Response_Hi - Model: smollm2-135m', { aiModels: AI_MODELS });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(lines[0].actions[0].model, { kind: 'named', id: 'smollm2-135m', label: 'SmolLM2 135M' },
+    'both spellings appear in the wild, and refusing one of them would be a spelling test rather than a check');
+});
+
+test('a model that is not there is refused, and the refusal says what to write instead', () => {
+  const { errors } = parseWaffleScript('OnButtonClick - SirWaffle - Response_Hi - Model: Qwen 9 9B', { aiModels: AI_MODELS });
+  assert.equal(errors.length, 1, 'one line, one problem');
+  const m = errors[0].message;
+  assert.match(m, /Qwen 9 9B/, 'it names what was written');
+  assert.match(m, /Model: Current/, 'it says the spelling that always works');
+  assert.match(m, /Qwen 2\.5 0\.5B, SmolLM2 135M/, 'and it lists the ones that do exist, read out of the caller\u2019s list');
+  assert.match(m, /no key to give it and no address to point it at/, 'and it says why there is nothing else to try');
+});
+
+test('an API key is not a model, and is refused in the same words rather than a special case', () => {
+  for (const attempt of ['sk-live-4eC39HqLyjWDarjtT1zdp7dc', 'Bearer abc123', 'https://api.example.com/v1']) {
+    const { errors } = parseWaffleScript(`OnButtonClick - SirWaffle - Response_Hi - Model: ${attempt}`, { aiModels: AI_MODELS });
+    assert.equal(errors.length, 1, `${attempt} is refused`);
+    assert.match(errors[0].message, /is not a model here/, 'as a model that does not exist, which is what it is');
+  }
+});
+
+test('Response_ with no question, and SirWaffle with no Response_, both say what is missing', () => {
+  const empty = parseWaffleScript('OnButtonClick - SirWaffle - Response_', { aiModels: AI_MODELS });
+  assert.equal(empty.errors.length, 1);
+  assert.match(empty.errors[0].message, /has no question after it/, 'the keyword alone asks nothing');
+
+  const missing = parseWaffleScript('OnButtonClick - SirWaffle - DisplayText Hi', { aiModels: AI_MODELS });
+  assert.equal(missing.errors.length, 1);
+  assert.match(missing.errors[0].message, /is followed by Response_/, 'and the part after SirWaffle is named');
+});
+
+test('a question containing " - " is refused rather than silently truncated', () => {
+  // The parts of a line are joined by " - ", so a prompt with one in it arrives as two
+  // parts and the second is not a Model: part. Cutting the question short at the dash
+  // would ask something nobody wrote, which is worse than an error.
+  const { errors } = parseWaffleScript('OnButtonClick - SirWaffle - Response_What is this - really - Model: Current', { aiModels: AI_MODELS });
+  assert.equal(errors.length, 1);
+  assert.match(errors[0].message, /is neither/, 'the extra part is named and refused');
+});
+
+test('the runtime asks, and the answer goes on the element that asked', async () => {
+  const s = studio(
+    [{ id: 'btn', type: 'Button', script: ASK_HELLO }],
+    [],
+    { aiModels: AI_MODELS, askSirWaffle: () => 'Hello! I am well.' }
+  );
+  await s.load();
+  assert.deepEqual(s.shown, [], 'nothing has been asked yet');
+  await s.rt.fire('btn', 'OnButtonClick');
+  assert.equal(s.aiAsked.length, 1, 'the question was asked once');
+  assert.equal(s.aiAsked[0].prompt, 'Hello! How are you?', 'word for word');
+  assert.deepEqual(s.aiAsked[0].model, { kind: 'named', id: 'qwen2.5-0.5b', label: 'Qwen 2.5 0.5B' }, 'of the model that was named');
+  assert.equal(s.aiAsked[0].elementId, 'btn', 'and the runtime says who asked');
+  assert.equal(s.rt.textOf('btn'), 'Hello! I am well.', 'the element that asked is the element that answers');
+  assert.deepEqual(s.rt.errors, [], 'with nothing to complain about');
+});
+
+test('the answer is also the last result, so the next line can route it somewhere else', async () => {
+  const s = studio([
+    { id: 'btn', type: 'Button', script: 'OnButtonClick - SirWaffle - Response_Hi - Model: Current\nDisplayResult - Out' },
+    { id: 'out', type: 'Box', script: 'NameElementAs Out' }
+  ], [], { aiModels: AI_MODELS, askSirWaffle: () => 'Hello there.' });
+  await s.load();
+  await s.rt.fire('btn', 'OnButtonClick');
+  assert.deepEqual(s.shown, [['btn', 'Hello there.'], ['out', 'Hello there.']],
+    'shown where it was asked, and then routed by a keyword that already existed');
+});
+
+test('a runtime with no host for it says so, and sends nothing anywhere', async () => {
+  const s = studio([{ id: 'btn', type: 'Button', script: ASK_HELLO }], [], { aiModels: AI_MODELS });
+  await s.load();
+  await s.rt.fire('btn', 'OnButtonClick');
+  assert.equal(s.rt.textOf('btn'), '', 'the element is left as it was rather than blanked or guessed at');
+  assert.equal(s.rt.errors.length, 1, 'and the line is reported');
+  assert.match(s.rt.errors[0].message, /no way to answer/, 'as a missing host');
+  assert.match(s.rt.errors[0].message, /Nothing was sent anywhere/, 'which is the part that matters: no question left the page');
+});
+
+test('an answer that fails arrives as the reason it failed', async () => {
+  const s = studio([{ id: 'btn', type: 'Button', script: ASK_HELLO }], [], {
+    aiModels: AI_MODELS,
+    askSirWaffle: () => { throw new Error('Qwen 2.5 0.5B would not load on this device.'); }
+  });
+  await s.load();
+  await s.rt.fire('btn', 'OnButtonClick');
+  assert.equal(s.rt.errors.length, 1);
+  assert.match(s.rt.errors[0].message, /would not load on this device/,
+    'the reason the host gave, not a generic failure — a model that will not load is a fact about the device');
+  assert.equal(s.rt.textOf('btn'), '', 'and nothing was shown');
+});
+
+test('the status hook is handed on, because a model that has to download first is not instant', async () => {
+  const seen = [];
+  const s = studio([{ id: 'btn', type: 'Button', script: ASK_HELLO }], [], {
+    aiModels: AI_MODELS,
+    askSirWaffle: o => { o.onStatus({ state: 'loading', detail: 'starting' }); return 'Hi.'; },
+    onAiStatus: payload => seen.push(payload)
+  });
+  await s.load();
+  await s.rt.fire('btn', 'OnButtonClick');
+  assert.deepEqual(seen, [{ state: 'loading', detail: 'starting' }], 'the host can report progress through the runtime');
+});
+
+test('nothing is not zero, and adding it says so', async () => {
+  // `Number('')` is 0, which made an operand nobody ever saved add as a zero and hand
+  // back a sum that looked computed. The refusal is the whole point of the language's
+  // rule about functions: an answer that looks like an answer is worse than an error.
+  const s = studio([
+    { id: 'btn', type: 'Button', script: 'OnButtonClick - DoFunction - A_B - Function.Add\nDisplayResult - Out' },
+    { id: 'out', type: 'Box', script: 'NameElementAs Out' }
+  ]);
+  await s.load();
+  await s.rt.fire('btn', 'OnButtonClick');
+  assert.equal(s.rt.errors.length, 2, 'neither name was ever saved, and each missing one is reported rather than only the first');
+  assert.match(s.rt.errors[0].message, /has no value/, 'and the complaint is about the missing name, not about arithmetic');
+  assert.equal(s.shown.length, 0, 'so nothing was displayed: a half-computed sum is not shown as a whole one');
+
+  // Saved, but empty: a text box nobody typed into. Also not a zero.
+  const s3 = studio([{ id: 'btn', type: 'Button', script: 'OnButtonClick - SaveAs Blank\nDoFunction - Blank_Blank - Function.Add' }]);
+  await s3.load();
+  await s3.rt.fire('btn', 'OnButtonClick');
+  assert.equal(s3.rt.errors.length, 1, 'an empty value reached the function');
+  assert.match(s3.rt.errors[0].message, /needs numbers/, 'and was refused as one');
+
+  // IsNumber agrees with Add, because both ask the same question.
+  const s4 = studio([{ id: 'btn', type: 'Button', script: 'OnButtonClick - SaveAs Blank\nIf BlankIsNumber - DisplayText it is a number' }]);
+  await s4.load();
+  await s4.rt.fire('btn', 'OnButtonClick');
+  assert.equal(s4.rt.textOf('btn'), '', 'nothing saved is not a number, so the guarded line did not run');
+});
+
+test('a number that is a number still works, in every spelling a box can hold one', async () => {
+  const s = studio([{ id: 'btn', type: 'Button', script: 'OnButtonClick - SaveAs A\nSaveAs B\nDoFunction - A_B - Function.Add\nDisplayResult - Out' },
+    { id: 'out', type: 'Box', script: 'NameElementAs Out' }]);
+  await s.load();
+  s.rt.setValue('btn', '2.5');
+  await s.rt.fire('btn', 'OnButtonClick');
+  assert.equal(s.rt.textOf('out'), '5', '2.5 and 2.5, read out of a value that was a string');
 });

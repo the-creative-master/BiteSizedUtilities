@@ -5316,9 +5316,19 @@ html[data-kitchen-theme="sesame"] .english-device-note {
   justify-content: center;
 }
 
-.us-stage {
+/* The scaled box the stage is drawn into. It takes the *scaled* size in layout so
+   the canvas has nothing to scroll sideways to, and the stage inside it is placed
+   absolutely and transformed from its top-left corner. */
+.us-stage-fit {
   position: relative;
   flex: 0 0 auto;
+}
+
+.us-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
   border-radius: 10px;
   border: 3px solid var(--ink);
   box-shadow: 0 6px 0 rgba(79, 47, 35, 0.4);
@@ -5816,3 +5826,78 @@ html[data-kitchen-theme="sesame"] .english-device-note {
   .us-mode-btn { flex: 1 1 84px; }
   .us-status { text-align: left; }
 }
+
+/* ---------------------------------------------------------------------------
+   Utility Studio on a touchscreen.
+
+   Everything here is about one failure: on a phone, dragging an element scrolled
+   the page instead. A pointer drag only reaches the handler if the browser has
+   been told the gesture is not a scroll, and `touch-action` is how that is said.
+   It is set for drag mode only, because in the other four modes the finger is
+   tapping rather than dragging and the page still has to scroll normally — a
+   studio that swallowed every swipe would be a studio nobody could leave.
+   --------------------------------------------------------------------------- */
+
+.us-stage[data-mode="drag"],
+.us-stage[data-mode="drag"] .us-el,
+.us-stage[data-mode="drag"] .us-el-handle {
+  touch-action: none;
+}
+
+/* Tapping is the whole interaction in the other modes. `manipulation` keeps the
+   page scrollable and drops the double-tap-to-zoom delay, so a tap on a palette
+   row or a mode button answers immediately instead of after a pause. */
+.us-stage .us-el,
+.us-side-btn,
+.us-mode-btn,
+.us-palette-item,
+.us-examples button,
+.gbtn {
+  touch-action: manipulation;
+}
+
+/* Dragging across a label used to highlight the text under the finger. */
+.us-stage[data-mode="drag"] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* A drawing box is drawn on with a finger, which is a drag that must not scroll. */
+.us-el-drawing { touch-action: none; }
+
+/* The resize handle is a corner badge. Scaled to half on a phone it would be 7px
+   on the glass, which is smaller than a fingertip and impossible to hit, so it
+   grows in canvas units by exactly the factor the stage shrank by and stays the
+   same size on screen whatever the fit is. */
+.us-el-handle {
+  width: max(15px, calc(26px / var(--us-scale, 1)));
+  height: max(15px, calc(26px / var(--us-scale, 1)));
+}
+
+/* A finger is blunter than a cursor. These are the studio's own controls, and the
+   ones that were comfortable at 116px of sidebar are not comfortable at thumb
+   width, so on a coarse pointer the tap targets get taller and the palette rows
+   get room to be hit rather than aimed at. */
+@media (pointer: coarse) {
+  .us-side-btn { min-height: 44px; }
+  .us-mode-btn { min-height: 44px; font-size: 13px; }
+  .us-palette-item { min-height: 44px; padding-top: 7px; padding-bottom: 7px; }
+  .us-el-handle { width: max(22px, calc(30px / var(--us-scale, 1))); height: max(22px, calc(30px / var(--us-scale, 1))); }
+  .us-sidebar { gap: 8px; }
+}
+
+/* One example in the Project panel: a button, and under it the one line saying what
+   the example is for. Stacked rather than side by side because the panel is 320px
+   wide and a sentence next to a button is a sentence nobody finishes reading. */
+.us-example {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 0;
+  border-bottom: var(--outline-thin);
+}
+
+.us-example:last-of-type { border-bottom: 0; }
+
+.us-example .gbtn { align-self: flex-start; }

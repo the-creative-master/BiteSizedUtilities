@@ -39,7 +39,7 @@ import { isBackupBuild } from './build-mode.js';
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.3.10';
+export const APP_VERSION = '1.3.11';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -66,13 +66,19 @@ export const APP_VERSION = '1.3.10';
 // tests/fidgets-cupboard.test.js.
 //
 // A cycle restarts the counter at 1 rather than counting on from the last one.
-// 1.3 closed at TVAR 1; 1.4 opened at S1 and ran six snapshots to S6. This is the
-// first *candidate* of that same open cycle, so the counter is 1 again rather than
-// 7 — it is not the seventh snapshot, it is the first of a different kind of build,
-// and a counter that carried on would have spelled that as a continuation and
-// hidden the only interesting fact about it. The six snapshots below keep their own
-// numbers, as they have always kept theirs.
-export const TVBR = 1;
+// 1.3 closed at TVAR 1; 1.4 opened at S1 and ran six snapshots to S6; and KC1 was
+// the first *candidate* of that same open cycle, with the counter back to 1 rather
+// than 7 because it was not the seventh snapshot but the first of a different kind
+// of build, and a counter that carried on would have spelled that as a continuation
+// and hidden the only interesting fact about it.
+//
+// This is the second candidate, so the counter moves the ordinary way: 2. It moves
+// because a build arrived and not because anything shipped. 1.3.11 ships underneath
+// it, which makes that the sixth public release to arrive while this cycle was open,
+// and the rule for all six is the same one: shipping part of an open cycle does not
+// close it. The six snapshots and the one candidate below keep their own numbers, as
+// they have always kept theirs.
+export const TVBR = 2;
 
 /**
  * The release the open test build comes *before*.
@@ -126,6 +132,13 @@ export const TVBR_CYCLE = '1.4';
  * because nothing in this build is promised to reach 1.4 and the label should not
  * imply otherwise.
  *
+ * The first candidate was tried by the person it was built for, and three things
+ * about it did not survive the attempt — which is what a candidate is for. It is
+ * put forward, somebody runs it, and what comes back is either a release or another
+ * candidate. This is another candidate: it carries those three fixes and the ones
+ * that fell out of writing them, and a set of fixes to the key you bring that the
+ * same attempt turned up.
+ *
  * The six snapshots keep their spelling. Relabelling them would rewrite the history
  * of builds a person can still open, and they were snapshots: none of them was put
  * forward for anything.
@@ -149,6 +162,72 @@ export function appVersionLabel() {
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: '1.4KC2',
+    date: 'December 9, 2026',
+    title: 'Utility Studio works on a phone and has a shelf of its own, three utilities come with it, a built utility can ask Sir Waffle, and a key of your own says what it is doing',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1F6E0}\uFE0F Utility Studio, after the person it was built for tried it',
+        items: [
+          'It works on a phone, which it did not. A pointer drag only reaches a handler if the browser has been told the gesture is not a scroll, and nothing had told it, so the canvas scrolled and the element stayed where it was. Drag mode says so now; the stage scales to the width it has instead of sitting cut off inside a canvas that scrolls sideways; a drag divides by that scale, because a finger travelling 40px across a stage drawn at half size has moved 80px of canvas and an element that creeps at half the speed of the finger holding it reads as not being held at all; and a touch the browser takes back arrives as a cancel rather than a release, which used to leave the element mid-drag with the listener still on the window for the next one to fight.',
+          'It has a shelf of its own. It was staged as a sixteenth tool on Coding & Developing first, on the reasoning that CodeHub runs the code you write and this runs the utility you build \u2014 and the person it was built for could not find it there, because a sixteenth tile on a shelf of fifteen reads as one more coding utility. The mechanism for a backup-only cupboard had been sitting empty and documented since 1.3.5 for exactly this case, so the studio is now the Utility Workshop: its own door, its own icon, its own plinth, and a count that reads UTILITY rather than UTILITIES.',
+          'A bench behind the backup door, on a cupboard of its own rather than added to the catalog: the public kitchen still resolves the identical array of 136 utilities, by identity, and the backup kitchen resolves 137 with the workshop appended after every shipped shelf. A backup cupboard keeps the star its own declaration names, because there is nothing shipped on it to displace and a door with no plinth opens onto a bare row; a tool spliced onto somebody else\u2019s shelf still loses it. Nothing about the studio is on the public page, which is the point of the list it is staged in.',
+          'Three utilities that already work, in the Project panel: an Addition Calculator, a Name Greeter, and Ask Sir Waffle. They are projects and not pictures of projects \u2014 built from the same element table and the same language, so opening one and pressing Preview does something, and each one is run through the real interpreter in the tests rather than only checked for parsing. An input element also now starts at the value it is showing, because until it did, a freshly opened calculator had two boxes reading 0 on screen and two names with nothing behind them, and an example that looks broken on the first press is worse than no example.',
+          'A utility can ask Sir Waffle. `OnButtonClick - SirWaffle - Response_Hello! How are you? - Model: Qwen 2.5 0.5B` is the line, and `Model: Current` asks whichever model Settings has chosen \u2014 resolved when the button is pressed rather than when the utility was built, because freezing the choice would keep using a model the person using it has since moved off. The answer goes on the element that asked and is also the last result, so a `DisplayResult` on the next line can route it somewhere else. What it cannot do is reach an API key: the bridge imports the model table, the chosen model, the inference queue and the local runtime, and nothing else, so the refusal is a missing import rather than a check somebody could forget. A project file is something people share, and a shared file that could spend the opener\u2019s credit would be doing it where they could not see.',
+          'Sixty-five tests drive it in a real DOM, mounted the way the kitchen mounts it \u2014 the cupboard is read out of the catalog and the mount is chosen from that, so a studio moved back onto somebody else\u2019s shelf fails there before it fails anywhere else. Sixteen mutations, every one caught, and two of them found the tests were weaker than they looked: a stylesheet assertion that was satisfied by any two rules happening to be neighbours, and an example run through a runtime the test built itself, which kept passing after the studio stopped handing the interpreter the values the example needed.',
+        ]
+      },
+      {
+        label: '\u{1F9C7} WaffleScript learns to ask a question, and stops treating nothing as zero',
+        items: [
+          'A utility can ask Sir Waffle, and the model it asks is named in the line. `Response_` carries the question whole \u2014 spaces and punctuation included, because a prompt is a sentence and not a name, which is why the parts after `SirWaffle` are read intact rather than split on whitespace like every other argument in the language. `Model:` names a model by the label a person reads or the id the kitchen stores, and both are accepted because refusing one of them would be a spelling test rather than a check.',
+          'Nothing is not zero. JavaScript reads an empty string as the number 0, so an operand nobody ever saved used to add as a zero and hand back a sum that looked computed \u2014 the exact failure this language refuses everywhere else. An empty value and a missing name are both refused now, by name, and `IsNumber` agrees with `Add` because both ask the same question. A line that fails also reports one problem rather than a cascade: a refused part used to leave the parse where it was, so the loop walked on into the parts it had just refused and reported each of them as an unknown action on top of the explanation.',
+          'Thirty-seven tests, fourteen of them new, with each of the four hand-written programs still reproduced character for character \u2014 including both spellings of `SaveInputAs` and the spelling of `Function.Recieve`, because that one is a keyword and keywords are not corrected behind somebody\u2019s back. Twelve of the new ones are about asking a question: the prompt read whole rather than split on whitespace, a model named either by the label a person reads or the id the kitchen stores, `Current` left unresolved until the button is pressed, a key-shaped string refused as a model name, a runtime with no way to answer saying so instead of sending anything anywhere, and a question still being answered when the studio closes. Two are about nothing not being zero.',
+        ]
+      },
+      {
+        label: '\u{1F511} The key you bring, and what the screen says while it answers',
+        items: [
+          'A key of your own was already first in the chain, and the screen said otherwise. The fallback order has put a saved key ahead of every model on this device since 1.3.5, but before the chain ran the kitchen announced the first thing it knew about the device: \u201cQwen 2.5 0.5B is ~320 MB but this device can only hold ~250 MB in its WASM heap \u2014 trying a smaller quant\u2026\u201d. On a phone that sentence is usually true, and it was the only sentence on screen while a provider was being asked over the network and nothing was being downloaded at all. Read from the screen, the kitchen preferred its own models to the key that had just been pasted in, which is the opposite of what the code does. The note is said inside the attempt loop now, at the first attempt that is a model on this device, and a turn a key answers opens by naming the key.',
+          'The model list in Settings says when one of your own is answering instead of it. That list was the only place on the screen naming a model, so it read as the answer to what is answering as well as to what is picked, and with a key saved it highlighted a model on this device and said nothing about the key. The panel that does say so is a scroll away and drawn afterwards. The list now opens with the model your key is answering with, calls these the ones that run behind it, and each pill says so on hover, because a highlight still looks like \u201cthis is what answers\u201d from across the room. With no key saved it says nothing about keys: a note that is always there is read once and then never again.',
+          'A model name typed by hand is saved onto the key it was typed for. The choice was always saved, at the top of the config, and it survived a reload, an edit and a fetched list \u2014 what was not saved was the name against the key, and the key is what the picker draws from. So a name typed in had no chip, the row went on saying there was no model list yet, and the model answering was one nobody could point at, which reads as a choice that did not take. It joins the key\u2019s list now, at the front, because that list is capped at forty and the name somebody went to the trouble of typing is the one worth keeping when it is trimmed.',
+          'Asking a provider what it serves no longer takes that name away. Hand-typing exists for the models an endpoint does not list \u2014 a local server behind a login, a fine-tune, an alias \u2014 and fetching replaced the whole list with the answer, which deleted the one name that was there precisely because the answer did not contain it, from under the model that was answering.',
+          'Nine mutations against all of it and every one caught, and the two kinds of test catching different ones is the point. The driven ones run the real chain with the network stubbed, collect every status line in the order it arrives, and fail if the weights note is said before the key is asked, said for the key, or not said at all when the chain falls through to a model that needs it. The source pin beside them catches the one substitution driving cannot see: gating that note on the adapter that merely exists rather than the runtime that will run the model, which once silenced a warning and hung a tablet. Under jsdom there is no adapter either way, so a driven test of that gate proves nothing and only the pin does.',
+          'The public bundle grew to 1,266.64 kB and roughly 427.9 kB gzipped from 1,246.90 and roughly 423.7, with the stylesheet at 122.48 kB, and the build converges on the same hash twice. Almost all of the increase is these notes: the fixes above are a moved statement, a conditional and one map over a list of entries. The studio\u2019s share was re-measured the only way that means anything \u2014 built once with its dispatcher connected and once without \u2014 and is 61.72 kB, 19.22 kB of it gzipped, of a bundle the public kitchen has no tile for. This sentence quotes its own size, which cannot be exactly true while it is inside the thing it measures, so the gzipped figure is rounded and the numbers were swapped in at the same character length and the build re-run until it settled.',
+        ]
+      },
+      {
+        label: '\u26A0\uFE0F What this build does not fix, and the one it makes worse before it makes it better',
+        items: [
+          'Forty-four games in this cabinet have no recorded provenance, and the catalog claims this repository as both their origin and their licence. For the eight originals that is true. For those forty-four it has never been checked and is unlikely to be: several are commercial releases by identifiable rights holders, and the attribution file now says so in its own section instead of listing them in a table with nothing marked against them, which reads as though the question had been asked. Describing a problem is not solving it. The honest options are to find each licence and credit it, or to remove the game.',
+          'One source was looked at for this release and deliberately not used. `CoolDude2349/Offline-HTML-Games-Pack` is a pack of single-file "unblocked" games with no licence file at all, whose own readme says the games come from the Ultimate Game Stash and whose largest entry is a 57 MB copy of a commercial title. It was the obvious answer to the ask and it is the wrong one.',
+          'Nothing here was opened in a real browser. No fetched game was played, no exported WAV was listened to, and the instrument freedom is asserted through the lab\u2019s own engine and grid rather than through a pair of ears. The fetch script needs network to run, so CI does not run it; what CI checks is the artefacts it left behind, which is a weaker guarantee and is not presented as a stronger one.',
+          'The export reproduces each voice\u2019s oscillator layers, ratios, levels, detune and envelope, and it does not reproduce its filters. A Bell\u2019s inharmonic partial is in the file and a Marimba\u2019s lowpass is not, so an exported song is an approximation of the timbre you heard rather than a recording of it. That limit is asserted in a test rather than mentioned in a comment.',
+          'Suggest A Utility, and the self-hosted accounts behind it, are not in this build.',
+          'Suggest A Utility has never been opened in a real browser, and no test drives the real server and the real interface together: the server test speaks HTTP and the interface test stubs it, so the seam between them is untested and there is no Playwright pass over signing up.',
+          'There is no password reset, because there is no address to send one to. A forgotten password is a lost account, and that is a real cost of collecting nothing rather than a bug with a fix in it.',
+          'Utility Studio was opened on a phone by the person it was built for, and dragging did not work \u2014 the canvas scrolled instead. The gap below said that no touchscreen behaviour was known, which was true and was not enough: it was a sentence in a list rather than a thing that got fixed before shipping. The touch handling is written and tested now, and jsdom still has no touchscreen, so it is verified against simulated pointer events and not against a thumb.',
+          'WaffleScript has no literal strings. A value can come from an element, from a question, or from a function \u2014 so the Name Greeter\u2019s \u201cHello, \u201d lives in a White Box that holds it, which works and is not what anybody would write if the language had a quoted string in it.',
+          'A question asked with `Response_` cannot contain \u201c - \u201d, because that is what separates the parts of a line. The parser refuses the line and names the part it did not expect rather than quietly asking a shorter question than the one that was written, but it is a limit and not a solution.',
+          'No test has ever had a real model answer a `SirWaffle` line. jsdom has no WebGPU and no weights, so every one of them uses a stand-in: the wiring, the prompt, the routing and the abort are tested, and the model is not. The first real answer this produces has not been seen by anybody.',
+          'A `Model:` name is checked against the list the kitchen has today. A project saved naming a model that is later dropped will say so when it is opened rather than failing silently, but there is no migration that rewrites it to `Current`, which is what most of them should have said anyway.',
+          'There is no undo in the studio, anywhere. Erase, Delete and "New, empty" are each final unless the project was exported first, and the warning at the door says so instead of the interface offering a way back.',
+          'A project lives in one browser\u2019s storage. Clearing the site\u2019s data clears it, another device does not have it, and two people share one by handing over a file. That is what alpha costs and it is the reason nothing here is on the public page.',
+          'The studio exports the project, not a utility. There is no way to take what you built and hand it to somebody as a page that runs on its own, which is the thing a person who has just built something is most likely to want next.',
+          'A project carries a version and this studio reads one. There is no migration, because there is nothing to migrate from yet \u2014 so the first change to the shape of a saved project is the first time that question has an answer, and a file saved by today\u2019s studio is only guaranteed to open in today\u2019s.',
+          'The search of that bundle for the server is worth reporting exactly, because the first result was a sentence in these notes being wrong. None of the server\u2019s code is in what a visitor downloads \u2014 not BetterAuth, not the memory adapter, not the cipher\u2019s error class, not the persisted store \u2014 but two of the six words the search looked for are there, three times between them, because these notes describe the synthesised address domain and the password hash and these notes ship in the bundle. A sentence claiming that a word is absent cannot itself be absent from the thing it describes, so the claim is about code and not about words: the only trace of the server\u2019s behaviour in the shipped bundle is prose, plus the name of its key variable inside the four commands the offline panel prints.',
+          'Utility Studio\u2019s code ships to the public page, which has no way to open it. `app.js` imports the studio statically because a mount answers synchronously, and making that lazy would change the contract every utility in the kitchen is mounted under \u2014 so 61.72 kB of the public bundle, 19.19 kB of it gzipped, is a bench the public kitchen has no tile for. Those two numbers were measured rather than estimated: the import was cut, the bundle rebuilt, and the difference reported, which is the only way to say what a feature costs when the build is one file. The tile is behind the door and the code is not.',
+          'Elements are placed in pixels on a canvas of a fixed size, so a utility does not rearrange itself for the screen it is opened on. The canvas itself now scales down to fit a narrow one, which is what made it reachable on a phone at all, but that is the bench shrinking and not the utility responding: something built here at 640\u00d7420 is that size everywhere, and a stage scaled to half is a stage with half-size text in it.',
+          'Four cupboard taglines \u2014 music, video, fidgets and the Utility Workshop \u2014 are still not in the translation table, so those cupboards show theirs in English. The test that names them was edited to add the fourth rather than left to fail quietly, and a new tagline goes into a list that says \u201cand only those\u201d because inventing fourteen translations nobody can check is worse than showing English.',
+          'The account store is one process\'s worth of state held in memory and written whole to one file. Two replicas would each have their own and would not agree, and the design stops being the right one somewhere in the tens of thousands of accounts.',
+          'No test here has ever reached a real provider. Every one of them stubs the network, so what is checked is the request this kitchen builds and the answer it makes sense of, and no key has been used against a live endpoint. A provider that answers in a shape nobody has seen is still a provider whose failure arrives as one line in a fallback list.',
+          'A saved model is never checked against the provider that serves it. Choosing one asks only that its provider has a usable key here, so a name that was right in November can be retired by December and the turn finds out as a 404 that reads as \u201cyour key is broken\u201d \u2014 the exact confusion the fetched list exists to prevent and hand-typing exists to allow.',
+        ]
+      }
+    ]
+  },
   {
     version: "1.4KC1",
     date: 'December 8, 2026',
@@ -255,6 +334,7 @@ export const TVBR_LOG = [
       }
     ]
   },
+
   {
     version: "1.4S6",
     date: 'December 7, 2026',
@@ -1286,6 +1366,41 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.3.11',
+    date: 'December 9, 2026',
+    title: 'A key of your own says what it is doing: the model that answers is named, the picker stops implying otherwise, and a model typed by hand stays on the key it was typed for',
+    groups: [
+      {
+        label: '\u{1F511} The order was already right, and the screen said it was not',
+        items: [
+          'A key of your own was already first in the chain, and the screen said otherwise. The fallback order has put a saved key ahead of every model on this device since 1.3.5, but before the chain ran the kitchen announced the first thing it knew about the device: \u201cQwen 2.5 0.5B is ~320 MB but this device can only hold ~250 MB in its WASM heap \u2014 trying a smaller quant\u2026\u201d. On a phone that sentence is usually true, and it was the only sentence on screen while a provider was being asked over the network and nothing was being downloaded at all. Read from the screen, the kitchen preferred its own models to the key that had just been pasted in, which is the opposite of what the code does. The note is said inside the attempt loop now, at the first attempt that is a model on this device, and a turn a key answers opens by naming the key and the model on it.',
+          'Nine mutations against all of it and every one caught. The tests that drive a real turn with the network stubbed collect every status line in the order it arrives, so a sentence said too early is a failure rather than a style note; the pin beside them holds the one condition driving cannot see, which is that the note about weights is gated on the runtime that will run the model and not on the adapter that merely exists. That substitution once silenced a warning and hung a tablet, and under a test DOM there is no adapter either way, so nothing driven can catch it.',
+        ]
+      },
+      {
+        label: '\u{1F39B}\uFE0F The model list in Settings stops implying the wrong model answers',
+        items: [
+          'The model list in Settings says when one of your own is answering instead of it. That list was the only place on the screen naming a model, so it read as the answer to what is answering as well as to what is picked, and with a key saved it highlighted a model on this device and said nothing about the key. The panel that does say so is a scroll away and drawn afterwards. The list now opens with the model your key is answering with, calls these the ones that run behind it, and each pill says so on hover, because a highlight still looks like \u201cthis is what answers\u201d from across the room. With no key saved it says nothing about keys: a note that is always there is read once and then never again.',
+        ]
+      },
+      {
+        label: '\u270D\uFE0F A model name typed by hand is kept on the key it was typed for',
+        items: [
+          'A model name typed by hand is saved onto the key it was typed for. The choice was always saved, at the top of the config, and it survived a reload, an edit and a fetched list \u2014 what was not saved was the name against the key, and the key is what the picker draws from. So a name typed in had no chip, the row went on saying there was no model list yet, and the model answering was one nobody could point at, which reads as a choice that did not take. It joins the key\u2019s list now, at the front, because that list is capped at forty and the name somebody went to the trouble of typing is the one worth keeping when it is trimmed.',
+          'Asking a provider what it serves no longer takes that name away. Hand-typing exists for the models an endpoint does not list \u2014 a local server behind a login, a fine-tune, an alias \u2014 and fetching replaced the whole list with the answer, which deleted the one name that was there precisely because the answer did not contain it, from under the model that was answering.',
+        ]
+      },
+      {
+        label: '\u{1F4CF} What it cost, and what is still rough',
+        items: [
+          'No test here has ever reached a real provider. Every one of them stubs the network, so what is checked is the request this kitchen builds and the answer it makes sense of, and no key has been used against a live endpoint. A provider that answers in a shape nobody has seen is still a provider whose failure arrives as one line in a fallback list.',
+          'A saved model is never checked against the provider that serves it. Choosing one asks only that its provider has a usable key here, so a name that was right in November can be retired by December and the turn finds out as a 404 that reads as \u201cyour key is broken\u201d \u2014 the exact confusion the fetched list exists to prevent and hand-typing exists to allow.',
+          'This release moved the public bundle from 1,246.90 kB to 1,266.64 kB and from roughly 423.7 kB gzipped to roughly 427.9, with the stylesheet at 122.48 kB. Almost all of that is these notes: what changed in the code is one statement moved into a loop, one conditional, and one map over a list of saved entries. Both figures were measured against the built file rather than estimated, and because a sentence quoting the size of the file it is inside can never be exactly true, the numbers were swapped in at the same character length and the build re-run until it settled on one hash.',
+        ]
+      }
+    ]
+  },
   {
     version: '1.3.10',
     // Taken from the machine that published it, in the order things happened rather

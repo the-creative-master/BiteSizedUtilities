@@ -1,5 +1,4 @@
 /** Cozy 2.5D Developer Utilities — zero default HTML select/checkbox/range/color inputs */
-import { mountUtilityStudio } from './utility-studio.js';
 import { gEl, gameBtn, gameTabs, gameToggle, gameSlider, gameColorPicker, gameField, statBox, copyToClipboard } from './ui-kit.js';
 import { playPop, playSparkle } from './sfx.js';
 import { streamWaffleChat, formatWaffleMarkdown, isWaffleAiLocked, waffleAiLockedNoticeHTML, waffleModelPendingNoticeHTML } from './waffle-ai.js';
@@ -269,21 +268,6 @@ function textIn(value = '', placeholder = '') {
 }
 
 export function mountCode(id, root) {
-  // Utility Studio is staged in this cupboard but not in `ids`, because `ids` is the
-  // list of what has shipped here and the studio is alpha. Delegating before the
-  // guard is what keeps the two facts apart: the public page never resolves the id,
-  // and the backup page mounts it through the same dispatcher as everything else.
-  if (id === 'utility-studio') {
-    if (!root || typeof root.replaceChildren !== 'function') return false;
-    // Registered in the same map as every other mount here, so opening anything else
-    // in this root afterwards disposes the studio. Without this the studio's timers
-    // would outlive it: `root.replaceChildren()` clears the nodes and leaves the
-    // intervals running behind them.
-    mounted.get(root)?.();
-    const dispose = mountUtilityStudio(id, root);
-    mounted.set(root, () => { mounted.delete(root); if (typeof dispose === 'function') dispose(); });
-    return dispose;
-  }
   if (!ids.has(id) || !root?.replaceChildren) return false;
   mounted.get(root)?.();
   const controller = new AbortController(), { signal } = controller, scope = { jobs: new Set() }, cleanups = [];

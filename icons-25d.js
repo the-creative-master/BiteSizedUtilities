@@ -119,6 +119,21 @@ export function cupboardIconSVG(id) {
       <circle cx="72" cy="48" r="5" fill="#fff9ec" stroke="${INK}" stroke-width="3"/>
       <path d="M60 74 C66 68 78 68 84 74" stroke="${INK}" stroke-width="4.5" stroke-linecap="round"/>
     </svg>`,
+    // The workshop door: a canvas with elements already on it, a cursor mid-drag,
+    // and the bench under it. Deliberately not a monitor with angle brackets in
+    // it — that is Coding & Developing, and the whole reason this shelf exists is
+    // that building a utility is not writing code.
+    studio: `<svg class="game-svg" viewBox="0 0 96 96" fill="none">
+      <rect x="12" y="12" width="72" height="52" rx="11" fill="#d9c6eb" stroke="${INK}" stroke-width="5"/>
+      <rect x="20" y="20" width="56" height="36" rx="6" fill="#fff8e8" stroke="${INK}" stroke-width="3.5"/>
+      <rect x="26" y="26" width="22" height="10" rx="5" fill="#e78167" stroke="${INK}" stroke-width="2.5"/>
+      <circle cx="63" cy="31" r="6" fill="#fae09b" stroke="${INK}" stroke-width="2.5"/>
+      <rect x="26" y="43" width="30" height="4" rx="2" fill="${INK}"/>
+      <circle cx="47" cy="45" r="5" fill="#82bbb6" stroke="${INK}" stroke-width="2.5"/>
+      <path d="M62 39 L75 52 L69 53 L72 60 L68 62 L65 55 L61 59 Z" fill="#fff1c9" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M8 68 H88 L81 82 H15 Z" fill="#f6cfa0" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M40 74 H56" stroke="#fff1c9" stroke-width="4" stroke-linecap="round"/>
+    </svg>`,
     games: `<svg class="game-svg" viewBox="0 0 96 96" fill="none">
       <path d="M24 28 H72 C82 28 88 39 85 55 C83 65 76 72 68 68 L58 60 H38 L28 68 C20 72 13 65 11 55 C8 39 14 28 24 28Z" fill="#c7b2ea" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/>
       <path d="M30 37 V51 M23 44 H37" stroke="#fff6e3" stroke-width="6.5" stroke-linecap="round"/>

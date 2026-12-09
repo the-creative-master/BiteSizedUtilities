@@ -15,10 +15,12 @@
  * keywords rather than programs. They are here because a studio that could not run the
  * program its language was written for would be a studio that could not run anything.
  *
- * Everything is mounted through `mountCode`, not by importing the studio directly, so
- * this also pins the dispatch: the id is staged in `backupToolAdditions` and never in
- * `tools-code.js`'s shipped id set, and the delegation is the only thing connecting the
- * two.
+ * Everything is mounted the way the kitchen mounts it — the cupboard is read out of the
+ * catalogue and the mount is chosen from that, so a studio moved back onto somebody
+ * else's shelf fails here before it fails anywhere else. The workshop is a cupboard of
+ * its own in `backupCupboards`, which is the second thing this file pins: the first
+ * person to open the studio could not find it as the sixteenth tool on Coding &
+ * Developing, and a tool nobody can find is a tool nobody can use.
  */
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,12 +43,16 @@ const { mountCode } = await import('../tools-code.js');
 const {
   mountUtilityStudio, STUDIO_TOOL_ID, STUDIO_STORAGE_KEY, PROJECT_EXT, STUDIO_MODES,
   STUDIO_BACKGROUNDS, newElement, newProject, serializeProject, parseProject, nameInScript,
-  projectScriptProblems
+  projectScriptProblems, STUDIO_EXAMPLES
 } = await import('../utility-studio.js');
-const { STUDIO_ELEMENT_TYPES, STUDIO_TYPE_COUNT, tableProblems } = await import('../utility-studio-elements.js');
+const { STUDIO_ELEMENT_TYPES, STUDIO_TYPE_COUNT, tableProblems, elementStartValue } = await import('../utility-studio-elements.js');
+const { createWaffleRuntime } = await import('../waffle-script.js');
+const { AI_MODELS, resolveAiModel } = await import('../utility-studio-ai.js');
 const { WFS_TRIGGERS, WFS_PREDICATES, WFS_FUNCTIONS } = await import('../waffle-script.js');
-const { toolPropSVG } = await import('../icons-25d.js');
-const { allTools, backupToolAdditions, resolveTools } = await import('../catalog.js');
+const { toolPropSVG, cupboardIconSVG } = await import('../icons-25d.js');
+const {
+  allTools, backupToolAdditions, backupCupboards, resolveTools, resolveCupboards, cupboardToolCount
+} = await import('../catalog.js');
 
 /* ------------------------------------------------------------------ the bench */
 
@@ -69,11 +75,26 @@ after(() => { for (const d of disposers) { try { d(); } catch { /* already gone 
  * `gated` stops before the warning is dismissed, for the tests that are about the
  * warning rather than about the bench behind it.
  */
+/**
+ * Mount the way the kitchen does.
+ *
+ * `app.js` routes on the tool's cupboard, so this routes on the cupboard too, and the
+ * cupboard is read out of the catalogue rather than written down here. Choosing the
+ * mount from a hardcoded id would let the studio sit on a shelf the kitchen cannot
+ * dispatch, and the test would still pass.
+ */
+function mountThroughKitchen(id, root) {
+  const tool = resolveTools(true).find(t => t.id === id);
+  assert.ok(tool, `${id} resolves in the backup kitchen`);
+  if (tool.cupboard === 'studio') return mountUtilityStudio(id, root);
+  return mountCode(id, root);
+}
+
 function bench({ gated = false, storage = null } = {}) {
   window.localStorage.clear();
   if (storage) window.localStorage.setItem(STUDIO_STORAGE_KEY, storage);
   const root = rootOf();
-  const dispose = mountCode(STUDIO_TOOL_ID, root);
+  const dispose = mountThroughKitchen(STUDIO_TOOL_ID, root);
   disposers.push(() => dispose && dispose());
   const handles = {
     root, dispose,
@@ -125,7 +146,7 @@ function drag(b, node, from, to) {
 
 /* ============================ it is behind the door, and it says so ============================ */
 
-test('the studio mounts through the code cupboard\'s dispatcher, and warns before it shows anything', () => {
+test('the studio mounts through the workshop\'s own dispatch, and warns before it shows anything', () => {
   const b = bench({ gated: true });
   assert.equal(typeof b.dispose, 'function', 'a mount that can be disposed');
   assert.ok(b.gate, 'the warning is up');
@@ -797,25 +818,67 @@ test('"New, empty" starts over, and says the old one is gone unless it was expor
 
 /* =========================================== the shape of the whole thing =========================================== */
 
-test('the studio is staged behind the backup door and is not a shipped utility', () => {
-  const staged = backupToolAdditions.filter(x => x.id === STUDIO_TOOL_ID);
-  assert.equal(staged.length, 1, 'it is in the backup list');
-  assert.equal(staged[0].cupboard, 'code', 'in the code cupboard');
-  assert.equal(staged[0].after, 'codehub', 'beside the tool it is the next step up from');
-  assert.ok(!allTools.some(t => t.id === STUDIO_TOOL_ID), 'and it is not in the shipped catalogue');
-  const resolved = resolveTools(true);
-  const at = resolved.findIndex(t => t.id === STUDIO_TOOL_ID);
-  assert.equal(resolved[at - 1].id, 'codehub', 'so it renders directly after CodeHub');
-  assert.equal(resolved[at].star, false, 'without taking the cupboard\'s plinth');
-  assert.equal(resolved[at].backup, true, 'and flagged, which is the one rule that separates it');
-  assert.equal(resolved[at].name, 'Utility Studio',
+test('the studio has a cupboard of its own, and is not a shipped utility', () => {
+  // It was staged as an extra tool on Coding & Developing first, and that is the
+  // version nobody could find: a sixteenth tile on a shelf of fifteen reads as one
+  // more coding utility, and what it does is not coding.
+  assert.deepEqual(backupToolAdditions, [], 'nothing is spliced onto a shipped shelf any more');
+  assert.equal(backupCupboards.length, 1, 'the workshop is the one cupboard behind the door');
+  const shelf = backupCupboards[0];
+  assert.equal(shelf.id, 'studio', 'with an id of its own');
+  assert.equal(shelf.star, STUDIO_TOOL_ID,
+    'and the studio is its plinth, so the door opens on the tool rather than on a bare row');
+  assert.equal(shelf.tools.length, 1, 'one tool on it');
+
+  assert.ok(!allTools.some(t => t.id === STUDIO_TOOL_ID), 'the studio is not in the shipped catalogue');
+  const tool = resolveTools(true).find(t => t.id === STUDIO_TOOL_ID);
+  assert.ok(tool, 'but it resolves in the backup kitchen');
+  assert.equal(tool.cupboard, 'studio', 'on the workshop shelf');
+  assert.equal(tool.star, true, 'keeping the plinth, which a guest on somebody else\'s shelf could not');
+  assert.equal(tool.backup, true, 'and flagged, which is the one rule that separates it');
+  assert.equal(tool.name, 'Utility Studio',
     'the tile is named for what it does, with no release stage in the name — the stage is what the warning inside says');
+
+  // The public kitchen asks without the flag, and has never heard of the shelf.
+  assert.equal(cupboardToolCount('studio'), 0, 'a public question about a backup cupboard answers zero');
+  assert.equal(cupboardToolCount('studio', true), 1, 'the backup door advertises one utility on it');
+  assert.equal(cupboardToolCount('code', true), 15, 'and Coding & Developing is back to the fifteen it shipped');
+  assert.equal(resolveCupboards(true).length, resolveCupboards(false).length + 1,
+    'the backup kitchen draws exactly one door more than the public one');
+  assert.ok(resolveCupboards(true).some(c => c.id === 'studio'), 'and that door is the workshop');
 });
 
-test('mounting anything else in the same root disposes the studio, timers and all', async () => {
-  // The cupboard keeps one disposer per root, and a staged tool has to be in that map
-  // or the studio outlives itself: the nodes go when the next tool redraws the root,
-  // and whatever it had running stays running behind them.
+test('the workshop has its own icon, its own theme, and a count that reads as one', () => {
+  const icon = cupboardIconSVG('studio');
+  assert.ok(icon.startsWith('<svg'), 'the door has an icon');
+  assert.notEqual(icon, cupboardIconSVG('math'), 'and it is not the fallback every unknown cupboard gets');
+  assert.notEqual(icon, cupboardIconSVG('code'), 'nor the monitor it used to sit underneath');
+  assert.ok(icon.includes('viewBox="0 0 96 96"'), 'drawn on the same plate as the other doors');
+
+  const appSrc = fs.readFileSync('app.js', 'utf8');
+  assert.match(appSrc, /t\.cupboard === 'studio'\s*\n\s*\? mountUtilityStudio\(id, rootEl\)/,
+    'the kitchen dispatches the shelf to the studio rather than letting it fall through to Text & Art');
+  assert.match(appSrc, /studio:\s*\{[^}]*tagline: '[^']+'/,
+    'and the shelf has a theme of its own, so its signboard is not the generic honey one');
+  assert.match(appSrc, /nTools === 1 \? 'UTILITY' : 'UTILITIES'/,
+    'a shelf holding one tool says UTILITY, because "1 UTILITIES" is the small wrong that makes a door look unmade');
+});
+
+test('the kitchen disposes the studio before it mounts anything else, timers and all', async () => {
+  // The cupboard's own `mounted` map used to do this, back when the studio was a guest
+  // on Coding & Developing. It has a shelf now, so its disposer travels the way every
+  // other tool's does: the mount hands it back, `app.js` keeps it, and runs it before
+  // the next tool draws into the same root. Both halves are asserted, because either
+  // one alone proves nothing — the kitchen could keep a disposer it never calls, and
+  // a disposer could be called that never stopped the interval.
+  const appSrc = fs.readFileSync('app.js', 'utf8');
+  const cleanAt = appSrc.indexOf('toolCleanup?.()');
+  const mountAt = appSrc.indexOf('traceToolMount({');
+  assert.ok(cleanAt > 0 && mountAt > 0 && cleanAt < mountAt,
+    'the previous tool is disposed before the next one is mounted');
+  assert.match(appSrc, /if \(typeof result === 'function'\) toolCleanup = result;/,
+    'and a mount that hands back a disposer is the one that gets kept');
+
   const started = [];
   const cleared = [];
   const realSet = globalThis.setInterval;
@@ -829,40 +892,17 @@ test('mounting anything else in the same root disposes the studio, timers and al
     await tick();
     click(b.el('timer').querySelector('.us-el-timer'));
     assert.equal(started.length, 1, 'a timer is running in the preview');
-    assert.equal(mountCode('uuid-generator', b.root), true, 'a shipped tool from the same cupboard mounts over it');
-    assert.deepEqual(cleared, started, 'and mounting it disposed the studio, including what preview had started');
-    assert.ok(!$('.us-stage'), 'the bench is gone from the root');
-  } finally {
-    for (const id of started) realClear(id);
-    globalThis.setInterval = realSet;
-    globalThis.clearInterval = realClear;
-  }
-});
-
-test('mounting the studio over itself disposes the first one, which is what the cupboard\u2019s mounted map is for', async () => {
-  // The other direction from the test above, and the one that is easy to leave out.
-  // Every mount in this cupboard registers its disposer against the root so that the
-  // next thing mounted there runs it; a staged tool that skips that registration
-  // leaves the previous utility's listeners, jobs and timers running behind a bench
-  // that has already replaced its nodes.
-  const started = [];
-  const cleared = [];
-  const realSet = globalThis.setInterval;
-  const realClear = globalThis.clearInterval;
-  globalThis.setInterval = (fn, ms, ...rest) => { const id = realSet(fn, ms, ...rest); started.push(id); return id; };
-  globalThis.clearInterval = id => { cleared.push(id); return realClear(id); };
-  const b = bench();
-  try {
-    add(b, 'Timer');
-    click(b.mode('Preview'));
-    await tick();
-    click(b.el('timer').querySelector('.us-el-timer'));
-    assert.equal(started.length, 1, 'the first studio has a timer running');
-    const second = mountCode(STUDIO_TOOL_ID, b.root);
+    assert.equal(typeof b.dispose, 'function', 'the mount handed a disposer back, which is what the kitchen keeps');
+    b.dispose();
+    assert.deepEqual(cleared, started, 'and running it stopped the interval instead of leaving it behind the nodes');
+    // The disposer stops what the studio started; it does not empty the root, because
+    // the kitchen is what replaces the root's children when the next tool mounts and
+    // what throws the whole subtree away when it navigates back to the shelf. Where
+    // the nodes actually go is the next mount:
+    const second = mountThroughKitchen(STUDIO_TOOL_ID, b.root);
     disposers.push(() => second && second());
-    assert.equal(typeof second, 'function', 'a second studio mounted into the same root');
-    assert.deepEqual(cleared, started,
-      'and the first one was disposed on the way in, rather than left ticking behind it');
+    assert.equal($$('.us-stage').length, 1, 'one bench in the root, not the old one with a new one drawn over it');
+    assert.ok($('.us-gate'), 'and it warns again, because it is a fresh mount and not a resume');
   } finally {
     for (const id of started) realClear(id);
     globalThis.setInterval = realSet;
@@ -870,12 +910,16 @@ test('mounting the studio over itself disposes the first one, which is what the 
   }
 });
 
-test('the dispatcher reaches it, and refuses everything it should', () => {
+test('the studio answers to its own id, and the code cupboard has never heard of it', () => {
   const root = rootOf();
-  assert.equal(mountCode('utility-studio', null), false, 'no root, no mount');
-  assert.equal(mountCode('nope-not-a-tool', root), false, 'an unknown id is still refused');
-  assert.equal(mountUtilityStudio('codehub', root), false, 'and the studio itself only answers to its own id');
+  assert.equal(mountUtilityStudio('codehub', root), false, 'it only answers to its own id');
   assert.equal(mountUtilityStudio(STUDIO_TOOL_ID, {}), false, 'or to a root it cannot draw into');
+  assert.equal(mountUtilityStudio(STUDIO_TOOL_ID, null), false, 'and not to no root at all');
+  // This used to be a delegation, and the refusal below used to mean something else.
+  // Now the id is simply not the code cupboard's, so a public page that somehow asked
+  // for it gets an honest refusal rather than a tool it was never meant to resolve.
+  assert.equal(mountCode(STUDIO_TOOL_ID, root), false, 'Coding & Developing no longer dispatches it');
+  assert.equal(mountCode('nope-not-a-tool', root), false, 'and still refuses an unknown id');
 });
 
 test('the studio has its own icon, and it is not one of the 136 already drawn', () => {
@@ -905,9 +949,414 @@ test('every element type is drawn by the studio rather than by a default browser
 test('the studio is styled, and nothing it draws is left unstyled', () => {
   const css = fs.readFileSync('style.css', 'utf8');
   const src = fs.readFileSync('utility-studio.js', 'utf8') + fs.readFileSync('utility-studio-elements.js', 'utf8');
-  const names = [...new Set(src.match(/\bus-[a-z][a-z0-9-]*/g))];
+  // A `us-` token is scraped out of the source and asked whether the stylesheet has
+  // a rule for it. The lookbehind keeps that question about classes: `--us-scale`
+  // is a custom property the studio sets on the stage, not a class it puts on a
+  // node, and counting it as one made the audit fail on a variable that was in
+  // fact styled and used. The variable is asserted on separately below, so
+  // excluding it here drops no coverage.
+  const names = [...new Set(src.match(/(?<!-)\bus-[a-z][a-z0-9-]*/g))];
   assert.ok(names.length > 60, `the studio really has that many classes of its own (${names.length})`);
   const unstyled = names.filter(n => !css.includes('.' + n));
   assert.deepEqual(unstyled, [], 'every class the studio puts on a node has a rule behind it');
   assert.ok(css.includes('.us-stage[data-mode="drag"]'), 'and the mode is styled into the cursor, not only written in the strip');
+  assert.ok(css.includes('--us-scale'), 'the fit scale reaches the stylesheet, so the resize handle can grow as the stage shrinks');
+  assert.ok(src.includes("'--us-scale'"), 'and the studio is what sets it');
+});
+
+/* ============================ it has to work on a touchscreen ============================ */
+
+/* The studio was written against a mouse and a wide window, and the first person to
+   open it on a phone could not drag anything at all. These tests are that person. */
+
+/** jsdom lays nothing out, so a canvas width has to be told to the node. */
+function narrowCanvas(px) {
+  const canvas = $('.us-canvas');
+  Object.defineProperty(canvas, 'clientWidth', { value: px, configurable: true });
+  window.dispatchEvent(new window.Event('resize'));
+}
+
+test('a stage wider than the screen is scaled to fit, box and all', () => {
+  const b = bench();
+  const fit = $('.us-stage-fit');
+  assert.ok(fit, 'the stage sits inside a fit box of its own');
+  assert.equal(b.stage.style.transform, '', 'with no width to fit into the stage is left at its own size');
+  assert.equal(fit.style.width, '640px', 'and the fit box is the size the stage really is');
+
+  narrowCanvas(320);
+  // 12px of canvas padding each side, so a 320px canvas has 296px to give.
+  assert.equal(fit.style.width, '296px', 'the fit box takes the scaled size, so the canvas has nothing to scroll sideways to');
+  assert.equal(fit.style.height, '194px', 'and its height follows, so no dead gap is left under the stage');
+  assert.equal(b.stage.style.transform, 'scale(0.4625)', 'the stage is drawn at that scale');
+  assert.equal(b.stage.style.getPropertyValue('--us-scale'), '0.4625',
+    'the scale is published to the stylesheet, which is how the resize handle stays finger-sized');
+});
+
+test('dragging a scaled stage moves the element in canvas pixels, not screen pixels', () => {
+  const b = bench();
+  narrowCanvas(320);
+  const node = add(b, 'Button');
+  assert.equal(node.style.left, '24px', 'a new element starts where the studio puts it');
+  drag(b, node, [100, 100], [140, 100]);
+  // 40 screen pixels at 0.4625 is 86.5 canvas pixels, and the grid rounds that to 88.
+  assert.equal(node.style.left, '112px',
+    'a finger that travels 40px across the glass moves the element 88px across the canvas');
+});
+
+test('the same drag unscaled moves it by what the finger actually travelled', () => {
+  const b = bench();
+  const node = add(b, 'Button');
+  drag(b, node, [100, 100], [140, 100]);
+  assert.equal(node.style.left, '64px', 'at scale 1 the division changes nothing');
+});
+
+test('resizing the window refits the stage, and rotating a phone is a resize', () => {
+  const b = bench();
+  narrowCanvas(320);
+  assert.equal($('.us-stage-fit').style.width, '296px', 'narrow first');
+  narrowCanvas(900);
+  assert.equal($('.us-stage-fit').style.width, '640px', 'then wide: the stage is back to its own size');
+  assert.equal(b.stage.style.transform, '', 'and no longer transformed at all');
+});
+
+test('a drag the browser cancels lands the element and leaves nothing listening', () => {
+  const b = bench();
+  const node = add(b, 'Button');
+  node.dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true, clientX: 100, clientY: 100 }));
+  window.dispatchEvent(new window.MouseEvent('pointermove', { bubbles: true, clientX: 140, clientY: 100 }));
+  // A touch the browser takes for a scroll or a system gesture ends here, and never
+  // sends pointerup at all.
+  window.dispatchEvent(new window.MouseEvent('pointercancel', { bubbles: true }));
+  assert.equal(node.style.left, '64px', 'the element stayed where the finger left it');
+  assert.match(b.status.textContent, /interrupted/i, 'and the studio says the drag did not finish');
+
+  const settled = node.style.left;
+  window.dispatchEvent(new window.MouseEvent('pointermove', { bubbles: true, clientX: 900, clientY: 900 }));
+  assert.equal(node.style.left, settled,
+    'a stray move afterwards does not drag it again, which is what a listener the cancel left behind would do');
+});
+
+test('a drag that finishes does not report itself interrupted', () => {
+  const b = bench();
+  const node = add(b, 'Button');
+  drag(b, node, [100, 100], [140, 100]);
+  assert.equal(node.style.left, '64px', 'it moved');
+  assert.ok(!/interrupted/i.test(b.status.textContent),
+    'a listener is handed the event, and an event is truthy, so this is the assertion that catches that mistake');
+});
+
+test('the stylesheet is what stops a finger drag from scrolling the page instead', () => {
+  const css = fs.readFileSync('style.css', 'utf8');
+  // Read as rules rather than searched as text. A pattern that only asks for two strings
+  // to turn up within a few hundred characters of each other is satisfied by any two
+  // rules that happen to be neighbours — which is how this assertion passed with the
+  // drag rule deleted and a drawing-box rule two rules down standing in for it.
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sel: m[1], body: m[2] }));
+  const drag = rules.filter(r => /touch-action:\s*none/.test(r.body) && /us-stage\[data-mode="drag"\]/.test(r.sel));
+  assert.equal(drag.length, 1, 'exactly one rule says a drag-mode stage is not a scroll');
+  assert.match(drag[0].sel, /\.us-el\b/, 'and it covers the elements, which is what a finger lands on');
+  assert.match(drag[0].sel, /\.us-el-handle/, 'and the resize handle, the part that has to be hit precisely');
+  const drawing = rules.find(r => /\.us-el-drawing\s*$/.test(r.sel.trim()) && /touch-action:\s*none/.test(r.body));
+  assert.ok(drawing, 'a drawing box says it whatever the mode, because drawing with a finger is a drag');
+  assert.match(css, /@media \(pointer: coarse\)[\s\S]{0,400}?min-height:\s*44px/,
+    'tap targets get tall enough for a thumb on a coarse pointer');
+  assert.match(css, /max\(15px, calc\(26px \/ var\(--us-scale, 1\)\)\)/,
+    'the resize handle grows in canvas units as the stage shrinks, so it is the same size on the glass');
+});
+
+test('the Addition Calculator runs in the studio\u2019s own preview, seeded values and all', async () => {
+  // Driven through the interface rather than through a runtime this test built itself.
+  // A hand-built runtime proves the examples are sound; only this proves the studio
+  // hands the interpreter what the examples need. Removing the seeded value from the
+  // studio's own load call left the hand-built one working and this one showing
+  // nothing at all, which is the difference between an example and a demonstration.
+  const b = bench();
+  click(b.side('Project'));
+  click(byBtn('.us-example .gbtn', 'Addition Calculator'));
+  click(b.mode('Preview'));
+  await tick();
+  assert.equal(b.els().length, 4, 'all four elements are on the canvas');
+  assert.match(b.status.textContent, /0 runtime messages/, 'and loading them produced no complaint');
+
+  // Drive the first number to 7 through the control the studio actually drew, which is
+  // a slider with a plus on it rather than an input a test could set directly.
+  const plus = byLabel('.us-el-number .gbtn-mini', 'Increase First number');
+  assert.ok(plus, 'the number box is the kitchen\u2019s own slider, plus button and all');
+  for (let i = 0; i < 7; i++) click(plus);
+
+  const answer = b.el('box');
+  assert.equal(answer.querySelector('.us-box-text').textContent, '', 'the answer box starts empty');
+  click(b.el('button').querySelector('.us-el-button'));
+  await tick();
+  assert.equal(answer.querySelector('.us-box-text').textContent, '7',
+    'seven, plus the zero the second box is still showing — which is only zero because an input starts at what it shows');
+  assert.match(b.status.textContent, /0 runtime messages/,
+    'and no name was missing a value, which is what an unseeded input reports instead');
+});
+
+/* ============================ three utilities that already work ============================ */
+
+test('the studio ships three examples, and every one of them is a project that parses', () => {
+  assert.equal(STUDIO_EXAMPLES.length, 3, 'three, as asked for');
+  assert.deepEqual(STUDIO_EXAMPLES.map(e => e.name), ['Addition Calculator', 'Name Greeter', 'Ask Sir Waffle'],
+    'the two that were named, and the one that asks the model');
+  for (const ex of STUDIO_EXAMPLES) {
+    const p = ex.build();
+    assert.ok(p.elements.length >= 3, `${ex.name} is a utility and not a single element`);
+    assert.equal(p.name, ex.name, 'and the project is called what the example is called');
+    assert.deepEqual(projectScriptProblems(p), [], `${ex.name}: every script in it parses, which is the least an example can do`);
+    const round = parseProject(serializeProject(p));
+    assert.ok(round.ok, `${ex.name} survives being written out and read back`);
+    assert.equal(round.project.elements.length, p.elements.length, 'with nothing dropped on the way');
+    assert.ok(ex.says.length > 30, `${ex.name} says what it is for in a sentence`);
+  }
+});
+
+test('an example is built fresh each time, so the last person to open one did not edit it', () => {
+  const first = STUDIO_EXAMPLES[0].build();
+  first.elements[0].props.label = 'changed by somebody';
+  first.elements.pop();
+  const second = STUDIO_EXAMPLES[0].build();
+  assert.equal(second.elements[0].props.label, 'First number', 'the example is a function, not a shared object');
+  assert.equal(second.elements.length, 4, 'and nothing was removed from it');
+});
+
+test('the examples are in the Project panel, and opening one puts it on the canvas', () => {
+  const b = bench();
+  assert.equal(b.els().length, 0, 'a fresh studio has nothing on it');
+  click(b.side('Project'));
+  const buttons = $$('.us-example .gbtn').map(x => x.textContent.trim());
+  assert.deepEqual(buttons, ['Addition Calculator', 'Name Greeter', 'Ask Sir Waffle'],
+    'all three are reachable from the panel, by name');
+  assert.equal($$('.us-example').length, 3, 'each with a line under it saying what it is for');
+  click(byBtn('.us-example .gbtn', 'Addition Calculator'));
+  assert.equal(b.els().length, 4, 'and opening one draws it');
+  assert.deepEqual(b.els().map(n => n.dataset.type), ['number-input', 'number-input', 'button', 'box'],
+    'in the order the example puts them down');
+  assert.match(b.status.textContent, /every script parsing/, 'the status says so rather than leaving it implied');
+  assert.match(JSON.parse(b.stored()).name, /Addition Calculator/, 'and it is what this browser now holds');
+});
+
+test('an empty canvas says where the examples are', () => {
+  const b = bench();
+  assert.match(b.status.textContent, /three examples that work/, 'before anything has been put on it');
+  add(b, 'Button');
+  assert.ok(!/three examples/.test(b.status.textContent), 'and stops saying it once there is something there');
+});
+
+/* The point of an example is that it runs, so each one is run — through the real
+   interpreter, with the model replaced by a stub, because jsdom has no WebGPU and no
+   half a gigabyte of weights to hand. */
+
+/** Loads an example the way the studio's preview does, and hands back the runtime. */
+async function runExample(index, { ai, answers = [] } = {}) {
+  const p = STUDIO_EXAMPLES[index].build();
+  const shown = [];
+  const queue = [...answers];
+  const rt = createWaffleRuntime({
+    aiModels: AI_MODELS,
+    askUser: async () => (queue.length ? queue.shift() : ''),
+    onDisplay: (id, value) => shown.push([id, value]),
+    ...(ai ? { askSirWaffle: ai } : {})
+  });
+  await rt.load({
+    elements: p.elements
+      .filter(e => !STUDIO_ELEMENT_TYPES.find(t => t.type === e.type).absentInPreview)
+      .map(e => ({ id: e.id, type: e.type, props: e.props, script: e.script, value: elementStartValue(e) }))
+  });
+  const byType = t => p.elements.find(e => e.type === t);
+  return { p, rt, shown, byType, text: id => rt.textOf(id) };
+}
+
+test('the Addition Calculator adds the two numbers it is showing', async () => {
+  const r = await runExample(0);
+  assert.deepEqual(r.rt.errors, [], 'nothing complained while it loaded');
+  const boxes = r.p.elements.filter(e => e.type === 'number-input');
+  r.rt.setValue(boxes[0].id, '7');
+  r.rt.setValue(boxes[1].id, '5');
+  await r.rt.fire(boxes[0].id, 'OnUserInput');
+  await r.rt.fire(boxes[1].id, 'OnUserInput');
+  await r.rt.fire(r.byType('button').id, 'OnButtonClick');
+  assert.deepEqual(r.shown, [[r.byType('box').id, '12']], 'seven and five, on the box that was named for it');
+  assert.deepEqual(r.rt.errors, [], 'and no runtime complaint');
+});
+
+test('an untouched Addition Calculator still adds, because an input starts at what it shows', async () => {
+  // The gap this closes: the runtime learned an input's value when the input fired, so
+  // a freshly opened calculator had two boxes reading 0 on screen and two names with
+  // nothing behind them. Pressing Add before touching anything reported "First has no
+  // value" — an example that looks broken on the first press.
+  const r = await runExample(0);
+  await r.rt.fire(r.byType('button').id, 'OnButtonClick');
+  assert.deepEqual(r.rt.errors, [], 'no complaint about a name nothing saved');
+  assert.deepEqual(r.shown, [[r.byType('box').id, '0']], 'both boxes are showing 0, and 0 is what it adds');
+});
+
+test('the Name Greeter greets, with the greeting coming out of an element', async () => {
+  const r = await runExample(1);
+  const typed = r.byType('text-input');
+  r.rt.setValue(typed.id, 'Alice');
+  await r.rt.fire(typed.id, 'OnUserInput');
+  await r.rt.fire(r.byType('button').id, 'OnButtonClick');
+  const said = r.p.elements.filter(e => e.type === 'box')[1];
+  assert.deepEqual(r.shown, [[said.id, 'Hello, Alice']], 'joined, and routed to the box named Said');
+  assert.deepEqual(r.rt.errors, []);
+});
+
+test('Ask Sir Waffle asks the question in the example, and shows the answer twice', async () => {
+  const asked = [];
+  const r = await runExample(2, { ai: async o => { asked.push(o); return 'Hello! I am well, thank you.'; } });
+  await r.rt.fire(r.byType('button').id, 'OnButtonClick');
+  assert.equal(asked.length, 1, 'one question');
+  assert.equal(asked[0].prompt, 'Hello! How are you?', 'the one the example was written with');
+  assert.deepEqual(asked[0].model, { kind: 'current' },
+    'and Model: Current, so the example keeps working when somebody changes the model in Settings');
+  const answer = r.p.elements.find(e => e.type === 'box');
+  assert.deepEqual(r.shown, [
+    [r.byType('button').id, 'Hello! I am well, thank you.'],
+    [answer.id, 'Hello! I am well, thank you.']
+  ], 'on the button that asked, and on the box the second line routes it to');
+});
+
+test('Ask Sir Waffle without a host for the AI says so instead of hanging or guessing', async () => {
+  const r = await runExample(2);
+  await r.rt.fire(r.byType('button').id, 'OnButtonClick');
+  assert.equal(r.shown.length, 0, 'nothing was displayed');
+  assert.equal(r.rt.errors.length, 1);
+  assert.match(r.rt.errors[0].message, /Nothing was sent anywhere/, 'and the question did not leave the page');
+});
+
+/* ============================ the wire to Sir Waffle ============================ */
+
+test('the AI bridge can reach a model on this device and nothing else', () => {
+  const src = fs.readFileSync('utility-studio-ai.js', 'utf8');
+  const m = src.match(/import \{([\s\S]*?)\} from '\.\/waffle-browser-ai\.js';/);
+  assert.ok(m, 'it imports from the kitchen\u2019s AI module');
+  const imported = m[1].split(',').map(x => x.trim()).filter(Boolean).sort();
+  assert.deepEqual(imported, ['TEXT_MODELS', 'getSelectedTextModel', 'runBrowserInference', 'streamBrowserChat'],
+    'the model table, the chosen model, the queue with its watchdog, and the local runtime — that is all');
+  assert.ok(!imported.some(n => /byok|apiKey|provider/i.test(n)),
+    'nothing about a bring-your-own-key path, so the refusal is structural rather than a check that could be missed');
+  assert.ok(!/\bfetch\s*\(/.test(src), 'and it makes no request of its own: a prompt never goes to a server');
+  assert.ok(!/localStorage/.test(src), 'it does not read storage directly either, which is where a saved key would be');
+});
+
+test('the model list the parser checks against is the kitchen\u2019s, not a copy of it', () => {
+  assert.ok(AI_MODELS.length >= 10, `the kitchen has this many models (${AI_MODELS.length})`);
+  for (const m of AI_MODELS) {
+    assert.ok(m.id && m.label, 'each with an id and a label a person can write');
+    assert.ok(typeof m.label === 'string' && m.label.length > 1, `and ${m.id} has a readable one`);
+  }
+  const studio = fs.readFileSync('utility-studio.js', 'utf8');
+  assert.match(studio, /const AI_PARSE = \{ aiModels: AI_MODELS \};/,
+    'one list, handed to the parser, rather than a second one written down in the studio');
+  assert.ok(!/Qwen 2\.5 0\.5B/.test(studio.replace(/Response_[^\n]*/g, '')),
+    'and no model name typed into the studio outside the example\u2019s own question');
+});
+
+test('Model: Current is resolved when the button is pressed, not when the utility was built', () => {
+  const chosen = resolveAiModel({ kind: 'current' });
+  assert.ok(chosen && chosen.id && chosen.label, 'it comes back as a real model');
+  assert.ok(AI_MODELS.some(m => m.id === chosen.id), 'one of the kitchen\u2019s');
+  assert.deepEqual(resolveAiModel({ kind: 'named', id: chosen.id, label: chosen.label }), chosen,
+    'naming that model outright gives the same answer');
+  assert.deepEqual(resolveAiModel({ kind: 'named', spec: chosen.label }), chosen,
+    'and so does a spec the parser had no list to check against');
+  assert.equal(resolveAiModel({ kind: 'named', spec: 'not a model' }), null,
+    'while something that is not one comes back as nothing, which the caller turns into a reason');
+  // deepEqual, not equal: resolving builds a fresh { id, label } each time, and two
+  // objects with the same contents are not the same object.
+  assert.deepEqual(resolveAiModel(null), chosen, 'no model at all means the current one');
+});
+
+test('an input element starts at the value it is showing, and a display element does not need one', () => {
+  assert.equal(elementStartValue({ type: 'number-input', props: { min: 3 } }), '3', 'a number box starts at its smallest');
+  assert.equal(elementStartValue({ type: 'slider', props: { min: 10 } }), '10', 'so does a slider');
+  assert.equal(elementStartValue({ type: 'counter', props: { start: -4 } }), '-4', 'a counter starts where it says it starts');
+  assert.equal(elementStartValue({ type: 'toggle', props: { on: true } }), 'on', 'a toggle is the word it shows');
+  assert.equal(elementStartValue({ type: 'toggle', props: {} }), 'off', 'off unless it was declared on');
+  assert.equal(elementStartValue({ type: 'picker', props: { options: 'red, green' } }), 'red', 'a picker starts on its first pill');
+  assert.equal(elementStartValue({ type: 'text-input', props: { placeholder: 'type here' } }), '',
+    'and a text box starts empty: a placeholder is a hint, not a value');
+  assert.equal(elementStartValue({ type: 'box', props: { text: 'Hello' } }), undefined,
+    'a display element has no starting value of its own — the runtime already reads its text');
+  assert.equal(elementStartValue({ type: 'number-input', props: { min: 'not a number' } }), '0',
+    'and a property that is not a number falls back rather than becoming NaN');
+});
+
+test('the studio\u2019s own preview runs a SirWaffle line, answer and all', async () => {
+  const asked = [];
+  const root = rootOf();
+  const dispose = mountUtilityStudio(STUDIO_TOOL_ID, root, {
+    askSirWaffle: async o => { asked.push(o); return 'Hello! I am well, thank you.'; }
+  });
+  disposers.push(() => dispose && dispose());
+  click(byBtn('.us-gate .gbtn', 'Open it anyway'));
+  const b = { root, dispose, get status() { return $('.us-status'); }, els: () => $$('.us-el'), side: n => $$('.us-side-btn').find(x => x.getAttribute('aria-label') === n) || null, mode: n => $$('.us-mode-btn').find(x => x.getAttribute('aria-label') === `${n} mode`) || null, el: t => $$('.us-el').find(x => x.dataset.type === t) || null };
+
+  click(b.side('Project'));
+  click(byBtn('.us-example .gbtn', 'Ask Sir Waffle'));
+  click(b.mode('Preview'));
+  await tick();
+  const answer = b.el('box');
+  assert.equal(answer.querySelector('.us-box-text').textContent, '', 'nothing has been asked yet');
+
+  click(b.el('button').querySelector('.us-el-button'));
+  await tick();
+  assert.equal(asked.length, 1, 'the studio asked once');
+  assert.equal(asked[0].prompt, 'Hello! How are you?', 'the question the example was written with');
+  assert.equal(asked[0].elementId, b.el('button').dataset.id, 'and it said which element asked');
+  assert.ok(asked[0].signal && typeof asked[0].signal.aborted === 'boolean',
+    'it was handed a signal, so closing the studio can stop a question still being answered');
+  assert.equal(answer.querySelector('.us-box-text').textContent, 'Hello! I am well, thank you.',
+    'the answer is on the box the second line routes it to');
+  assert.equal(b.el('button').querySelector('.us-btn-label').textContent, 'Hello! I am well, thank you.',
+    'and on the button that asked, which is what makes the one-line version of this do something');
+});
+
+test('closing the studio mid-answer aborts the question instead of leaving a model running', async () => {
+  let seen = null;
+  let release = null;
+  const held = new Promise(resolve => { release = resolve; });
+  const root = rootOf();
+  const dispose = mountUtilityStudio(STUDIO_TOOL_ID, root, {
+    askSirWaffle: o => { seen = o; return held; }
+  });
+  click(byBtn('.us-gate .gbtn', 'Open it anyway'));
+  click($$('.us-side-btn').find(x => x.getAttribute('aria-label') === 'Project'));
+  click(byBtn('.us-example .gbtn', 'Ask Sir Waffle'));
+  click($$('.us-mode-btn').find(x => x.getAttribute('aria-label') === 'Preview mode'));
+  await tick();
+  click($('.us-el[data-type="button"] .us-el-button'));
+  await tick();
+  assert.ok(seen, 'the question was asked');
+  assert.equal(seen.signal.aborted, false, 'and is still being answered');
+
+  dispose();
+  assert.equal(seen.signal.aborted, true,
+    'closing the tool stops the model rather than leaving it generating into a bench that no longer exists');
+  release('too late');
+  await tick();
+});
+
+test('leaving preview aborts it too, because the preview is what was running', async () => {
+  let seen = null;
+  let release = null;
+  const held = new Promise(resolve => { release = resolve; });
+  const root = rootOf();
+  const dispose = mountUtilityStudio(STUDIO_TOOL_ID, root, { askSirWaffle: o => { seen = o; return held; } });
+  disposers.push(() => dispose && dispose());
+  click(byBtn('.us-gate .gbtn', 'Open it anyway'));
+  click($$('.us-side-btn').find(x => x.getAttribute('aria-label') === 'Project'));
+  click(byBtn('.us-example .gbtn', 'Ask Sir Waffle'));
+  click($$('.us-mode-btn').find(x => x.getAttribute('aria-label') === 'Preview mode'));
+  await tick();
+  click($('.us-el[data-type="button"] .us-el-button'));
+  await tick();
+  assert.equal(seen.signal.aborted, false, 'answering');
+  click($$('.us-mode-btn').find(x => x.getAttribute('aria-label') === 'Drag mode'));
+  await tick();
+  assert.equal(seen.signal.aborted, true, 'and going back to Drag stops it');
+  release('too late');
+  await tick();
 });

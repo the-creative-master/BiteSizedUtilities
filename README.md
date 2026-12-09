@@ -4,7 +4,7 @@
 
 **BiteSizedUtilities** is a cozy, browser-first collection of calculators, coding tools, text utilities, art tools, science experiments, music tools, video editors, and offline arcade games. It is presented as a 2.5D kitchen: open a cupboard, pick a toy, and get started.
 
-[![Version](https://img.shields.io/badge/Version-1.3.10-red)](#)
+[![Version](https://img.shields.io/badge/Version-1.3.11-red)](#)
 [![Built for the web](https://img.shields.io/badge/Built%20for-the%20web-orange)](#)
 [![Utilities](https://img.shields.io/badge/Utilities-136-green)](#)
 [![Games](https://img.shields.io/badge/Games-67-purple)](#)
@@ -211,4 +211,4 @@ See the project UI and source for the specific model, provider, and data-storage
 
 BiteSizedUtilities Beta Testers, go to waffleAI and type BACKUPKITCHEN(#C29($S@\*M30%NC15N807880%9211\*CN3 to access the backup kitchen
 
-The backup kitchen currently holds one utility the public kitchen does not: **Utility Studio**, an alpha bench for building a utility out of twenty elements and saying what they do in WaffleScript. It says so before it opens, your project stays in that browser and nowhere else, and the language underneath it may still change — which is why it is behind the door rather than on a shelf.
+The backup kitchen currently holds one utility the public kitchen does not, on a shelf of its own: the **Utility Workshop**, whose one tool is **Utility Studio** — an alpha bench for building a utility out of twenty elements and saying what they do in WaffleScript. It says so before it opens, your project stays in that browser and nowhere else, and the language underneath it may still change — which is why it is behind the door rather than on a public shelf. Three utilities that work come with it (an Addition Calculator, a Name Greeter, and one that asks Sir Waffle), and a script can ask the kitchen's own on-device model with `OnButtonClick - SirWaffle - Response_your question - Model: Current`. It has no API key to give and no server to point at: the model runs in your browser tab, so a project you share cannot spend anybody's credit. It works on a touchscreen as well as with a mouse, and the canvas scales down to a narrow screen rather than sitting cut off inside one.

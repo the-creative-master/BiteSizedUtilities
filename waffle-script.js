@@ -59,6 +59,48 @@
 export const WFS_TRIGGERS = ['OnButtonClick', 'OnUserInput'];
 
 /**
+ * Asking Sir Waffle.
+ *
+ *   OnButtonClick - SirWaffle - Response_Hello! How are you? - Model: Qwen 2.5 0.5B
+ *
+ * Three more keywords and one rule. `SirWaffle` is who is being asked, `Response_`
+ * carries the question — everything after the underscore, spaces and punctuation
+ * included, because a prompt is a sentence and not a name — and `Model:` says which
+ * model answers. `Model: Current` means whichever one the kitchen's own Settings has
+ * chosen, so a utility keeps working when the person using it changes models.
+ *
+ * There is no spelling of this that reaches an API key. The models are the ones the
+ * kitchen already runs on the device it is open on, and a script that could name a
+ * remote endpoint would turn somebody's saved utility into a way to spend somebody
+ * else's credit without them seeing it happen. `Current` or a model from the list is
+ * the whole of the choice, and the refusal is in the parser where it can say why.
+ */
+export const WFS_AI_TARGET = 'SirWaffle';
+export const WFS_AI_RESPONSE = 'Response_';
+export const WFS_AI_MODEL = 'Model:';
+export const WFS_AI_CURRENT = 'Current';
+
+/**
+ * Which model a `Model:` part names.
+ *
+ * `Current` needs no list. Anything else has to be one of the models the caller
+ * handed over, matched on either the label a person reads or the id the kitchen
+ * stores, because both appear in the wild and refusing one of them would be a
+ * spelling test rather than a check. With no list at all there is nothing to check
+ * against, so the name is passed through for the runtime to resolve — a parser that
+ * guessed at a list would be a second source of truth about what exists.
+ */
+export function resolveAiModelSpec(spec, aiModels) {
+  const text = String(spec ?? '').trim();
+  if (!text) return null;
+  if (text.toLowerCase() === WFS_AI_CURRENT.toLowerCase()) return { kind: 'current' };
+  if (!Array.isArray(aiModels) || !aiModels.length) return { kind: 'named', spec: text };
+  const want = text.toLowerCase();
+  const hit = aiModels.find(m => String(m.label).toLowerCase() === want || String(m.id).toLowerCase() === want);
+  return hit ? { kind: 'named', id: hit.id, label: hit.label } : null;
+}
+
+/**
  * What a condition can ask about a value. `HasCharacters` is the specified one.
  * `IsEmpty` and `IsNumber` are its obvious siblings and are additions, not spec:
  * they are here because a guard language with one predicate in it is not a language,
@@ -66,8 +108,20 @@ export const WFS_TRIGGERS = ['OnButtonClick', 'OnUserInput'];
  */
 export const WFS_PREDICATES = ['HasCharacters', 'IsEmpty', 'IsNumber'];
 
+/**
+ * A value as a number, or null when it is not one.
+ *
+ * The empty case is spelled out because `Number('')` is 0, and quietly turning
+ * "nothing was ever saved here" into a zero is the exact failure this language refuses
+ * everywhere else: it produces an answer that looks computed. A text box left empty and
+ * a number box never touched both hold nothing, and `Function.Add` on nothing is an
+ * error naming the operand rather than a sum that happens to be short by one of them.
+ */
 const asNumber = v => {
-  const n = typeof v === 'number' ? v : Number(String(v ?? '').trim());
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const text = String(v ?? '').trim();
+  if (!text) return null;
+  const n = Number(text);
   return Number.isFinite(n) ? n : null;
 };
 
@@ -137,7 +191,11 @@ const DISPLAY_ALONE = new Set(['DisplayInput', 'DisplayResult']);
  * returns its other lines, because a studio that refuses to run anything until the last
  * comma is fixed is a studio nobody finishes anything in.
  */
-export function parseWaffleScript(source) {
+export function parseWaffleScript(source, options = {}) {
+  // Which models exist is the caller's business: the studio hands over the list the
+  // kitchen really has, and a test hands over a small one. Keeping it out of this
+  // file is what stops a second, staler copy of the model table growing here.
+  const aiModels = options.aiModels || null;
   const errors = [];
   const raw = String(source ?? '').split(/\r?\n/);
   const lines = [];
@@ -173,10 +231,16 @@ export function parseWaffleScript(source) {
     }
 
     const actions = [];
-    for (let i = at; i < parts.length; i++) {
+    // One line, one problem. A case that fails leaves `i` where it was, so without this
+    // the loop walked on into the very parts it had just refused and reported each of
+    // them as an unknown action on top of the explanation — three errors where only the
+    // first said anything, and the other two were about text the first had already
+    // accounted for.
+    let failed = false;
+    for (let i = at; i < parts.length && !failed; i++) {
       const [kw, ...rest] = parts[i].split(/\s+/);
       const inline = rest.join(' ') || null;
-      const fail = msg => errors.push({ line: lineNo, text: trimmed, message: msg });
+      const fail = msg => { failed = true; errors.push({ line: lineNo, text: trimmed, message: msg }); };
 
       switch (kw) {
         case 'DisplayText': {
@@ -252,6 +316,43 @@ export function parseWaffleScript(source) {
           if (!wanted) { fail('DisplayResultOf needs the name of the value to wait for.'); break; }
           actions.push({ op: 'Function.Recieve', value: wanted });
           i += 2;
+          break;
+        }
+        case WFS_AI_TARGET: {
+          // The two parts that follow are read whole rather than through the keyword
+          // split above, because both of them carry spaces: a prompt is a sentence and
+          // a model label is three words. Splitting either on whitespace would leave the
+          // parser holding "Response_Hello!" and wondering where the question went.
+          const promptPart = parts[i + 1];
+          if (!promptPart || !promptPart.startsWith(WFS_AI_RESPONSE)) {
+            fail(`${WFS_AI_TARGET} is followed by ${WFS_AI_RESPONSE} and the question, and this is followed by ${JSON.stringify(promptPart ?? 'nothing')}.`);
+            break;
+          }
+          const prompt = promptPart.slice(WFS_AI_RESPONSE.length).trim();
+          if (!prompt) { fail(`${WFS_AI_RESPONSE} has no question after it. Write what to ask, in full sentences if you like.`); break; }
+          i += 1;
+          const action = { op: WFS_AI_TARGET, prompt };
+          const modelPart = parts[i + 1];
+          if (modelPart && modelPart.toLowerCase().startsWith(WFS_AI_MODEL.toLowerCase())) {
+            i += 1;
+            const spec = modelPart.slice(WFS_AI_MODEL.length).trim();
+            const resolved = resolveAiModelSpec(spec, aiModels);
+            if (!resolved) {
+              const list = Array.isArray(aiModels) && aiModels.length
+                ? aiModels.map(m => m.label).join(', ')
+                : 'the models this kitchen has';
+              fail(`${WFS_AI_MODEL} ${JSON.stringify(spec)} is not a model here. Write ${WFS_AI_MODEL} ${WFS_AI_CURRENT} for whichever one Settings has chosen, or name one of: ${list}. Sir Waffle answers on this device — there is no key to give it and no address to point it at, and that is deliberate.`);
+              break;
+            }
+            action.model = resolved;
+          } else if (modelPart) {
+            fail(`${WFS_AI_TARGET} takes ${WFS_AI_RESPONSE} the question and then ${WFS_AI_MODEL} which model answers, and ${JSON.stringify(modelPart)} is neither.`);
+            break;
+          } else {
+            // No Model: part is not an error. The kitchen already has one chosen.
+            action.model = { kind: 'current' };
+          }
+          actions.push(action);
           break;
         }
         default:
@@ -389,6 +490,37 @@ export function createWaffleRuntime(options = {}) {
           }
           break;
         }
+        case WFS_AI_TARGET: {
+          // The runtime does not know how to reach a model and never imports anything
+          // that does. It is handed a function or it is not, and a script that asks
+          // without one gets told rather than silently doing nothing — a line that
+          // looks like it ran is worse than an error, because there is nothing to fix.
+          if (typeof options.askSirWaffle !== 'function') {
+            errors.push({
+              message: `SirWaffle was asked something and this runtime has no way to answer. Nothing was sent anywhere: the question stays on the page until a host for it exists.`,
+              where
+            });
+            return;
+          }
+          try {
+            const answer = await options.askSirWaffle({
+              prompt: a.prompt,
+              model: a.model,
+              elementId: el.id,
+              line: record.line,
+              onStatus: typeof options.onAiStatus === 'function' ? options.onAiStatus : null
+            });
+            lastResult = answer === null || answer === undefined ? '' : String(answer);
+            // The element that asked is the element that answers. It also becomes the
+            // last result, so a following `DisplayResult - SomeBox` can route the same
+            // answer somewhere else — one behaviour, and the other is already a keyword.
+            showText(el, lastResult);
+          } catch (err) {
+            errors.push({ message: String(err && err.message || err), where });
+            return;
+          }
+          break;
+        }
         case 'DisplayResult': {
           if (lastResult === undefined) {
             // Nothing computed a result, so there is nothing to display. Blanking the
@@ -433,7 +565,10 @@ export function createWaffleRuntime(options = {}) {
       name: null,
       script: element.script || ''
     };
-    const parsed = parseWaffleScript(el.script);
+    // The same model list the editor was given, so a name that was fine on the way in
+    // is still fine on the way through. Parsing here without it would accept anything
+    // and leave the refusal to the moment the button is pressed.
+    const parsed = parseWaffleScript(el.script, { aiModels: options.aiModels || null });
     el.lines = parsed.lines;
     for (const e of parsed.errors) errors.push({ ...e, elementId: el.id, where: `${el.id} line ${e.line}` });
     elements.set(el.id, el);

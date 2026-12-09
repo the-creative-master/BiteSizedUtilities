@@ -23,7 +23,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { cupboards, allTools, resolveTools, resolveCupboards } from '../catalog.js';
+import { cupboards, allTools, resolveTools, resolveCupboards, backupCupboards } from '../catalog.js';
 import { APP_VERSION, CHANGELOG, appVersionLabel } from '../changelog.js';
 
 const appSrc = fs.readFileSync(path.join(process.cwd(), 'app.js'), 'utf8');
@@ -71,6 +71,12 @@ test('a backup extra is never a star, however good it is', () => {
   // would leave a ninth door opening onto a bare shelf with no flagship. It is the
   // only exception, it is spelled out in the expression rather than left implicit,
   // and it still cannot apply to anything spliced into a shipped cupboard.
+  //
+  // 1.4KC2 is the first build to actually use it: Utility Workshop is a
+  // cupboard of its own with Utility Studio as its plinth. The exception below used
+  // to name Fidgets & Gimmicks outright, which was already stale once the fidgets
+  // shipped and would have gone stale again here — it now asks the catalogue which
+  // shelves are backup-only, so it follows the rule instead of a memory of it.
   assert.match(catalogSrc, /const ownCupboard=backupCupboards\.indexOf\(c\)>=0;/,
     'the exception is decided by whether the cupboard itself is backup-only');
   assert.match(catalogSrc, /star:backup&&!ownCupboard\?false:id===c\.star/,
@@ -81,7 +87,8 @@ test('a backup extra is never a star, however good it is', () => {
     assert.equal(withBackup.filter(t => t.cupboard === c.id && t.star).length, 1,
       `${c.id} still resolves to exactly one star in the test kitchen`);
   }
-  assert.equal(withBackup.filter(t => t.backup && t.star && t.cupboard !== 'fidgets').length, 0,
+  const backupShelves = new Set(backupCupboards.map(c => c.id));
+  assert.equal(withBackup.filter(t => t.backup && t.star && !backupShelves.has(t.cupboard)).length, 0,
     'and no experiment spliced into a shipped cupboard took the plinth from its flagship');
 });
 
@@ -205,18 +212,18 @@ test('the search grid still gives every hit the same shelf, stars included', () 
  */
 
 test('1.2.10 is the public entry for this work, and 1.2.11 and 1.2.12 render above it', () => {
-  assert.equal(APP_VERSION, '1.3.10', 'the kitchen reports the release it is');
+  assert.equal(APP_VERSION, '1.3.11', 'the kitchen reports the release it is');
   // appVersionLabel(), not APP_VERSION: this is the string the page actually
   // prints, and with no test version open it is the release and nothing else.
-  assert.equal(appVersionLabel(), '1.3.10', 'and a public build prints nothing else');
-  assert.equal(CHANGELOG[5].version, '1.2.12', 'newest first, because that is the order they render in');
-  assert.equal(CHANGELOG[6].version, '1.2.11', 'then the release before it');
-  assert.equal(CHANGELOG[7].version, '1.2.10', 'and the star work is two down');
-  assert.equal(CHANGELOG[7].groups.length, 4, 'the plinth, the badge, the eight stars, and what did not change');
+  assert.equal(appVersionLabel(), '1.3.11', 'and a public build prints nothing else');
+  assert.equal(CHANGELOG[6].version, '1.2.12', 'newest first, because that is the order they render in');
+  assert.equal(CHANGELOG[7].version, '1.2.11', 'then the release before it');
+  assert.equal(CHANGELOG[8].version, '1.2.10', 'and the star work is two down');
+  assert.equal(CHANGELOG[8].groups.length, 4, 'the plinth, the badge, the eight stars, and what did not change');
 });
 
 test('the public notes name the stars the catalogue actually has', () => {
-  const text = CHANGELOG[7].groups.map(g => `${g.label} ${g.items.join(' ')}`).join(' ');
+  const text = CHANGELOG[8].groups.map(g => `${g.label} ${g.items.join(' ')}`).join(' ');
   for (const c of cupboards) {
     // Fidgets & Gimmicks is skipped on purpose, and the reason is the rule the
     // next test states: this entry is the 1.2.10 release note, a record of the
@@ -248,8 +255,8 @@ test('the public notes quote a description that is really on the plinth', () => 
   // plinth drift unnoticed. Pinning both catches either mistake.
   const video = cupboards.find(c => c.id === 'video');
   const star = video.tools.find(([id]) => id === video.star);
-  const text = CHANGELOG[7].groups.map(g => g.items.join(' ')).join(' ');
-  assert.equal(CHANGELOG[7].version, '1.2.10', 'the note being read is the 1.2.10 one');
+  const text = CHANGELOG[8].groups.map(g => g.items.join(' ')).join(' ');
+  assert.equal(CHANGELOG[8].version, '1.2.10', 'the note being read is the 1.2.10 one');
   assert.equal(star[2], 'Multi-layer Photo & Video NLE + clip timeline',
     "today's plinth copy, pinned so the next change to it is a decision rather than a drift");
   assert.ok(text.includes('Multi-layer Photo & Video NLE + WebM export'),
@@ -264,7 +271,7 @@ test('the public notes quote a description that is really on the plinth', () => 
 });
 
 test('the numbers in the public notes are the numbers in the build', () => {
-  const text = CHANGELOG[7].groups.map(g => `${g.label} ${g.items.join(' ')}`).join(' ');
+  const text = CHANGELOG[8].groups.map(g => `${g.label} ${g.items.join(' ')}`).join(' ');
   // The note is a record of the kitchen as 1.2.10 shipped it, so it still says
   // 115 — five more utilities arrived in 1.2.11 and rewriting an old entry to
   // agree with the present is how a release note stops being a record.
@@ -294,7 +301,7 @@ test('the numbers in the public notes are the numbers in the build', () => {
 });
 
 test('the public notes describe a badge the code really renders', () => {
-  const text = CHANGELOG[7].groups.map(g => g.items.join(' ')).join(' ');
+  const text = CHANGELOG[8].groups.map(g => g.items.join(' ')).join(' ');
   assert.match(text, /Star of Art & Coloring/, 'the badge is quoted as it appears');
   assert.match(plinth, /⭐ Star of \$\{esc\(cupName\)\}/, 'and that is the template it comes from');
   assert.match(text, /Open Art Studio, star of the Art & Coloring cupboard/, 'as is the aria-label');
@@ -305,7 +312,7 @@ test('the public notes describe a badge the code really renders', () => {
 });
 
 test('the public notes do not describe anything this release did not do', () => {
-  const text = CHANGELOG[7].groups.map(g => `${g.label} ${g.items.join(' ')}`).join(' ');
+  const text = CHANGELOG[8].groups.map(g => `${g.label} ${g.items.join(' ')}`).join(' ');
   assert.match(text, /No behaviour did\./, 'it says so plainly, because that is the honest scope of a layout release');
   // The claims a layout release must not make. Each of these would be a promise
   // about something the star work does not touch.

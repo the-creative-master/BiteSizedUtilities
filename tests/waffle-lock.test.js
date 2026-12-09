@@ -405,7 +405,16 @@ test('every AI feature inside tools is gated, not silently broken', () => {
   assert.match(engSrc, /isWaffleAiLocked\(\) \? \['Google Translate'\] : \['Google Translate', 'Waffle AI \(Strict\)'\]/, 'the strict-AI engine is only offered in the backup build');
   assert.match(engSrc, /isWaffleAiLocked\(\) \? '🔒 AI writing helpers are paused' : `✨ Powered by \$\{chosenLabel\}`/,
     'the banner names the model that is actually selected, not one hard-coded three releases ago');
-  assert.match(engSrc, /const chosenLabel = TEXT_MODELS\.find\(m => m\.id === getSelectedTextModel\(\)\)\?\.label/, 'read from the choice');
+  // The claim this pin was written for is that the banner reads the model out of
+  // the choice rather than naming one hard-coded three releases ago. It still does,
+  // on both of the branches it now has: the local one reads the selected model off
+  // this device, and the one a key answers names the key's model instead, because a
+  // banner reading "Powered by Qwen 2.5 0.5B" over an answer that came from a
+  // provider advertises the fallback rather than the thing that ran.
+  assert.match(engSrc, /const keyAnswering = byokSnapshot\(\)\.selected;/, 'the banner asks what is answering');
+  assert.match(engSrc, /const chosenLabel = keyAnswering\s*\n\s*\? `\$\{keyAnswering\.label\} on your key`/, 'and names the key when there is one');
+  assert.match(engSrc, /: \(TEXT_MODELS\.find\(m => m\.id === getSelectedTextModel\(\)\)\?\.label/, 'or the choice on this device when there is not');
+  assert.match(engSrc, /waffleAiLockedNoticeHTML, byokSnapshot \} from '\.\/waffle-ai\.js';/, 'the snapshot comes from the same module as the gate');
   assert.ok(engSrc.includes('translate.googleapis.com/translate_a/single'), 'Google Translate keeps working without AI');
   assert.ok(engSrc.includes('(Speak in ${appLang})'), 'language hint survives in the backup build');
   assert.match(engSrc, /appLang !== 'English'/, 'but is not appended when the kitchen is already in English');

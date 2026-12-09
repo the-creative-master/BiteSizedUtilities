@@ -1,6 +1,6 @@
 import { gEl, gameBtn, gameTabs, gameToggle, gameField, gameFilePill, copyToClipboard } from './ui-kit.js';
 import { playPop, playSparkle, playBoing } from './sfx.js';
-import { streamWaffleChat, formatWaffleMarkdown, isWaffleAiLocked, waffleAiLockedNoticeHTML } from './waffle-ai.js';
+import { streamWaffleChat, formatWaffleMarkdown, isWaffleAiLocked, waffleAiLockedNoticeHTML, byokSnapshot } from './waffle-ai.js';
 import { TEXT_MODELS, getSelectedTextModel, detectDeviceDiagnostics, aiSpeedProfile, clipToCharBudget } from './waffle-browser-ai.js';
 import { createDocxBlob, extractTextFromUpload, triggerFileDownload } from './file-tools-client.js';
 import { getAppLanguage } from './i18n.js';
@@ -494,7 +494,14 @@ export function mountEnglish(id, root) {
   // The banner used to name a model — Qwen 2.5 1.5B — that these tools have not
   // used since the model became a choice in Settings. It reads the choice now, so
   // the cupboard cannot advertise something other than what is about to run.
-  const chosenLabel = TEXT_MODELS.find(m => m.id === getSelectedTextModel())?.label || 'the selected model';
+  // These tools go through the same chain the chat does, so a key of your own
+  // answers them too — and a banner naming a model on this device while a key is
+  // doing the work advertises something other than what is about to run, which is
+  // the mistake the comment above this line was written about.
+  const keyAnswering = byokSnapshot().selected;
+  const chosenLabel = keyAnswering
+    ? `${keyAnswering.label} on your key`
+    : (TEXT_MODELS.find(m => m.id === getSelectedTextModel())?.label || 'the selected model');
   const badgeText = id === 'waffle-translate'
     ? '🌐 Powered by Google Translate API'
     : (isWaffleAiLocked() ? '🔒 AI writing helpers are paused' : `✨ Powered by ${chosenLabel}`);

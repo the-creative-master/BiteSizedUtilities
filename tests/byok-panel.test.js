@@ -439,36 +439,80 @@ const { offeredTextModels, getSelectedTextModel } = await import('../waffle-brow
 const pickerList = () => window.document.querySelector('#settings-ai-text-list');
 const pickerOnce = new Function(
   '$', 'offeredTextModels', 'getSelectedTextModel', 'byokSnapshot', 'setSelectedTextModel', 'playPop', 'renderSettingsModal',
+  'localModelsHidden',
   `${escLine}\n${pickerSrc}\nreturn textList ? textList.innerHTML : null;`
 );
+/**
+ * Whether the disclosure has been pressed. In app.js this is module state that
+ * `openSettingsModal()` clears, and the picker only ever reads it through
+ * `localModelsHidden()`, so driving it from here exercises the same two states a
+ * visitor can be in without needing the rest of the settings window.
+ */
+let disclosed = false;
 /** Draws the picker fresh each time, so it reads the storage as it is now. */
 const drawPicker = () => pickerOnce(
   sel => window.document.querySelector(sel),
   offeredTextModels, getSelectedTextModel, byokSnapshot,
-  () => {}, () => {}, () => {}
+  () => {}, () => {}, () => {},
+  () => Boolean(byokSnapshot().selected) && !disclosed
 );
 
-test('the model list in Settings says when a key is answering instead of it', () => {
+/* The names, badges and sizes this picker used to draw unconditionally. Taken from
+ * the real table rather than typed out, so a model added later is covered too. */
+const { TEXT_MODELS, QUANT_PRESETS } = await import('../waffle-browser-ai.js');
+const LOCAL_NAMES = TEXT_MODELS.flatMap(m => [m.label, m.badge].filter(Boolean))
+  .concat(QUANT_PRESETS.flatMap(q => [q.label, ...(q.ggufQuants || [])]));
+
+test('with a key answering, the model list names the key and nothing on this device', () => {
   reset();
+  disclosed = false;
   byokSaveEntry({ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: KEY });
   byokSelectModel(byokIdFor('openai', 'my-typed-model'));
 
   const html = drawPicker();
-  assert.match(html, /is answering on your key/, 'the list says so, in the list');
-  assert.match(html, /my-typed-model/, 'and names the model that answers rather than leaving it to the panel below');
-  assert.match(html, /run behind it/, 'which is what these pills are now: the fallback, still worth picking');
+  assert.match(html, /answers on your key/, 'the list says what is answering, in the list');
+  assert.match(html, /my-typed-model/, 'and names the model on the key rather than leaving it to the panel below');
+
+  // The point of the test. Greying the pills out or pushing them under one line of
+  // prose still leaves a grid of fourteen open models with their sizes and quants on
+  // the screen, and that is what read as the kitchen preferring its own models to the
+  // key. So the assertion is that not one of those names survives, anywhere in the
+  // list — including in a title attribute, which is still text a person can read.
+  const leaked = LOCAL_NAMES.filter(n => html.includes(n));
+  assert.deepEqual(leaked, [], `no model on this device is named while the key answers (found: ${leaked.join(', ')})`);
+  assert.ok(!/MB/.test(html), 'and no download size either, which is the other half of the same claim');
+
+  assert.equal(pickerList().querySelectorAll('[data-set-text]').length, 0, 'so there are no pills to name them');
+  const btn = pickerList().querySelector('#settings-show-local-models');
+  assert.ok(btn, 'but the fallbacks are still reachable');
+  assert.match(btn.textContent, /if the key does not answer/, 'one button, saying what it is for');
+});
+
+test('pressing that button brings the fallbacks back, still labelled as fallbacks', () => {
+  // Hiding them so thoroughly that nobody could choose one would be a different
+  // mistake: they are the fallback, and a key that stops working has to leave
+  // somewhere to go.
+  disclosed = true;
+  const html = drawPicker();
+  assert.match(html, /is answering on your key/, 'the key is still named first');
+  assert.match(html, /run behind it/, 'and the pills are still described as behind it');
   const pills = [...pickerList().querySelectorAll('[data-set-text]')];
-  assert.equal(pills.length, offeredTextModels().length, 'every model on this device is still offered');
+  assert.equal(pills.length, offeredTextModels().length, 'every model on this device is offered again');
   assert.ok(pills.every(p => /runs behind your key/.test(p.getAttribute('title') || '')),
-    'and each one says so on hover, because the highlight on one of them still looks like "this is what answers"');
+    'each one says so on hover, because a highlight on one of them still looks like "this is what answers"');
+  assert.ok(pickerList().querySelector('#settings-hide-local-models'), 'and it can be put away again');
 });
 
 test('with no key saved, the model list says nothing about keys', () => {
   // The other direction, so the sentence is not a permanent banner. A note that is
   // always there is read once and then never again, which is the same as not having it.
   reset();
+  disclosed = false;
   const html = drawPicker();
   assert.ok(!/your key/.test(html), `nothing about a key: ${html.slice(0, 120)}`);
+  assert.equal(pickerList().querySelectorAll('[data-set-text]').length, offeredTextModels().length,
+    'and with no key there is nothing to hide, so every model is drawn as it always was');
+  assert.ok(!pickerList().querySelector('#settings-show-local-models'), 'with no disclosure button in the way');
   assert.ok(!/answering on/.test(html));
   const picked = [...pickerList().querySelectorAll('[data-set-text]')].filter(p => p.className.includes('selected'));
   assert.equal(picked.length, 1, 'and exactly one pill is the picked model on this device, as before');

@@ -188,3 +188,48 @@ test('a reopened window survives the next status update', () => {
   assert.equal(getDeclaredOS(), 'android', 'answering it works from here too');
   assert.equal(modal().hidden, true);
 });
+
+/* ------------------ what the window says while a key is answering ------------------ *
+ *
+ * Driven through the real overlay rather than by reading source, because the badge is
+ * the one place where a stale model name is not a cosmetic slip. It is the line a
+ * visitor reads while an answer is being written, and while it named a model on this
+ * device the kitchen looked like it had ignored the key somebody had just pasted in —
+ * which is the exact opposite of the order the fallback chain is built in.
+ */
+const { byokSaveEntry, byokSelectModel, byokIdFor } = await import('../waffle-ai.js');
+const { TEXT_MODELS } = await import('../waffle-browser-ai.js');
+
+test('the badge and the models button name the key, not a model on this device', async () => {
+  const saved = byokSaveEntry({
+    providerId: 'openai',
+    baseUrl: 'https://api.openai.com/v1',
+    apiKey: 'sk-overlay-probe-0123456789abcdef'
+  });
+  assert.equal(saved.ok, true, 'the key saved, so this is testing the answering state');
+  assert.equal(byokSelectModel(byokIdFor('openai', 'my-typed-model')).ok, true);
+
+  closeWaffleAI();
+  openWaffleAI();
+  await new Promise(r => setTimeout(r, 40));
+
+  const badge = $('#waffle-ai-badge').textContent;
+  const btn = $('#waffle-ai-models-btn').textContent;
+  assert.match(badge, /my-typed-model/, 'the badge names the model on the key');
+  assert.match(badge, /your key/, 'and says where it is coming from');
+  assert.match(btn, /my-typed-model/, 'so does the button that opens the picker');
+
+  // The claim, stated the way a visitor would notice it: nothing in the window's
+  // header names an open model, its size or its projector while the key answers.
+  const header = $('.waffle-ai-header').textContent + badge + btn;
+  const leaked = TEXT_MODELS.map(m => m.label).filter(n => header.includes(n));
+  assert.deepEqual(leaked, [], `the header names no model on this device (found: ${leaked.join(', ')})`);
+  assert.ok(!/MB/.test(header), 'and no download size either');
+
+  // Put the kitchen back the way the tests above it expect.
+  byokSelectModel('');
+  closeWaffleAI();
+  openWaffleAI();
+  await new Promise(r => setTimeout(r, 40));
+  assert.ok(!/your key/.test($('#waffle-ai-badge').textContent), 'with no key selected it goes back to describing this device');
+});

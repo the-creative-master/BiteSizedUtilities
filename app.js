@@ -261,12 +261,12 @@ app.innerHTML = `
              kitchen without it would be AI nobody could point at another model. -->
         <div class="gfield settings-ai-section" id="settings-ai-section" data-no-i18n>
           <span class="gfield-label">AI Models &amp; Device Fallbacks</span>
-          <div class="waffle-disclaimer-box">
+          <div class="waffle-disclaimer-box" id="settings-ai-local-box">
             <div class="waffle-disclaimer-head">
-              <strong>⚠ Local AI</strong>
+              <strong id="settings-ai-box-head">⚠ Local AI</strong>
               <span class="waffle-device-pill is-risk" id="settings-device-pill">Checking WebGPU…</span>
             </div>
-            <p class="waffle-disclaimer-copy">${esc(AI_WARNING_SHORT)}</p>
+            <p class="waffle-disclaimer-copy" id="settings-ai-box-copy">${esc(AI_WARNING_SHORT)}</p>
             <button type="button" class="gbtn waffle-disclaimer-more" id="settings-ai-warning-open">📟 Device details &amp; full warning</button>
           </div>
           <div class="settings-sub-label">Chat AI Model</div>
@@ -275,12 +275,12 @@ app.innerHTML = `
           <div class="waffle-byok" id="settings-byok"></div>
           <div class="settings-sub-label">Image AI Model</div>
           <div class="waffle-pill-grid" id="settings-ai-image-list"></div>
-          <div class="settings-sub-label">Fallback / Runtime Mode</div>
-          <div class="waffle-pill-grid" id="settings-ai-exec-list"></div>
-          <div class="settings-sub-label">Quantization / File Size</div>
-          <div class="waffle-pill-grid" id="settings-ai-quant-list"></div>
-          <div class="settings-sub-label">Pre-cache Models On This Device</div>
-          <div class="waffle-precache" id="settings-ai-precache"></div>
+          <div class="settings-sub-label" data-local-only>Fallback / Runtime Mode</div>
+          <div class="waffle-pill-grid" id="settings-ai-exec-list" data-local-only></div>
+          <div class="settings-sub-label" data-local-only>Quantization / File Size</div>
+          <div class="waffle-pill-grid" id="settings-ai-quant-list" data-local-only></div>
+          <div class="settings-sub-label" data-local-only>Pre-cache Models On This Device</div>
+          <div class="waffle-precache" id="settings-ai-precache" data-local-only></div>
           <div class="settings-sub-label">Temperature (Experienced Users Only)</div>
           <div id="settings-temp-wrap"></div>
           <div class="settings-sub-label">Power Controls (Experienced Users Only)</div>
@@ -1075,9 +1075,35 @@ async function refreshPrecacheState() {
   if (!$('#settings-overlay')?.hidden) renderPrecachePanel();
 }
 
+/**
+ * Whether a key of your own is answering and the visitor has not asked to see what
+ * runs behind it.
+ *
+ * One function rather than a condition repeated in four places, because the four
+ * places are the model picker, the runtime picker, the quant picker and the
+ * pre-cache list, and a key that hides three of them and not the fourth is worse
+ * than one that hides none: the page still reads as being about local models.
+ *
+ * Asking is remembered for as long as the settings window is open and forgotten
+ * when it is opened again, so the answer to "what is answering" is the first thing
+ * on the page every time rather than something a previous visit left unfolded.
+ */
+let showLocalModelsAnyway = false;
+function localModelsHidden() {
+  return Boolean(byokSnapshot().selected) && !showLocalModelsAnyway;
+}
+
 function renderPrecachePanel() {
   const box = $('#settings-ai-precache');
   if (!box) return;
+  // Emptied rather than only hidden. This markup is built once and rendered into,
+  // so a section that is out of sight but still holding fourteen rows of model
+  // names, sizes and cache states has not stopped describing local models — it
+  // has only stopped being looked at.
+  if (localModelsHidden()) {
+    box.innerHTML = '';
+    return;
+  }
   const byRepo = new Map(precacheState.entries.map(e => [e.key, e]));
   const mb = b => (b > 0 ? `${Math.round(b / 1048576)} MB` : '?');
   const st = precacheState.storage;
@@ -1457,6 +1483,44 @@ function renderByokPanel() {
 
 function renderSettingsModal() {
   syncSoundUI();
+  // The heading goes with the section. A label reading "Quantization / File Size"
+  // above an empty box still tells a visitor that this page is about downloading
+  // weights, which is the thing the key made irrelevant. `[hidden]` is enough on
+  // its own here: the stylesheet says `display: none !important` for the attribute,
+  // which outranks the flex these sections are laid out with.
+  const hideLocal = localModelsHidden();
+  for (const n of document.querySelectorAll('#settings-ai-section [data-local-only]')) n.hidden = hideLocal;
+
+  // This box is the one that is not merely out of date while a key answers, it is
+  // wrong. "Waffle AI runs entirely on this device" and "Nothing you type is
+  // uploaded" are both true of the local models and both false of a prompt sent to
+  // a provider over the network on a key the visitor pasted in, and a privacy
+  // claim that has quietly stopped applying is worse than a stale model size. So
+  // the heading, the sentence and the button that opens the long local-AI warning
+  // are all replaced rather than hidden, and put back when there is no key.
+  const boxHead = $('#settings-ai-box-head');
+  const boxCopy = $('#settings-ai-box-copy');
+  if (boxHead && boxCopy) {
+    const key = byokSnapshot().selected;
+    boxHead.textContent = hideLocal ? '\u{1F511} Your key' : '\u26a0 Local AI';
+    boxCopy.textContent = hideLocal
+      ? `${key.label} answers on a key you saved in this browser. Your prompt and its answer go to that provider over the network; they are not kept here and the models on this device are not being used.`
+      : AI_WARNING_SHORT;
+    $('#settings-device-pill').hidden = hideLocal;
+    $('#settings-ai-warning-open').hidden = hideLocal;
+  }
+
+  // The fallback order names runtimes rather than models, but it is the same
+  // question — what happens on this device if the key does not answer — so it
+  // goes behind the same button as the other three. Marked from here rather than
+  // in the markup: a test pins the label and the wrap as adjacent siblings with
+  // nothing between them, to prove the section survived the backup build split.
+  const fbWrap = $('#settings-fallback-wrap');
+  if (fbWrap) {
+    fbWrap.hidden = hideLocal;
+    const fbLabel = fbWrap.previousElementSibling;
+    if (fbLabel?.classList.contains('settings-sub-label')) fbLabel.hidden = hideLocal;
+  }
   const themeList = $('#settings-theme-list');
   if (themeList) {
     themeList.innerHTML = KITCHEN_THEMES.map(t => `
@@ -1501,25 +1565,49 @@ function renderSettingsModal() {
     // pasted a key and chosen a model on it looked up and saw one of these
     // highlighted, and reasonably concluded the kitchen had ignored the key and
     // gone back to its own models. It had not — the key is first in the chain and
-    // these run behind it — but nothing here said so, and the BYOK panel that does
-    // say so is a scroll away and drawn after this.
+    // these run behind it — but nothing here said so.
+    //
+    // So while a key answers, none of them is drawn at all. Not greyed out and not
+    // pushed below the fold: a grid of fourteen open models with their sizes, their
+    // quants and their download states is a page about local models, and one line
+    // saying "these run behind your key" does not undo that. What is here instead is
+    // the model on the key and one button, and pressing the button draws the
+    // fallbacks — because they are still the fallbacks, and hiding them so
+    // thoroughly that nobody could choose one would be a different mistake.
     const keyAnswering = byokSnapshot().selected;
-    const pills = offeredTextModels().map(m => `
-      <button type="button" class="gbtn waffle-model-pill ${curText === m.id ? 'selected' : ''}" data-set-text="${esc(m.id)}" title="${esc(m.desc)}${keyAnswering ? ' \u00b7 runs behind your key' : ''}">
-        <strong>${esc(m.label)}</strong>
-        <small>${esc(m.badge)}</small>
-      </button>
-    `).join('');
-    textList.innerHTML = keyAnswering
-      ? `<p class="waffle-device-detail" style="display:block">\u{1F511} <strong>${esc(keyAnswering.label)}</strong> is answering on your key. These are the models on this device: they run behind it, and take over if the key does not answer.</p>${pills}`
-      : pills;
-    textList.querySelectorAll('[data-set-text]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        setSelectedTextModel(btn.dataset.setText);
-        playPop(640);
+    if (localModelsHidden()) {
+      textList.innerHTML = `
+        <p class="waffle-device-detail" style="display:block">\u{1F511} <strong>${esc(keyAnswering.label)}</strong> answers on your key. Nothing on this device is being asked, and nothing here needs downloading.</p>
+        <button type="button" class="gbtn gbtn-mini" id="settings-show-local-models">Show what runs if the key does not answer</button>`;
+      textList.querySelector('#settings-show-local-models')?.addEventListener('click', () => {
+        showLocalModelsAnyway = true;
+        playPop(600);
         renderSettingsModal();
       });
-    });
+    } else {
+      const pills = offeredTextModels().map(m => `
+        <button type="button" class="gbtn waffle-model-pill ${curText === m.id ? 'selected' : ''}" data-set-text="${esc(m.id)}" title="${esc(m.desc)}${keyAnswering ? ' \u00b7 runs behind your key' : ''}">
+          <strong>${esc(m.label)}</strong>
+          <small>${esc(m.badge)}</small>
+        </button>
+      `).join('');
+      textList.innerHTML = keyAnswering
+        ? `<p class="waffle-device-detail" style="display:block">\u{1F511} <strong>${esc(keyAnswering.label)}</strong> is answering on your key. These are the models on this device: they run behind it, and take over if the key does not answer.</p>${pills}
+           <button type="button" class="gbtn gbtn-mini" id="settings-hide-local-models">Hide them again</button>`
+        : pills;
+      textList.querySelectorAll('[data-set-text]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          setSelectedTextModel(btn.dataset.setText);
+          playPop(640);
+          renderSettingsModal();
+        });
+      });
+      textList.querySelector('#settings-hide-local-models')?.addEventListener('click', () => {
+        showLocalModelsAnyway = false;
+        playPop(600);
+        renderSettingsModal();
+      });
+    }
   }
 
   renderByokPanel();
@@ -1587,7 +1675,9 @@ function renderSettingsModal() {
   }
 
   const execList = $('#settings-ai-exec-list');
-  if (execList) {
+  if (execList && localModelsHidden()) {
+    execList.innerHTML = '';
+  } else if (execList) {
     const curExec = getSelectedExecutionMode();
     execList.innerHTML = EXECUTION_MODES.map(m => `
       <button type="button" class="gbtn waffle-model-pill ${curExec === m.id ? 'selected' : ''}" data-set-exec="${esc(m.id)}" title="${esc(m.desc)}">
@@ -1605,7 +1695,9 @@ function renderSettingsModal() {
   }
 
   const quantList = $('#settings-ai-quant-list');
-  if (quantList) {
+  if (quantList && localModelsHidden()) {
+    quantList.innerHTML = '';
+  } else if (quantList) {
     const curQuant = getSelectedQuantPreset();
     quantList.innerHTML = QUANT_PRESETS.map(q => `
       <button type="button" class="gbtn waffle-model-pill ${curQuant === q.id ? 'selected' : ''}" data-set-quant="${esc(q.id)}" title="${esc(q.desc)}">
@@ -1836,6 +1928,7 @@ function renderFallbackOrder() {
   const wrap = $('#settings-fallback-wrap');
   if (!wrap) return;
   wrap.textContent = '';
+  if (localModelsHidden()) return;
 
   if (!isPowerUnlocked()) {
     const note = document.createElement('p');
@@ -2071,6 +2164,7 @@ function paintImageCacheNote() {
 
 function openSettingsModal(scrollToSection = '') {
   playPop(580);
+  showLocalModelsAnyway = false;
   renderSettingsModal();
   $('#settings-overlay').hidden = false;
   refreshPrecacheState();
@@ -2240,6 +2334,14 @@ if (!STANDALONE_TOOL) setTimeout(() => { try { warmupWaffleAI(); } catch {} }, 8
  * twelve hours, and cancels itself the instant a chat starts. */
 const kickAutoPrecache = () => {
   if (isAutoPrecacheRunning()) return;
+  // Not while a key of your own is answering. This is the part that is not a
+  // label: an idle-callback that plans and starts downloading open-weight GGUF
+  // files, on a metered connection, into storage the visitor did not ask to fill,
+  // for models that are behind the key in the chain and may never be reached.
+  // "The local models are the fallback" does not need a gigabyte fetched in
+  // advance to stay true, and if the key does fail the panel behind the button
+  // above is one tap away and caches by hand.
+  if (byokSnapshot().selected) return;
   autoPrecacheServedModels({
     onProgress: p => {
       precacheState = { ...precacheState, auto: p?.state === 'error' ? '' : (p?.detail || '') };

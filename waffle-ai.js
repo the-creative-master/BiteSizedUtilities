@@ -1443,8 +1443,19 @@ function updateStatusBadge(customNote) {
   const diagEl = overlayEl.querySelector('#waffle-ai-device-status');
   const tCfg = activeTextCfg();
   const iCfg = activeImageCfg();
+  // A key of your own is what answers, so it is what this overlay names. Every
+  // branch below describes a model on this device — its size, its quant, whether
+  // it is loaded, whether a GPU can hold its weights — and with a key saved all
+  // of that is about the fallback behind the key rather than about the thing
+  // answering. Naming a local model here read as the kitchen preferring its own
+  // models to the key, which is the opposite of the order the chain is built in.
+  // An image turn still names the image model, because a key is text: /imagine
+  // runs on this device whatever else is answering.
+  const keySel = imageMode ? null : resolveByokSelection(loadByok());
   if (toggleBtn) {
-    toggleBtn.textContent = imageMode ? `🎨 ${iCfg.name} · ⚙` : `🤖 ${tCfg.label} · ⚙`;
+    toggleBtn.textContent = imageMode
+      ? `🎨 ${iCfg.name} · ⚙`
+      : keySel ? `🔑 ${keySel.model} · ⚙` : `🤖 ${tCfg.label} · ⚙`;
   }
   if (diagEl) {
     diagEl.textContent = deviceDiag.summaryLabel;
@@ -1491,6 +1502,11 @@ function updateStatusBadge(customNote) {
       : 'needs WebGPU · not available here';
     badge.textContent = `${iCfg.name} · ${gpuLabel}`;
     badge.className = imageCaps.hasWebGPU ? 'waffle-ai-badge is-ready' : 'waffle-ai-badge is-busy';
+    return;
+  }
+  if (keySel) {
+    badge.textContent = isGenerating ? `${keySel.label} · Writing…` : `${keySel.label} · on your key`;
+    badge.className = isGenerating ? 'waffle-ai-badge is-busy' : 'waffle-ai-badge is-ready';
     return;
   }
   if (tCfg.kind === 'browser') {

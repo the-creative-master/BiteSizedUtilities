@@ -164,10 +164,18 @@ test('the call site asks the function, and the function is fed real diagnostics'
     is that the id the ladder is handed comes from the decision above, and that the
     decision is fed by the device rather than by a constant.
   */
-  assert.match(codeSrc, /modelId: codeDiagnosticModelId\(profile\),/, 'the request carries what the tier chose');
-  assert.ok(!/modelId: CODE_DIAGNOSTIC_MODEL_ID[,\s]/.test(codeSrc), 'and not the constant on its own, which would drop the tier');
+  // The claim these two were written for is that the id the ladder is handed comes
+  // from the device decision rather than from a constant typed at the call. It still
+  // does — on the path where the device is what answers. A key of your own is not
+  // this device, so on that path the tier is deliberately not consulted: picking the
+  // smaller code model because a tablet has 3 GB of RAM is a decision about hardware
+  // that is about to be irrelevant, and it was choosing the fallback behind the key.
+  assert.match(codeSrc, /modelId: keyAnswering \? CODE_DIAGNOSTIC_MODEL_ID : codeDiagnosticModelId\(profile\),/,
+    'the request carries what the tier chose, unless a key is answering');
+  assert.match(codeSrc, /const keyAnswering = byokSnapshot\(\)\.selected;/, 'and that is decided by reading the key, not by guessing');
 
-  const at = codeSrc.indexOf('modelId: codeDiagnosticModelId(profile),');
+  const at = codeSrc.indexOf('modelId: keyAnswering ? CODE_DIAGNOSTIC_MODEL_ID : codeDiagnosticModelId(profile),');
+  assert.ok(at > -1, 'the call is still there to measure backwards from');
   const before = codeSrc.slice(Math.max(0, at - 2000), at);
   assert.match(before, /const diag = await detectDeviceDiagnostics\(\)\.catch\(\(\) => null\);/,
     'the profile is built from the device, and a detection that throws degrades to no profile rather than to no answer');

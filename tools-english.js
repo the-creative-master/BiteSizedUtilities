@@ -2,6 +2,7 @@ import { gEl, gameBtn, gameTabs, gameToggle, gameField, gameFilePill, copyToClip
 import { playPop, playSparkle, playBoing } from './sfx.js';
 import { streamWaffleChat, formatWaffleMarkdown, isWaffleAiLocked, waffleAiLockedNoticeHTML, byokSnapshot } from './waffle-ai.js';
 import { TEXT_MODELS, getSelectedTextModel, detectDeviceDiagnostics, aiSpeedProfile, clipToCharBudget } from './waffle-browser-ai.js';
+import { BYOK_MAX_PROMPT_CHARS } from './waffle-byok.js';
 import { createDocxBlob, extractTextFromUpload, triggerFileDownload } from './file-tools-client.js';
 import { getAppLanguage } from './i18n.js';
 
@@ -157,7 +158,16 @@ function createRunner(form) {
     const profile = aiSpeedProfile(diag);
     const budget = Math.max(96, Math.min(maxTokens, profile.maxTokens));
     const asked = wantsLangHint ? `${userPrompt}\n\n(Speak in ${appLang})` : userPrompt;
-    const finalPrompt = clipToCharBudget(asked, profile.promptChars);
+    // The same device measurement, and the same mistake: `promptChars` is how much
+    // of a paste a model *on this tablet* could have carried, and a key of your own
+    // is not on this tablet. Clipping here happens before the chain ever sees the
+    // turn, so the reply-side override cannot catch it — the provider was being
+    // handed a truncated question because this device has 3 GB of RAM.
+    //
+    // Read here rather than once when the runner is built, because a runner outlives
+    // the panel it was mounted in and a key can be saved or removed in between.
+    const answering = byokSnapshot().selected;
+    const finalPrompt = clipToCharBudget(asked, answering ? BYOK_MAX_PROMPT_CHARS : profile.promptChars);
 
     try {
       const full = await streamWaffleChat({

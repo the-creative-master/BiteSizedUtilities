@@ -3097,6 +3097,20 @@ body.waffle-modal-open {
 /* The one-time apology. Deliberately not styled as a warning or an error: it is
    not telling anybody something is wrong now, and a red card above a working
    helper reads as "still broken". Butter, like a note left on the counter. */
+/* Which model this is about to ask. Only drawn when a key of your own is
+   answering, because then it is a fact about this run rather than furniture —
+   a badge that is always there is read once and never again. */
+.codehub-ai-source {
+  margin-left: auto;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #e6f2d9;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  white-space: nowrap;
+}
 .codehub-ai-apology {
   display: grid;
   gap: 7px;

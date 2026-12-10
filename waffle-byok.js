@@ -224,6 +224,26 @@ export function byokProvider(id) {
  */
 export const BYOK_MAX_TOKENS = 1400;
 
+/**
+ * What a remote model is allowed to *read*, when the caller measured a device.
+ *
+ * The argument above applies to the way in and not only to the way out, and until
+ * now it did not. CodeHub and the English writing helpers both ask this tablet how
+ * much RAM it has, get back a character budget of 1,600 on a tight device, and cut
+ * the paste down to that before handing it over — so a key answering got a
+ * truncated question because a 350M model on somebody's phone could not have carried
+ * the whole one. The clipping happened in the caller, which is why the reply-side
+ * override in the chain never caught it.
+ *
+ * Derived rather than picked. The kitchen estimates 3.5 characters per token, which
+ * is deliberately conservative, and the smallest context any provider behind these
+ * presets plausibly serves is 8,000 tokens: 28,000 characters. Take off the reply
+ * this asks for by default (1,400 tokens, about 4,900 characters) and room for a
+ * system prompt and the question's own framing, and 20,000 is the number that
+ * cannot overflow the smallest window it will be sent to.
+ */
+export const BYOK_MAX_PROMPT_CHARS = 20000;
+
 export const BYOK_MODEL_MAX = 120;
 export const BYOK_KEY_MAX = 400;
 export const BYOK_MODELS_KEPT = 40;

@@ -1,7 +1,8 @@
 /** Cozy 2.5D Developer Utilities — zero default HTML select/checkbox/range/color inputs */
 import { gEl, gameBtn, gameTabs, gameToggle, gameSlider, gameColorPicker, gameField, statBox, copyToClipboard } from './ui-kit.js';
 import { playPop, playSparkle } from './sfx.js';
-import { streamWaffleChat, formatWaffleMarkdown, isWaffleAiLocked, waffleAiLockedNoticeHTML, waffleModelPendingNoticeHTML } from './waffle-ai.js';
+import { streamWaffleChat, formatWaffleMarkdown, isWaffleAiLocked, waffleAiLockedNoticeHTML, waffleModelPendingNoticeHTML, byokSnapshot } from './waffle-ai.js';
+import { BYOK_MAX_PROMPT_CHARS } from './waffle-byok.js';
 import { detectDeviceDiagnostics, aiSpeedProfile, clipToCharBudget } from './waffle-browser-ai.js';
 import { getAppLanguage } from './i18n.js';
 
@@ -353,9 +354,14 @@ export function mountCode(id, root) {
     const preview = gEl('div', { class: 'pastel-card cream', hidden: true });
 
     const aiBox = gEl('div', { class: 'pastel-card cream codehub-ai-box', hidden: true });
+    // Which model this is about to ask. Empty while nothing on this device is
+    // being preferred to a key, and saying so only when there is a key: a badge
+    // that is always there is read once and then never again.
+    const aiSource = gEl('span', { class: 'codehub-ai-source', hidden: true }, '');
     const aiHead = gEl('div', { class: 'codehub-ai-head' },
       gEl('strong', {}, '✨ AI Error Helper'),
-      gEl('span', { class: 'gbadge' }, 'CODER AI')
+      gEl('span', { class: 'gbadge' }, 'CODER AI'),
+      aiSource
     );
     const aiBody = gEl('div', { class: 'codehub-ai-body' });
     let lastFixedCode = '';
@@ -374,10 +380,16 @@ export function mountCode(id, root) {
       markApologySeen();
       apology.hidden = true;
     });
+    // Read once, when the panel is built. The note is about a bug that was fixed
+    // releases ago and is dismissed forever, so it does not need to track a key
+    // saved five minutes later — the line in the header above does that.
+    const keyAtMount = byokSnapshot().selected;
     const apology = gEl('div', { class: 'codehub-ai-apology', hidden: apologySeen() },
       gEl('strong', { class: 'codehub-ai-apology-head' }, '🙇 We broke this, and it is on us.'),
       gEl('p', {}, 'For four releases this helper said “not yet” and stopped. We had pinned it to a model that was announced and never shipped, and the machinery did exactly what it was built to do — refuse to substitute anything, so the testing that chose the model would still mean something. What that added up to was a feature that answered nothing, next to a toggle that stayed switched on. If you made a mistake in a loop here and got a shrug, that was us. It was not your code, and it was not your device.'),
-      gEl('p', {}, 'It runs now, and it runs on a model big enough for the job: Qwen 2.5 Coder 1.5B, the kitchen\u2019s own code model, or Falcon 3 1B if your device reports it cannot carry that download. Both are here already, both are fetched when you ask, and neither is the 350M model this helper has answered with since 1.3.5 — small enough to load, and too small to explain a stack trace convincingly. There is nothing to buy, install, configure or sign up for, and nothing was ever on you to fix.'),
+      gEl('p', {}, keyAtMount
+        ? `It runs now, and in this browser it is answering from ${keyAtMount.label} on a key you saved. Nothing is downloaded to run it, and the code you paste is sent whole instead of being trimmed down to what this device could have carried.`
+        : 'It runs now, and it runs on a model big enough for the job: Qwen 2.5 Coder 1.5B, the kitchen\u2019s own code model, or Falcon 3 1B if your device reports it cannot carry that download. Both are here already, both are fetched when you ask, and neither is the 350M model this helper has answered with since 1.3.5 \u2014 small enough to load, and too small to explain a stack trace convincingly. There is nothing to buy or install, and a key of your own in Settings is optional: without one this answers on your own hardware, and nothing was ever on you to fix.'),
       apologyDismiss
     );
 
@@ -444,13 +456,25 @@ export function mountCode(id, root) {
       // reading it, and the runtime clips it afterwards anyway.
       const diag = await detectDeviceDiagnostics().catch(() => null);
       const profile = aiSpeedProfile(diag);
+      // Both of these numbers are measurements of *this device*, and a key of your
+      // own is not this device. Left alone they did two things to a provider turn:
+      // the paste was cut to 1,600 characters on a tight tablet before it was ever
+      // sent, and the model was pinned to the small one because the tablet's RAM
+      // said so — a fallback choice made by hardware that was about to be
+      // irrelevant. So with a key answering the paste goes whole, and the fallback
+      // behind it stays the code model rather than the downgrade a weak device
+      // would have needed.
+      const keyAnswering = byokSnapshot().selected;
+      const promptChars = keyAnswering ? BYOK_MAX_PROMPT_CHARS : profile.promptChars;
+      aiSource.textContent = keyAnswering ? `🔑 ${keyAnswering.label} · your key` : '';
+      aiSource.hidden = !keyAnswering;
       const promptText = errorMsg
-        ? `Language: ${l.name}\nError:\n${errorMsg.slice(0, 1200)}\n\nCode:\n\`\`\`${l.id}\n${clipToCharBudget(source, profile.promptChars)}\n\`\`\`\n\nExplain the root cause briefly in 2-3 sentences and provide the corrected ${l.id === 'web' ? 'JavaScript' : l.name} code in a single fenced code block.${langHint}`
-        : `Language: ${l.name}\nReview this code for bugs or syntax issues. Explain concisely and provide an improved/fixed version in a single fenced code block.\n\`\`\`${l.id}\n${clipToCharBudget(source, profile.promptChars)}\n\`\`\`${langHint}`;
+        ? `Language: ${l.name}\nError:\n${errorMsg.slice(0, 1200)}\n\nCode:\n\`\`\`${l.id}\n${clipToCharBudget(source, promptChars)}\n\`\`\`\n\nExplain the root cause briefly in 2-3 sentences and provide the corrected ${l.id === 'web' ? 'JavaScript' : l.name} code in a single fenced code block.${langHint}`
+        : `Language: ${l.name}\nReview this code for bugs or syntax issues. Explain concisely and provide an improved/fixed version in a single fenced code block.\n\`\`\`${l.id}\n${clipToCharBudget(source, promptChars)}\n\`\`\`${langHint}`;
 
       try {
         const reply = await streamWaffleChat({
-          modelId: codeDiagnosticModelId(profile),
+          modelId: keyAnswering ? CODE_DIAGNOSTIC_MODEL_ID : codeDiagnosticModelId(profile),
           systemPrompt: 'You are an expert, concise code debugger inside CodeHub. Identify the exact bug and give a clean working fix in one fenced code block. Avoid fluff.',
           messages: [{ role: 'user', content: promptText }],
           temperature: 0.25,

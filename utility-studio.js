@@ -47,13 +47,28 @@ import {
   askSirWaffle as askKitchenAi, AI_MODELS
 } from './utility-studio-ai.js';
 import {
-  parseWaffleScript, createWaffleRuntime, WFS_TRIGGERS, WFS_PREDICATES, WFS_FUNCTIONS,
+  parseWaffleScript, createWaffleRuntime, scriptProblems,
+  WFS_TRIGGERS, WFS_PREDICATES, WFS_FUNCTIONS, WFS_STATEMENTS, WFS_COLORS, STAGE
 } from './waffle-script.js';
 
 export const STUDIO_TOOL_ID = 'utility-studio';
 export const STUDIO_STORAGE_KEY = 'waffle-utility-studio-v1';
 export const PROJECT_VERSION = 1;
-export const PROJECT_EXT = '.ustudio.json';
+/**
+ * What a saved utility is called, and what a script on its own is called.
+ *
+ * Two extensions because they are two different things. `.bsu` is a whole utility —
+ * stage, background, elements, and every script in them — and it is the file somebody
+ * shares or opens later. `.wfs` is one element's WaffleScript on its own, which is what
+ * a builder hands to somebody else when the question is "how did you write that?" and
+ * not "here, take the utility".
+ *
+ * Both are text. `.bsu` is JSON, and it still opens from a `.json` file because the
+ * contents decide what something is, not the name on it — an extension that had to be
+ * right before a file could be read would be an extension that loses people's work.
+ */
+export const PROJECT_EXT = '.bsu';
+export const SCRIPT_EXT = '.wfs';
 
 /** The five things a click on the canvas can mean. */
 export const STUDIO_MODES = [
@@ -130,21 +145,37 @@ function exampleElement(type, x, y, props, script, z = 1) {
  *   Ask Sir Waffle — a button that asks the kitchen's own on-device model and shows the
  *   answer. The prompt is the one the language was asked to support, word for word.
  */
+/** How many examples ship. Read off the list, so the prose cannot say three while the panel shows four. */
+const exampleCount = () => STUDIO_EXAMPLES.length;
+
 export const STUDIO_EXAMPLES = [
   {
     id: 'addition-calculator',
     name: 'Addition Calculator',
-    says: 'Two number boxes, a button, and a box that shows the sum. The shortest wire from one element to another.',
+    says: 'Two number boxes, a button, and a box that shows the sum. The shortest wire from one element to another, and the one to read first.',
     build() {
       const p = newProject('Addition Calculator');
       p.elements = [
-        exampleElement('number-input', 24, 24, { label: 'First number' },
-          'SaveAs First\nOnUserInput - SaveAs First'),
-        exampleElement('number-input', 24, 106, { label: 'Second number' },
-          'SaveAs Second\nOnUserInput - SaveAs Second'),
+        exampleElement('number-input', 24, 24, { label: 'First number', name: 'First' },
+          [
+            'DefineVariable-First',
+            'OnUserInput',
+            'SaveInputAs_First'
+          ].join('\n')),
+        exampleElement('number-input', 24, 106, { label: 'Second number', name: 'Second' },
+          [
+            'DefineVariable-Second',
+            'OnUserInput',
+            'SaveInputAs_Second'
+          ].join('\n')),
         exampleElement('button', 24, 190, { label: 'Add them' },
-          'OnButtonClick - DoFunction - First_Second - Function.Add\nDisplayResult - Sum'),
-        exampleElement('box', 24, 262, { text: '' }, 'NameElementAs Sum')
+          [
+            'OnButtonClick',
+            'Function.Add(Var.First, Var.Second)',
+            'SaveOutputAs_Sum',
+            'DisplayInElement_Total - Var.Sum'
+          ].join('\n')),
+        exampleElement('box', 24, 262, { text: '', name: 'Total' }, '')
       ];
       return p;
     }
@@ -152,16 +183,33 @@ export const STUDIO_EXAMPLES = [
   {
     id: 'name-greeter',
     name: 'Name Greeter',
-    says: 'A typed name joined to a greeting and shown somewhere else. The box at the top is where the words "Hello, " live, because the language has no literal strings — only values an element holds.',
+    says: 'A typed name joined to a greeting and shown somewhere else. The greeting is written straight into the script, because the language has literal text now.',
     build() {
       const p = newProject('Name Greeter');
       p.elements = [
-        exampleElement('box', 24, 24, { text: 'Hello, ' }, 'SaveAs Greeting'),
-        exampleElement('text-input', 24, 140, { label: 'Your name', placeholder: 'Type it here' },
-          'SaveAs Who\nOnUserInput - SaveAs Who'),
-        exampleElement('button', 24, 224, { label: 'Greet me' },
-          'OnButtonClick - DoFunction - Greeting_Who - Function.Concat\nDisplayResult - Said'),
-        exampleElement('box', 24, 296, { text: '' }, 'NameElementAs Said')
+        exampleElement('text-input', 24, 24, { label: 'Your name', placeholder: 'Type it here', name: 'Who' },
+          [
+            'DefineVariable-Who',
+            'OnUserInput',
+            'SaveInputAs_Who'
+          ].join('\n')),
+        exampleElement('button', 24, 108, { label: 'Greet me' },
+          [
+            'OnButtonClick',
+            'If Who.IsEmpty',
+            'Display_String.Type a name first.',
+            'Otherwise',
+            // Two lines to say "Hello, ", and the split is not arbitrary. A literal
+            // inside brackets ends at the first comma, so a greeting with a comma in it
+            // cannot be an argument; it is saved on its own line instead, where it ends
+            // at the end of the line. The space then comes from a literal that is not
+            // last, because whitespace at the very end of a line is not part of anything.
+            'SaveAs_Words.Text_Hello,',
+            'Function.Concat(Var.Words, String. , Var.Who)',
+            'SaveOutputAs_Said',
+            'DisplayInElement_Greeting - Var.Said'
+          ].join('\n')),
+        exampleElement('box', 24, 190, { text: '', name: 'Greeting' }, '')
       ];
       return p;
     }
@@ -169,15 +217,73 @@ export const STUDIO_EXAMPLES = [
   {
     id: 'ask-sir-waffle',
     name: 'Ask Sir Waffle',
-    says: 'A button that asks the kitchen\u2019s own model, running in this tab, and shows the answer. Change the words after Response_ to ask something else.',
+    says: 'A button that asks the kitchen\u2019s AI and shows the answer. Change the words after AskSirWaffle_ to ask something else.',
     build() {
       const p = newProject('Ask Sir Waffle');
       p.elements = [
-        exampleElement('button', 24, 24, { label: 'Ask Sir Waffle' },
-          'OnButtonClick - SirWaffle - Response_Hello! How are you? - Model: Current\nDisplayResult - Answer'),
-        exampleElement('box', 24, 94, { text: '' }, 'NameElementAs Answer'),
-        exampleElement('note', 24, 210, {
-          text: 'The answer is written by a model running in this browser tab. Nothing is uploaded, and there is no way to point this at an API key.'
+        exampleElement('text-input', 24, 24, { label: 'Your question', placeholder: 'Ask anything', name: 'Question' },
+          [
+            'DefineVariable-Question',
+            'OnUserInput',
+            'SaveInputAs_Question'
+          ].join('\n')),
+        exampleElement('button', 24, 108, { label: 'Ask Sir Waffle' },
+          [
+            '// CurrentModel means whichever model is selected in Settings right now,',
+            '// so this utility follows a key you save later without being edited.',
+            'DefineVariable-Model-CurrentModel',
+            'OnButtonClick',
+            // Guarded, because an example that errors on the first press looks broken
+            // even when it is working exactly as written. A text box starts empty.
+            'If Question.IsEmpty',
+            'Display_String.Type a question in the box first.',
+            'Otherwise',
+            'AskSirWaffle_Var.Question',
+            'SaveOutputAs_Answer',
+            'DisplayInElement_Answer - Var.Answer'
+          ].join('\n')),
+        exampleElement('box', 24, 190, { text: '', name: 'Answer' }, ''),
+        exampleElement('note', 24, 306, {
+          text: 'The answer comes from whichever model Settings has selected: one running in this browser tab, or a key of your own if you saved one. The studio says which while it answers.'
+        }, '')
+      ];
+      return p;
+    }
+  },
+  {
+    id: 'quiz-and-flags',
+    name: 'Quiz With Flags',
+    says: 'The one that shows what makes this language different: every element runs at once, and they coordinate with flags rather than by waiting for each other.',
+    build() {
+      const p = newProject('Quiz With Flags');
+      p.elements = [
+        exampleElement('button', 24, 24, { label: 'Ask the quiz' },
+          [
+            'OnButtonClick',
+            'Quiz_String.What Is The Capital Of France?',
+            'IsQuiz_1',
+            'IsCorrect_0',
+            // Quiz_ puts the question on the element; this is the line that asks it.
+            'AskUserForInput',
+            'SaveInputAs_Guess',
+            'If Guess.NotCaseSensitive = String.Paris',
+            'IsCorrect_1',
+            'ChangeElementColor - Green',
+            'Display_String.Correct!',
+            'Otherwise',
+            'ChangeElementColor - Red',
+            'DisplayInElement_Verdict - String.It is Paris.'
+          ].join('\n')),
+        // This element is not waiting for the button. It is running the whole time,
+        // parked on a flag, which is the only coordination the language offers and the
+        // reason the flag exists.
+        exampleElement('box', 24, 108, { text: 'Waiting for the quiz\u2026', name: 'Verdict' },
+          [
+            'WaitUntil - IsCorrect = 1',
+            'Display_String.The quiz is finished.'
+          ].join('\n')),
+        exampleElement('note', 24, 224, {
+          text: 'Both scripts run at the same time. The box below is parked on IsCorrect until the button sets it, and nothing else in the utility stops while it waits.'
         }, '')
       ];
       return p;
@@ -247,15 +353,51 @@ export function parseProject(text) {
   return { ok: true, project, dropped };
 }
 
-/** The element's name, from the `NameElementAs` line in its script — the only place a name lives. */
-export function nameInScript(script) {
-  const { lines } = parseWaffleScript(script || '', AI_PARSE);
-  for (const line of lines) {
-    for (const a of walkActions(line)) if (a.op === 'NameElementAs') return a.name;
-  }
-  return null;
+/**
+ * What a script calls this element.
+ *
+ * A name used to be a line in the script — `NameElementAs ResultBox` — which meant the
+ * name of a thing was stored inside the thing it named, and an element whose script
+ * failed to parse had no name at all. It is a property now: the builder's own rename if
+ * they gave one, and otherwise the type's name, which is what the language's examples
+ * are written against (`Element: Button`, `DisplayInElement_Box`).
+ *
+ * This is the same expression the preview hands the runtime, deliberately: a name the
+ * panel shows and a name a script can address have to be one name, and two places
+ * computing it would eventually disagree.
+ */
+export function nameOfElement(el) {
+  if (!el) return null;
+  const spec = elementType(el.type);
+  return (el.props && el.props.name) || (spec && spec.name) || el.type || null;
 }
-const walkActions = line => [line, ...(line.attached || [])].flatMap(l => l.actions || []);
+
+/**
+ * What the interpreter is handed, from a project.
+ *
+ * One function, exported, because two callers need exactly the same list and a
+ * difference between them is the kind of bug that shows up only in one of them: the
+ * preview, and the tests that prove the examples run. A test that built this list
+ * itself would keep passing after the studio stopped passing `name`, and every script
+ * that addressed an element by name would quietly stop resolving.
+ *
+ * `value` is what the element is showing before anybody touches it, so a script that
+ * reads an input reads the input rather than a name nothing saved. `name` is what a
+ * script calls it — the builder's own rename if there is one, otherwise the type's
+ * name, which is what `Element: Button` and `DisplayInElement_Box` are written against.
+ */
+export function runtimeElements(project) {
+  return (project.elements || [])
+    .filter(e => !elementType(e.type).absentInPreview)
+    .map(e => ({
+      id: e.id,
+      type: e.type,
+      props: e.props,
+      script: e.script,
+      value: elementStartValue(e),
+      name: nameOfElement(e)
+    }));
+}
 
 /** Every element in a project whose script does not parse, with the reasons. */
 export function projectScriptProblems(project) {
@@ -272,26 +414,12 @@ const safeStorage = () => {
   try { return typeof localStorage !== 'undefined' && localStorage ? localStorage : null; } catch { return null; }
 };
 
-/** One line per keyword, written here because the engine has no prose in it to show. */
-const WORD_NOTES = {
-  OnButtonClick: 'Runs the rest of the line when this element is pressed.',
-  OnUserInput: 'Runs the rest of the line when somebody changes what is in this element.',
-  DisplayText: 'Shows the words after it on this element.',
-  AskUserForInput: 'Asks for something and waits for the answer.',
-  SaveInputAs: 'Saves the answer under a name.',
-  SaveAs: 'Saves what is in this element under a name.',
-  NameElementAs: 'Gives this element a name another element can address.',
-  DoFunction: 'Works on the named values before it, with the function after it.',
-  SaveFunctionAs: 'Saves a result under a name.',
-  DisplayResult: 'Shows the last result on a named element. Alone on its line.',
-  DisplayInput: 'Shows what was last typed. Alone on its line.',
-  'Function.Recieve': 'Waits for a named value and shows it here when it arrives.',
-  If: 'Runs the rest of the line only if the condition before the next dash holds.',
-  SirWaffle: 'Asks Sir Waffle the question after it. The answer appears on this element.',
-  'Response_': 'The question itself: everything after the underscore, spaces and punctuation included.',
-  'Model:': 'Which model answers. Leave it out and the one Settings has chosen answers.',
-  'Model: Current': 'Whichever model the kitchen is using now — decided when the button is pressed, not when the utility was built.'
-};
+/* The prose for every word lives in `WFS_STATEMENTS`, in the language's own file.
+ *
+ * It used to be a table here, which meant the list of words the editor offered and the
+ * list the parser accepted were two lists in two files that had to be kept in step by
+ * hand. One table in the language, drawn by the studio, cannot drift from itself.
+ */
 
 /**
  * Which models a `Model:` part may name.
@@ -524,8 +652,11 @@ export function mountUtilityStudio(id, root, deps = {}) {
       fire: trigger => {
         if (!live) return;
         Promise.resolve()
-          .then(() => live.fire(el.id, trigger))
-          .then(afterRun)
+          // Checked again inside the microtask: leaving preview nulls `live`, and a
+          // click that lands on the way out would otherwise call into a runtime that
+          // has already been stopped.
+          .then(() => { if (live) live.fire(el.id, trigger); })
+          .then(() => { if (live) afterRun(); })
           .catch(err => say(`Running · ${err && err.message || err}`));
       }
     };
@@ -576,7 +707,7 @@ export function mountUtilityStudio(id, root, deps = {}) {
       `${project.elements.length} element${project.elements.length === 1 ? '' : 's'}`,
       spec ? `selected: ${spec.name}` : 'nothing selected'
     ];
-    if (!project.elements.length) bits.push('nothing on the canvas yet — Project has three examples that work');
+    if (!project.elements.length) bits.push(`nothing on the canvas yet — Project has ${exampleCount()} examples that work`);
     if (problems.length) bits.push(`${problems.length} script${problems.length === 1 ? '' : 's'} with errors`);
     if (live) bits.push(`${live.errors.length} runtime message${live.errors.length === 1 ? '' : 's'}`);
     if (extra) bits.push(extra);
@@ -691,16 +822,24 @@ export function mountUtilityStudio(id, root, deps = {}) {
    * the thread the interpreter is running on, and in a preview inside a page it looks like
    * the browser talking rather than the utility you built.
    */
-  function askUser(elementId) {
+  function askUser(elementId, quiz = null) {
     return new Promise(resolve => {
       const el = project.elements.find(e => e.id === elementId);
       const spec = el ? elementType(el.type) : null;
-      const field = gEl('input', { type: 'text', class: 'us-prompt-field', 'aria-label': 'Your answer' });
+      const field = gEl('input', { type: 'text', class: 'us-prompt-field', 'aria-label': quiz ? 'Your answer' : 'Your answer' });
       const shade = gEl('div', { class: 'us-prompt-shade' });
       const done = value => { shade.remove(); resolve(value); };
+      // A Quiz_ line carries its own question, and the question is what the visitor is
+      // being asked — so it becomes the heading. AskUserForInput has no question in it,
+      // and gets the generic one, with the element's name so it is clear which of them
+      // stopped the utility to ask.
+      const heading = quiz ? String(quiz) : 'Your utility is asking';
+      const whence = quiz
+        ? `${spec ? spec.name : 'An element'} ran Quiz_.`
+        : `${spec ? spec.name : 'An element'} ran AskUserForInput.`;
       const card = gEl('div', { class: 'us-prompt game-panel', role: 'dialog', 'aria-label': 'The utility is asking for something' },
-        gEl('h3', {}, 'Your utility is asking'),
-        gEl('p', { class: 'us-fine' }, `${spec ? spec.name : 'An element'} ran AskUserForInput.`),
+        gEl('h3', {}, heading),
+        gEl('p', { class: 'us-fine' }, whence),
         field,
         gEl('div', { class: 'us-row' },
           gameBtn('Answer', 'primary', () => done(field.value)),
@@ -716,10 +855,42 @@ export function mountUtilityStudio(id, root, deps = {}) {
   }
 
   /**
+   * Paint an element, or the Stage, the colour a script asked for.
+   *
+   * The language names a colour in words — `ChangeElementColor - Green` — and this is
+   * where the word becomes paint, so the vocabulary stays in `waffle-script.js` and the
+   * styling stays here. A null element id is the Stage: the background is an element of
+   * the utility too, and clicking it is how a builder selects it.
+   *
+   * The colour is set on the element's own face rather than on the wrapper, because the
+   * wrapper carries the selection outline and the drag handles, and painting over those
+   * would hide which element is selected.
+   */
+  function paintColor(elementId, color) {
+    const paint = String(color || '').trim();
+    if (!paint) return;
+    if (!elementId) {
+      // The Stage's colour is the project's background colour, not a style poked at the
+      // canvas: writing it there means it saves with the utility, loads back, and shows
+      // in the Background panel as the colour it now is, instead of a paint that the
+      // panel still believes is something else.
+      project.background.colour = paint;
+      paintBackground();
+      return;
+    }
+    const node = nodes.get(elementId);
+    if (!node) return;
+    const inner = node.firstElementChild || node.children[0];
+    if (inner) inner.style.background = paint;
+    else node.style.background = paint;
+  }
+
+  /**
    * Put a value on an element's own face.
    *
-   * One function because three things need it — `DisplayResult`, a `Function.Recieve`
-   * that has been waiting, and an answer arriving token by token — and an element that
+   * One function because three things need it — a `Display` of a computed value, an
+   * `DisplayInElement_` aimed here from another element, and an answer arriving token
+   * by token — and an element that
    * showed a streamed answer differently from a computed one would be two behaviours
    * where one is enough. An element with no `show` of its own is left alone rather than
    * having text forced into it.
@@ -744,11 +915,13 @@ export function mountUtilityStudio(id, root, deps = {}) {
     cancelAi();
     aiAbort = new AbortController();
     live = createWaffleRuntime({
-      askUser: ({ elementId }) => askUser(elementId),
-      // Sir Waffle, when a script asks. The studio supplies the kitchen's own local
-      // runtime and nothing else: there is no key to hand over and no endpoint to
-      // point at, which is the whole of the reason this is a parameter rather than
-      // something the language reaches out and does itself.
+      askUser: ({ elementId, quiz }) => askUser(elementId, quiz),
+      // Sir Waffle, when a script asks. The studio supplies the kitchen's own bridge
+      // and decides nothing itself: which model answers is resolved in that bridge, at
+      // the moment of the ask, so `DefineVariable-Model-CurrentModel` follows whatever
+      // is selected in Settings — a device model, or a key the builder saved. It is a
+      // parameter rather than something the language reaches out and does because the
+      // language has no business knowing where an answer comes from.
       askSirWaffle: opts => askAi({ ...opts, signal: aiAbort ? aiAbort.signal : null }),
       // The runtime parses each script again when it loads it, and it has to be told
       // the same list the editor was: a model name that was legal on the way in cannot
@@ -765,15 +938,17 @@ export function mountUtilityStudio(id, root, deps = {}) {
         }
         if (detail) sayStatus(`Sir Waffle · ${detail}`);
       },
-      onDisplay: displayOn
+      onDisplay: displayOn,
+      // ChangeElementColor. The language names a colour and the studio paints it, so
+      // the words a script uses stay out of CSS and the palette stays in one place.
+      onColor: (elementId, color) => paintColor(elementId, color),
+      // Every time the run moves, including when a body parked on a prompt or a flag
+      // resumes. A click returns long before a question is answered, so without this
+      // the Running panel would report the state the utility was in when the click
+      // happened and never catch up with the one it is in now.
+      onChange: afterRun
     });
-    await live.load({
-      elements: project.elements
-        .filter(e => !elementType(e.type).absentInPreview)
-        // `value` is what the element is showing before anybody touches it, so a
-        // script that reads an input reads the input rather than a name nothing saved.
-        .map(e => ({ id: e.id, type: e.type, props: e.props, script: e.script, value: elementStartValue(e) }))
-    });
+    await live.load({ elements: runtimeElements(project) });
     afterRun();
   }
 
@@ -953,40 +1128,66 @@ export function mountUtilityStudio(id, root, deps = {}) {
     ));
   }
 
+  /**
+   * The Words panel: every word the language has, with what it does.
+   *
+   * Read out of `WFS_STATEMENTS` in the language's own file rather than listed here.
+   * That is the whole reason the table lives over there — a panel that lists the words
+   * and a parser that accepts them are two opinions about the language, and the second
+   * one is the one that decides whether a utility runs. One table, drawn twice, cannot
+   * disagree with itself.
+   */
   function drawWordsPanel() {
     const kids = [gEl('h3', { class: 'us-panel-h' }, 'Words'),
-      gEl('p', { class: 'us-fine' }, 'Every word the language has, read out of the engine rather than listed here, so this cannot go stale. A line is one instruction, its parts joined by " - ". Click a word while the script editor is open and it goes in at the cursor.')];
+      gEl('p', { class: 'us-fine' }, 'Every word the language has, read out of the engine rather than listed here, so this cannot go stale. One line is one act, and a line under a trigger belongs to that trigger.')];
 
-    kids.push(gEl('h4', { class: 'us-group-h' }, `Triggers · ${WFS_TRIGGERS.length}`));
-    for (const t of WFS_TRIGGERS) kids.push(wordRow(t, WORD_NOTES[t] || ''));
+    kids.push(gEl('h4', { class: 'us-group-h' }, `Triggers \u00b7 ${WFS_TRIGGERS.length}`));
+    kids.push(gEl('p', { class: 'us-fine' }, 'A trigger is a line on its own. The lines indented under it run when the element fires it, one at a time, top to bottom.'));
+    for (const t of WFS_TRIGGERS) kids.push(wordRow(t, TRIGGER_NOTES[t] || ''));
 
-    kids.push(gEl('h4', { class: 'us-group-h' }, 'Actions'));
-    for (const a of ['DisplayText', 'AskUserForInput', 'SaveInputAs', 'SaveAs', 'NameElementAs', 'DoFunction', 'SaveFunctionAs', 'DisplayResult', 'DisplayInput', 'Function.Recieve', 'If']) {
-      kids.push(wordRow(a, WORD_NOTES[a] || ''));
-    }
+    kids.push(gEl('h4', { class: 'us-group-h' }, `Statements \u00b7 ${WFS_STATEMENTS.length}`));
+    for (const st of WFS_STATEMENTS) kids.push(wordRow(st.word, st.note));
 
-    kids.push(gEl('h4', { class: 'us-group-h' }, `Predicates · ${WFS_PREDICATES.length}`));
-    kids.push(gEl('p', { class: 'us-fine' }, 'A condition is a name with one of these glued to the end of it, and it goes after If.'));
-    for (const p of WFS_PREDICATES) kids.push(wordRow(p, { HasCharacters: 'True when the name holds something with characters in it.', IsEmpty: 'True when the name holds nothing, or was never saved.', IsNumber: 'True when what the name holds can be read as a number.' }[p]));
+    kids.push(gEl('h4', { class: 'us-group-h' }, `Predicates \u00b7 ${WFS_PREDICATES.length}`));
+    kids.push(gEl('p', { class: 'us-fine' }, 'Glued to the end of a name, with a dot or without: If Input.HasCharacters and If Input1HasCharacters ask the same question.'));
+    for (const pr of WFS_PREDICATES) kids.push(wordRow(pr, PREDICATE_NOTES[pr] || ''));
 
-    kids.push(gEl('h4', { class: 'us-group-h' }, `Functions · ${Object.keys(WFS_FUNCTIONS).length}`));
-    kids.push(gEl('p', { class: 'us-fine' }, 'Generic, and namespaced. The operands go before it as names joined with "_", and it has no idea which element they came from.'));
+    kids.push(gEl('h4', { class: 'us-group-h' }, `Functions \u00b7 ${Object.keys(WFS_FUNCTIONS).length}`));
+    kids.push(gEl('p', { class: 'us-fine' }, 'A function takes what it works on in brackets and gives one answer, which SaveOutputAs_ keeps. Function.Add(Var.Num1, Var.Num2) adds two variables; Function.Concat(String.Hello , Var.Who) joins a piece of text to one.'));
     for (const f of Object.keys(WFS_FUNCTIONS)) kids.push(wordRow(`Function.${f}`, FUNCTION_NOTES[f] || ''));
+
+    kids.push(gEl('h4', { class: 'us-group-h' }, `Colours \u00b7 ${Object.keys(WFS_COLORS).length}`));
+    kids.push(gEl('p', { class: 'us-fine' }, 'ChangeElementColor - Green paints this element. ChangeStageColor - Green paints the background, which is the Stage.'));
+    for (const c of Object.keys(WFS_COLORS)) kids.push(wordRow(c[0].toUpperCase() + c.slice(1), `What ChangeElementColor - ${c[0].toUpperCase() + c.slice(1)} paints.`));
 
     // The model list is read out of the kitchen's own table, so this panel cannot
     // claim a model that no longer exists or miss one that was added this morning.
     kids.push(gEl('h4', { class: 'us-group-h' }, 'Asking Sir Waffle'));
-    kids.push(gEl('p', { class: 'us-fine' }, 'A question, answered on this device by the model runtime the kitchen already has. The answer shows on the element that asked, and is also the last result, so a DisplayResult on the next line can send it somewhere else.'));
-    for (const w of ['SirWaffle', 'Response_', 'Model:', 'Model: Current']) kids.push(wordRow(w, WORD_NOTES[w] || ''));
-    kids.push(gEl('p', { class: 'us-fine' }, `One line looks like: OnButtonClick - SirWaffle - Response_What should I call this? - Model: Current`));
-    kids.push(gEl('p', { class: 'us-fine' }, `The ${AI_MODELS.length} models it can be named, which is the kitchen's list and not one written down here: ${AI_MODELS.map(m => m.label).join(', ')}.`));
-    kids.push(gEl('p', { class: 'us-fine' }, 'There is no spelling of this that reaches an API key or a server of your own. A project is a file people share, and a shared file that could spend the opener\u2019s credit would be doing it where they could not see.'));
+    kids.push(gEl('p', { class: 'us-fine' }, 'AskSirWaffle_ puts a question to the kitchen\u2019s AI and stops this element until the answer arrives \u2014 and only this element, so the rest of the utility carries on while it waits. SaveOutputAs_ then keeps the answer.'));
+    kids.push(wordRow('DefineVariable-Model-CurrentModel', 'Which model answers: whichever one is selected in Settings at the moment of the ask. Decided when the button is pressed, not when the utility was built, so a utility follows a key you save later without being edited.'));
+    kids.push(wordRow('AskSirWaffle_Var.Question', 'Asks whatever is in Question. Write AskSirWaffle_String.What is this for? to ask words that are in the script itself.'));
+    kids.push(gEl('p', { class: 'us-fine' }, `It can also be told a model by name, and the ${AI_MODELS.length} it may be given are the kitchen\u2019s own list rather than one written down here: ${AI_MODELS.map(m => m.label).join(', ')}.`));
+    kids.push(gEl('p', { class: 'us-fine' }, 'With no key saved, the answer comes from a model running in this browser tab and nothing leaves the device. With one selected in Settings, the answer comes from that provider instead, and the studio says which while it answers. A model named by hand in a script is always a local one, so a shared utility cannot quietly spend somebody\u2019s key on a model they did not choose.'));
 
-    kids.push(gEl('h4', { class: 'us-group-h' }, 'Two rules that are not words'));
-    kids.push(gEl('p', { class: 'us-fine' }, 'Displaying a variable, and displaying a result on another element, each need a line to themselves. A line that both computes and displays does not read in any order.'));
-    kids.push(gEl('p', { class: 'us-fine' }, 'A line with no trigger of its own belongs to the triggered line above it. That is how a guarded line stays part of one handler.'));
+    kids.push(gEl('h4', { class: 'us-group-h' }, 'The rule that explains the rest'));
+    kids.push(gEl('p', { class: 'us-fine' }, 'One line at a time per element, but all elements at once. Nothing waits for anything else implicitly, so elements coordinate with flags: one writes IsCorrect_1 and another sits in WaitUntil - IsCorrect = 1 until it does.'));
+    kids.push(gEl('p', { class: 'us-fine' }, 'Displaying has to be alone on its line. Saving and showing are two acts, and a line that does both is refused rather than half-run.'));
+    kids.push(gEl('p', { class: 'us-fine' }, `The Stage is the background, and you reach it by clicking it. SaveTo_ writes a global any element can read; SaveAs_ writes one only this element can see, and FetchAllVariables lets this element see what the others saved.`));
     sidePanel.replaceChildren(gEl('div', { class: 'us-panel-scroll' }, ...kids));
   }
+
+  const TRIGGER_NOTES = {
+    OnButtonClick: 'Runs the lines under it when this element is pressed. Each press runs them again.',
+    OnUserInput: 'Runs the lines under it when somebody changes what is in this element.'
+  };
+
+  const PREDICATE_NOTES = {
+    HasCharacters: 'True when the name holds something with characters in it.',
+    IsEmpty: 'True when it holds nothing, or only spaces.',
+    IsNumber: 'True when what it holds could be a number.',
+    IsInteger: 'True when it holds a whole number.',
+    NotInteger: 'True when it does not hold a whole number \u2014 including when it holds nothing, which is the usual way to catch an empty box.'
+  };
 
   const FUNCTION_NOTES = {
     Add: 'Adds numbers. Refuses words rather than returning NaN.',
@@ -995,7 +1196,7 @@ export function mountUtilityStudio(id, root, deps = {}) {
     Divide: 'Divides, and refuses to divide by zero.',
     Min: 'The smallest of them.',
     Max: 'The largest of them.',
-    Concat: 'Joins them end to end as text, however many there are.',
+    Concat: 'Joins them end to end as text, however many there are. A piece of text with a comma in it has to arrive as a variable, because a comma is what separates arguments.',
     Upper: 'IN CAPITALS.',
     Lower: 'in lower case.',
     Length: 'How many characters are in it.'
@@ -1009,7 +1210,7 @@ export function mountUtilityStudio(id, root, deps = {}) {
   }
 
   /**
-   * Put one of the three examples on the canvas.
+   * Put one of the examples on the canvas.
    *
    * Built rather than stored: an example is a function that returns a project, so it
    * cannot be edited by the person who opened it and then silently changed for the next
@@ -1027,7 +1228,10 @@ export function mountUtilityStudio(id, root, deps = {}) {
   function drawProjectPanel() {
     const nameField = gEl('input', { type: 'text', class: 'us-field', value: project.name, 'aria-label': 'What this utility is called' });
     const problems = projectScriptProblems(project);
-    const openPill = gameFilePill('Open a project', '.json,application/json', false, files => {
+    // .bsu first, because that is what the studio writes; .json still opens, because a
+    // project exported before the extension existed is still a project and refusing it
+    // would be refusing somebody's work over a filename.
+    const openPill = gameFilePill('Open a project', `${PROJECT_EXT},.json,application/json`, false, files => {
       const file = files && files[0];
       if (!file || !file.text) return say('That file could not be read.');
       file.text().then(textContent => {
@@ -1051,13 +1255,13 @@ export function mountUtilityStudio(id, root, deps = {}) {
         gameBtn('Save in this browser', 'primary', () => say(save(false) ? 'Saved in this browser. It is not anywhere else.' : 'This browser will not store it.'))
       ),
       gEl('h4', { class: 'us-group-h' }, `Start from one of these \u00b7 ${STUDIO_EXAMPLES.length}`),
-      gEl('p', { class: 'us-fine' }, 'Three utilities that work. Opening one replaces what is on the canvas, and every script in it is written in the language you would be writing yourself.'),
+      gEl('p', { class: 'us-fine' }, 'Utilities that work, rather than pictures of utilities. Opening one replaces what is on the canvas, and every script in it is written in the language you would be writing yourself.'),
       ...STUDIO_EXAMPLES.map(ex => gEl('div', { class: 'us-example' },
         gameBtn(ex.name, '', () => openExample(ex)),
         gEl('p', { class: 'us-fine' }, ex.says)
       )),
       gEl('h4', { class: 'us-group-h' }, 'Move it somewhere'),
-      gEl('p', { class: 'us-fine' }, 'A project is one JSON file. Exporting writes it to your downloads; opening one replaces what is on the canvas.'),
+      gEl('p', { class: 'us-fine' }, `A utility is one ${PROJECT_EXT} file. Exporting writes it to your downloads; opening one replaces what is on the canvas.`),
       gEl('div', { class: 'us-row' },
         gameBtn(`Export ${PROJECT_EXT}`, '', () => {
           // Taking the name from the field is the point of the field, and storing it
@@ -1099,14 +1303,14 @@ export function mountUtilityStudio(id, root, deps = {}) {
     if (!el) return drawNoSelection('WaffleScript', 'Click an element on the canvas to write what it does.');
     const spec = elementType(el.type);
     const parsed = parseWaffleScript(el.script || '', AI_PARSE);
-    const name = nameInScript(el.script || '');
+    const name = nameOfElement(el);
 
     const area = gEl('textarea', {
       class: 'us-script', rows: 10, spellcheck: 'false',
       'aria-label': `WaffleScript for this ${spec.name}`,
       placeholder: spec.triggers.length
-        ? `One instruction per line, parts joined by " - ". This ${spec.name} can start a line with ${spec.triggers.join(' or ')}.`
-        : 'One instruction per line. This element has no trigger of its own, so a line here runs when the utility starts.'
+        ? `One act per line. Write ${spec.triggers[0]} on its own line, then the lines that run when it fires, one underneath the other.`
+        : 'One act per line. This element has no trigger of its own, so a line here runs when the utility starts.'
     });
     area.value = String(el.script || '');
     const errors = gEl('div', { class: 'us-errors', role: 'status' });
@@ -1126,12 +1330,18 @@ export function mountUtilityStudio(id, root, deps = {}) {
     // warning shorter is to store it as it is written.
     area.addEventListener('input', () => { el.script = area.value; paintErrors(); save(); sayStatus(); });
 
-    /** Puts a word in at the cursor, which is what makes the Words list usable. */
+    /**
+     * Puts a word in at the cursor, which is what makes the Words list usable.
+     *
+     * On a new line, because a line is one act: dropping a word into the middle of
+     * another one would produce a line the parser refuses, and a tray that mostly
+     * produces refusals is a tray nobody uses twice.
+     */
     const insert = word => {
       const at = typeof area.selectionStart === 'number' ? area.selectionStart : area.value.length;
       const before = area.value.slice(0, at);
-      const needsSpace = before.length > 0 && !/(\s|-)$/.test(before);
-      area.value = before + (needsSpace ? ' - ' : '') + word + area.value.slice(at);
+      const needsBreak = before.length > 0 && !/\n$/.test(before);
+      area.value = before + (needsBreak ? '\n' : '') + word + area.value.slice(at);
       el.script = area.value;
       paintErrors(); save();
       area.focus && area.focus();
@@ -1149,20 +1359,51 @@ export function mountUtilityStudio(id, root, deps = {}) {
     // Only the triggers this element can actually fire. A White Box has none, and a
     // chip is a button: offering one that says "none" would be offering something to
     // press that inserts the word "none" into the script.
-    if (spec.triggers.length) offer('Starts a line', spec.triggers);
+    if (spec.triggers.length) offer('Starts a line', spec.triggers.filter(t => WFS_TRIGGERS.includes(t)));
     else words.append(gEl('p', { class: 'us-fine' }, 'Nothing starts a line here. This element has no trigger of its own, so a line in its script runs when the utility starts and other elements can display onto it.'));
-    offer('Does', ['DisplayText', 'AskUserForInput', 'SaveInputAs', 'SaveAs', 'NameElementAs', 'DisplayInput', 'DisplayResult', 'DoFunction', 'SaveFunctionAs', 'Function.Recieve', 'DisplayResultOf']);
+    // The tray is the language's own statement list rather than a list written down
+    // here, minus the triggers already offered above and minus the entries that explain
+    // a shape rather than being something to type verbatim.
+    offer('Does', WFS_STATEMENTS
+      .map(st => st.word)
+      .filter(w => !WFS_TRIGGERS.includes(w) && !/^Var\.|^DefineVariable-Model-/.test(w)));
+    offer('Names and calls', ['DefineVariable-Input', 'Var.Input', 'SaveTo_Result', 'SaveAs_Result', 'FetchAllVariables']);
+    offer('Shows', ['Display_Hello', 'DisplayInput', `DisplayInElement_${spec.name} - Var.Result`]);
     offer('Works on', Object.keys(WFS_FUNCTIONS).map(f => `Function.${f}`));
     offer('Asks whether', ['If', ...WFS_PREDICATES]);
+    offer('Waits and asks', ['If Input.HasCharacters', 'Otherwise', 'When IsQuiz = 1', 'WaitUntil - IsCorrect = 1', 'While IsQuiz = 0 - Pass', 'AskUserForInput', 'Quiz_String.What is this?']);
+    offer('Flags and colour', ['IsQuiz_1', 'IsCorrect_0', 'ChangeElementColor - Green', 'ChangeStageColor - Butter']);
 
     paintErrors();
     sidePanel.replaceChildren(gEl('div', { class: 'us-panel-scroll' },
       gEl('h3', { class: 'us-panel-h' }, `WaffleScript · ${spec.name}`),
       gEl('p', { class: 'us-fine' }, spec.hint),
-      gEl('p', { class: 'us-fine' }, name
-        ? `Named in its script as "${name}", so another element can address it by that name.`
-        : 'Not named yet. NameElementAs gives it a name another element can address — usually the first line of an element something else displays onto.'),
+      gEl('p', { class: 'us-fine' }, `A script addresses this element as "${name || 'nothing'}". Rename it in the Element panel and every script that points at it points at the new name.`),
       area, errors,
+      gEl('h4', { class: 'us-group-h' }, `Move this script \u00b7 ${SCRIPT_EXT}`),
+      gEl('p', { class: 'us-fine' }, `One element\u2019s WaffleScript on its own, as a ${SCRIPT_EXT} file \u2014 which is what to send somebody when the question is how a thing was written rather than a request for the whole utility. The whole utility is a ${PROJECT_EXT}.`),
+      gEl('div', { class: 'us-row' },
+        gameBtn(`Export ${SCRIPT_EXT}`, '', () => {
+          const slug = String((el.props && el.props.name) || nameOfElement(el) || 'script')
+            .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'script';
+          triggerFileDownload(String(el.script || ''), `${slug}${SCRIPT_EXT}`, 'text/plain;charset=utf-8');
+          say(`Wrote ${slug}${SCRIPT_EXT} to your downloads.`);
+        }),
+        // The old name still opens, because a script somebody saved before it was
+        // called .wfs is still a script, and the contents decide what a file is.
+        gameFilePill(`Open a ${SCRIPT_EXT}`, `${SCRIPT_EXT},.txt,text/plain`, false, files => {
+          const file = files && files[0];
+          if (!file || !file.text) return say('That file could not be read.');
+          file.text().then(text => {
+            el.script = String(text || '');
+            save(); drawPanel();
+            const p = parseWaffleScript(el.script, AI_PARSE);
+            say(p.errors.length
+              ? `Loaded, with ${p.errors.length} line${p.errors.length === 1 ? '' : 's'} that do not parse \u2014 the first is on line ${p.errors[0].line}.`
+              : 'Loaded, and it parses.');
+          }).catch(() => say('That file could not be read.'));
+        }).el
+      ),
       gEl('h4', { class: 'us-group-h' }, 'Words for this element'),
       words,
       gEl('p', { class: 'us-fine' }, `Lines that parse: ${parsed.lines.length}. Displays have to be alone on their line.`)
@@ -1217,6 +1458,23 @@ export function mountUtilityStudio(id, root, deps = {}) {
       return gameField(p.label, input);
     });
 
+    // What a script calls this element. A property rather than a line in the script,
+    // so the name survives a script that does not parse and is the same name the
+    // preview hands the runtime.
+    const nameField = gEl('input', {
+      type: 'text', class: 'us-field', value: String((el.props && el.props.name) || ''),
+      placeholder: nameOfElement(el) || '', 'aria-label': 'What a script calls this element'
+    });
+    nameField.addEventListener('change', () => {
+      const want = nameField.value.trim();
+      if (want) el.props.name = want;
+      else delete el.props.name;
+      save(); redrawCanvas(); drawPanel();
+      say(want
+        ? `A script now addresses this as "${want}". Scripts that used the old name need changing \u2014 a rename does not rewrite them.`
+        : `Back to its type\u2019s name, "${nameOfElement(el) || el.type}".`);
+    });
+
     const posFields = ['x', 'y', 'w', 'h'].map(k => {
       const input = gEl('input', { type: 'text', class: 'us-field us-field-small', value: String(el[k]), 'aria-label': k, inputmode: 'numeric' });
       input.addEventListener('change', () => { el[k] = Number(input.value) || 0; save(); redrawCanvas(); });
@@ -1226,6 +1484,9 @@ export function mountUtilityStudio(id, root, deps = {}) {
     sidePanel.replaceChildren(gEl('div', { class: 'us-panel-scroll' },
       gEl('h3', { class: 'us-panel-h' }, `${spec.glyph} ${spec.name}`),
       gEl('p', { class: 'us-fine' }, spec.hint),
+      // Above the element's own properties, because this is the name a script uses and
+      // the properties are only what this element looks like.
+      gameField('Called in scripts', nameField),
       ...fields,
       gEl('h4', { class: 'us-group-h' }, 'Where it is'),
       gEl('div', { class: 'us-pos-row' }, ...posFields),
@@ -1234,9 +1495,9 @@ export function mountUtilityStudio(id, root, deps = {}) {
         ? `It can start a line with ${spec.triggers.join(' or ')}.`
         : 'It has no trigger of its own. A line in its script runs when the utility starts, and other elements can display onto it.'),
       gEl('p', { class: 'us-fine' }, canDisplay(el.type)
-        ? 'Something can be displayed onto it, so NameElementAs is worth giving it.'
+        ? 'Something can be displayed onto it, so a name another script can aim at is worth giving it.'
         : 'Nothing can be displayed onto it — it is a line or a picture, not a place a value goes.'),
-      gEl('p', { class: 'us-fine' }, `Named in its script as ${nameInScript(el.script) ? `"${nameInScript(el.script)}"` : 'nothing yet'}.`),
+      gEl('p', { class: 'us-fine' }, `A script calls this "${nameOfElement(el) || el.type}", which is its type’s name unless a name of its own was set above.`),
       gEl('h4', { class: 'us-group-h' }, 'Order'),
       gEl('div', { class: 'us-row' },
         gameBtn('Bring forward', '', () => { el.z = Math.max(...project.elements.map(x => x.z)) + 1; save(); redrawCanvas(); drawPanel(); }),
@@ -1285,7 +1546,7 @@ export function mountUtilityStudio(id, root, deps = {}) {
     // empty canvas has to say what is on offer — a hint pushed by `sayStatus` a moment
     // earlier is a hint this line overwrites.
     const opening = `Utility Studio, alpha. ${project.elements.length} element${project.elements.length === 1 ? '' : 's'} in "${project.name}".`;
-    say(project.elements.length ? opening : `${opening} Project has three examples that work.`);
+    say(project.elements.length ? opening : `${opening} Project has ${exampleCount()} examples that work.`);
   });
 
   return dispose;

@@ -3475,6 +3475,15 @@ html[data-kitchen-theme="sesame"] .english-device-note {
   font-family: var(--display);
   font-size: 22px;
 }
+/* The studio's button, in the two colours the window it opens already carries as
+   --cup and --trim. It sits in the nav beside What's New and Settings because that
+   is the row of things that are not utilities, and it has no door artwork anywhere:
+   the icon on it is the utility's own tile, drawn by toolPropSVG. Backup build only,
+   so the rule costs the public page one selector and nothing it can see. */
+.studio-nav-btn {
+  background: #ece0f6;
+  box-shadow: 0 5px 0 #a48bc9, 0 8px 12px rgba(79, 47, 35, 0.16);
+}
 .settings-nav-btn {
   background: var(--parchment);
   box-shadow: 0 5px 0 #c9a775, 0 8px 12px rgba(79, 47, 35, 0.16);

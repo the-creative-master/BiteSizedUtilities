@@ -118,11 +118,14 @@ test('the app sets the gate from the one build flag, before anything can log', (
 });
 
 test('every log surface is rendered only where the log is kept', () => {
-  // There are three gated blocks now, not one: the overlay a utility's corner
-  // button opens, the inline panel under the device report, and the button
-  // itself. Taking "the first gate" and asserting on it is how this test came to
-  // be wrong once already, so it collects all of them and asks which surface is
-  // in which.
+  // There are four gated blocks now, not one: the overlay a utility's corner button
+  // opens, the inline panel under the device report, and a button in each of the two
+  // windows a tool can be opened in. The fourth is 1.4's doing — the Utility Studio
+  // stopped being a utility on a shelf and became a header button with its own opener,
+  // so it draws its own window chrome instead of borrowing `openTool`'s, and chrome
+  // copied verbatim has to be gated verbatim too. Taking "the first gate" and
+  // asserting on it is how this test came to be wrong once already, so it collects all
+  // of them and asks which surface is in which.
   const marker = '${consoleLogShipped() ? `';
   const gates = [];
   for (let i = appSrc.indexOf(marker); i > -1; i = appSrc.indexOf(marker, i + 1)) {
@@ -130,7 +133,7 @@ test('every log surface is rendered only where the log is kept', () => {
     assert.ok(close > i, 'every gate closes');
     gates.push(appSrc.slice(i, close));
   }
-  assert.equal(gates.length, 3, `three gated blocks, found ${gates.length}`);
+  assert.equal(gates.length, 4, `four gated blocks, found ${gates.length}`);
 
   const overlay = gates.find(g => g.includes('id="console-log-overlay"'));
   assert.ok(overlay, 'the overlay is gated');
@@ -144,10 +147,16 @@ test('every log surface is rendered only where the log is kept', () => {
     assert.ok(inline.includes(id), `${id} is inside the inline panel's gate`);
   }
 
-  const button = gates.find(g => g.includes('data-open-console-log'));
-  assert.ok(button, 'and so is the button that opens the overlay');
-  assert.ok(button.indexOf('data-open-console-log') > -1 && !button.includes('data-fav='),
-    'the gate covers the log button and stops before the heart beside it');
+  // Two of them, one per window: a tool's, and the studio's. They are the same markup
+  // by design, so they are counted rather than told apart — a gate that stopped
+  // covering one of them is exactly the failure this test exists for, and `find` would
+  // have returned the other one and passed.
+  const buttons = gates.filter(g => g.includes('data-open-console-log'));
+  assert.equal(buttons.length, 2, 'and so is the button that opens the overlay, in both windows that have one');
+  for (const button of buttons) {
+    assert.ok(button.indexOf('data-open-console-log') > -1 && !button.includes('data-fav='),
+      'each gate covers its log button and stops before the heart beside it');
+  }
 
   // The device facts are the other half of that popup and they are not part of
   // this change: removing a log must not remove the report a visitor pastes when

@@ -1,143 +1,65 @@
 /**
- * WaffleScript — the behaviour language of Utility Studio.
+ * WaffleScript — the language a built utility is written in.
  *
- * A studio where nobody writes code still has to let somebody say what a thing does.
- * WaffleScript is that: one line per instruction, parts joined by ` - `, and every
- * word in it is a word from a table below rather than a name somebody made up in the
- * middle of a sentence.
+ * The shape of it is one idea, and everything else follows from that idea:
  *
- * The grammar, as specified:
+ *   One line at a time per Element, but ALL Elements at once.
  *
- *   OnButtonClick - DisplayText Hello
+ * A utility is a Stage (the background, which holds the globals) and some Elements
+ * on it (a Box, a Button, a Result). Each Element runs its own lines top to bottom,
+ * and every Element is running at the same time as every other one. Nothing waits
+ * for anything else implicitly. If one Element has to wait for another, it waits on
+ * a flag — which is what `IsQuiz` and `IsCorrect` are for, and why `WaitUntil` and
+ * `While ... - Pass` exist.
  *
- * A trigger, then the actions it runs. A literal argument sits after the action,
- * separated by a space or by ` - ` — both spellings are accepted, because both are
- * natural to type and neither is ambiguous.
+ * That is a concurrency claim, so the runtime is built out of generators: one per
+ * running Element body or trigger handler, stepped by a scheduler that gives each of
+ * them one line at a time. A generator that yields a wait is parked and re-asked on
+ * the next tick, so a paused Element costs nothing and blocks nobody.
  *
- *   OnButtonClick - AskUserForInput - SaveInputAs Input
- *   DisplayInput
+ * Two naming rules that trip people up, both of them deliberate:
  *
- * Ask, bind the answer to a name, then show it. Note where `DisplayInput` is: on its
- * own line. That is a rule and not a style. Displaying a *variable*, and displaying a
- * result on *another element*, can never share a line with anything else — a line that
- * both computes and displays is a line whose order of operations nobody can read.
- * `DisplayText Hello` is allowed inline because a literal is not a variable: there is
- * nothing to compute and nothing to look up.
+ *   - Defining a variable takes no prefix: `DefineVariable-Input`.
+ *   - Calling one may take `Var.`: `Var.Input`. The prefix is how you are explicit;
+ *     a bare name still resolves, because every example in the language's own
+ *     documentation writes `Function.Add(Input1, Input2)` and `WaitUntil - IsCorrect
+ *     = 1`, and a rule the documentation does not follow is a rule nobody will.
  *
- *   OnButtonClick - AskUserForInput - SaveInputAs - Input1
- *   If Input1HasCharacters - AskUserForInput - SaveInputAs - Input2
- *   If Input2HasCharacters - DoFunction - Input1_Input2 - Function.Concat - SaveFunctionAs Concat
- *   DisplayResult - ResultBox
+ * Elements are addressed by the name the builder gave them, and the Stage by
+ * clicking the background — which is why a `Stage:` block is optional in a script and
+ * always present in a program: globals can be declared from anywhere with `SaveTo_`.
  *
- * A guard opens with `If` and gates its own line. A condition is a value name with a
- * predicate glued to the end of it — `Input1HasCharacters` — because the name comes
- * first and the question about it comes second. Operands to a function are value names
- * joined with `_`. Functions live in a `Function.` namespace and are generic: `Add`
- * does not know or care which two things it is adding, which is the whole reason
- * `Input1_Input2` is spelled out rather than baked into a function called
- * `AddTwoInputs`. A function that knows its own operands cannot be pointed at
- * different ones.
- *
- *   NameElementAs ResultBox
- *   Function.Recieve - DisplayResultOf - Concat
- *
- * The other side of the same wire. An element names itself so it can be addressed, and
- * then subscribes: when a value called `Concat` arrives, show it here. Both directions
- * work — `DisplayResult - ResultBox` pushes, `Function.Recieve` pulls — and a script
- * may use either, or both, as the one above does.
- *
- * Execution is one line at a time, in order, and every element's script is live at
- * once. A bare line under a triggered or guarded line belongs to that line's handler;
- * a bare line with nothing above it runs when the studio loads, except for
- * `Function.Recieve`, which waits.
- *
- * `Function.Recieve` keeps that spelling. It is a keyword, and keywords are not
- * corrected behind somebody's back.
+ * This module is DOM-free on purpose. The parser and the scheduler are pure, so they
+ * run in node under test; `utility-studio.js` owns the DOM and hands this file
+ * callbacks for the three things only it can do — ask the visitor something, display
+ * onto an element, and ask Sir Waffle.
  */
 
-/** What can open a line. A table, so adding one is a one-line change and not a parser change. */
+/* ============================== the word lists ============================== *
+ * Exported because the studio draws its reference panel straight out of these, so
+ * the list on screen and the list the parser accepts cannot drift apart.
+ */
+
+/** What can start a handler. A line under one runs when the element fires it. */
 export const WFS_TRIGGERS = ['OnButtonClick', 'OnUserInput'];
 
 /**
- * Asking Sir Waffle.
+ * The questions an `If`, `While`, `When` or `WaitUntil` can ask.
  *
- *   OnButtonClick - SirWaffle - Response_Hello! How are you? - Model: Qwen 2.5 0.5B
- *
- * Three more keywords and one rule. `SirWaffle` is who is being asked, `Response_`
- * carries the question — everything after the underscore, spaces and punctuation
- * included, because a prompt is a sentence and not a name — and `Model:` says which
- * model answers. `Model: Current` means whichever one the kitchen's own Settings has
- * chosen, so a utility keeps working when the person using it changes models.
- *
- * There is no spelling of this that reaches an API key. The models are the ones the
- * kitchen already runs on the device it is open on, and a script that could name a
- * remote endpoint would turn somebody's saved utility into a way to spend somebody
- * else's credit without them seeing it happen. `Current` or a model from the list is
- * the whole of the choice, and the refusal is in the parser where it can say why.
+ * Written as suffixes on a name — `Input.HasCharacters` — and also accepted with no
+ * dot at all, because `Input1HasCharacters and Input2HasCharacters` reads as one
+ * phrase and splitting it on a dot nobody typed would be pedantry.
  */
-export const WFS_AI_TARGET = 'SirWaffle';
-export const WFS_AI_RESPONSE = 'Response_';
-export const WFS_AI_MODEL = 'Model:';
-export const WFS_AI_CURRENT = 'Current';
+export const WFS_PREDICATES = ['HasCharacters', 'IsEmpty', 'IsNumber', 'IsInteger', 'NotInteger'];
 
-/**
- * Which model a `Model:` part names.
- *
- * `Current` needs no list. Anything else has to be one of the models the caller
- * handed over, matched on either the label a person reads or the id the kitchen
- * stores, because both appear in the wild and refusing one of them would be a
- * spelling test rather than a check. With no list at all there is nothing to check
- * against, so the name is passed through for the runtime to resolve — a parser that
- * guessed at a list would be a second source of truth about what exists.
- */
-export function resolveAiModelSpec(spec, aiModels) {
-  const text = String(spec ?? '').trim();
-  if (!text) return null;
-  if (text.toLowerCase() === WFS_AI_CURRENT.toLowerCase()) return { kind: 'current' };
-  if (!Array.isArray(aiModels) || !aiModels.length) return { kind: 'named', spec: text };
-  const want = text.toLowerCase();
-  const hit = aiModels.find(m => String(m.label).toLowerCase() === want || String(m.id).toLowerCase() === want);
-  return hit ? { kind: 'named', id: hit.id, label: hit.label } : null;
-}
+/** The comparisons, as a person writes them. */
+export const WFS_COMPARISONS = ['=', '.NotCaseSensitive =', '.CaseSensitive ='];
 
-/**
- * What a condition can ask about a value. `HasCharacters` is the specified one.
- * `IsEmpty` and `IsNumber` are its obvious siblings and are additions, not spec:
- * they are here because a guard language with one predicate in it is not a language,
- * and they follow the shape the specified one already has.
- */
-export const WFS_PREDICATES = ['HasCharacters', 'IsEmpty', 'IsNumber'];
-
-/**
- * A value as a number, or null when it is not one.
- *
- * The empty case is spelled out because `Number('')` is 0, and quietly turning
- * "nothing was ever saved here" into a zero is the exact failure this language refuses
- * everywhere else: it produces an answer that looks computed. A text box left empty and
- * a number box never touched both hold nothing, and `Function.Add` on nothing is an
- * error naming the operand rather than a sum that happens to be short by one of them.
- */
-const asNumber = v => {
-  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-  const text = String(v ?? '').trim();
-  if (!text) return null;
-  const n = Number(text);
-  return Number.isFinite(n) ? n : null;
-};
-
-/**
- * The function library. Every one is generic: it takes the operands it is handed and
- * has no idea which element, variable or button they came from.
- *
- * `Add` and `Concat` are the specified ones. The rest follow the same shape and are
- * additions. A function that cannot do its job throws rather than returning something
- * that looks like an answer — `Add` on two words is an error, not `NaN`, because
- * `NaN` on screen reads like a result somebody computed.
- */
+/** The library behind `Function.` — arithmetic, and the four string ones. */
 export const WFS_FUNCTIONS = {
   Add: ops => {
     const nums = ops.map(asNumber);
-    if (nums.some(n => n === null)) throw new WaffleScriptError(`Function.Add needs numbers, and got ${ops.map(o => JSON.stringify(o)).join(' and ')}`);
+    if (!ops.length || nums.some(n => n === null)) throw new WaffleScriptError(`Function.Add needs numbers, and got ${ops.map(o => JSON.stringify(o)).join(' and ')}`);
     return nums.reduce((a, b) => a + b, 0);
   },
   Subtract: ops => {
@@ -147,7 +69,7 @@ export const WFS_FUNCTIONS = {
   },
   Multiply: ops => {
     const nums = ops.map(asNumber);
-    if (nums.some(n => n === null)) throw new WaffleScriptError('Function.Multiply needs numbers');
+    if (!ops.length || nums.some(n => n === null)) throw new WaffleScriptError('Function.Multiply needs numbers');
     return nums.reduce((a, b) => a * b, 1);
   },
   Divide: ops => {
@@ -164,473 +86,1041 @@ export const WFS_FUNCTIONS = {
   Length: ops => String(ops[0] ?? '').length
 };
 
+/**
+ * The statements the parser accepts, with the shape each one takes.
+ *
+ * Drawn by the studio's reference panel and read by its autocomplete, so this is the
+ * list a builder is offered and the list the parser agrees to — one table, two uses.
+ */
+export const WFS_STATEMENTS = [
+  { word: 'DefineVariable-Input', note: 'Declare a variable. No Var. here — that is for calling one.' },
+  { word: 'DefineVariable-Model-CurrentModel', note: 'Declare the model this utility asks, pointing at whichever one is selected now.' },
+  { word: 'Var.Input', note: 'Call a variable. The explicit way to say "the value in Input".' },
+  { word: 'SaveTo_Input', note: 'Write to a Stage global, so other Elements can read it.' },
+  { word: 'SaveAs_Input', note: 'Write to a variable only this Element can see.' },
+  { word: 'SaveAs_Input.Text_Hello', note: 'Save literal text. Text_ and String. both mean "this is the text, not a name". On its own line the text runs to the end of the line, so it may hold a comma; inside a function\u2019s brackets it ends at the first comma, because that is what separates arguments.' },
+  { word: 'AskUserForInput', note: 'Ask the visitor to type something. Pauses this Element only.' },
+  { word: 'SaveInputAs_Input', note: 'Save what was just typed.' },
+  { word: 'FetchAllVariables', note: 'Let this Element see what other Elements saved to the Stage.' },
+  { word: 'Display_Hello', note: 'Show text in this Element. Always on its own line.' },
+  { word: 'DisplayInput', note: 'Show what was just typed \u2014 the answer to a prompt, or whatever is in this Element now.' },
+  { word: 'DisplayInElement_Box - Input', note: 'Show a value in a different Element.' },
+  { word: 'DisplayInElement_Button - String.Correct!', note: 'Show literal text in a different Element.' },
+  { word: 'OnButtonClick', note: 'Run the lines under this when the Element is clicked.' },
+  { word: 'If Input.NotInteger', note: 'Ask a question. The next line runs when it is true.' },
+  { word: 'Otherwise', note: 'Runs when the If above it was false.' },
+  { word: 'While IsQuiz = 0 - Pass', note: 'Do nothing while this holds. How an Element waits without freezing the utility.' },
+  { word: 'When IsQuiz = 1', note: 'Run the lines under this once, when the condition becomes true.' },
+  { word: 'WaitUntil - IsCorrect = 1', note: 'Pause this Element until the condition holds.' },
+  { word: 'Function.Add(Input1, Input2)', note: 'Compute something. SaveOutputAs_ takes the result.' },
+  { word: 'SaveOutputAs_Result', note: 'Save what the Function just output.' },
+  { word: 'Quiz_String.What Is The Capital Of France?', note: 'Put a question on this Element. Asking is the next line \u2014 AskUserForInput \u2014 and the flag that says a quiz is running is the line after that.' },
+  { word: 'ChangeElementColor - Green', note: 'Change this Element\u2019s colour.' },
+  { word: 'AskSirWaffle_Var.Question', note: 'Ask the kitchen\u2019s AI. Pauses this Element; SaveOutputAs_ takes the answer.' },
+  { word: 'IsQuiz_1', note: 'Set a flag. IsQuiz_1 and IsCorrect = 1 are the same act.' }
+];
+
+/** The AI target, and the marker that says "whatever model is selected right now". */
+export const WFS_AI_TARGET = 'SirWaffle';
+export const WFS_AI_ASK = 'AskSirWaffle';
+export const WFS_AI_MODEL_VAR = 'Model';
+export const WFS_AI_CURRENT = 'CurrentModel';
+/** Kept because the studio's word list and three releases of saved prose name them. */
+export const WFS_AI_RESPONSE = 'Response_';
+export const WFS_AI_MODEL = 'Model:';
+
+/** Colours `ChangeElementColor - X` accepts, and what each one paints. */
+export const WFS_COLORS = {
+  green: '#8fc487', red: '#e78167', blue: '#8fb8e8', yellow: '#f2d98c',
+  purple: '#c3a4e0', orange: '#f0a868', pink: '#f5c7cb', white: '#fff8e8',
+  butter: '#ffefc7', grey: '#d8d4cc', black: '#3a3630'
+};
+
+/**
+ * What `Model: Current` used to mean, and what `DefineVariable-Model-CurrentModel`
+ * means now: not a model frozen into the file, but a pointer at whatever is selected
+ * at the moment the button is pressed. Resolved late, by the caller, because the
+ * browser is the only thing that knows the answer and it can change in between.
+ */
+export function resolveAiModelSpec(spec, aiModels) {
+  const text = String(spec ?? '').trim();
+  if (!text) return null;
+  if (text.toLowerCase() === WFS_AI_CURRENT.toLowerCase() || text.toLowerCase() === 'current') return { kind: 'current' };
+  if (!Array.isArray(aiModels) || !aiModels.length) return { kind: 'named', spec: text };
+  const want = text.toLowerCase();
+  const hit = aiModels.find(m => String(m.label).toLowerCase() === want || String(m.id).toLowerCase() === want);
+  return hit ? { kind: 'named', id: hit.id, label: hit.label } : null;
+}
+
+/* ============================== small shared reads ============================== */
+
+/** A number, or null. Blank is null rather than 0, because 0 is an answer. */
+const asNumber = v => {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const text = String(v ?? '').trim();
+  if (!text) return null;
+  const n = Number(text);
+  return Number.isFinite(n) ? n : null;
+};
+
+const isText = s => typeof s === 'string' && s.length > 0;
+
+/** The two literal markers, so `String.Correct!` and `Text_Hello` both mean text. */
+const LITERAL_PREFIXES = ['String.', 'Text_', 'Number.'];
+
+function literalOf(raw) {
+  const text = String(raw ?? '');
+  for (const p of LITERAL_PREFIXES) if (text.startsWith(p)) return text.slice(p.length);
+  return null;
+}
+
+/** A variable name is letters, digits, underscore and dot-free; used to split phrases. */
+const NAME = '[A-Za-z_][A-Za-z0-9_]*';
+
 export class WaffleScriptError extends Error {
   constructor(message, detail = {}) {
     super(message);
     this.name = 'WaffleScriptError';
-    Object.assign(this, detail);
+    this.detail = detail;
   }
 }
 
-/** ` - ` joins parts; a space inside a part is an argument, including one with spaces in it. */
-const splitParts = line => line.split(/\s+-\s+/).map(p => p.trim()).filter(p => p !== '');
-
-/** An argument may sit after its action, or in the part that follows it. Both are read. */
-function readName(parts, i, inline) {
-  if (inline) return { value: inline, next: i };
-  if (i + 1 < parts.length) return { value: parts[i + 1], next: i + 1 };
-  return { value: null, next: i };
-}
-
-const DISPLAY_ALONE = new Set(['DisplayInput', 'DisplayResult']);
+/* ============================== values and conditions ============================== */
 
 /**
- * Parses one element's script.
+ * A value is either a variable read or a piece of text.
  *
- * Returns the lines and everything wrong with them. A script with an error in it still
- * returns its other lines, because a studio that refuses to run anything until the last
- * comma is fixed is a studio nobody finishes anything in.
+ * A bare word resolves to a variable when one exists and to text when one does not,
+ * which is the only reading under which the language's own examples all work: they
+ * write `Var.Input` in the rules section and bare `Result`, `IsCorrect` and `Paris`
+ * everywhere else.
+ */
+function valueOf(raw) {
+  const whole = String(raw ?? '');
+  // Leading whitespace is never part of anything. Trailing whitespace is part of a
+  // literal and of nothing else, so it is only trimmed off a name: `String.Hello ` is
+  // five letters and a space on purpose, while `Var.Who ` is a name with a space after
+  // it that means nothing.
+  const text = whole.replace(/^\s+/, '');
+  const lit = literalOf(text);
+  if (lit !== null) return { kind: 'text', text: lit };
+  const clean = text.trim();
+  if (clean.startsWith('Var.')) return { kind: 'var', name: clean.slice(4).trim() };
+  return { kind: 'auto', name: clean };
+}
+
+/** Split `A and B` into its parts. `and` is the only conjunction the language has. */
+function splitAnd(text) {
+  return String(text).split(/\s+and\s+/i).map(s => s.trim()).filter(Boolean);
+}
+
+/**
+ * One condition. Three shapes, because the documentation uses three:
+ *   `Input.NotInteger`                 a predicate on a name
+ *   `IsQuiz = 1`                       a comparison against a value
+ *   `Input.NotCaseSensitive = Paris`   a comparison that ignores case
+ */
+function parseCondition(text, fail) {
+  const raw = String(text ?? '').trim();
+  if (!raw) { fail('a condition was empty. Write something like If IsQuiz = 1.'); return null; }
+
+  const parts = splitAnd(raw);
+  if (parts.length > 1) {
+    const subs = parts.map(p => parseCondition(p, fail)).filter(Boolean);
+    return subs.length === parts.length ? { kind: 'and', parts: subs } : null;
+  }
+
+  // Comparison first: `=` is unambiguous, and a predicate never contains one.
+  const notCase = /^(.+?)\.NotCaseSensitive\s*=\s*(.+)$/i.exec(raw);
+  if (notCase) return { kind: 'compare', op: 'nocase', left: valueOf(notCase[1]), right: valueOf(notCase[2]) };
+  const yesCase = /^(.+?)\.CaseSensitive\s*=\s*(.+)$/i.exec(raw);
+  if (yesCase) return { kind: 'compare', op: 'case', left: valueOf(yesCase[1]), right: valueOf(yesCase[2]) };
+  const eq = /^(.+?)\s*=\s*(.+)$/.exec(raw);
+  if (eq) return { kind: 'compare', op: '=', left: valueOf(eq[1]), right: valueOf(eq[2]) };
+
+  // Then a predicate, with or without the dot: `Input.HasCharacters` and
+  // `Input1HasCharacters` are the same question written two ways.
+  const dotted = new RegExp(`^(${NAME})\\.(${WFS_PREDICATES.join('|')})$`).exec(raw);
+  if (dotted) return { kind: 'predicate', name: dotted[1], predicate: dotted[2] };
+  const bare = new RegExp(`^(${NAME})(${WFS_PREDICATES.join('|')})$`).exec(raw);
+  if (bare) return { kind: 'predicate', name: bare[1], predicate: bare[2] };
+
+  fail(`"${raw}" is not a condition this language can ask. Try ${WFS_PREDICATES.map(p => `Name.${p}`).join(', ')}, or Name = value.`);
+  return null;
+}
+
+/* ============================== the parser ============================== */
+
+/**
+ * Parse one Element's script, or a whole program.
+ *
+ * Returns `{ lines, blocks, errors }`. `blocks` is the program: one entry per
+ * `Element:` or `Stage:` header found, in order, each with the statements under it.
+ * `lines` is the flat statement list for a script that had no headers at all, which
+ * is what the studio's per-Element editor holds — and keeping it means an editor
+ * that shows one Element's lines does not have to invent a header for them.
+ *
+ * Errors are collected rather than thrown, so a builder sees every problem in the
+ * script at once instead of fixing them one save at a time.
  */
 export function parseWaffleScript(source, options = {}) {
-  // Which models exist is the caller's business: the studio hands over the list the
-  // kitchen really has, and a test hands over a small one. Keeping it out of this
-  // file is what stops a second, staler copy of the model table growing here.
   const aiModels = options.aiModels || null;
   const errors = [];
+  const fail = (line, text, message) => errors.push({ line, text, message });
+
   const raw = String(source ?? '').split(/\r?\n/);
-  const lines = [];
-  let previous = null;
+  const blocks = [];
+  let current = null;
+  let pendingTrigger = null;
+
+  const openBlock = (element, line) => {
+    current = { element, line, lines: [], triggers: {} };
+    blocks.push(current);
+    return current;
+  };
+  const target = line => {
+    if (!current) openBlock(null, line);
+    return current;
+  };
+  /** Where a statement goes: under the open trigger, or in the Element's own body. */
+  const push = (line, stmt) => {
+    const b = target(line);
+    if (pendingTrigger) {
+      if (!b.triggers[pendingTrigger]) b.triggers[pendingTrigger] = [];
+      b.triggers[pendingTrigger].push(stmt);
+    } else {
+      b.lines.push(stmt);
+    }
+  };
 
   raw.forEach((text, n) => {
     const lineNo = n + 1;
     const trimmed = text.trim();
-    if (!trimmed || trimmed.startsWith('//')) return;
+    if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('#')) return;
 
-    const parts = splitParts(trimmed);
-    let trigger = null;
-    let guard = null;
-    let at = 0;
-
-    // A guard may sit in front of a trigger or in front of the actions themselves.
-    if (/^If\s+/i.test(parts[0])) {
-      const cond = parts[0].replace(/^If\s+/i, '').trim();
-      const m = new RegExp(`^(.+?)(${WFS_PREDICATES.join('|')})$`).exec(cond);
-      if (!m) {
-        errors.push({ line: lineNo, text: trimmed, message: `"${cond}" is not a name followed by a predicate. The predicates are ${WFS_PREDICATES.join(', ')}.` });
-        return;
-      }
-      guard = { value: m[1], predicate: m[2] };
-      at = 1;
-    }
-    if (parts[at] && WFS_TRIGGERS.includes(parts[at])) {
-      trigger = parts[at];
-      at += 1;
-    } else if (parts[at] && /^On[A-Z]/.test(parts[at])) {
-      errors.push({ line: lineNo, text: trimmed, message: `"${parts[at]}" looks like a trigger and is not one. The triggers are ${WFS_TRIGGERS.join(', ')}.` });
+    /* ---- a block header ---- */
+    const head = /^(Element|Stage)\s*:\s*(.*)$/i.exec(trimmed);
+    if (head) {
+      const which = head[1].toLowerCase();
+      const name = head[2].trim();
+      if (which === 'stage') openBlock(STAGE, lineNo);
+      else if (!name) fail(lineNo, trimmed, 'Element: needs a name, like "Element: Button". The name is what DisplayInElement_ addresses.');
+      else openBlock(name, lineNo);
+      pendingTrigger = null;
       return;
     }
 
-    const actions = [];
-    // One line, one problem. A case that fails leaves `i` where it was, so without this
-    // the loop walked on into the very parts it had just refused and reported each of
-    // them as an unknown action on top of the explanation — three errors where only the
-    // first said anything, and the other two were about text the first had already
-    // accounted for.
-    let failed = false;
-    for (let i = at; i < parts.length && !failed; i++) {
-      const [kw, ...rest] = parts[i].split(/\s+/);
-      const inline = rest.join(' ') || null;
-      const fail = msg => { failed = true; errors.push({ line: lineNo, text: trimmed, message: msg }); };
-
-      switch (kw) {
-        case 'DisplayText': {
-          const arg = readName(parts, i, inline);
-          if (!arg.value) { fail('DisplayText has nothing to display.'); break; }
-          actions.push({ op: 'DisplayText', text: arg.value });
-          i = arg.next;
-          break;
-        }
-        case 'AskUserForInput':
-          actions.push({ op: 'AskUserForInput' });
-          break;
-        case 'SaveAs':
-        case 'SaveInputAs': {
-          const arg = readName(parts, i, inline);
-          if (!arg.value) { fail(`${kw} needs a name to save under.`); break; }
-          actions.push({ op: kw, name: arg.value });
-          i = arg.next;
-          break;
-        }
-        case 'NameElementAs': {
-          const arg = readName(parts, i, inline);
-          if (!arg.value) { fail('NameElementAs needs a name.'); break; }
-          actions.push({ op: 'NameElementAs', name: arg.value });
-          i = arg.next;
-          break;
-        }
-        case 'DoFunction': {
-          const operands = readName(parts, i, inline);
-          if (!operands.value) { fail('DoFunction needs the values it works on, joined with _.'); break; }
-          i = operands.next;
-          const fnPart = parts[i + 1];
-          if (!fnPart || !fnPart.startsWith('Function.')) {
-            fail(`DoFunction needs a function from the Function. namespace, and the next part is ${JSON.stringify(fnPart ?? 'nothing')}.`);
-            break;
-          }
-          i += 1;
-          const fn = fnPart.slice('Function.'.length);
-          if (!(fn in WFS_FUNCTIONS)) {
-            fail(`Function.${fn} is not in the library. The library is ${Object.keys(WFS_FUNCTIONS).join(', ')}.`);
-            break;
-          }
-          const action = { op: 'DoFunction', operands: operands.value.split('_').map(o => o.trim()).filter(Boolean), fn };
-          // Saving the result under a name is optional, and spells itself two ways.
-          const savePart = parts[i + 1];
-          if (savePart && /^SaveFunctionAs\b/.test(savePart)) {
-            i += 1;
-            const saveInline = savePart.replace(/^SaveFunctionAs\b\s*/, '').trim() || null;
-            const arg = readName(parts, i, saveInline);
-            if (!arg.value) fail('SaveFunctionAs needs a name.');
-            else action.saveAs = arg.value;
-            i = arg.next;
-          }
-          actions.push(action);
-          break;
-        }
-        case 'DisplayResult': {
-          const arg = readName(parts, i, inline);
-          if (!arg.value) { fail('DisplayResult needs the element to display on.'); break; }
-          actions.push({ op: 'DisplayResult', element: arg.value });
-          i = arg.next;
-          break;
-        }
-        case 'DisplayInput':
-          actions.push({ op: 'DisplayInput' });
-          break;
-        case 'Function.Recieve': {
-          // Three parts, always: the receive, what to do with it, and the name to wait
-          // for. None of them is optional and none of them is an argument to the last.
-          const sub = parts[i + 1];
-          if (sub !== 'DisplayResultOf') { fail(`Function.Recieve is followed by DisplayResultOf, and this is followed by ${JSON.stringify(sub ?? 'nothing')}.`); break; }
-          const wanted = parts[i + 2];
-          if (!wanted) { fail('DisplayResultOf needs the name of the value to wait for.'); break; }
-          actions.push({ op: 'Function.Recieve', value: wanted });
-          i += 2;
-          break;
-        }
-        case WFS_AI_TARGET: {
-          // The two parts that follow are read whole rather than through the keyword
-          // split above, because both of them carry spaces: a prompt is a sentence and
-          // a model label is three words. Splitting either on whitespace would leave the
-          // parser holding "Response_Hello!" and wondering where the question went.
-          const promptPart = parts[i + 1];
-          if (!promptPart || !promptPart.startsWith(WFS_AI_RESPONSE)) {
-            fail(`${WFS_AI_TARGET} is followed by ${WFS_AI_RESPONSE} and the question, and this is followed by ${JSON.stringify(promptPart ?? 'nothing')}.`);
-            break;
-          }
-          const prompt = promptPart.slice(WFS_AI_RESPONSE.length).trim();
-          if (!prompt) { fail(`${WFS_AI_RESPONSE} has no question after it. Write what to ask, in full sentences if you like.`); break; }
-          i += 1;
-          const action = { op: WFS_AI_TARGET, prompt };
-          const modelPart = parts[i + 1];
-          if (modelPart && modelPart.toLowerCase().startsWith(WFS_AI_MODEL.toLowerCase())) {
-            i += 1;
-            const spec = modelPart.slice(WFS_AI_MODEL.length).trim();
-            const resolved = resolveAiModelSpec(spec, aiModels);
-            if (!resolved) {
-              const list = Array.isArray(aiModels) && aiModels.length
-                ? aiModels.map(m => m.label).join(', ')
-                : 'the models this kitchen has';
-              fail(`${WFS_AI_MODEL} ${JSON.stringify(spec)} is not a model here. Write ${WFS_AI_MODEL} ${WFS_AI_CURRENT} for whichever one Settings has chosen, or name one of: ${list}. Sir Waffle answers on this device — there is no key to give it and no address to point it at, and that is deliberate.`);
-              break;
-            }
-            action.model = resolved;
-          } else if (modelPart) {
-            fail(`${WFS_AI_TARGET} takes ${WFS_AI_RESPONSE} the question and then ${WFS_AI_MODEL} which model answers, and ${JSON.stringify(modelPart)} is neither.`);
-            break;
-          } else {
-            // No Model: part is not an error. The kitchen already has one chosen.
-            action.model = { kind: 'current' };
-          }
-          actions.push(action);
-          break;
-        }
-        default:
-          fail(`"${kw}" is not an action this language has.`);
-      }
-    }
-
-    // The rule about displays, enforced where it can be explained rather than at
-    // runtime where it can only fail.
-    for (const a of actions) {
-      if (DISPLAY_ALONE.has(a.op) && actions.length > 1) {
-        errors.push({
-          line: lineNo, text: trimmed,
-          message: `${a.op} has to be alone on its line. Displaying a variable, or displaying a result on another element, cannot share a line with the actions that produce it — a line that does both does not read in any order.`
-        });
-      }
-    }
-
-    if (!actions.length && !errors.some(e => e.line === lineNo)) {
-      errors.push({ line: lineNo, text: trimmed, message: 'This line does not do anything.' });
+    /* ---- a trigger header, which redirects the lines below it ---- */
+    if (WFS_TRIGGERS.includes(trimmed)) {
+      pendingTrigger = trimmed;
+      target(lineNo);
       return;
     }
-    if (errors.some(e => e.line === lineNo)) return;
+    if (/^On[A-Z]/.test(trimmed)) {
+      fail(lineNo, trimmed, `"${trimmed}" looks like a trigger and is not one. The triggers are ${WFS_TRIGGERS.join(' and ')}.`);
+      pendingTrigger = null;
+      return;
+    }
 
-    /*
-      A line with no trigger of its own belongs to the handler the nearest triggered
-      line above it opened — whether it is bare or guarded. That is what makes the
-      three `If` lines under a click part of that click rather than something the
-      studio runs once at load, and it is what makes `Function.Recieve` under a
-      `NameElementAs` a subscription instead: the line above it opened no handler, so
-      it is its own thing and it waits.
-    */
-    const attaches = !trigger && previous !== null && previous.trigger !== null;
-    const record = { line: lineNo, text: trimmed, trigger, guard, actions, attachesTo: attaches ? previous : null };
-    if (attaches) previous.attached.push(record);
-    else { lines.push(record); record.attached = []; previous = record; }
+    parseStatement(trimmed, lineNo, push, fail, aiModels);
   });
 
-  return { lines, errors };
+  // A script with no headers is one Element's body. Say so rather than making the
+  // caller guess which of the two shapes it got.
+  const lines = blocks.length === 1 && blocks[0].element === null ? blocks[0].lines : (blocks[0] ? blocks[0].lines : []);
+  return { lines, blocks, errors };
 }
 
+/** The name the Stage answers to, in a block list and in a script. */
+export const STAGE = 'Stage';
+
 /**
- * Runs a whole project: every element's script, one shared pool of named values.
+ * One line, as a statement.
  *
- * Values are shared because that is the only way an element can hand a result to a
- * different element, which is what `SaveFunctionAs` and `Function.Recieve` are for.
- * A per-element scope would make the two halves of that wire unable to see each other.
+ * Kept separate from the loop above so a single line can be parsed on its own — the
+ * studio does that as somebody types, to underline the line they are on rather than
+ * the whole script.
+ */
+export function parseStatement(trimmed, lineNo, push, fail, aiModels = null) {
+  const text = String(trimmed).trim();
+  if (!text) return;
+
+  /* ---- defining ---- */
+  const define = /^DefineVariable-(.+)$/i.exec(text);
+  if (define) {
+    const body = define[1].trim();
+    if (/^Var\./i.test(body)) {
+      fail(lineNo, text, 'DefineVariable takes the name on its own: DefineVariable-Input, not DefineVariable-Var.Input. Var. is for calling a variable, not for making one.');
+      return;
+    }
+    // `DefineVariable-Model-CurrentModel` is the AI case: the variable is Model and
+    // what it holds is a pointer at whichever model is selected when this runs.
+    const model = new RegExp(`^(${NAME})-(${WFS_AI_CURRENT}|Current|[A-Za-z0-9_. -]+)$`, 'i').exec(body);
+    if (model && model[1].toLowerCase() === WFS_AI_MODEL_VAR.toLowerCase()) {
+      const spec = resolveAiModelSpec(model[2], aiModels);
+      if (!spec) {
+        fail(lineNo, text, `DefineVariable-Model-${model[2]} does not name a model this kitchen has, and is not ${WFS_AI_CURRENT}. Write DefineVariable-Model-${WFS_AI_CURRENT} to follow whatever is selected.`);
+        return;
+      }
+      push(lineNo, { op: 'Define', name: model[1], model: spec });
+      return;
+    }
+    if (!new RegExp(`^${NAME}$`).test(body)) {
+      fail(lineNo, text, `"${body}" is not a variable name. A name is letters, digits and underscores, with no spaces and no dot.`);
+      return;
+    }
+    push(lineNo, { op: 'Define', name: body });
+    return;
+  }
+
+  /* ---- the AI ask ---- */
+  if (text.startsWith(WFS_AI_ASK)) {
+    const rest = text.slice(WFS_AI_ASK.length).replace(/^[-_\s]+/, '').trim();
+    if (!rest) { fail(lineNo, text, `${WFS_AI_ASK} needs the question: ${WFS_AI_ASK}_Var.Question, or ${WFS_AI_ASK}_String.What is this for?`); return; }
+    push(lineNo, { op: 'AskAi', prompt: valueOf(rest) });
+    return;
+  }
+
+  /* ---- saving the last input, the last output ---- */
+  const saveInput = /^SaveInputAs[-_\s]+(.+)$/i.exec(text);
+  if (saveInput) return nameOr(push, fail, lineNo, text, saveInput[1], 'SaveInputAs', 'SaveInputAs needs a name to save what was typed under.');
+
+  const saveOutput = /^SaveOutputAs[-_\s]+(.+)$/i.exec(text);
+  if (saveOutput) return nameOr(push, fail, lineNo, text, saveOutput[1], 'SaveOutputAs', 'SaveOutputAs needs a name to save the result under.');
+
+  /* ---- SaveTo_ (Stage global) and SaveAs_ (Element local), each with an optional value ---- */
+  const save = /^(SaveTo|SaveAs)[-_\s]+(.+)$/i.exec(text);
+  if (save) {
+    const scope = save[1].toLowerCase() === 'saveto' ? 'stage' : 'element';
+    const rest = save[2].trim();
+    // `SaveAs_Input.Text_Hello` — a name, then a literal. Only the first dot splits,
+    // so a literal that contains one survives.
+    const dot = rest.indexOf('.');
+    if (dot > 0) {
+      const name = rest.slice(0, dot).trim();
+      const value = rest.slice(dot + 1).trim();
+      if (!new RegExp(`^${NAME}$`).test(name)) { fail(lineNo, text, `"${name}" is not a variable name.`); return; }
+      push(lineNo, { op: 'Save', scope, name, value: valueOf(value) });
+      return;
+    }
+    if (!new RegExp(`^${NAME}$`).test(rest)) { fail(lineNo, text, `${save[1]} needs a variable name, and "${rest}" is not one.`); return; }
+    // No value given: save whatever this Element last produced.
+    push(lineNo, { op: 'Save', scope, name: rest, value: { kind: 'last' } });
+    return;
+  }
+
+  /* ---- input ---- */
+  if (/^AskUserForInput$/i.test(text)) { push(lineNo, { op: 'AskUser' }); return; }
+
+  /* ---- scope ---- */
+  if (/^FetchAllVariables$/i.test(text)) { push(lineNo, { op: 'FetchAll' }); return; }
+
+  /* ---- display, which must be alone on its line ---- */
+  const dispEl = /^DisplayInElement[-_\s]+(.+)$/i.exec(text);
+  if (dispEl) {
+    const rest = dispEl[1].trim();
+    // `DisplayInElement_Box - Input`. The dash separates where from what, and the
+    // element name is one word so the first dash is the separator.
+    const dash = rest.indexOf(' - ');
+    const where = (dash > -1 ? rest.slice(0, dash) : rest).trim();
+    const what = dash > -1 ? rest.slice(dash + 3).trim() : '';
+    if (!where) { fail(lineNo, text, 'DisplayInElement_ needs the name of the Element to display into.'); return; }
+    if (!what) { fail(lineNo, text, `DisplayInElement_${where} needs a " - " and then what to show, like DisplayInElement_${where} - Var.Result.`); return; }
+    if (/(SaveTo|SaveAs|SaveOutputAs|Function\.)/i.test(what)) {
+      fail(lineNo, text, 'Display has to be on its own line. Saving and showing are two acts, and putting them on one is the mistake this language refuses most often.');
+      return;
+    }
+    push(lineNo, { op: 'DisplayIn', element: where, value: valueOf(what) });
+    return;
+  }
+  // `DisplayInput` on its own means "show what was just typed", which is not the same
+  // act as showing a variable that happens to be called Input. It comes first because
+  // the general form below would otherwise read it as one.
+  if (/^DisplayInput$/i.test(text)) { push(lineNo, { op: 'DisplayInput' }); return; }
+  const dispVar = /^Display([A-Z][A-Za-z0-9_]*)$/.exec(text);
+  if (dispVar && dispVar[1] !== 'In') { push(lineNo, { op: 'Display', value: { kind: 'var', name: dispVar[1] } }); return; }
+  const dispText = /^Display[-_\s]+(.+)$/i.exec(text);
+  if (dispText) {
+    const what = dispText[1].trim();
+    if (!what) { fail(lineNo, text, 'Display_ has nothing to display.'); return; }
+    if (/(SaveTo|SaveAs|SaveOutputAs|Function\.)/i.test(what)) {
+      fail(lineNo, text, 'Display has to be on its own line, never the same line as a save or a calculate.');
+      return;
+    }
+    push(lineNo, { op: 'Display', value: valueOf(what) });
+    return;
+  }
+
+  /* ---- logic ---- */
+  if (/^Otherwise$/i.test(text)) { push(lineNo, { op: 'Otherwise' }); return; }
+  // The three waiting words, matched with or without anything after them: a bare `If`
+  // is a mistake worth naming as an empty condition rather than reporting as a word the
+  // language has never heard of, because the language does have it and the builder is
+  // one value away from a line that works.
+  const ifM = /^If(?:\s+(.*))?$/i.exec(text);
+  if (ifM) {
+    const cond = parseCondition(ifM[1] || '', msg => fail(lineNo, text, msg));
+    if (cond) push(lineNo, { op: 'If', cond });
+    return;
+  }
+  const whenM = /^When(?:\s+(.*))?$/i.exec(text);
+  if (whenM) {
+    const cond = parseCondition(whenM[1] || '', msg => fail(lineNo, text, msg));
+    if (cond) push(lineNo, { op: 'When', cond });
+    return;
+  }
+  const waitM = /^WaitUntil\s*[-:]?\s*(.*)$/i.exec(text);
+  if (waitM) {
+    const cond = parseCondition(waitM[1] || '', msg => fail(lineNo, text, msg));
+    if (cond) push(lineNo, { op: 'WaitUntil', cond });
+    return;
+  }
+  const whileM = /^While\s+(.+?)\s*-\s*(.+)$/i.exec(text);
+  if (whileM) {
+    if (!/^Pass$/i.test(whileM[2].trim())) {
+      fail(lineNo, text, `While takes " - Pass" and nothing else, because waiting is the whole of what it does. "${whileM[2].trim()}" is not Pass.`);
+      return;
+    }
+    const cond = parseCondition(whileM[1], msg => fail(lineNo, text, msg));
+    if (cond) push(lineNo, { op: 'While', cond });
+    return;
+  }
+
+  /* ---- a function call ---- */
+  const fnM = /^Function\.([A-Za-z0-9_]+)\s*\((.*)\)\s*;?$/i.exec(text);
+  if (fnM) {
+    const fn = fnM[1];
+    if (!(fn in WFS_FUNCTIONS)) {
+      fail(lineNo, text, `Function.${fn} is not in the library. The library is ${Object.keys(WFS_FUNCTIONS).map(f => `Function.${f}`).join(', ')}.`);
+      return;
+    }
+    // Split on commas, but do not trim a literal. `Function.Concat(String.Hello ,
+    // Var.Who)` means "Hello " with the space in it, and an argument list that trimmed
+    // every piece would quietly delete the one character the builder put there on
+    // purpose. Leading whitespace is never meaningful; trailing is, inside a literal.
+    const args = fnM[2].split(',')
+      .map(a => {
+        const t = String(a).replace(/^\s+/, '');
+        return LITERAL_PREFIXES.some(pre => t.startsWith(pre)) ? t : t.trim();
+      })
+      .filter(Boolean)
+      .map(valueOf);
+    if (!args.length) { fail(lineNo, text, `Function.${fn} was given nothing to work on. Write Function.${fn}(Var.A, Var.B).`); return; }
+    push(lineNo, { op: 'Function', fn, args });
+    return;
+  }
+  // `Function.Add` with no brackets is the shape the old language used, and it is
+  // worth naming rather than reporting as an unknown word.
+  if (/^Function\./i.test(text)) {
+    fail(lineNo, text, 'A Function takes brackets and the values to work on, like Function.Add(Var.Num1, Var.Num2). SaveOutputAs_ then keeps the result.');
+    return;
+  }
+
+  /* ---- quiz and colour ---- */
+  const quiz = /^Quiz[_-\s]+(.+)$/i.exec(text);
+  if (quiz) {
+    const q = quiz[1].trim();
+    if (!q) { fail(lineNo, text, 'Quiz_ needs the question, like Quiz_String.What Is The Capital Of France?'); return; }
+    push(lineNo, { op: 'Quiz', text: literalOf(q) ?? q });
+    return;
+  }
+  const color = /^Change(?:Element|Stage)Color\s*[-:]\s*(.+)$/i.exec(text);
+  if (color) {
+    const want = color[1].trim().toLowerCase();
+    const stage = /^ChangeStageColor/i.test(text);
+    if (!(want in WFS_COLORS) && !/^#[0-9a-f]{3,8}$/i.test(want)) {
+      fail(lineNo, text, `"${color[1].trim()}" is not a colour this language knows. Try ${Object.keys(WFS_COLORS).map(c => c[0].toUpperCase() + c.slice(1)).join(', ')}, or a #hex.`);
+      return;
+    }
+    push(lineNo, { op: 'Color', where: stage ? STAGE : 'self', color: WFS_COLORS[want] || want });
+    return;
+  }
+
+  /* ---- setting a flag, in either of the two shapes the documentation uses ---- */
+  const assign = new RegExp(`^(${NAME})\\s*=\\s*(.+)$`).exec(text);
+  if (assign) { push(lineNo, { op: 'Assign', name: assign[1], value: valueOf(assign[2]) }); return; }
+  const flag = new RegExp(`^(${NAME})[-_](\\d+)$`).exec(text);
+  if (flag) { push(lineNo, { op: 'Assign', name: flag[1], value: { kind: 'text', text: flag[2] } }); return; }
+
+  /* ---- a bare variable read, which is a statement only in that it sets "last" ---- */
+  if (new RegExp(`^Var\\.${NAME}$`).test(text)) { push(lineNo, { op: 'Touch', value: valueOf(text) }); return; }
+
+  fail(lineNo, text, `"${text.split(/\s+/)[0]}" is not a word this language knows. The reference panel lists every one that is, and Display, SaveTo_, SaveAs_, If, Function. and AskUserForInput are where most scripts start.`);
+}
+
+/** Shared by the three statements that take a name and nothing else. */
+function nameOr(push, fail, lineNo, text, name, op, message) {
+  const clean = String(name).trim();
+  if (!new RegExp(`^${NAME}$`).test(clean)) { fail(lineNo, text, message); return; }
+  push(lineNo, { op, name: clean });
+}
+
+/* ============================== the runtime ============================== */
+
+/**
+ * Run a utility.
+ *
+ * The studio hands in the three things only it can do — ask the visitor, display onto
+ * an element, ask Sir Waffle — and gets back something it can `load()` elements into,
+ * `fire()` triggers on, and read `errors` off.
+ *
+ * Concurrency, and why it is generators: every Element is running at once, but a
+ * browser has one thread, so "at once" has to mean "each of them makes progress
+ * without the others waiting". A generator per running body does exactly that — the
+ * scheduler steps each one line at a time, and a body that yields a wait is parked
+ * until its condition holds, costing nothing and blocking nobody.
  */
 export function createWaffleRuntime(options = {}) {
   const askUser = options.askUser || (async () => '');
-  const values = new Map();
-  const watchers = new Map();
-  const elements = new Map();
-  const byName = new Map();
+  const askSirWaffle = options.askSirWaffle || null;
+  const onAiStatus = options.onAiStatus || null;
+  const onDisplay = options.onDisplay || (() => {});
+  const onColor = options.onColor || (() => {});
+  const onChange = options.onChange || null;
+  const aiModels = options.aiModels || null;
+  /** How many scheduler passes to run before giving up, so a bad flag cannot spin forever. */
+  const tickLimit = Number(options.tickLimit) || 20000;
+
+  const values = new Map();        // Element-local, keyed `${elementId}\u0000${name}`
+  const stage = new Map();         // Stage globals
+  const defined = new Set();       // names any DefineVariable declared
+  const saved = new Set();         // names a script actually wrote to, in the order it wrote them
+  const elements = new Map();      // id -> { id, type, props, name, value, text, blocks }
+  const byName = new Map();        // script-facing name -> element id
   const errors = [];
-  let lastResult;
-  let lastInput;
+  const running = [];              // live generators
+  // Bodies handed to the host and waiting for it to answer — out of the queue so that a
+  // prompt on one Element does not hold up the others, but not finished, and not
+  // invisible to anybody asking how much of the utility is still going.
+  let pending = 0;
+  let lastOutput = '';
 
-  /** Binds a name and tells everyone waiting for it. */
-  function set(name, value) {
-    values.set(name, value);
-    for (const fn of watchers.get(name) || []) {
-      try { fn(value); } catch (err) { errors.push({ message: String(err && err.message || err), where: `watching ${name}` }); }
+  const err = (elementId, message, detail = {}) => {
+    errors.push({ elementId, message, ...detail });
+    return errors[errors.length - 1];
+  };
+
+  /* ---------------- names and values ---------------- */
+
+  function keyOf(elementId, name) { return `${elementId}\u0000${name}`; }
+
+  /** Read a name: this Element first, then the Stage. `Var.` and bare both land here. */
+  function read(elementId, name) {
+    const local = keyOf(elementId, name);
+    if (values.has(local)) return values.get(local);
+    if (stage.has(name)) return stage.get(name);
+    return undefined;
+  }
+
+  /**
+   * Put a value under a name.
+   *
+   * `implicit` marks the two writes the studio causes rather than the script: an
+   * element's starting value, and what somebody has typed into it since. Those have to
+   * be readable — a script that reads an input reads the input — but they are not names
+   * the script saved, and the studio's "names saved so far" panel would otherwise list
+   * every element on the canvas as though the script had written to it.
+   */
+  function write(elementId, name, value, scope, implicit = false) {
+    const text = value === null || value === undefined ? '' : String(value);
+    if (scope === 'stage') stage.set(name, text);
+    else values.set(keyOf(elementId, name), text);
+    defined.add(name);
+    if (!implicit) saved.add(name);
+    return text;
+  }
+
+  /**
+   * Resolve a value node. An `auto` node is a variable if anything by that name
+   * exists and literal text otherwise — which is what makes both `Var.Input` and the
+   * bare `Result` in the documentation work, without guessing.
+   */
+  function resolve(elementId, node) {
+    if (!node) return '';
+    if (node.kind === 'text') return node.text;
+    if (node.kind === 'var') {
+      const v = read(elementId, node.name);
+      if (v === undefined) { err(elementId, `Var.${node.name} was never given a value. DefineVariable-${node.name} declares it, and SaveTo_ or SaveAs_ fills it.`); return ''; }
+      return v;
+    }
+    if (node.kind === 'last') return lastOutput;
+    const known = read(elementId, node.name);
+    return known === undefined ? node.name : known;
+  }
+
+  function holds(elementId, cond) {
+    switch (cond.kind) {
+      case 'and': return cond.parts.every(p => holds(elementId, p));
+      case 'predicate': {
+        const v = String(read(elementId, cond.name) ?? '');
+        switch (cond.predicate) {
+          case 'HasCharacters': return v.trim().length > 0;
+          case 'IsEmpty': return v.trim().length === 0;
+          case 'IsNumber': return asNumber(v) !== null;
+          case 'IsInteger': { const n = asNumber(v); return n !== null && Number.isInteger(n); }
+          case 'NotInteger': { const n = asNumber(v); return n === null || !Number.isInteger(n); }
+          default: return false;
+        }
+      }
+      case 'compare': {
+        const l = resolve(elementId, cond.left);
+        const r = resolve(elementId, cond.right);
+        if (cond.op === 'nocase') return String(l).trim().toLowerCase() === String(r).trim().toLowerCase();
+        if (cond.op === 'case') return String(l) === String(r);
+        // `=` compares as numbers when both sides are numbers, so IsQuiz = 1 is true
+        // for "1" and for 1, and as text otherwise.
+        const ln = asNumber(l); const rn = asNumber(r);
+        return ln !== null && rn !== null ? ln === rn : String(l).trim() === String(r).trim();
+      }
+      default: return false;
     }
   }
 
-  function lookUp(ref, where) {
-    if (!values.has(ref)) {
-      errors.push({ message: `"${ref}" has no value. A name has to be saved before it can be used.`, where });
-      return null;
+  function elementByScriptName(name, fromId) {
+    const direct = byName.get(String(name).trim());
+    if (direct) return direct;
+    // The studio names elements by type when the builder never renamed them, so
+    // `DisplayInElement_Box` finds the White Box that is still called "Box".
+    const want = String(name).trim().toLowerCase();
+    for (const el of elements.values()) {
+      if (String(el.name || '').toLowerCase() === want) return el.id;
     }
-    return values.get(ref);
+    for (const el of elements.values()) {
+      if (String(el.type || '').toLowerCase() === want) return el.id;
+    }
+    return null;
   }
 
-  function showText(el, text) {
-    el.text = text === null || text === undefined ? '' : String(text);
-    if (options.onDisplay) options.onDisplay(el.id, el.text);
+  function show(el, text) {
+    const value = String(text ?? '');
+    if (el) el.text = value;
+    try { onDisplay(el ? el.id : null, value); } catch { /* a display hook that throws must not take the run with it */ }
   }
 
-  function elementByName(name, where) {
-    const el = byName.get(name);
-    if (!el) errors.push({ message: `There is no element called "${name}". An element is addressed by the name its own NameElementAs gives it.`, where });
-    return el || null;
-  }
+  /* ---------------- the interpreter, as a generator ---------------- */
 
-  function guardHolds(guard, where) {
-    if (!guard) return true;
-    const value = values.get(guard.value);
-    const test = {
-      HasCharacters: v => typeof v === 'string' ? v.length > 0 : v !== null && v !== undefined && String(v).length > 0,
-      IsEmpty: v => v === null || v === undefined || v === '',
-      IsNumber: v => asNumber(v) !== null
-    }[guard.predicate];
-    // A guard on a name that was never saved is false rather than an error: asking
-    // whether something that does not exist has characters in it has a true answer.
-    if (value === undefined) return guard.predicate === 'IsEmpty';
-    return test(value);
-  }
+  /**
+   * Run a list of statements.
+   *
+   * Yields describe what the body is waiting for; the scheduler answers, and the body
+   * continues. That is the whole mechanism: `WaitUntil` yields until its condition
+   * holds, `AskUserForInput` yields until the visitor has typed, and an `If` does not
+   * yield at all.
+   */
+  function* runLines(elementId, lines, state) {
+    // Which part of the block a failed branch jumps to: 'otherwise' looks for the
+    // Otherwise that closes it, 'end' stops the block. Both are needed because an If
+    // governs one statement and an Otherwise governs the rest.
+    let skipTo = null;
+    for (let i = 0; i < lines.length; i += 1) {
+      const s = lines[i];
 
-  /** Runs one line's actions, in order, stopping at the first one that cannot run. */
-  async function runActions(el, record) {
-    for (const a of record.actions) {
-      const where = `${el.id} line ${record.line}`;
-      switch (a.op) {
-        case 'DisplayText':
-          showText(el, a.text);
-          break;
-        case 'AskUserForInput': {
-          const answer = await askUser({ elementId: el.id, line: record.line });
-          lastInput = answer === null || answer === undefined ? '' : String(answer);
-          el.value = lastInput;
-          break;
-        }
-        case 'SaveInputAs':
-          if (lastInput === undefined) { errors.push({ message: 'SaveInputAs has no input to save. AskUserForInput comes first.', where }); return; }
-          set(a.name, lastInput);
-          break;
-        case 'SaveAs':
-          set(a.name, el.value === undefined ? el.text : el.value);
-          break;
-        case 'NameElementAs':
-          byName.set(a.name, el);
-          el.name = a.name;
-          break;
-        case 'DoFunction': {
-          const operands = a.operands.map(ref => lookUp(ref, where));
-          if (operands.some(o => o === null)) return;
-          try {
-            const result = WFS_FUNCTIONS[a.fn](operands);
-            lastResult = result;
-            if (a.saveAs) set(a.saveAs, result);
-          } catch (err) {
-            errors.push({ message: String(err && err.message || err), where });
-            return;
+      if (s.op === 'If') {
+        const yes = holds(elementId, s.cond);
+        state.lastIf = yes;
+        // An If governs the one statement under it, and a false If jumps to the
+        // Otherwise that closes the branch — which is why the search is for
+        // 'otherwise' rather than a count.
+        if (!yes) skipTo = 'otherwise';
+        continue;
+      }
+      if (s.op === 'Otherwise') {
+        // An Otherwise governs the rest of the block. Example 2 in the language's own
+        // documentation puts a save, a calculate and a display under one Otherwise,
+        // and there is no closing word in this language that could end it earlier.
+        const take = state.lastIf !== true;
+        state.lastIf = null;
+        if (!take) skipTo = 'end';
+        skipTo = skipTo === 'otherwise' ? null : skipTo;
+        continue;
+      }
+      if (skipTo === 'otherwise') { if (s.op === 'Otherwise') continue; skipTo = 'otherwise'; continue; }
+      if (skipTo === 'end') break;
+
+      switch (s.op) {
+        case 'Define': {
+          defined.add(s.name);
+          if (s.model) state.model = s.model;
+          // Declared empty, in the scope of the block it was written in, so that a name
+          // a Stage block declares is a Stage global and reads as one from everywhere.
+          else if (!values.has(keyOf(elementId, s.name)) && !stage.has(s.name)) {
+            write(elementId, s.name, '', state.scope === 'stage' ? 'stage' : 'element');
           }
           break;
         }
-        case WFS_AI_TARGET: {
-          // The runtime does not know how to reach a model and never imports anything
-          // that does. It is handed a function or it is not, and a script that asks
-          // without one gets told rather than silently doing nothing — a line that
-          // looks like it ran is worse than an error, because there is nothing to fix.
-          if (typeof options.askSirWaffle !== 'function') {
-            errors.push({
-              message: `SirWaffle was asked something and this runtime has no way to answer. Nothing was sent anywhere: the question stays on the page until a host for it exists.`,
-              where
-            });
-            return;
-          }
-          try {
-            const answer = await options.askSirWaffle({
-              prompt: a.prompt,
-              model: a.model,
-              elementId: el.id,
-              line: record.line,
-              onStatus: typeof options.onAiStatus === 'function' ? options.onAiStatus : null
-            });
-            lastResult = answer === null || answer === undefined ? '' : String(answer);
-            // The element that asked is the element that answers. It also becomes the
-            // last result, so a following `DisplayResult - SomeBox` can route the same
-            // answer somewhere else — one behaviour, and the other is already a keyword.
-            showText(el, lastResult);
-          } catch (err) {
-            errors.push({ message: String(err && err.message || err), where });
-            return;
-          }
+        case 'Save': {
+          const v = resolve(elementId, s.value);
+          write(elementId, s.name, v, s.scope);
+          lastOutput = v;
           break;
         }
-        case 'DisplayResult': {
-          if (lastResult === undefined) {
-            // Nothing computed a result, so there is nothing to display. Blanking the
-            // element would look like an answer that happened to be empty.
-            errors.push({ message: 'DisplayResult has no result to display. A DoFunction has to run first, and its guard has to hold.', where });
+        case 'Assign': {
+          const v = resolve(elementId, s.value);
+          // A flag set with no scope in sight is a Stage global: flags exist so that
+          // other Elements can read them, and a local one would coordinate nothing.
+          write(elementId, s.name, v, stage.has(s.name) || !values.has(keyOf(elementId, s.name)) ? 'stage' : 'element');
+          lastOutput = v;
+          break;
+        }
+        case 'SaveInputAs': {
+          // Two ways an input arrives, and Example 3 in the documentation uses the
+          // second: either this body asked for one with AskUserForInput, or the
+          // visitor typed straight into the Element and the studio kept it current.
+          // A prompt answered in this body wins, because it is the newer act.
+          const el = elements.get(elementId);
+          const v = state.input === undefined ? String((el && el.value) || '') : String(state.input);
+          write(elementId, s.name, v, 'stage');
+          lastOutput = v;
+          break;
+        }
+        case 'SaveOutputAs': {
+          write(elementId, s.name, lastOutput, 'stage');
+          break;
+        }
+        case 'AskUser': {
+          // Parks this Element and nobody else. The scheduler resumes it with the
+          // answer, which is what makes "all Elements at once" survivable: a prompt
+          // on one Element does not freeze the utility.
+          const answer = yield { kind: 'askUser', elementId };
+          state.input = answer === null || answer === undefined ? '' : String(answer);
+          lastOutput = state.input;
+          const el = elements.get(elementId);
+          if (el) el.value = state.input;
+          break;
+        }
+        case 'AskAi': {
+          const prompt = resolve(elementId, s.prompt);
+          if (!askSirWaffle) {
+            // Says plainly that nothing left the page, because the alternative reading
+            // of a silent failure is that the question was sent and the answer lost.
+            err(elementId, `${WFS_AI_ASK} has no AI to ask. This runtime was given no way to reach one, so nothing was sent anywhere and no answer was invented.`);
             break;
           }
-          const target = elementByName(a.element, where);
-          if (target) showText(target, lastResult);
+          const spec = state.model || { kind: 'current' };
+          const answer = yield { kind: 'askAi', elementId, prompt, model: spec, onAiStatus };
+          lastOutput = answer === null || answer === undefined ? '' : String(answer);
           break;
         }
-        case 'DisplayInput':
-          showText(el, lastInput);
+        case 'FetchAll': {
+          // Stage globals are already readable from any Element; what this does is
+          // pull the ones another Element saved into this Element's own scope, so a
+          // later SaveAs_ overwrites a copy rather than the shared value.
+          for (const [name, v] of stage) values.set(keyOf(elementId, name), v);
           break;
-        case 'Function.Recieve': {
-          const name = a.value;
-          const list = watchers.get(name) || [];
-          list.push(value => showText(el, value));
-          watchers.set(name, list);
-          // If it already exists, this is not a wait: show what is there.
-          if (values.has(name)) showText(el, values.get(name));
+        }
+        case 'Display': {
+          show(elements.get(elementId), resolve(elementId, s.value));
+          break;
+        }
+        case 'DisplayInput': {
+          // What was last typed: the answer to a prompt this body asked for if there was
+          // one, and otherwise whatever is in the element right now, which is the same
+          // thing when the visitor typed it themselves.
+          const el = elements.get(elementId);
+          show(el, state.input === undefined ? String((el && el.value) || '') : String(state.input));
+          break;
+        }
+        case 'DisplayIn': {
+          const id = elementByScriptName(s.element, elementId);
+          if (!id) { err(elementId, `DisplayInElement_${s.element} names an Element this utility does not have. The ones it has are ${[...elements.values()].map(e => e.name).filter(Boolean).join(', ')}.`); break; }
+          show(elements.get(id), resolve(elementId, s.value));
+          break;
+        }
+        case 'Function': {
+          const args = s.args.map(a => resolve(elementId, a));
+          try {
+            const out = WFS_FUNCTIONS[s.fn](args);
+            lastOutput = out === null || out === undefined ? '' : String(out);
+          } catch (e) {
+            err(elementId, e && e.message ? e.message : `Function.${s.fn} failed`);
+          }
+          break;
+        }
+        case 'Quiz': {
+          // Puts the question on this Element, and that is all it does.
+          //
+          // It does not ask, and it does not set IsQuiz. Example 3 in the language's own
+          // documentation writes the asking and the flag as the lines after this one —
+          // AskUserForInput, then the flag — and a Quiz_ that quietly did either would
+          // ask the same question twice, or would make a script that forgot its flag look
+          // as though it had set one. The flags are the script's vocabulary, not the
+          // language's, and the language has no business spending one on its own.
+          show(elements.get(elementId), s.text);
+          lastOutput = s.text;
+          break;
+        }
+        case 'Color': {
+          const id = s.where === STAGE ? null : elementId;
+          try { onColor(id, s.color); } catch { /* as above */ }
+          break;
+        }
+        case 'Touch': {
+          lastOutput = resolve(elementId, s.value);
+          break;
+        }
+        case 'WaitUntil': {
+          // Parked until the condition holds. Yielding costs nothing and blocks no
+          // other Element, which is the entire point of the flags.
+          while (!holds(elementId, s.cond)) yield { kind: 'wait', elementId };
+          break;
+        }
+        case 'While': {
+          while (holds(elementId, s.cond)) yield { kind: 'wait', elementId };
+          break;
+        }
+        case 'When': {
+          // Runs the rest of the block once, when the condition becomes true.
+          while (!holds(elementId, s.cond)) yield { kind: 'wait', elementId };
           break;
         }
         default:
-          errors.push({ message: `"${a.op}" parsed but cannot run, which is a bug in the interpreter rather than in the script.`, where });
+          err(elementId, `"${s.op}" parsed but the runtime does not implement it, which is a bug in this file rather than in the script.`);
       }
     }
-    // A line's continuations run after it, and only if it ran.
-    for (const child of record.attached || []) {
-      if (guardHolds(child.guard, `${el.id} line ${child.line}`)) await runActions(el, child);
-    }
   }
 
-  /** Loads one element: parses it, takes its name, and runs whatever runs at load. */
-  function loadElement(element) {
-    const el = {
-      id: element.id,
-      type: element.type || 'Element',
-      props: element.props || {},
-      value: element.value,
-      text: element.text === undefined ? (element.props && element.props.text) || '' : element.text,
-      name: null,
-      script: element.script || ''
-    };
-    // The same model list the editor was given, so a name that was fine on the way in
-    // is still fine on the way through. Parsing here without it would accept anything
-    // and leave the refusal to the moment the button is pressed.
-    const parsed = parseWaffleScript(el.script, { aiModels: options.aiModels || null });
-    el.lines = parsed.lines;
-    for (const e of parsed.errors) errors.push({ ...e, elementId: el.id, where: `${el.id} line ${e.line}` });
-    elements.set(el.id, el);
+  /* ---------------- the scheduler ---------------- */
 
-    // Names first, and from every element, so a script that pushes to `ResultBox`
-    // works whichever order the two were loaded in.
-    for (const record of walk(el.lines)) {
-      for (const a of record.actions) if (a.op === 'NameElementAs') { el.name = a.name; byName.set(a.name, el); }
-    }
-    return el;
-  }
-
-  const walk = lines => lines.flatMap(l => [l, ...walk(l.attached || [])]);
-
-  /** Loads a whole project and runs every element's load-time lines. */
-  async function load(project) {
-    for (const element of project.elements || []) loadElement(element);
-    for (const el of elements.values()) {
-      for (const record of el.lines) {
-        if (record.trigger) continue;                     // waits for its trigger
-        if (!guardHolds(record.guard, `${el.id} line ${record.line}`)) continue;
-        await runActions(el, record);
+  /**
+   * Step every running body once.
+   *
+   * One line per body per pass, round robin, so no Element can starve another. A body
+   * that yields an ask is handed to the host and parked until the answer arrives; a
+   * body that yields a wait is simply asked again next pass.
+   */
+  function pump() {
+    for (let tick = 0; tick < tickLimit && running.length; tick += 1) {
+      let progressed = false;
+      for (let i = running.length - 1; i >= 0; i -= 1) {
+        const job = running[i];
+        let step;
+        try { step = job.gen.next(job.resume); } catch (e) {
+          err(job.elementId, e && e.message ? e.message : String(e));
+          running.splice(i, 1);
+          continue;
+        }
+        job.resume = undefined;
+        if (step.done) { running.splice(i, 1); progressed = true; continue; }
+        const want = step.value || {};
+        if (want.kind === 'wait') { progressed = true; continue; }
+        if (want.kind === 'askUser') {
+          // Out of the queue while the visitor types, so a prompt on one Element does
+          // not hold up the others.
+          running.splice(i, 1);
+          pending += 1;
+          const settle = answer => {
+            pending -= 1;
+            job.resume = answer;
+            running.push(job);
+            pump();
+          };
+          Promise.resolve()
+            .then(() => askUser({ elementId: job.elementId, quiz: want.quiz || null }))
+            .then(settle, e => { err(job.elementId, e && e.message ? e.message : String(e)); settle(''); });
+          progressed = true;
+          continue;
+        }
+        if (want.kind === 'askAi') {
+          running.splice(i, 1);
+          pending += 1;
+          const settle = answer => { pending -= 1; job.resume = answer; running.push(job); pump(); };
+          if (!askSirWaffle) { err(job.elementId, `${WFS_AI_ASK} has no AI to ask, so nothing was sent anywhere.`); settle(''); continue; }
+          Promise.resolve()
+            .then(() => askSirWaffle({
+              prompt: want.prompt,
+              model: want.model,
+              // Which element asked. The studio says so on screen while it waits, and a
+              // utility with two buttons that both ask has to be able to tell them apart.
+              elementId: job.elementId,
+              signal: options.signal || null,
+              onStatus: payload => { if (want.onAiStatus) { try { want.onAiStatus({ ...payload, elementId: job.elementId }); } catch { /* as above */ } } }
+            }))
+            .then(settle, e => { err(job.elementId, e && e.message ? e.message : String(e)); if (want.onAiStatus) { try { want.onAiStatus({ elementId: job.elementId, state: 'error', detail: e && e.message }); } catch { /* as above */ } } settle(''); });
+          progressed = true;
+          continue;
+        }
+        progressed = true;
       }
+      if (!progressed) break;
     }
-    return api;
+    // Tell the host the picture changed, and tell it from here rather than from the
+    // caller of fire(): a body parked on a prompt resumes long after fire() returned,
+    // and a panel that only redrew when fire() finished would report a utility that has
+    // since moved on. This is the difference between a live panel and a stale one.
+    if (onChange) { try { onChange({ running: running.length, errors: errors.length }); } catch { /* a redraw hook that throws must not stop the run */ } }
   }
 
-  /** Fires one trigger on one element. Every other element stays armed. */
-  async function fire(elementId, trigger) {
+  /**
+   * Start a body.
+   *
+   * `scope` is the block's own, and it decides where a `DefineVariable` with no value
+   * declares: in a Stage block it declares a Stage global, and anywhere else an
+   * Element-local one. Getting this wrong is not a small thing — an Element-local
+   * declaration of a name the Stage also holds shadows the Stage value for the very
+   * Element that declared it, so a program that said `DefineVariable-Shared` and then
+   * `SaveTo_Shared` read back an empty string from its own global.
+   */
+  function start(elementId, lines, scope = 'element') {
+    if (!lines || !lines.length) return;
+    const state = { input: undefined, lastIf: null, model: null, scope };
     const el = elements.get(elementId);
-    if (!el) throw new WaffleScriptError(`There is no element with the id "${elementId}"`);
-    if (!WFS_TRIGGERS.includes(trigger)) throw new WaffleScriptError(`"${trigger}" is not a trigger. The triggers are ${WFS_TRIGGERS.join(', ')}.`);
-    for (const record of el.lines) {
-      if (record.trigger !== trigger) continue;
-      await runActions(el, record);
-    }
-    return api;
+    if (el && el.model) state.model = el.model;
+    running.push({ gen: runLines(elementId, lines, state), elementId, resume: undefined });
   }
+
+  /* ---------------- the public surface ---------------- */
+
+  function load({ elements: list }) {
+    running.length = 0;
+    pending = 0;
+    elements.clear();
+    byName.clear();
+    values.clear();
+    stage.clear();
+    defined.clear();
+    saved.clear();
+    errors.length = 0;
+
+    for (const e of list || []) {
+      const parsed = parseWaffleScript(e.script || '', { aiModels });
+      for (const problem of parsed.errors) err(e.id, `line ${problem.line}: ${problem.message}`, { line: problem.line, text: problem.text });
+      const record = {
+        id: e.id,
+        type: e.type,
+        props: e.props || {},
+        name: String(e.name || e.props?.name || e.type || e.id),
+        value: e.value === null || e.value === undefined ? '' : String(e.value),
+        text: '',
+        blocks: parsed.blocks
+      };
+      elements.set(e.id, record);
+      if (record.name) byName.set(record.name, e.id);
+      // A `DefineVariable-Model-...` anywhere in the Element's script decides which
+      // model that Element asks, so it is lifted out at load rather than waited for.
+      const all = parsed.blocks.flatMap(b => [...b.lines, ...Object.values(b.triggers).flat()]);
+      const modelDef = all.find(s => s.op === 'Define' && s.model);
+      if (modelDef) record.model = modelDef.model;
+      // Values an input element starts with are readable before anybody touches it.
+      if (record.value) write(e.id, record.name, record.value, 'stage', true);
+    }
+
+    // A Stage block declares globals, and it runs once — not once per Element, which
+    // is what collecting them per script and then starting them all would have done.
+    const stageBlocks = [];
+    const seenStage = new Set();
+    for (const record of elements.values()) {
+      for (const b of record.blocks) {
+        if (b.element === STAGE && !seenStage.has(b)) { seenStage.add(b); stageBlocks.push([record.id, b]); }
+      }
+    }
+    for (const [ownerId, b] of stageBlocks) start(ownerId, b.lines, 'stage');
+    pump();
+
+    // Every Element starts at once. That is the rule the whole language rests on, so
+    // it happens at load rather than on the first click.
+    for (const record of elements.values()) {
+      for (const b of record.blocks) {
+        if (b.element === STAGE) continue;
+        // An unnamed block is this Element's own body. A named one runs on the
+        // Element it names, so a whole program pasted into one script still wires up.
+        const owner = b.element === null ? record.id : (elementByScriptName(b.element) || record.id);
+        start(owner, b.lines);
+      }
+    }
+    pump();
+    return { elements: elements.size, errors: errors.length };
+  }
+
+  /**
+   * Fire a trigger on one Element.
+   *
+   * The argument order is the studio's — element first, then which trigger — because
+   * that is how it has been called since the language first ran, and a swap here would
+   * silently fire nothing rather than loudly fail.
+   *
+   * Each press starts its own body, so presses queue rather than interrupt: two quick
+   * clicks on a button that asks a question produce two questions, which is what a
+   * person clicking twice expects to have caused.
+   */
+  function fire(elementId, trigger) {
+    const record = elements.get(elementId);
+    if (!record) return false;
+    let fired = false;
+    for (const b of record.blocks) {
+      const lines = b.triggers[trigger];
+      if (lines && lines.length) { start(elementId, lines); fired = true; }
+    }
+    if (fired) pump();
+    return fired;
+  }
+
+  /**
+   * True while anything is still running, including bodies parked on a prompt or a
+   * flag.
+   *
+   * `fire` returns as soon as the synchronous part of the handler is done, because a
+   * handler that asks a question is not finished and cannot be awaited by a click. So
+   * "did it run" is not the same question as "is it still going", and a host that wants
+   * to know the second one asks here.
+   */
+  function busy() { return running.length + pending > 0; }
 
   const api = {
     load,
-    loadElement,
     fire,
-    /** What a name holds right now, or undefined if nothing saved it. */
-    valueOf: name => values.get(name),
-    names: () => [...values.keys()],
+    /** What a name holds right now, Element-local first, then the Stage. */
+    valueOf: name => (stage.has(name) ? stage.get(name) : undefined),
+    valueIn: (elementId, name) => read(elementId, name),
+    /**
+     * The names a script has written to, in the order it wrote them.
+     *
+     * What the studio's panel shows, and deliberately not every readable name: an
+     * element's own value is readable under its element name, which is a convenience
+     * rather than something the script did.
+     */
+    names: () => [...saved],
+    /** Everything readable from anywhere, including what the studio put there. */
+    stageNames: () => [...stage.keys()],
+    declared: () => [...defined],
     textOf: id => (elements.get(id) || {}).text,
     /**
-     * What the user has typed into an element right now. The studio calls this as they
-     * type; `SaveAs` reads it, which is how a box hands its contents to a script
-     * without the script having to go and look.
+     * What the visitor has typed into an element right now. The studio calls this as
+     * they type, so a script that reads an input reads the input rather than a name
+     * nothing ever saved.
      */
     setValue: (id, value) => {
       const el = elements.get(id);
-      if (el) el.value = value === null || value === undefined ? '' : String(value);
+      if (!el) return;
+      el.value = value === null || value === undefined ? '' : String(value);
+      write(id, el.name, el.value, 'stage', true);
     },
     nameOf: id => (elements.get(id) || {}).name,
-    elementIdByName: name => (byName.get(name) || {}).id,
-    /** How many elements are waiting on a name — the pull half of the wire. */
-    waitingOn: name => (watchers.get(name) || []).length,
+    elementIdByName: name => byName.get(String(name).trim()) || elementByScriptName(name),
+    /**
+     * How many bodies are mid-run, whether they are stepping or parked on a question
+     * the host has not answered yet. The studio shows it so a spin is visible, and so a
+     * utility sitting in a prompt does not look like one that has finished.
+     */
+    running: () => running.length + pending,
+    busy,
+    waitingOn: name => running.filter(j => j.elementId === elementByScriptName(name)).length,
     errors,
     clearErrors: () => { errors.length = 0; }
   };
   return api;
+}
+
+/**
+ * Every problem in a project's scripts, per element.
+ *
+ * Lives here rather than in the studio so that a test can ask the language directly
+ * whether a project is sound, without mounting a DOM to do it.
+ */
+export function scriptProblems(scripts, options = {}) {
+  const out = [];
+  for (const s of scripts || []) {
+    const { errors } = parseWaffleScript(s.script || '', options);
+    if (errors.length) out.push({ id: s.id, type: s.type, errors });
+  }
+  return out;
 }

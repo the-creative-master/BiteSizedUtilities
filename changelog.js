@@ -8,9 +8,9 @@ import { isBackupBuild } from './build-mode.js';
  * Two lists live here on purpose:
  *
  *   CHANGELOG  every public release. This is all index.html ever shows.
- *   TVBR_LOG   test versions, shown only in the backup kitchen. Three labels, and
- *              the difference between them is where the build sits relative to a
- *              release — they are not two spellings of one thing:
+ *   TVBR_LOG   the builds shown only in the backup kitchen. Four labels, and three
+ *              of them differ in where the build sits relative to a release — they
+ *              are not spellings of one thing:
  *
  *                TVAR means "Test Version AFTER Release": built on top of a
  *                     release that has already shipped. 1.1 TVAR 1 came after
@@ -27,133 +27,115 @@ import { isBackupBuild } from './build-mode.js';
  *                     labels above still say something the snapshot spelling
  *                     does not, so every entry keeps the one it was written with.
  *
+ *                KC   means "Kitchen Candidate": a body of work put forward for
+ *                     the release it sits in the cycle of, which may or may not
+ *                     make it. A claim about intent rather than about state.
+ *                BKB  means "Backup Kitchen Build", and it is the one label that
+ *                     answers a different question: which kitchen this is, rather
+ *                     than where it sits relative to a release. It carries no
+ *                     counter, because builds of this kind do not come in numbered
+ *                     instances — when the work in one ships, the label moves to
+ *                     the next release rather than incrementing.
+ *
  *              The counter resets when the release it belongs to ships, and
  *              nothing about it is mentioned on the public page — there it is
- *              simply 1.2.12. Each entry keeps the label that says where it sat,
+ *              simply 1.4. Each entry keeps the label that says where it sat,
  *              so the six below read TVAR and are not renamed to agree with the
  *              one above them. The list itself is named for the label the open
- *              build carries, and it holds both kinds.
+ *              build carries, and it holds every kind.
  *
  *
  * This lives in the app rather than only in the repo's README on purpose:
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.3.11';
+export const APP_VERSION = '1.4';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
  * cycle's release ships — and once 1.3 has, a build made on top of it is a test
  * version *after* a release, so it reads 1.3 TVAR 1 rather than TVBR.
  */
-// 0 means no test version is open, which is the state right after a release:
-// appVersionLabel() reads it and both kitchens report the release itself.
+// 0 means no test build is open, which is the state right after a release. It is 0
+// because 1.4 shipped: the counter counted six snapshots and two candidates of the
+// 1.4 cycle, and the rule it has always followed is that it resets when the release
+// it belongs to arrives. 1.2.10, 1.2.11, 1.2.12, 1.3.5, 1.3.10 and 1.3.11 all
+// shipped *part* of an open cycle and correctly left it counting. This one is not
+// that case: 1.4 is the release the cycle was open for, so the cycle is closed.
 //
-// It is 5 because a fifth snapshot of the open 1.4 cycle is what this is, and it
-// stayed put through the release below: 1.3.5 shipped agents, an apology, keys of your
-// own and the fidget cupboard, and not one of them is part of the 1.4 cycle this
-// counter belongs to. That is the fourth public release to ship while a cycle was
-// open — 1.2.10, 1.2.11 and 1.2.12 were the other three — and the rule for all
-// four is the one written below, that shipping part of an open cycle does not close
-// it. Resetting here would announce that 1.4 had shipped, which it has not.
-//
-// The counter moved and the cycle stayed, which is the ordinary case. The build
-// below it was the unusual one: 1.4S1 opened 1.4, so it moved both together.
-//
-// A cupboard that was staged in the test kitchen has since graduated into the
-// public one, so the two kitchens resolve to the same shelf today. That is a fact
-// about the catalogue rather than about this counter, and it is pinned in
-// tests/fidgets-cupboard.test.js.
-//
-// A cycle restarts the counter at 1 rather than counting on from the last one.
-// 1.3 closed at TVAR 1; 1.4 opened at S1 and ran six snapshots to S6; and KC1 was
-// the first *candidate* of that same open cycle, with the counter back to 1 rather
-// than 7 because it was not the seventh snapshot but the first of a different kind
-// of build, and a counter that carried on would have spelled that as a continuation
-// and hidden the only interesting fact about it.
-//
-// This is the second candidate, so the counter moves the ordinary way: 2. It moves
-// because a build arrived and not because anything shipped. 1.3.11 ships underneath
-// it, which makes that the sixth public release to arrive while this cycle was open,
-// and the rule for all six is the same one: shipping part of an open cycle does not
-// close it. The six snapshots and the one candidate below keep their own numbers, as
-// they have always kept theirs.
-export const TVBR = 2;
+// What is new is that a closed counter no longer makes the two kitchens report the
+// same string. Until 1.4 they did, and that was true — between releases the backup
+// build was the public build, byte for byte, so printing the release number in both
+// described both accurately. It does not describe this build. The backup kitchen
+// carries a language rewrite and a header the public one does not have, so printing
+// plain `1.4` there would be a false statement about what is running, and the person
+// who reports a bug from behind the door would be quoting a version that does not
+// contain the bug. `appVersionLabel()` below therefore no longer asks the counter.
+export const TVBR = 0;
 
 /**
- * The release the open test build comes *before*.
+ * The release line this kitchen's build belongs to.
  *
- * Its own constant rather than APP_VERSION, because the two are not the same
- * string and cannot be: 1.2.12 is what the public kitchen reports, while the
- * backup kitchen is testing toward 1.3, which has not shipped. Deriving the
- * extended label from APP_VERSION would have announced "1.2.12 TVBR 1" — a
- * build that has never existed — and renumbered the entries that document the
- * ones that have.
+ * Its own constant rather than APP_VERSION, because the two were not the same string
+ * and could not be: 1.2.12 was what the public kitchen reported while this one was
+ * testing toward 1.3, which had not shipped. Deriving the label from APP_VERSION
+ * would have announced "1.2.12 TVBR 1" — a build that has never existed — and
+ * renumbered the entries that document the ones that have.
  *
- * A public release that ships *part* of an open cycle does not close it. That is
- * not a hypothetical any more, it has happened three times: 1.2.10 carried the star
- * utilities and nothing else of 1.3 TVBR 3, and 1.2.11 carries five new
- * utilities, a file splitter and a cheaper chat out of 1.3 TVBR 4 while leaving
- * the four new models in the kitchen they are being tried in.
+ * A public release that ships *part* of an open cycle does not close it. That is not
+ * a hypothetical, it happened six times: 1.2.10 carried the star utilities and
+ * nothing else of 1.3 TVBR 3; 1.2.11 carried five utilities, a file splitter and a
+ * cheaper chat out of 1.3 TVBR 4 while leaving four new models in the kitchen they
+ * were being tried in; 1.2.12 carried nothing out of a test build at all, because a
+ * runtime upgrade and a fit check are not test-only content; 1.3.5, 1.3.10 and 1.3.11
+ * each moved the public version and left the cycle where it was.
  *
- *              1.2.12 is the third, and a different shape again: it carries
- *              nothing out of a test build at all. A runtime upgrade and a fit
- *              check are not test-only content — both builds have always shared
- *              one WASM binary and one budget — so there was nowhere to try them
- *              first. All three moved the public version and left this cycle
- *              where it was, so the counter counts on rather than resetting: 3,
- *              then 4, then 4 again while 1.3 still has not shipped.
+ * 1.4 is the first release to close one. The constant stays, and it now names the
+ * release this build sits *on* rather than the one it comes before, because those are
+ * the same number today and were not for six releases: the build behind the door is
+ * 1.4 plus what 1.4 does not have.
  */
-// The release line the open snapshot is aimed at. 1.4 has not shipped and is not
-// planned as a date: it is the label for the four things being tried in S1, none
-// of which belong in a public kitchen until somebody has run them.
 export const TVBR_CYCLE = '1.4';
 
 /**
- * `1.4S1` — the extended label, used only while a test version is open.
+ * `1.4BKB` — the label the backup kitchen reports for itself.
  *
- * The spelling is in the template rather than derived, and this is the line that
- * says which one this cycle is. It has said two things before this: TVBR for a
- * build made *before* the release it was testing toward, and TVAR for one made
- * *after* a release that had already shipped. Thirteen entries carry those two
- * spellings and keep them, because relabelling an entry would rewrite the history
- * of a build a person can still open.
+ * A fourth spelling, and the first that makes no claim about where the build sits
+ * relative to a release. The three before it each answered a question: TVBR said
+ * "before the release it is testing toward", TVAR said "after one that has shipped",
+ * S said "this is unfinished work somebody can open" and declined to answer about
+ * releases at all, and KC said "put forward for the release it sits in the cycle of".
+ * Twenty-one entries carry those spellings and keep them, because relabelling an
+ * entry would rewrite the history of a build a person can still open.
  *
- * Six builds of this cycle spelled themselves snapshots: `S` and the counter,
- * with no word for where the build sits relative to a release, because that was
- * not the interesting fact about them. What was interesting is that a snapshot is
- * unfinished work somebody can open and try, and nothing more.
+ * BKB says only which kitchen it is — Backup Kitchen Build — and the release beside
+ * it says what that kitchen is carrying. That is the honest description of this
+ * build and it is not any of the other four: 1.4 has shipped, so it is not before
+ * anything; the work in it is not put forward for 1.4, which already exists; and
+ * calling it a test version *after* 1.4 would imply the next release is 1.4's
+ * follow-up when no such release is planned. What is true is narrower and enough:
+ * this is the backup kitchen, it is 1.4, and it has more in it than 1.4.
  *
- * This one is a candidate, and `KC` is the spelling: a Kitchen Candidate. The two
- * words answer different questions. A snapshot says what the build *is*. A
- * candidate says what it is being *considered for* — a body of work put forward
- * for the release it sits in the cycle of, which may or may not make it. That is a
- * claim about intent rather than about state, and it is the one worth making now,
- * because nothing in this build is promised to reach 1.4 and the label should not
- * imply otherwise.
+ * There is no counter in the spelling, and that is deliberate. KC2 meant "the second
+ * candidate"; BKB means "the backup kitchen's build of this release", which does not
+ * come in numbered instances — the day the work in it ships, the label moves to the
+ * next release rather than to BKB2.
  *
- * The first candidate was tried by the person it was built for, and three things
- * about it did not survive the attempt — which is what a candidate is for. It is
- * put forward, somebody runs it, and what comes back is either a release or another
- * candidate. This is another candidate: it carries those three fixes and the ones
- * that fell out of writing them, and a set of fixes to the key you bring that the
- * same attempt turned up.
- *
- * The six snapshots keep their spelling. Relabelling them would rewrite the history
- * of builds a person can still open, and they were snapshots: none of them was put
- * forward for anything.
- *
- * The constants are still called TVBR, TVBR_CYCLE and TVBR_LOG. Renaming them
- * would touch every one of those entries and every test that reads them by
- * name, to no effect on a single visitor: the only place the spelling reaches
- * the screen is this template.
+ * The constants are still called TVBR, TVBR_CYCLE and TVBR_LOG. Renaming them would
+ * touch every one of those twenty-one entries and every test that reads them by name,
+ * to no effect on a single visitor: the only place a spelling reaches the screen is
+ * this template.
  */
-export const APP_VERSION_EXTENDED = `${TVBR_CYCLE}KC${TVBR}`;
+export const APP_VERSION_EXTENDED = `${TVBR_CYCLE}BKB`;
 
 /** What the footer of the changelog should call this build. */
 export function appVersionLabel() {
-  // TVBR 0 means "no test version is open", so both builds report the release.
-  return isBackupBuild() && TVBR > 0 ? APP_VERSION_EXTENDED : APP_VERSION;
+  // It used to read `isBackupBuild() && TVBR > 0`, so a closed counter made both
+  // kitchens report the release. That was accurate while the two builds were the same
+  // build, and it stopped being accurate the moment the one behind the door carried
+  // something the public one does not — which is now, with 1.4 shipped and a language
+  // rewrite sitting on top of it. The backup kitchen always reports its own label.
+  return isBackupBuild() ? APP_VERSION_EXTENDED : APP_VERSION;
 }
 
 /**
@@ -162,6 +144,59 @@ export function appVersionLabel() {
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: '1.4BKB',
+    date: 'December 9, 2026',
+    title: 'WaffleScript is a different language, the studio is a button rather than a shelf, a built utility can ask with a key of your own, and four utilities come with it',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1F9C7} WaffleScript is a different language, and the old one does not run',
+        items: [
+          'This is a rewrite and not a cleanup, and the honest way to say it is that programs written before it do not work after it. A script is now a set of blocks: one optional `Stage:` block, then an `Element: <Name>` block per element, with the lines that belong to that element inside it. `OnButtonClick` and `OnUserInput` collect the lines under them, so an element can do one thing when it is pressed and another when it is typed into.',
+          'Names have a scope now, which is the change that breaks the most scripts. `DefineVariable-Input` declares a name and you read it as `Var.Input`; `SaveTo_` writes a Stage name every element can read, `SaveAs_` writes one only that element can, and `FetchAllVariables` copies the Stage names into the element asking. A `DefineVariable-` with no value in the Stage block declares a Stage name, and anywhere else declares an element\u2019s own \u2014 a rule that took a test to find, because getting it wrong makes a name shadow itself for the one element that declared it.',
+          'Everything runs at once. Each element\u2019s body is its own generator and the runtime round-robins them, so an element waiting on a question is parked rather than blocking, and the others keep answering presses. Two new calls exist because of that: `running()` says how many bodies are live, and `busy()` says whether the utility is doing anything at all, including sitting in a prompt.',
+          'The words that arrived with it: `DisplayInElement_Box - Input`, `DisplayInput`, `While`, `When`, `WaitUntil - Result.IsNumber`, `Quiz_String.` which shows a question and sets nothing else, `AskUserForInput`, `ChangeElementColor - Green`, `ChangeStageColor`, `Function.Add(...)` with `SaveOutputAs_Result`, and `Otherwise` for the rest of a block when an `If` was false.',
+          'There is no translator and there is not going to be one. Barely anybody wrote a script under the old language, so the three projects that shipped with it were deleted and four working ones were written in the new one. A bare `If`, `When` or `WaitUntil` reports an empty condition rather than an unknown word, because the language does have that word and the builder is one value away from a line that works.',
+          'The language is written down in `docs/WaffleScript.md`, and seventy-one tests reproduce every example in it character for character. Where an example in that guide does not do what it looks like it should \u2014 and one of them does not \u2014 the test asserts what actually happens and says why, rather than quietly fixing the example.'
+        ]
+      },
+      {
+        label: '\u{1F6E0}\uFE0F The studio is a button, and the shelf it was given is gone',
+        items: [
+          'It was staged as a sixteenth tool on Coding & Developing, and nobody could find it: a sixteenth tile on a shelf of fifteen reads as one more coding utility, and building a utility is not writing code. So it got a cupboard of its own, which turned out to be the same mistake in a different shape. A cupboard answers the question "what kind of utility is this?", and the studio is not a utility \u2014 it is the place you make one.',
+          'It is a button in the header now, beside What\u2019s New and Settings, in the row of things that are not utilities, and it opens its own window rather than going through the tool mount. Both staged lists in the catalogue are empty again, so the two kitchens resolve the same 136 utilities and the same nine cupboards, and the only difference between them on the home page is one more button.',
+          'What went with the shelf went too: the cupboard\u2019s door artwork, its theme entry and its tagline, all of which were drawing a door that nothing opens any more. The window keeps the two colours they carried, because those belong to the tool rather than to a shelf.',
+          'Seventy-two tests drive it in a real DOM, and the one that used to read the cupboard out of the catalogue now reads the header out of the kitchen instead \u2014 asserting the button is wired to the mount is the same check, pointed at where the wiring actually lives.'
+        ]
+      },
+      {
+        label: '\u{1F511} A built utility can ask with a key of your own',
+        items: [
+          'The studio\u2019s bridge used to have one path, and the missing import was what made the other one impossible. That was deliberate at the time \u2014 a refusal you cannot accidentally remove \u2014 and it is reversed here, because `DefineVariable-Model-CurrentModel` means "whatever the person using this utility picked", and a picker that offers keys should be able to answer with one.',
+          '`resolveStudioModel` now decides which of the two paths an ask takes: a model on this device when there is no key, or when a model was named by hand in the script, and the saved key otherwise. Both paths share one system prompt and one clip budget, so an answer reads the same whichever one produced it, and a failure is described by `describeStudioAiFailure`, which keeps the status code and removes the key.',
+          'The model resolves late, at the moment the button is pressed rather than when the project was loaded, because a utility saved on one device can be opened on another with a different key in it.'
+        ]
+      },
+      {
+        label: '\u{1F4E6} Four utilities come with it, and two file extensions',
+        items: [
+          'An Addition Calculator, a Name Greeter, Ask Sir Waffle, and a fourth that runs a quiz while a flag loop keeps asking. They are projects rather than snippets \u2014 elements, scripts, names and a background \u2014 and they load into the bench the way a saved one does.',
+          'A whole saved utility is `.bsu` and a WaffleScript program on its own is `.wfs`. Two extensions rather than one, because they are two different things and the open dialogue should not have to guess which you meant. The project panel still accepts the older `.json` spelling of a saved utility, so nothing saved before this stops opening.',
+          'Every element has a name you can change, in the inspector under "Called in scripts", and that name is what a script writes in its `Element:` block. It used to be the element\u2019s type, so two boxes were both called Box and a script could not address one of them.'
+        ]
+      },
+      {
+        label: '\u{1F4D0} What it cost, and what is still rough',
+        items: [
+          'The public bundle grew to 1,301.48 kB and roughly 439.3 kB gzipped, from 1,272.26 and roughly 429.8, with the stylesheet at 122.75 kB from 122.48. Most of that is prose rather than code: the release notes for 1.4 and the ones for this build ship in the same bundle, and only one of the two is ever rendered there.',
+          'Nothing in this build has been run on a phone by anybody but the person it was built for, and the language changed underneath three projects that were only ever opened on a desktop.',
+          'The four repository paths this release promotes to the public menu are still unverified, from here and from there: this sandbox has no route to the site they point at, so the promotion ships with that written on it rather than with the paths corrected.',
+          'A body parked on a question counts as running, which is right, but it also means `running()` stays above zero while a prompt sits unanswered and a utility can look busy doing nothing. That is the smaller of the two mistakes \u2014 the other was a prompt that made the whole utility look finished.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4KC2',
     date: 'December 9, 2026',
@@ -1370,6 +1405,45 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.4',
+    date: 'December 9, 2026',
+    title: 'A key of your own gets your whole paste, CodeHub stops choosing a model for you, and four more models are on offer with what is not known about them written down',
+    groups: [
+      {
+        label: '\u{1F4CF} The budget was the device\u2019s, and a key is not the device',
+        items: [
+          'CodeHub and the English writing tools both measured this device and then cut your paste down to what the hardware could hold \u2014 1,600 characters on a slow tablet, 3,200 on a fast one. That is the right budget for a model running on the device, and it was applied whether or not one was. With a key of your own saved, the same measurement still decided how much of your code reached it, so a long file went to a server that could have read all of it with the middle quietly missing.',
+          'Both now ask what is answering before they cut anything. A key of your own gets 20,000 characters; a model on this device keeps the small budget that fits it. The clipping still keeps the head and the tail of a paste, because that is where the interesting part of a bug usually is, but at twenty thousand characters most pastes are not clipped at all.',
+          'It was invisible while it was broken. Nothing on the screen said a paste had been shortened \u2014 the answer simply addressed less code than was sent, which reads as a model being unhelpful rather than as a budget that belonged to the wrong half of the chain.'
+        ]
+      },
+      {
+        label: '\u{1F9D1}\u200D\u{1F4BB} CodeHub stops choosing a model for you',
+        items: [
+          'Its diagnostics were pinned to one small model \u2014 the one the fit check says this device can carry \u2014 and the pin was applied after your key had been chosen, so a key of your own was told which of its provider\u2019s models to use. It is your key and your provider\u2019s catalogue, and this kitchen has no business naming a model inside it.',
+          'The pin now applies only when a model on this device is answering, which is the case it was written for. When a key answers, the model is whatever that key is set to, including a name typed by hand for an endpoint that does not list what it serves.',
+          'A short line under the answer says which one answered, so the choice is something you can see rather than something you infer from how the reply reads. The apology that appears when nothing can answer names the key too: there is nothing to buy or install, and a key of your own in Settings is optional.'
+        ]
+      },
+      {
+        label: '\u{1F9E0} Four more models are offered, and none of them is vouched for',
+        items: [
+          'MiniCPM 2B, Llama 3.2 3B, Qwen 2.5 3B and Gemma 2 2B join the picker, which goes from eight models to twelve and still reads cheapest download first: 1,500, 1,800, 1,850 and 2,400 MiB, interleaved by cost rather than appended, because appending them would have buried a 1.5 GB download underneath a 2.5 GB one.',
+          'What is not known about them is written down here rather than left to be discovered on a device. Each carries a repository path that has never been checked against the site it points at, and a size worked out from a sibling model in the table rather than read off a file listing. Nothing in this kitchen has ever run them.',
+          'So they are offered and not recommended, and nothing beside them implies otherwise. No badge in the picker calls a model reliable, proven or tested unless it has been run on real hardware, and these four have not been. If one fails to download, the source report names the repository it tried, which turns a mystery into a path that needs correcting.'
+        ]
+      },
+      {
+        label: '\u{1F4D0} What it cost, and what is still rough',
+        items: [
+          'No test here has ever reached a real provider. Every one of them stubs the network, so what is checked is the request this kitchen builds and the answer it makes of a canned reply \u2014 never the reply itself. The twenty thousand character budget is a number this code honours, not one any provider was asked about.',
+          'A saved model name is still never checked against the provider that serves it. Choosing one asks only that its provider has a usable key here, so a name that was right last month can be wrong today and will not be caught until the request comes back.',
+          'This release moved the public bundle from 1,272.26 kB to 1,301.48 kB and from roughly 429.8 kB gzipped to roughly 439.3, with the stylesheet at 122.75 kB from 122.48, and the build converges on the same hash twice. Four more models in a picker costs almost nothing; what grew is the writing, because a release that offers four unverified download paths has to say so somewhere a visitor will read.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.3.11',
     date: 'December 9, 2026',

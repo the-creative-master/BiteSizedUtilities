@@ -15,12 +15,14 @@
  * keywords rather than programs. They are here because a studio that could not run the
  * program its language was written for would be a studio that could not run anything.
  *
- * Everything is mounted the way the kitchen mounts it — the cupboard is read out of the
- * catalogue and the mount is chosen from that, so a studio moved back onto somebody
- * else's shelf fails here before it fails anywhere else. The workshop is a cupboard of
- * its own in `backupCupboards`, which is the second thing this file pins: the first
- * person to open the studio could not find it as the sixteenth tool on Coding &
- * Developing, and a tool nobody can find is a tool nobody can use.
+ * Everything is mounted the way the kitchen mounts it, which since 1.4 is from a button
+ * in the header rather than from a tile on a shelf. That is the second thing this file
+ * pins, and it is pinned because of what happened before: the studio was staged as the
+ * sixteenth tool on Coding & Developing and nobody could find it, so it got a shelf of
+ * its own — and a shelf turned out to be the same mistake in a different shape, because
+ * a cupboard is an answer to "what kind of utility is this?" and the studio is not a
+ * utility at all. It is the place you make one. So it is a button, beside What's New and
+ * Settings, and it is in no catalogue.
  */
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,14 +43,16 @@ Object.defineProperty(globalThis, 'navigator', { value: window.navigator, config
 
 const { mountCode } = await import('../tools-code.js');
 const {
-  mountUtilityStudio, STUDIO_TOOL_ID, STUDIO_STORAGE_KEY, PROJECT_EXT, STUDIO_MODES,
-  STUDIO_BACKGROUNDS, newElement, newProject, serializeProject, parseProject, nameInScript,
-  projectScriptProblems, STUDIO_EXAMPLES
+  mountUtilityStudio, STUDIO_TOOL_ID, STUDIO_STORAGE_KEY, PROJECT_EXT, SCRIPT_EXT, STUDIO_MODES,
+  STUDIO_BACKGROUNDS, newElement, newProject, serializeProject, parseProject, nameOfElement,
+  projectScriptProblems, STUDIO_EXAMPLES, runtimeElements
 } = await import('../utility-studio.js');
 const { STUDIO_ELEMENT_TYPES, STUDIO_TYPE_COUNT, tableProblems, elementStartValue } = await import('../utility-studio-elements.js');
 const { createWaffleRuntime } = await import('../waffle-script.js');
 const { AI_MODELS, resolveAiModel } = await import('../utility-studio-ai.js');
-const { WFS_TRIGGERS, WFS_PREDICATES, WFS_FUNCTIONS } = await import('../waffle-script.js');
+const {
+  WFS_TRIGGERS, WFS_PREDICATES, WFS_FUNCTIONS, WFS_STATEMENTS, WFS_COLORS, parseWaffleScript
+} = await import('../waffle-script.js');
 const { toolPropSVG, cupboardIconSVG } = await import('../icons-25d.js');
 const {
   allTools, backupToolAdditions, backupCupboards, resolveTools, resolveCupboards, cupboardToolCount
@@ -84,10 +88,19 @@ after(() => { for (const d of disposers) { try { d(); } catch { /* already gone 
  * dispatch, and the test would still pass.
  */
 function mountThroughKitchen(id, root) {
-  const tool = resolveTools(true).find(t => t.id === id);
-  assert.ok(tool, `${id} resolves in the backup kitchen`);
-  if (tool.cupboard === 'studio') return mountUtilityStudio(id, root);
-  return mountCode(id, root);
+  // The studio is in no catalogue, so there is no cupboard to read and no dispatch to
+  // choose from: the kitchen reaches it from its own header. What this still refuses to
+  // do is take the mount on faith — it reads app.js and checks the button really is
+  // wired to the mount, so a studio the header could not reach fails here rather than in
+  // somebody's browser.
+  const appSrc = fs.readFileSync('app.js', 'utf8');
+  assert.match(appSrc, /mountUtilityStudio\(STUDIO_TOOL_ID, \$\('#tool-root'\)\)/,
+    'the kitchen mounts the studio from its own opener');
+  assert.match(appSrc, /\$\('#studio-toggle'\)\?\.addEventListener\('click', \(\) => \{ playSparkle\(\); openUtilityStudio\(\); \}\)/,
+    'and the header button is what calls that opener');
+  assert.ok(!resolveTools(true).some(t => t.id === id),
+    'while the studio is not a utility on any shelf, in either kitchen');
+  return mountUtilityStudio(id, root);
 }
 
 function bench({ gated = false, storage = null } = {}) {
@@ -136,6 +149,13 @@ function writeScript(b, type, script) {
   area.dispatchEvent(new window.Event('input', { bubbles: true }));
   area.dispatchEvent(new window.Event('change', { bubbles: true }));
   return area;
+}
+
+/** Fills a field the studio drew, the way a visitor does: value in, then the event. */
+function type(field, text) {
+  assert.ok(field, 'the studio drew the field');
+  field.value = text;
+  field.dispatchEvent(new window.Event('input', { bubbles: true }));
 }
 
 function drag(b, node, from, to) {
@@ -362,10 +382,10 @@ test('WaffleScript mode opens the element\'s script, and the editor is the only 
   assert.match(area.getAttribute('aria-label'), /WaffleScript for this Button/, 'as does the field itself');
   assert.match(area.placeholder, /OnButtonClick/, 'the placeholder names the triggers this element actually has');
 
-  area.value = 'OnButtonClick - DisplayText Hello';
+  area.value = 'OnButtonClick\nDisplay_Hello';
   area.dispatchEvent(new window.Event('input', { bubbles: true }));
   assert.match($('.us-ok').textContent, /That parses/, 'and it says so as you type');
-  assert.match(b.stored(), /DisplayText Hello/, 'the project holds the text, and nothing derived from it');
+  assert.match(b.stored(), /Display_Hello/, 'the project holds the text, and nothing derived from it');
   const saved = JSON.parse(b.stored());
   assert.deepEqual(Object.keys(saved.elements[0]).sort(), ['h', 'id', 'props', 'script', 'type', 'w', 'x', 'y', 'z'],
     'no parsed copy, no handler list, nothing that could disagree with the text');
@@ -374,7 +394,10 @@ test('WaffleScript mode opens the element\'s script, and the editor is the only 
 test('a script that does not parse says which line and why, before you ever run it', () => {
   const b = bench();
   add(b, 'Button');
-  const area = writeScript(b, 'button', 'OnButtonClick - DisplayHello\nDoTheThing');
+  // Line 1 is a trigger with something glued to it, which the language refuses because
+  // a trigger is a line on its own and the lines under it are what runs. Line 2 is not
+  // a word at all.
+  const area = writeScript(b, 'button', 'OnButtonClick Display_Hello\nDoTheThing');
   const errors = [...$('.us-errors').querySelectorAll('.us-error')].map(p => p.textContent);
   assert.equal(errors.length, 2, 'both lines are wrong');
   assert.match(errors[0], /^Line 1: /, 'each one names its line');
@@ -390,7 +413,7 @@ test('the word tray offers only what this element can do, and puts it in at the 
   add(b, 'White Box');
   click(b.mode('WaffleScript'));
   click(b.el('box'));
-  assert.equal($$('.us-word-tray-h').length, 3, 'three trays of words for an element that can fire nothing');
+  assert.equal($$('.us-word-tray-h').length, 7, 'seven trays of words for an element that can fire nothing');
   assert.ok(!$$('.us-word-chip').some(c => /^On/.test(c.textContent)),
     'a White Box is offered no trigger at all — a chip is a button, and a button that says "none" would insert the word none');
   assert.match($('.us-word-tray p').textContent, /no trigger of its own/, 'and the tray says why in prose instead');
@@ -398,17 +421,23 @@ test('the word tray offers only what this element can do, and puts it in at the 
   const chips = $$('.us-word-chip').map(c => c.textContent);
   assert.ok(chips.includes('OnButtonClick'), 'a Button is offered its own trigger');
   assert.ok(!chips.includes('OnUserInput'), 'and not one it cannot fire');
-  for (const fn of ['Function.Add', 'Function.Concat', 'Function.Recieve', 'DisplayResultOf']) {
+  for (const fn of ['Function.Add', 'Function.Concat']) {
     assert.ok(chips.includes(fn), `${fn} is a word, not a program`);
   }
-  assert.ok(!chips.some(c => c.includes(' - ') && c.split(' - ').length > 3),
-    'no chip is somebody else\'s whole program: a chip inserts a word');
+  // The new language's own vocabulary, which the old one had no word for at all.
+  for (const w of ['DefineVariable-Input', 'Var.Input', 'SaveTo_Result', 'FetchAllVariables',
+    'WaitUntil - IsCorrect = 1', 'IsQuiz_1', 'ChangeElementColor - Green']) {
+    assert.ok(chips.includes(w), `${w} is offered`);
+  }
+  assert.ok(!chips.some(c => c.split('\n').length > 1),
+    'no chip is somebody else\'s whole program: a chip inserts one line');
 
   const area = b.scriptArea();
   area.value = 'OnButtonClick';
   area.selectionStart = area.value.length;
-  click(b.chip('DisplayText'));
-  assert.equal(area.value, 'OnButtonClick - DisplayText', 'and it joins with the dash the language uses');
+  click(b.chip('Display_Hello'));
+  assert.equal(area.value, 'OnButtonClick\nDisplay_Hello',
+    'and it starts a new line, because a line is one act and a word dropped into the middle of another one would not parse');
   assert.equal(b.chip('Hello'), null, 'a chip is a keyword, never a value somebody might want');
 });
 
@@ -419,9 +448,19 @@ test('Words lists every keyword the engine has, read out of the engine rather th
   for (const t of WFS_TRIGGERS) assert.ok(listed.includes(t), `${t} is listed`);
   for (const p of WFS_PREDICATES) assert.ok(listed.includes(p), `${p} is listed`);
   for (const f of Object.keys(WFS_FUNCTIONS)) assert.ok(listed.includes(`Function.${f}`), `Function.${f} is listed`);
-  assert.ok(listed.includes('Function.Recieve'), 'including the spelling the language keeps');
-  assert.match($('.us-panel').textContent, /each need a line to themselves/,
+  // The statement table lives in the language's own file, so the panel cannot list a
+  // word the parser refuses or omit one it accepts.
+  for (const st of WFS_STATEMENTS) assert.ok(listed.includes(st.word), `${st.word} is listed, out of the engine's own table`);
+  for (const c of Object.keys(WFS_COLORS)) {
+    assert.ok(listed.includes(c[0].toUpperCase() + c.slice(1)), `the colour ${c} is listed`);
+  }
+  const prose = $('.us-panel').textContent;
+  assert.match(prose, /alone on its line/,
     'and the rule that a display cannot share a line with a computation is written down in words');
+  assert.match(prose, /all elements at once/,
+    'as is the rule the rest of the language follows from');
+  assert.match(prose, /whichever one is selected in Settings/,
+    'and CurrentModel is explained as a pointer at the present choice rather than a model in the file');
 });
 
 /* ============================================ the other two modes ============================================ */
@@ -485,15 +524,22 @@ test('Delete on the keyboard does the same thing, except in preview where nothin
 
 /* ====================================== preview: the language, for real ====================================== */
 
-// The two programs the language was specified with. Element one asks twice, joins the
-// answers and displays the result on a box it names; element two is that box, and it
-// waits for the value.
-const ASK_JOIN_BUTTON = `OnButtonClick - AskUserForInput - SaveInputAs - Input1
-If Input1HasCharacters - AskUserForInput - SaveInputAs - Input2
-If Input2HasCharacters - DoFunction - Input1_Input2 - Function.Concat - SaveFunctionAs Concat
-DisplayResult - ResultBox`;
-const JOIN_RESULT_BOX = `NameElementAs ResultBox
-Function.Recieve - DisplayResultOf - Concat`;
+// The program the language was specified with, in the grammar it now has. The button
+// asks twice, joins the answers, and displays the result onto the box — which needs no
+// script of its own any more, because DisplayInElement_ pushes the value to it rather
+// than the box having to sit and wait to receive it.
+const ASK_JOIN_BUTTON = `OnButtonClick
+AskUserForInput
+SaveInputAs_Input1
+If Input1.IsEmpty
+Display_String.Say something first.
+Otherwise
+AskUserForInput
+SaveInputAs_Input2
+Function.Concat(Var.Input1, Var.Input2)
+SaveOutputAs_Joined
+DisplayInElement_ResultBox - Var.Joined`;
+const JOIN_RESULT_BOX = '';
 
 /** Answers the studio's own prompt, which is what AskUserForInput opens. */
 async function answer(b, text) {
@@ -513,8 +559,21 @@ test('preview runs the real interpreter: two elements, two questions, and the an
   writeScript(b, 'button', ASK_JOIN_BUTTON);
   writeScript(b, 'box', JOIN_RESULT_BOX);
 
-  assert.equal(nameInScript(ASK_JOIN_BUTTON), null, 'the button is not named, and does not need to be');
-  assert.equal(nameInScript(JOIN_RESULT_BOX), 'ResultBox', 'the box is named in its script, and that is the only place a name lives');
+  // A name is a property of the element now, not a line in its script, so it is set in
+  // the inspector — which is the path a builder takes, and the one worth testing.
+  click(b.mode('Inspect'));
+  click(b.el('box'));
+  const nameField = byLabel('.us-panel input', 'What a script calls this element');
+  assert.ok(nameField, 'the inspector offers a name a script can use');
+  assert.equal(nameField.placeholder, 'White Box', 'and shows the type\u2019s name as the one it has by default');
+  nameField.value = 'ResultBox';
+  nameField.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.match(b.stored(), /"name": "ResultBox"/, 'the name is saved with the element, not inside its script');
+  assert.equal(nameOfElement(JSON.parse(b.stored()).elements.find(e => e.type === 'box')), 'ResultBox',
+    'so a script can address it by that name');
+  assert.equal(nameOfElement(JSON.parse(b.stored()).elements.find(e => e.type === 'button')), 'Button',
+    'while an element nobody renamed is called what it is');
+  writeScript(b, 'button', ASK_JOIN_BUTTON);
 
   click(b.mode('Preview'));
   await tick();
@@ -531,7 +590,8 @@ test('preview runs the real interpreter: two elements, two questions, and the an
 
   assert.equal(b.el('box').textContent.trim(), 'wafflekitchen',
     'the concatenated answer is on the box the script named — computed by the interpreter, not by the studio');
-  assert.match($('.us-panel').textContent, /Names saved so far: Input1, Input2, Concat/, 'and the panel can show what the run saved');
+  assert.match($('.us-panel').textContent, /Names saved so far: Input1, Input2, Joined/,
+    'and the panel lists what the script saved — not the elements the studio keeps values for');
   assert.ok(!b.prompt(), 'the dialog closed itself');
 });
 
@@ -544,10 +604,12 @@ test('a guard that does not hold stops the line it guards, and preview says so r
   click(b.mode('Preview'));
   await tick();
   click(b.el('button').querySelector('.us-el-button'));
-  await answer(b, '');            // nothing typed, so Input1HasCharacters is false
+  await answer(b, '');            // nothing typed, so Input1.IsEmpty holds
   await tick(10);
-  assert.ok(!b.prompt(), 'the second question was never asked, because the line guarding it did not hold');
-  assert.equal(b.el('box').textContent.trim(), '', 'and nothing was concatenated onto the box');
+  assert.ok(!b.prompt(), 'the second question was never asked, because the branch that asks it was not taken');
+  assert.equal(b.el('button').querySelector('.us-btn-label').textContent, 'Say something first.',
+    'and the line under the If ran instead, which is the branch that was true');
+  assert.equal(b.el('box').textContent.trim(), '', 'while nothing was concatenated onto the box, because Otherwise was skipped');
   assert.match($('.us-panel').textContent, /Running/, 'the panel still says the utility ran');
 });
 
@@ -558,7 +620,7 @@ test('AskUserForInput opens the studio\'s own dialog and never the browser\'s pr
   try {
     const b = bench();
     add(b, 'Button');
-    writeScript(b, 'button', 'OnButtonClick - AskUserForInput - SaveInputAs - Asked\nDisplayInput');
+    writeScript(b, 'button', 'OnButtonClick\nAskUserForInput\nSaveInputAs_Asked\nDisplayInput');
     click(b.mode('Preview'));
     await tick();
     click(b.el('button').querySelector('.us-el-button'));
@@ -591,8 +653,8 @@ test('a script that does not parse does not stop preview from running the ones t
   const b = bench();
   add(b, 'Button');
   add(b, 'Circular Button');
-  writeScript(b, 'button', 'OnButtonClick - DisplayText It works');
-  writeScript(b, 'circle-button', 'OnButtonClick - NotAWord');
+  writeScript(b, 'button', 'OnButtonClick\nDisplay_String.It works');
+  writeScript(b, 'circle-button', 'OnButtonClick\nNotAWord');
   click(b.mode('Preview'));
   await tick();
   assert.match(b.status.textContent, /1 script with errors/, 'the broken one is counted in the strip');
@@ -818,52 +880,84 @@ test('"New, empty" starts over, and says the old one is gone unless it was expor
 
 /* =========================================== the shape of the whole thing =========================================== */
 
-test('the studio has a cupboard of its own, and is not a shipped utility', () => {
-  // It was staged as an extra tool on Coding & Developing first, and that is the
-  // version nobody could find: a sixteenth tile on a shelf of fifteen reads as one
-  // more coding utility, and what it does is not coding.
-  assert.deepEqual(backupToolAdditions, [], 'nothing is spliced onto a shipped shelf any more');
-  assert.equal(backupCupboards.length, 1, 'the workshop is the one cupboard behind the door');
-  const shelf = backupCupboards[0];
-  assert.equal(shelf.id, 'studio', 'with an id of its own');
-  assert.equal(shelf.star, STUDIO_TOOL_ID,
-    'and the studio is its plinth, so the door opens on the tool rather than on a bare row');
-  assert.equal(shelf.tools.length, 1, 'one tool on it');
+test('the studio is in no catalogue at all, and both kitchens agree on how many utilities there are', () => {
+  // It was staged as an extra tool on Coding & Developing first, and that is the version
+  // nobody could find. Then it got a shelf of its own, which is the same mistake in a
+  // different shape: a cupboard classifies utilities, and the studio is not one.
+  assert.deepEqual(backupToolAdditions, [], 'nothing is spliced onto a shipped shelf');
+  assert.deepEqual(backupCupboards, [], 'and there is no shelf of its own either');
 
   assert.ok(!allTools.some(t => t.id === STUDIO_TOOL_ID), 'the studio is not in the shipped catalogue');
-  const tool = resolveTools(true).find(t => t.id === STUDIO_TOOL_ID);
-  assert.ok(tool, 'but it resolves in the backup kitchen');
-  assert.equal(tool.cupboard, 'studio', 'on the workshop shelf');
-  assert.equal(tool.star, true, 'keeping the plinth, which a guest on somebody else\'s shelf could not');
-  assert.equal(tool.backup, true, 'and flagged, which is the one rule that separates it');
-  assert.equal(tool.name, 'Utility Studio',
-    'the tile is named for what it does, with no release stage in the name — the stage is what the warning inside says');
-
-  // The public kitchen asks without the flag, and has never heard of the shelf.
-  assert.equal(cupboardToolCount('studio'), 0, 'a public question about a backup cupboard answers zero');
-  assert.equal(cupboardToolCount('studio', true), 1, 'the backup door advertises one utility on it');
-  assert.equal(cupboardToolCount('code', true), 15, 'and Coding & Developing is back to the fifteen it shipped');
-  assert.equal(resolveCupboards(true).length, resolveCupboards(false).length + 1,
-    'the backup kitchen draws exactly one door more than the public one');
-  assert.ok(resolveCupboards(true).some(c => c.id === 'studio'), 'and that door is the workshop');
+  assert.ok(!resolveTools(true).some(t => t.id === STUDIO_TOOL_ID), 'nor in the backup one');
+  assert.equal(resolveTools(true).length, resolveTools(false).length,
+    'so behind the door there is one more thing to press, and not one more utility to browse');
+  assert.equal(resolveCupboards(true).length, resolveCupboards(false).length,
+    'and the same doors, because a button is not a door');
+  assert.equal(cupboardToolCount('code', true), 15, 'with Coding & Developing at the fifteen it shipped');
 });
 
-test('the workshop has its own icon, its own theme, and a count that reads as one', () => {
-  const icon = cupboardIconSVG('studio');
-  assert.ok(icon.startsWith('<svg'), 'the door has an icon');
-  assert.notEqual(icon, cupboardIconSVG('math'), 'and it is not the fallback every unknown cupboard gets');
-  assert.notEqual(icon, cupboardIconSVG('code'), 'nor the monitor it used to sit underneath');
-  assert.ok(icon.includes('viewBox="0 0 96 96"'), 'drawn on the same plate as the other doors');
+test('the studio is a button in the header of the build that has it, and of no other', () => {
+  const appSrc = fs.readFileSync('app.js', 'utf8');
+
+  // In the header, beside What's New and Settings — the row of things that are not
+  // utilities, which is the row it belongs in.
+  assert.match(appSrc, /id="studio-toggle" aria-label="Open Utility Studio"/, 'the button is in the header');
+  const navAt = appSrc.indexOf('id="studio-toggle"');
+  const changelogAt = src_index(appSrc, 'id="changelog-toggle"');
+  const settingsAt = src_index(appSrc, 'id="settings-toggle"');
+  assert.ok(navAt > 0 && navAt < changelogAt && changelogAt < settingsAt,
+    'before What\u2019s New and Settings, in the nav, rather than down among the cupboards');
+  assert.match(appSrc, /<span class="gnav-label">Build your own<\/span>/,
+    'and it says what it is for rather than only what it is called');
+
+  // Only in the build that has it. A button on the public page that opened nothing would
+  // be worse than no button.
+  const rendered = appSrc.slice(src_index(appSrc, '${BACKUP_BUILD ? `<button type="button" class="gbtn gnav-btn studio-nav-btn"'), navAt + 40);
+  assert.ok(rendered.length > 0, 'the button is inside a backup-build conditional');
+  assert.match(appSrc, /\$\{BACKUP_BUILD \? `<button type="button" class="gbtn gnav-btn studio-nav-btn"/,
+    'rendered only behind the door');
+  assert.match(appSrc, /if \(BACKUP_BUILD\) \$\('#studio-toggle'\)\?\./,
+    'and its listener is conditional too, so the public page does not look for a button it never drew');
+
+  // What it opens, and that opening it is not the same act as opening a utility.
+  assert.match(appSrc, /function openUtilityStudio\(\) \{/, 'it has an opener of its own');
+  assert.match(appSrc, /cupboard: 'studio-button'/,
+    'which reports itself as what it is in the mount log, rather than borrowing a cupboard it does not have');
+  assert.match(appSrc, /<span class="window-kicker">\$\{esc\('MAKE SOMETHING'\)\}<\/span>/,
+    'and the window it opens says what you are doing there, not which shelf you came from');
+  assert.ok(!/data-fav="[^"]*utility-studio/.test(appSrc),
+    'with nothing to favourite, because favourites are a list of utilities and this is not one');
+});
+
+/** Index of a literal in a source string, asserted because a -1 would silently sort. */
+function src_index(src, needle) {
+  const at = src.indexOf(needle);
+  assert.ok(at >= 0, `app.js still contains ${needle.slice(0, 40)}`);
+  return at;
+}
+
+test('the button has the studio\u2019s own art on it, and a door count that reads properly', () => {
+  // The button carries the studio's tile rather than a cupboard's door, because it is
+  // not a cupboard: `toolPropSVG` draws the thing itself.
+  const art = toolPropSVG(STUDIO_TOOL_ID);
+  assert.ok(art.startsWith('<svg'), 'the button has an icon on it');
+  assert.notEqual(art, toolPropSVG('codehub'), 'and it is its own, not another tool\u2019s');
+  assert.ok(art.includes('viewBox'), 'drawn as a real tile');
+
+  // There is no studio door any more, so asking for one gets the fallback every unknown
+  // cupboard gets. Asserted rather than left alone: a door icon that still resolved would
+  // mean something in the catalogue still believed the shelf existed.
+  assert.equal(cupboardIconSVG('studio'), cupboardIconSVG('not-a-cupboard-either'),
+    'no cupboard falls back to the studio, because there is no studio cupboard');
 
   const appSrc = fs.readFileSync('app.js', 'utf8');
-  assert.match(appSrc, /t\.cupboard === 'studio'\s*\n\s*\? mountUtilityStudio\(id, rootEl\)/,
-    'the kitchen dispatches the shelf to the studio rather than letting it fall through to Text & Art');
-  assert.match(appSrc, /studio:\s*\{[^}]*tagline: '[^']+'/,
-    'and the shelf has a theme of its own, so its signboard is not the generic honey one');
+  assert.ok(!/t\.cupboard === 'studio'/.test(appSrc),
+    'and the mount dispatch has no branch for a cupboard that does not exist');
+  assert.match(appSrc, /\$\{toolPropSVG\(STUDIO_TOOL_ID\)\}/,
+    'the button is drawn with the studio\u2019s own art, read out of the icon module');
   assert.match(appSrc, /nTools === 1 \? 'UTILITY' : 'UTILITIES'/,
-    'a shelf holding one tool says UTILITY, because "1 UTILITIES" is the small wrong that makes a door look unmade');
+    'a shelf holding one tool still says UTILITY, because "1 UTILITIES" is the small wrong that makes a door look unmade');
 });
-
 test('the kitchen disposes the studio before it mounts anything else, timers and all', async () => {
   // The cupboard's own `mounted` map used to do this, back when the studio was a guest
   // on Coding & Developing. It has a shelf now, so its disposer travels the way every
@@ -1096,10 +1190,11 @@ test('the Addition Calculator runs in the studio\u2019s own preview, seeded valu
 
 /* ============================ three utilities that already work ============================ */
 
-test('the studio ships three examples, and every one of them is a project that parses', () => {
-  assert.equal(STUDIO_EXAMPLES.length, 3, 'three, as asked for');
-  assert.deepEqual(STUDIO_EXAMPLES.map(e => e.name), ['Addition Calculator', 'Name Greeter', 'Ask Sir Waffle'],
-    'the two that were named, and the one that asks the model');
+test('the studio ships four examples, and every one of them is a project that parses', () => {
+  assert.equal(STUDIO_EXAMPLES.length, 4, 'the three that were there, and the one that shows the flags off');
+  assert.deepEqual(STUDIO_EXAMPLES.map(e => e.name),
+    ['Addition Calculator', 'Name Greeter', 'Ask Sir Waffle', 'Quiz With Flags'],
+    'two that compute, one that asks the model, and one that shows elements running at the same time');
   for (const ex of STUDIO_EXAMPLES) {
     const p = ex.build();
     assert.ok(p.elements.length >= 3, `${ex.name} is a utility and not a single element`);
@@ -1126,9 +1221,9 @@ test('the examples are in the Project panel, and opening one puts it on the canv
   assert.equal(b.els().length, 0, 'a fresh studio has nothing on it');
   click(b.side('Project'));
   const buttons = $$('.us-example .gbtn').map(x => x.textContent.trim());
-  assert.deepEqual(buttons, ['Addition Calculator', 'Name Greeter', 'Ask Sir Waffle'],
-    'all three are reachable from the panel, by name');
-  assert.equal($$('.us-example').length, 3, 'each with a line under it saying what it is for');
+  assert.deepEqual(buttons, ['Addition Calculator', 'Name Greeter', 'Ask Sir Waffle', 'Quiz With Flags'],
+    'all four are reachable from the panel, by name');
+  assert.equal($$('.us-example').length, STUDIO_EXAMPLES.length, 'each with a line under it saying what it is for');
   click(byBtn('.us-example .gbtn', 'Addition Calculator'));
   assert.equal(b.els().length, 4, 'and opening one draws it');
   assert.deepEqual(b.els().map(n => n.dataset.type), ['number-input', 'number-input', 'button', 'box'],
@@ -1139,9 +1234,9 @@ test('the examples are in the Project panel, and opening one puts it on the canv
 
 test('an empty canvas says where the examples are', () => {
   const b = bench();
-  assert.match(b.status.textContent, /three examples that work/, 'before anything has been put on it');
+  assert.match(b.status.textContent, /4 examples that work/, 'before anything has been put on it');
   add(b, 'Button');
-  assert.ok(!/three examples/.test(b.status.textContent), 'and stops saying it once there is something there');
+  assert.ok(!/examples that work/.test(b.status.textContent), 'and stops saying it once there is something there');
 });
 
 /* The point of an example is that it runs, so each one is run — through the real
@@ -1159,11 +1254,10 @@ async function runExample(index, { ai, answers = [] } = {}) {
     onDisplay: (id, value) => shown.push([id, value]),
     ...(ai ? { askSirWaffle: ai } : {})
   });
-  await rt.load({
-    elements: p.elements
-      .filter(e => !STUDIO_ELEMENT_TYPES.find(t => t.type === e.type).absentInPreview)
-      .map(e => ({ id: e.id, type: e.type, props: e.props, script: e.script, value: elementStartValue(e) }))
-  });
+  // Through the studio's own mapping rather than one built here. A test that built its
+  // own list would keep passing after the studio stopped passing `name`, and every
+  // script that addressed an element by name would quietly stop resolving in preview.
+  await rt.load({ elements: runtimeElements(p) });
   const byType = t => p.elements.find(e => e.type === t);
   return { p, rt, shown, byType, text: id => rt.textOf(id) };
 }
@@ -1192,53 +1286,177 @@ test('an untouched Addition Calculator still adds, because an input starts at wh
   assert.deepEqual(r.shown, [[r.byType('box').id, '0']], 'both boxes are showing 0, and 0 is what it adds');
 });
 
-test('the Name Greeter greets, with the greeting coming out of an element', async () => {
+test('the Name Greeter greets, with the greeting written in the script itself', async () => {
   const r = await runExample(1);
   const typed = r.byType('text-input');
   r.rt.setValue(typed.id, 'Alice');
-  await r.rt.fire(typed.id, 'OnUserInput');
-  await r.rt.fire(r.byType('button').id, 'OnButtonClick');
-  const said = r.p.elements.filter(e => e.type === 'box')[1];
-  assert.deepEqual(r.shown, [[said.id, 'Hello, Alice']], 'joined, and routed to the box named Said');
+  r.rt.fire(typed.id, 'OnUserInput');
+  r.rt.fire(r.byType('button').id, 'OnButtonClick');
+  const said = r.byType('box');
+  assert.deepEqual(r.shown, [[said.id, 'Hello, Alice']],
+    'joined, and routed to the box the script addresses by name');
   assert.deepEqual(r.rt.errors, []);
+  // The old language had no literal text at all, so the words "Hello, " had to live in
+  // an element that held them and the example had to say so apologetically. They are a
+  // line in the script now, which is the whole of the difference.
+  assert.equal(r.p.elements.filter(e => e.type === 'box').length, 1,
+    'and only one box: the greeting is not an element any more');
 });
 
-test('Ask Sir Waffle asks the question in the example, and shows the answer twice', async () => {
+test('the Name Greeter says so rather than greeting nobody, when nothing was typed', async () => {
+  const r = await runExample(1);
+  r.rt.fire(r.byType('button').id, 'OnButtonClick');
+  assert.deepEqual(r.shown, [[r.byType('button').id, 'Type a name first.']],
+    'the branch that was true is the one that ran');
+  assert.deepEqual(r.rt.errors, [], 'and an empty name is not an error, it is a condition');
+});
+
+test('Ask Sir Waffle asks what was typed, and routes the answer where the script says', async () => {
   const asked = [];
   const r = await runExample(2, { ai: async o => { asked.push(o); return 'Hello! I am well, thank you.'; } });
-  await r.rt.fire(r.byType('button').id, 'OnButtonClick');
+  const typed = r.byType('text-input');
+  r.rt.setValue(typed.id, 'Hello! How are you?');
+  r.rt.fire(typed.id, 'OnUserInput');
+  r.rt.fire(r.byType('button').id, 'OnButtonClick');
+  await tick(4);
   assert.equal(asked.length, 1, 'one question');
-  assert.equal(asked[0].prompt, 'Hello! How are you?', 'the one the example was written with');
+  assert.equal(asked[0].prompt, 'Hello! How are you?', 'the one that was typed into the box');
   assert.deepEqual(asked[0].model, { kind: 'current' },
-    'and Model: Current, so the example keeps working when somebody changes the model in Settings');
-  const answer = r.p.elements.find(e => e.type === 'box');
-  assert.deepEqual(r.shown, [
-    [r.byType('button').id, 'Hello! I am well, thank you.'],
-    [answer.id, 'Hello! I am well, thank you.']
-  ], 'on the button that asked, and on the box the second line routes it to');
+    'and CurrentModel, so the example keeps working when somebody changes the model in Settings');
+  assert.deepEqual(r.shown, [[r.byType('box').id, 'Hello! I am well, thank you.']],
+    'on the box the script routes it to — displaying is explicit now, so it goes where it is sent and nowhere else');
+});
+
+test('Ask Sir Waffle with an empty question says so instead of asking nothing', async () => {
+  const asked = [];
+  const r = await runExample(2, { ai: async o => { asked.push(o); return 'answered'; } });
+  r.rt.fire(r.byType('button').id, 'OnButtonClick');
+  await tick(4);
+  assert.equal(asked.length, 0, 'nothing was asked');
+  assert.deepEqual(r.shown, [[r.byType('button').id, 'Type a question in the box first.']],
+    'and the guard said why, rather than leaving a builder to wonder');
 });
 
 test('Ask Sir Waffle without a host for the AI says so instead of hanging or guessing', async () => {
   const r = await runExample(2);
-  await r.rt.fire(r.byType('button').id, 'OnButtonClick');
-  assert.equal(r.shown.length, 0, 'nothing was displayed');
+  const typed = r.byType('text-input');
+  r.rt.setValue(typed.id, 'Hello! How are you?');
+  r.rt.fire(typed.id, 'OnUserInput');
+  r.rt.fire(r.byType('button').id, 'OnButtonClick');
+  await tick(4);
+  assert.equal(r.shown.filter(([, v]) => v === 'answered').length, 0, 'no answer was invented');
   assert.equal(r.rt.errors.length, 1);
-  assert.match(r.rt.errors[0].message, /Nothing was sent anywhere/, 'and the question did not leave the page');
+  assert.match(r.rt.errors[0].message, /nothing was sent anywhere/i,
+    'and it says the question did not leave the page, which is the fact worth knowing');
+});
+
+/* The fourth example is the one that shows what makes the language different, so it is
+   run for exactly that: two elements, both live, one parked on a flag the other sets. */
+
+test('the quiz example parks one element on a flag while the other runs, and releases it', async () => {
+  const r = await runExample(3, { answers: ['paris'] });
+  const box = r.byType('box');
+  // The box's own script started when the utility did, not when the button was pressed,
+  // and it is parked rather than finished: that is the whole claim on the tin.
+  assert.equal(r.rt.running(), 1, 'one body is still live before anything is clicked, and it is the box waiting on its flag');
+  assert.deepEqual(r.shown, [], 'and it has shown nothing yet, because the condition does not hold');
+
+  r.rt.fire(r.byType('button').id, 'OnButtonClick');
+  await tick(6);
+  assert.equal(r.rt.valueOf('IsCorrect'), '1', 'the button set the flag');
+  const texts = r.shown.map(([, v]) => v);
+  assert.ok(texts.includes('What Is The Capital Of France?'), 'the quiz was put to the visitor');
+  assert.ok(texts.includes('Correct!'), 'and the answer was right, case and all');
+  assert.ok(texts.includes('The quiz is finished.'),
+    'so the box that was parked on the flag woke up — a different element, with nothing calling it');
+  assert.deepEqual(r.shown.filter(([id]) => id === box.id).map(([, v]) => v), ['The quiz is finished.'],
+    'and the box showed only what its own script told it to');
+  assert.deepEqual(r.rt.errors, []);
+});
+
+test('a wrong answer leaves the parked element parked, which is the point of a flag', async () => {
+  const r = await runExample(3, { answers: ['London'] });
+  r.rt.fire(r.byType('button').id, 'OnButtonClick');
+  await tick(6);
+  assert.equal(r.rt.valueOf('IsCorrect'), '0', 'the flag says the quiz is not settled');
+  assert.ok(!r.shown.map(([, v]) => v).includes('The quiz is finished.'),
+    'so the element waiting on it is still waiting, rather than having been let through');
+  assert.equal(r.rt.running(), 1, 'and it is parked, not finished and not stuck in a spin');
+  assert.deepEqual(r.rt.errors, [], 'waiting is not an error');
 });
 
 /* ============================ the wire to Sir Waffle ============================ */
 
-test('the AI bridge can reach a model on this device and nothing else', () => {
+test('the AI bridge reaches a model on this device, or a key, and nothing else', () => {
   const src = fs.readFileSync('utility-studio-ai.js', 'utf8');
-  const m = src.match(/import \{([\s\S]*?)\} from '\.\/waffle-browser-ai\.js';/);
-  assert.ok(m, 'it imports from the kitchen\u2019s AI module');
-  const imported = m[1].split(',').map(x => x.trim()).filter(Boolean).sort();
-  assert.deepEqual(imported, ['TEXT_MODELS', 'getSelectedTextModel', 'runBrowserInference', 'streamBrowserChat'],
-    'the model table, the chosen model, the queue with its watchdog, and the local runtime — that is all');
-  assert.ok(!imported.some(n => /byok|apiKey|provider/i.test(n)),
-    'nothing about a bring-your-own-key path, so the refusal is structural rather than a check that could be missed');
-  assert.ok(!/\bfetch\s*\(/.test(src), 'and it makes no request of its own: a prompt never goes to a server');
-  assert.ok(!/localStorage/.test(src), 'it does not read storage directly either, which is where a saved key would be');
+  const local = src.match(/import \{([\s\S]*?)\} from '\.\/waffle-browser-ai\.js';/);
+  assert.ok(local, 'it imports from the kitchen\u2019s AI module');
+  assert.deepEqual(local[1].split(',').map(x => x.trim()).filter(Boolean).sort(),
+    ['TEXT_MODELS', 'getSelectedTextModel', 'runBrowserInference', 'streamBrowserChat'],
+    'the model table, the chosen model, the queue with its watchdog, and the local runtime \u2014 that is all of the device path');
+
+  // Since 1.4 there is a second path, and it is the kitchen's own rather than a new one.
+  // [^}] rather than [\s\S]: a lazy span would start at the first import in the file
+  // and swallow the device path's list on the way to this one.
+  const byok = src.match(/import \{([^}]*?)\} from '\.\/waffle-byok\.js';/);
+  assert.ok(byok, 'and from the bring-your-own-key module, which is where the second path comes from');
+  const brought = byok[1].split(',').map(x => x.trim()).filter(Boolean);
+  for (const fn of ['loadByok', 'resolveByokSelection', 'streamByokChat']) {
+    assert.ok(brought.includes(fn), `${fn} is reached through the module that owns it`);
+  }
+  assert.ok(brought.includes('redactSecrets') && brought.includes('heldKeys'),
+    'and so is the redaction, because a provider can echo a key back inside its own error');
+
+  // What the reversal does NOT allow. These were the point of the old refusal and they
+  // are still the point: the bridge may use the kitchen's key path, it may not grow one.
+  assert.ok(!/\bfetch\s*\(/.test(src), 'it makes no request of its own, so there is one wire and not two');
+  assert.ok(!/localStorage/.test(src), 'it does not read storage directly either, so a saved key is parsed in exactly one place');
+  assert.ok(!/new Headers|XMLHttpRequest|WebSocket/.test(src), 'and reaches the network by no other route');
+});
+
+test('a key answers when one is selected, and a device model answers when one is not', async () => {
+  const { resolveStudioModel, studioAiSource } = await import('../utility-studio-ai.js');
+  const byok = await import('../waffle-byok.js');
+
+  // No key: the current model is a local one, exactly as it always was.
+  window.localStorage.removeItem(byok.BYOK_LS_KEY);
+  const local = resolveStudioModel({ kind: 'current' });
+  assert.equal(local.path, 'local', 'with nothing saved, the device answers');
+  assert.ok(AI_MODELS.some(m => m.id === local.id), 'and it is one of the kitchen\u2019s models');
+  assert.equal(studioAiSource().kind, 'local', 'which is what the studio says on screen');
+
+  // A key saved and selected: "the current model" now means that provider.
+  const cfg = byok.withEntry(byok.emptyByokConfig(), {
+    providerId: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-or-v1-do-not-leak-this'
+  });
+  cfg.selectedModel = byok.byokModelId('openrouter', 'some/provider-model');
+  byok.saveByok(cfg);
+  const keyed = resolveStudioModel({ kind: 'current' });
+  assert.equal(keyed.path, 'byok', 'CurrentModel follows the selection in Settings, which is the whole meaning of it');
+  assert.equal(keyed.model, 'some/provider-model', 'and it asks the provider\u2019s model, not one of ours');
+  assert.match(studioAiSource().label, /some\/provider-model/, 'named on screen, so it is never invisible which one answered');
+
+  // A model named by hand stays local, with or without a key. A shared utility must not
+  // be able to spend somebody's credit on a model they never chose.
+  const named = resolveStudioModel({ kind: 'named', id: AI_MODELS[1].id, label: AI_MODELS[1].label });
+  assert.equal(named.path, 'local', 'a hand-named model is always a device model, even with a key selected');
+  assert.equal(resolveStudioModel({ kind: 'named', spec: 'not a model' }), null,
+    'and a name that is not one comes back as nothing, which the caller turns into a reason');
+
+  window.localStorage.removeItem(byok.BYOK_LS_KEY);
+});
+
+test('a provider\u2019s error reaches the builder with the key taken out of it', async () => {
+  const byok = await import('../waffle-byok.js');
+  const { describeStudioAiFailure } = await import('../utility-studio-ai.js');
+  const cfg = byok.withEntry(byok.emptyByokConfig(), {
+    providerId: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-or-v1-do-not-leak-this'
+  });
+  byok.saveByok(cfg);
+  const said = describeStudioAiFailure(new Error('401 Unauthorized, sent with sk-or-v1-do-not-leak-this'));
+  assert.ok(!said.includes('sk-or-v1-do-not-leak-this'), 'the key itself is not in what gets shown');
+  assert.match(said, /401/, 'while the provider\u2019s own reason survives, because that is the useful part');
+  window.localStorage.removeItem(byok.BYOK_LS_KEY);
 });
 
 test('the model list the parser checks against is the kitchen\u2019s, not a copy of it', () => {
@@ -1301,17 +1519,24 @@ test('the studio\u2019s own preview runs a SirWaffle line, answer and all', asyn
   const answer = b.el('box');
   assert.equal(answer.querySelector('.us-box-text').textContent, '', 'nothing has been asked yet');
 
-  click(b.el('button').querySelector('.us-el-button'));
+  // The example asks whatever is in its question box, so type into it first — through
+  // the field the studio drew, which is the only way a visitor can.
+  const field = b.el('text-input').querySelector('.us-el-field');
+  field.value = 'Hello! How are you?';
+  field.dispatchEvent(new window.Event('input', { bubbles: true }));
   await tick();
+
+  click(b.el('button').querySelector('.us-el-button'));
+  await tick(4);
   assert.equal(asked.length, 1, 'the studio asked once');
-  assert.equal(asked[0].prompt, 'Hello! How are you?', 'the question the example was written with');
+  assert.equal(asked[0].prompt, 'Hello! How are you?', 'the question that was typed into the box');
   assert.equal(asked[0].elementId, b.el('button').dataset.id, 'and it said which element asked');
   assert.ok(asked[0].signal && typeof asked[0].signal.aborted === 'boolean',
     'it was handed a signal, so closing the studio can stop a question still being answered');
   assert.equal(answer.querySelector('.us-box-text').textContent, 'Hello! I am well, thank you.',
-    'the answer is on the box the second line routes it to');
-  assert.equal(b.el('button').querySelector('.us-btn-label').textContent, 'Hello! I am well, thank you.',
-    'and on the button that asked, which is what makes the one-line version of this do something');
+    'the answer is on the box the script routes it to');
+  assert.notEqual(b.el('button').querySelector('.us-btn-label').textContent, 'Hello! I am well, thank you.',
+    'and only there: displaying is an explicit act now, so the answer goes where the script sends it and nowhere else');
 });
 
 test('closing the studio mid-answer aborts the question instead of leaving a model running', async () => {
@@ -1327,8 +1552,10 @@ test('closing the studio mid-answer aborts the question instead of leaving a mod
   click(byBtn('.us-example .gbtn', 'Ask Sir Waffle'));
   click($$('.us-mode-btn').find(x => x.getAttribute('aria-label') === 'Preview mode'));
   await tick();
-  click($('.us-el[data-type="button"] .us-el-button'));
+  type($('.us-el[data-type="text-input"] .us-el-field'), 'Hello! How are you?');
   await tick();
+  click($('.us-el[data-type="button"] .us-el-button'));
+  await tick(4);
   assert.ok(seen, 'the question was asked');
   assert.equal(seen.signal.aborted, false, 'and is still being answered');
 
@@ -1351,8 +1578,10 @@ test('leaving preview aborts it too, because the preview is what was running', a
   click(byBtn('.us-example .gbtn', 'Ask Sir Waffle'));
   click($$('.us-mode-btn').find(x => x.getAttribute('aria-label') === 'Preview mode'));
   await tick();
-  click($('.us-el[data-type="button"] .us-el-button'));
+  type($('.us-el[data-type="text-input"] .us-el-field'), 'Hello! How are you?');
   await tick();
+  click($('.us-el[data-type="button"] .us-el-button'));
+  await tick(4);
   assert.equal(seen.signal.aborted, false, 'answering');
   click($$('.us-mode-btn').find(x => x.getAttribute('aria-label') === 'Drag mode'));
   await tick();

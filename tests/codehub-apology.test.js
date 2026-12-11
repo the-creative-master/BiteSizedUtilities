@@ -58,9 +58,16 @@ test('the note is there the first time the helper runs, and it is ours', () => {
   assert.match(said, /It was not your code, and it was not your device/,
     'which is the part somebody staring at a broken helper most needs to hear');
 
-  // The promise this release makes about the burden: it stays here.
-  assert.match(said, /nothing to buy, install, configure or sign up for/i, 'nothing is asked of them');
+  // The promise this release makes about the burden. It used to read "nothing to
+  // buy, install, configure or sign up for", and that stopped being the whole truth
+  // once a key of your own became a thing this kitchen supports: signing up for a
+  // provider is exactly what a key is. The promise that matters is unchanged —
+  // nothing is *required* of them — so it now says the option exists and that
+  // without it this runs on your own hardware.
+  assert.match(said, /nothing to buy or install/i, 'nothing is required of them');
+  assert.match(said, /a key of your own in Settings is optional/i, 'and the thing that used to contradict that is named as optional');
   assert.match(said, /nothing was ever on you to fix/i, 'and it says so plainly, because that is the whole point');
+  assert.ok(!/configure or sign up for/i.test(said), 'which is why the old wording, that a key made false, is gone');
 });
 
 test('it names the models that can actually run, and both are real', () => {
@@ -94,7 +101,7 @@ test('it names the models that can actually run, and both are real', () => {
     'which is the condition the second one exists for, said out loud');
   assert.match(said, /too small to explain a stack trace convincingly/,
     'and it says what was wrong with the smaller one, rather than only that it was smaller');
-  assert.match(said, /nothing to buy, install, configure or sign up for/i, 'with the same promise about the burden');
+  assert.match(said, /nothing to buy or install/i, 'with the same promise about the burden');
   assert.match(said, /nothing was ever on you to fix/i, 'because that is still the whole point');
 });
 
@@ -181,4 +188,45 @@ test('a browser that refuses localStorage still gets the apology, and still gets
     Object.defineProperty(window, 'localStorage', { value: real, configurable: true });
     Object.defineProperty(globalThis, 'localStorage', { value: real, configurable: true });
   }
+});
+
+/* -------------- the same note, on a browser where a key is answering -------------- *
+ *
+ * The note names the models it will run on, and that is a true thing to say — until
+ * somebody pastes a key, after which it is describing the fallback and reading like
+ * the answer. Same mistake the settings page and the chat badge made, in a third
+ * place, and for the same reason: the model was named once, at mount, from the device.
+ */
+const { byokSaveEntry, byokSelectModel, byokIdFor } = await import('../waffle-ai.js');
+
+test('with a key saved, the note names the key instead of the models on this device', () => {
+  const saved = byokSaveEntry({
+    providerId: 'openai',
+    baseUrl: 'https://api.openai.com/v1',
+    apiKey: 'sk-codehub-apology-0123456789abcdef'
+  });
+  assert.equal(saved.ok, true, 'the key saved, so this is the answering state');
+  assert.equal(byokSelectModel(byokIdFor('openai', 'my-code-model')).ok, true);
+  window.localStorage.removeItem('codehub-ai-apology-seen');
+
+  mount();
+  const el = note();
+  assert.ok(el && el.hidden === false, 'the note is back for a browser that has not read it');
+  const said = el.textContent;
+
+  assert.match(said, /my-code-model/, 'it names the model on the key');
+  assert.match(said, /on a key you saved/, 'and says where it comes from');
+  assert.match(said, /sent whole/, 'including the part that was the actual bug: the paste is no longer trimmed to this device');
+  assert.ok(!/Qwen 2\.5 Coder/.test(said), 'so it is not naming a model on this device over the one answering');
+  assert.ok(!/Falcon 3 1B/.test(said), 'nor the tight-device downgrade, which is a decision about RAM that is not being used');
+  assert.match(said, /We broke this, and it is on us/, 'the apology itself is unchanged — that part is history and still true');
+
+  // The header line, which is the live one: the note is dismissed forever, so it
+  // cannot be the only place that tracks a key saved later.
+  const src = root.querySelector('.codehub-ai-source');
+  assert.ok(src, 'the panel has a line that says what is about to be asked');
+  assert.equal(src.hidden, true, 'empty until a diagnosis actually runs');
+  assert.equal(src.textContent, '', 'and not carrying a stale model name from mount time');
+
+  byokSelectModel('');
 });

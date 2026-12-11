@@ -587,36 +587,67 @@ export const TEXT_MODELS = [
  * in the list, because it is not the cheapest, and reordering by recommendation
  * instead of by cost would break the one thing a menu on a phone is for.
  */
+/**
+ * What the public kitchen offers, in cost order — which is the only order a phone
+ * reads a model list in, because the number beside each one is what it costs to fetch.
+ *
+ * As of 1.4 this is the same twelve the backup kitchen offers, and the four that were
+ * held back are held back no longer. What has not changed is why they were held back,
+ * and it is worth repeating here rather than in a release note nobody reads twice:
+ *
+ *   `minicpm-2b`, `llama3.2-3b`, `qwen2.5-3b` and `gemma2-2b` each carry a Hugging Face
+ *   repo path that was never checked against Hugging Face. They were written down in a
+ *   sandbox with no route to that host, and they still have not been verified: their
+ *   table entries carry no `evidence` and no `sizeSource`, where every other model here
+ *   carries one or the other. Their sizes are the ones the table asserts, not ones
+ *   anybody measured or read off a file listing.
+ *
+ * So the honest description of these four is: offered, unverified, and not recommended.
+ * Nothing in the menu may call a model reliable or recommended on evidence weaker than
+ * a run on real hardware, and that rule is what keeps an unverified path from being
+ * dressed up as a tested model. If a download fails, the source report says which repo
+ * it tried, and the fix is a corrected path rather than a mystery.
+ */
 export const OFFERED_TEXT_MODEL_IDS = [
-  'qwen2.5-0.5b', 'smollm2-360m', 'qwen3-0.6b', 'falcon3-1b',
-  'qwen2.5-1.5b', 'smollm2-1.7b', 'minicpm-v-4.6', 'smollm3-3b'
+  'qwen2.5-0.5b',   //  320 MiB  table
+  'smollm2-360m',   //  369 MiB  measured
+  'qwen3-0.6b',     //  385 MiB  table
+  'falcon3-1b',     //  460 MiB  table
+  'qwen2.5-1.5b',   //  882 MiB  measured
+  'smollm2-1.7b',   // 1050 MiB  table
+  'minicpm-2b',     // 1500 MiB  table · repo path unverified
+  'minicpm-v-4.6',  // 1562 MiB  measured
+  'llama3.2-3b',    // 1800 MiB  table · repo path unverified
+  'qwen2.5-3b',     // 1850 MiB  table · repo path unverified
+  'gemma2-2b',      // 2400 MiB  table · repo path unverified
+  'smollm3-3b'      // 2414 MiB  measured
 ];
 
 /**
- * What the backup kitchen offers. 1.2.6 made this the same list, because the
- * wider menu had been tested and there was no reason to hold it back. 1.3 TVBR 4
- * opens the seam again: four models above the 1.7B the public menu stops at,
- * carrying repo paths nobody could check from the sandbox they were written in.
+ * What the backup kitchen offers. 1.2.6 made this the same list as the public one,
+ * 1.3 TVBR 4 opened the seam again with four models above the 1.7B the public menu
+ * stopped at, and 1.4 closes it once more: those four are on the public menu now, so
+ * the two lists are the same twelve ids in the same cost order.
  *
- * That is what the second kitchen is for — try a model on one device before
- * everybody is asked to download it — so the cost of using it is written down
- * here rather than discovered on a device: a model chosen in the test kitchen
- * and not offered in the public one falls back to the default when the same
- * browser opens the public page. `getSelectedTextModel` refuses what this page
- * cannot offer, which loses a preference rather than a working app.
+ * The seam is kept rather than collapsed into one constant, because it is the mechanism
+ * and not the current contents that is worth having. The day a model needs trying on one
+ * device before everybody is asked to download it, the way to do that is to put it here
+ * and not there — and the cost of using it is already written down: a model chosen in
+ * the test kitchen and not offered in the public one falls back to the default when the
+ * same browser opens the public page, because `getSelectedTextModel` refuses what the
+ * page cannot offer. That loses a preference rather than a working app.
  *
- * Both lists are ids into the same table, and the table keeps every model it has
- * ever had — deleting entries breaks CI, the source reports, and the stored
- * preference of any visitor who chose one.
+ * Both lists are ids into the same table, and the table keeps every model it has ever
+ * had — deleting entries breaks CI, the source reports, and the stored preference of any
+ * visitor who chose one.
  */
-// Written out in cost order rather than spread from the public menu, because
-// 1.3.1 broke the assumption that made the spread work. It used to be "the
-// public list, then the four test-only models", and that read cheapest-first
-// only while all four were heavier than everything above them. The public menu
-// now carries a 3B at 2.53 GB, which outweighs every model held back for
-// testing — so appending them would have put a 1.5 GB download below a 2.53 GB
-// one, in the one order a phone reads a model list in. Interleaving by size is
-// the same rule the public menu follows, just no longer expressible as a spread.
+// Written out rather than spread from the public menu, even though the two are
+// currently identical, because 1.3.1 broke the assumption that made a spread work:
+// it used to be "the public list, then the four test-only models", which read
+// cheapest-first only while all four were heavier than everything above them. A
+// spread expresses "the same, plus", and this list is not that — it is its own menu
+// in cost order, which happens to match today and must not be rewritten by a spread
+// the day it does not.
 export const TVBR_OFFERED_TEXT_MODEL_IDS = [
   'qwen2.5-0.5b',   //  320 MiB  table
   'smollm2-360m',   //  369 MiB  measured

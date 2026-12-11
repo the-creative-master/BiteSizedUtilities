@@ -208,10 +208,10 @@ test('the paused dialog is still dismissible, and counts nothing', () => {
   assert.ok(!css.includes('waffle-ai-locked-tap-hint'), 'the hint styling went with the hint');
 });
 
-test('the changelog puts 1.3.11 above 1.3.10 above 1.3.5 above 1.3.2 above 1.3.1 above 1.3 above 1.2.12 above 1.2.11 above 1.2.10 above 1.2.8 above 1.2.7 above 1.2.6 above 1.2.5 above 1.2.1 above 1.2 above 1.1.1 above 1.1 above 1.0.1 above the original 1.0 release', () => {
-  assert.equal(APP_VERSION, '1.3.11');
-  assert.equal(CHANGELOG.length, 19, 'every release is documented');
-  assert.deepEqual(CHANGELOG.map(e => e.version), ['1.3.11', '1.3.10', '1.3.5', '1.3.2', '1.3.1', '1.3', '1.2.12', '1.2.11', '1.2.10', '1.2.8', '1.2.7', '1.2.6', '1.2.5', '1.2.1', '1.2', '1.1.1', '1.1', '1.0.1', '1.0'], 'newest release is listed first');
+test('the changelog puts 1.4 above 1.3.11 above 1.3.10 above 1.3.5 above 1.3.2 above 1.3.1 above 1.3 above 1.2.12 above 1.2.11 above 1.2.10 above 1.2.8 above 1.2.7 above 1.2.6 above 1.2.5 above 1.2.1 above 1.2 above 1.1.1 above 1.1 above 1.0.1 above the original 1.0 release', () => {
+  assert.equal(APP_VERSION, '1.4');
+  assert.equal(CHANGELOG.length, 20, 'every release is documented');
+  assert.deepEqual(CHANGELOG.map(e => e.version), ['1.4', '1.3.11', '1.3.10', '1.3.5', '1.3.2', '1.3.1', '1.3', '1.2.12', '1.2.11', '1.2.10', '1.2.8', '1.2.7', '1.2.6', '1.2.5', '1.2.1', '1.2', '1.1.1', '1.1', '1.0.1', '1.0'], 'newest release is listed first');
   // There is no 1.2.9: the star utilities were the whole of what that release
   // carried, and a version is not a queue to be filled in.
   assert.ok(!CHANGELOG.some(e => e.version === '1.2.9'), 'and nothing was invented to fill the gap');
@@ -390,7 +390,13 @@ test('every AI feature inside tools is gated, not silently broken', () => {
   // the one model here that has been seen working on real hardware where there is not.
   assert.match(codeSrc, /const CODE_DIAGNOSTIC_MODEL_ID = 'qwen2\.5-coder-1\.5b';/, 'and it is pinned to the code model the kitchen already ships');
   assert.match(codeSrc, /const CODE_DIAGNOSTIC_MODEL_ID_TIGHT = 'falcon3-1b';/, 'with a second pin for a device that cannot carry that one');
-  assert.match(codeSrc, /modelId: codeDiagnosticModelId\(profile\)/, 'through the function that picks between them, at the call');
+  // Same pin as the one in codehub-diagnostic-model.test.js, and rewritten for the
+  // same reason: the claim is that the call asks the function that picks between the
+  // two models rather than naming one, which still holds — it just has a branch in
+  // front of it now, because a key of your own is not this device and the tier that
+  // measures this device's RAM has nothing to say about which model a provider runs.
+  assert.match(codeSrc, /modelId: keyAnswering \? CODE_DIAGNOSTIC_MODEL_ID : codeDiagnosticModelId\(profile\)/,
+    'through the function that picks between them, at the call, unless a key is answering');
   // Handled, not swallowed — and now unreachable on purpose. Nothing in the model
   // table carries `arrivesIn` any more, so no helper can be handed a model that
   // has not arrived. The branch stays because the behaviour was never the problem;

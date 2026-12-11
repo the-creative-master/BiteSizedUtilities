@@ -142,17 +142,28 @@ export const backupToolAdditions=[
  * work — the icons, the theme, the mount dispatch and the route are written
  * against the cupboard's id and never cared which list it came from.
  *
- * 1.4KC2 is that next build. Utility Studio was staged as an extra tool on
- * Coding & Developing first, and the person it was built for could not find it:
- * a sixteenth tool on a shelf of fifteen reads as one more coding utility, not as
- * a place where you make your own. It gets a shelf, which is what this list was
- * kept for. One tool on it is not a half-built cupboard — the shelf is named for
- * the activity, and the next thing that belongs there is the next thing built.
+ * Empty again as of 1.4, and this time on purpose rather than by promotion.
+ *
+ * The one cupboard this list held was Utility Workshop, staged in 1.4KC2 with a
+ * single tool on it: Utility Studio. A shelf was the wrong shape for it, and the
+ * reason is the same one that made a sixteenth tool on Coding & Developing the
+ * wrong shape — a cupboard is a classification, and it answers the question "what
+ * kind of thing is this?". Utility Studio is not a kind of utility. It is the place
+ * you make one, which is a different question, and filing it under an answer to the
+ * first one is what kept it unfindable.
+ *
+ * So as of 1.4 it is a button in the kitchen's own header, beside What's New and
+ * Settings, and it is not in this catalogue at all: not a tool on a shelf, and not
+ * a shelf of its own. `resolveTools(true)` answers the same 136 it answers for the
+ * public kitchen, because behind the backup door there is one more thing to press
+ * and not one more utility to browse. What opens it lives in `app.js`, which is
+ * where the header is.
+ *
+ * The mechanism stays, for the same reason it stayed last time: the next snapshot
+ * that genuinely is a shelf of utilities should not have to reinvent one, nor
+ * rediscover that `backupToolAdditions` cannot express a new cupboard.
  */
 export const backupCupboards=[
-  {id:'studio',name:'Utility Workshop',short:'Build one of your own',icon:'🛠',color:'#d9c6eb',trim:'#a48bc9',star:'utility-studio',tools:[
-    ['utility-studio','Utility Studio','Build a utility out of elements, and say what they do']
-  ]}
 ];
 
 /**

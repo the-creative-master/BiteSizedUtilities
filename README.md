@@ -4,7 +4,7 @@
 
 **BiteSizedUtilities** is a cozy, browser-first collection of calculators, coding tools, text utilities, art tools, science experiments, music tools, video editors, and offline arcade games. It is presented as a 2.5D kitchen: open a cupboard, pick a toy, and get started.
 
-[![Version](https://img.shields.io/badge/Version-1.3.11-red)](#)
+[![Version](https://img.shields.io/badge/Version-1.4-red)](#)
 [![Built for the web](https://img.shields.io/badge/Built%20for-the%20web-orange)](#)
 [![Utilities](https://img.shields.io/badge/Utilities-136-green)](#)
 [![Games](https://img.shields.io/badge/Games-67-purple)](#)
@@ -160,6 +160,9 @@ Browser and runtime smoke tests may require the Vite server or a successful prod
 | `waffle-chat-store.js` | Conversation persistence, shared by chats and agents |
 | `waffle-browser-ai.js` | Browser model selection and inference fallbacks |
 | `waffle-image-gen.js` | Browser image-generation integrations |
+| `waffle-script.js` | WaffleScript: its parser, its runtime, and the word lists the studio builds its panels from |
+| `utility-studio*.js` | The bench itself — its elements, its panels, and the bridge that lets a built utility ask the AI |
+| `docs/` | Language documentation; `WaffleScript.md` is the guide the parser is written against |
 | `style.css` | 2.5D kitchen, cupboard, and modal styling |
 | `tests/` | Node and browser test suite |
 | `public/` | Static manifest, favicon, and public assets |
@@ -211,4 +214,8 @@ See the project UI and source for the specific model, provider, and data-storage
 
 BiteSizedUtilities Beta Testers, go to waffleAI and type BACKUPKITCHEN(#C29($S@\*M30%NC15N807880%9211\*CN3 to access the backup kitchen
 
-The backup kitchen currently holds one utility the public kitchen does not, on a shelf of its own: the **Utility Workshop**, whose one tool is **Utility Studio** — an alpha bench for building a utility out of twenty elements and saying what they do in WaffleScript. It says so before it opens, your project stays in that browser and nowhere else, and the language underneath it may still change — which is why it is behind the door rather than on a public shelf. Three utilities that work come with it (an Addition Calculator, a Name Greeter, and one that asks Sir Waffle), and a script can ask the kitchen's own on-device model with `OnButtonClick - SirWaffle - Response_your question - Model: Current`. It has no API key to give and no server to point at: the model runs in your browser tab, so a project you share cannot spend anybody's credit. It works on a touchscreen as well as with a mouse, and the canvas scales down to a narrow screen rather than sitting cut off inside one.
+The backup kitchen holds one thing the public kitchen does not, and it is not a utility on a shelf. **Utility Studio** is a button in the header, beside What's New and Settings, that opens a bench for building a utility out of twenty elements and saying what they do in WaffleScript. It was a tool on a cupboard first and then a cupboard of its own, and both were the same mistake in different shapes: a cupboard answers "what kind of utility is this?", and the studio is not a utility — it is the place you make one. Both kitchens therefore hold the same 136 utilities across the same nine cupboards, and the difference behind the door is one more button.
+
+It says so before it opens, your project stays in that browser and nowhere else, and the language underneath it changed completely in this build. Scripts written before 1.4 do not run in it, and there is no translator: barely anybody had written one, so the projects that shipped with it were replaced rather than converted. WaffleScript is written down in [`docs/WaffleScript.md`](docs/WaffleScript.md) — a script is an optional `Stage:` block plus one `Element:` block per element, names have a scope, and every element runs at once rather than taking turns.
+
+Four utilities that work come with it: an Addition Calculator, a Name Greeter, one that asks Sir Waffle, and a quiz whose flags show what running at once is for. A whole saved utility is a `.bsu` file and a script on its own is a `.wfs` one. A script asks the kitchen's AI with `DefineVariable-Model-CurrentModel` and `AskSirWaffle_Var.Question`, where `CurrentModel` means whichever model is selected in Settings right now — so the same utility answers from a model running in your browser tab, or from a key of your own if you have saved one, without being edited. It works on a touchscreen as well as with a mouse, and the canvas scales down to a narrow screen rather than sitting cut off inside one.

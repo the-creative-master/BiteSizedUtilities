@@ -31,16 +31,21 @@ function shimStorage() {
   return store;
 }
 
-test('the menu is the eight models Waffle AI offers, cheapest download first', () => {
+test('the menu is the twelve models Waffle AI offers, cheapest download first', () => {
   // 1.3.1 changes three entries at once: Qwen 3.5 0.8B comes off (it stays in
   // the table as the ONNX vision engine), MiniCPM-V 4.6 and SmolLM3 3B go on.
   // 1.3.2 does not add or remove a model — it corrects two sizes, and a
   // cost-ordered menu reorders itself when a size changes: SmolLM2 360M was
   // budgeted at 720 for an f16 file it no longer leads with, and at its real
   // ceiling of 369 MiB it is cheaper than Qwen 3 0.6B.
+  // 1.4 puts the four that were held back on this menu, so both kitchens offer the
+  // same twelve. What did not change is that those four carry repo paths nobody has
+  // ever checked against Hugging Face, which is asserted below rather than left to a
+  // comment in the source.
   assert.deepEqual(OFFERED_TEXT_MODEL_IDS, [
     'qwen2.5-0.5b', 'smollm2-360m', 'qwen3-0.6b', 'falcon3-1b',
-    'qwen2.5-1.5b', 'smollm2-1.7b', 'minicpm-v-4.6', 'smollm3-3b'
+    'qwen2.5-1.5b', 'smollm2-1.7b', 'minicpm-2b', 'minicpm-v-4.6',
+    'llama3.2-3b', 'qwen2.5-3b', 'gemma2-2b', 'smollm3-3b'
   ]);
   assert.deepEqual(offeredTextModels().map(m => m.id), OFFERED_TEXT_MODEL_IDS);
   // 1.2.6 put every model in the normal kitchen and ordered the menu by what a
@@ -60,9 +65,11 @@ test('the table keeps the models the menu stopped offering', () => {
   // id, still priced by the pre-cache budget and still diagnosable by the source
   // report if somebody has one stored.
   const gone = TEXT_MODELS.filter(m => !OFFERED_TEXT_MODEL_IDS.includes(m.id)).map(m => m.id).sort();
+  // Six since 1.4, and it was ten before it: the four that were only ever on the test
+  // kitchen's menu are on both now, so they left this list without leaving the table.
   assert.deepEqual(gone, [
-    'deepseek-r1-1.5b', 'gemma2-2b', 'granite-4.0-h-350m', 'llama3.2-1b', 'llama3.2-3b',
-    'minicpm-2b', 'qwen2.5-0.8b-placeholder', 'qwen2.5-3b', 'qwen2.5-coder-1.5b', 'qwen3.5-0.8b', 'smollm2-135m'
+    'deepseek-r1-1.5b', 'granite-4.0-h-350m', 'llama3.2-1b',
+    'qwen2.5-0.8b-placeholder', 'qwen2.5-coder-1.5b', 'qwen3.5-0.8b', 'smollm2-135m'
   ].filter(x => !x.includes('placeholder')), 'off the public menu, and still readable by id');
   assert.equal(TEXT_MODELS.length, 18,
     'the ten 1.2 shipped, plus Falcon 3 1B, the Granite CodeHub waits on, the four the test kitchen grew into, and the two 1.3.1 added');
@@ -87,9 +94,11 @@ test('the table keeps the models the menu stopped offering', () => {
   assert.match(retired.desc, /retired from the menu in 1\.2\.6/, 'in the line a visitor would read');
   assert.ok(TEXT_MODELS.some(m => m.id === 'smollm2-360m'), 'its replacement is in the table too');
 
-  // 1.3 TVBR 4 opened the seam between the kitchens again, so "off the public
-  // menu" and "on no menu at all" are different lists for the first time since
-  // 1.2.6: four models are in the test kitchen and nowhere else.
+  // 1.3 TVBR 4 opened the seam between the kitchens, and for one release "off the
+  // public menu" and "on no menu at all" were different lists: four models were in
+  // the test kitchen and nowhere else. 1.4 offers those four everywhere, so the two
+  // lists are the same again — and the assertion below is written to say that
+  // plainly rather than to keep finding a difference that is no longer there.
   // "On no menu" and "not used" are different things, and 1.3.1 was the first
   // release this list had to say so: Qwen 3.5 0.8B is pickable nowhere, and the
   // kitchen still routes every attached photo to it when the projector path
@@ -109,9 +118,8 @@ test('the table keeps the models the menu stopped offering', () => {
   assert.deepEqual(reserved.filter(x => x !== 'qwen3.5-0.8b'), [
     'deepseek-r1-1.5b', 'granite-4.0-h-350m', 'llama3.2-1b', 'qwen2.5-coder-1.5b', 'smollm2-135m'
   ], 'on no menu at all, in either kitchen');
-  assert.deepEqual(gone.filter(id => !reserved.includes(id)).sort(), [
-    'gemma2-2b', 'llama3.2-3b', 'minicpm-2b', 'qwen2.5-3b'
-  ], 'and exactly the four the test kitchen offers are on one menu and not the other');
+  assert.deepEqual(gone.filter(id => !reserved.includes(id)).sort(), [],
+    'and nothing is on one menu and not the other, because both kitchens offer the same twelve');
   // The reservation is gone, and these four assertions are the apology in the
   // form a test can hold: the model CodeHub waits on has a repository, a size read
   // off that repository, and nothing left that says "later".
@@ -127,38 +135,33 @@ test('the table keeps the models the menu stopped offering', () => {
     'and the model IBM never shipped is not left behind under its old id');
 });
 
-test('the two kitchens offer different menus again, and the seam between them still works', () => {
+test('the two kitchens offer the same menu, and the seam between them still works', () => {
   // 1.2 TVAR 1 was the tighter set: a wider menu got compared for reliability in
   // the second kitchen before the public one was asked to live with it. It had
-  // been tested, so 1.2.6 made it the only menu. 1.3 TVBR 4 uses the seam the
-  // way it was built to be used — four models above the 1.7B, with repo paths
-  // that could not be checked from where they were written, get tried on one
-  // device before everybody is asked to download them. The switch is still the
-  // same one the rest of the build uses, so there is no second mechanism.
+  // been tested, so 1.2.6 made it the only menu. 1.3 TVBR 4 used the seam the way
+  // it was built to be used — four models above the 1.7B, with repo paths that
+  // could not be checked from where they were written, got tried on one device
+  // first. 1.4 puts those four on the public menu and the two lists match again.
+  //
+  // The seam is kept rather than collapsed into one constant, and this test is why:
+  // it still has to switch on the same flag the rest of the build uses, still have
+  // to read a separate constant, and still cost a preference the day the lists
+  // differ. A mechanism that is only correct while unused is not a mechanism.
   assert.equal(offeredModelIds(), OFFERED_TEXT_MODEL_IDS, 'no page means no test build');
 
   const store = shimStorage();
   globalThis.document = { documentElement: { dataset: { backup: '1' } } };
   try {
     assert.equal(offeredModelIds(), TVBR_OFFERED_TEXT_MODEL_IDS, 'the backup build reads its own constant');
-    // No longer expressible as "the public list, then the four": 1.3.1 put a
-    // 3B on the public menu that outweighs every model held back for testing,
-    // so appending them would have buried a 1.5 GB download under a 2.53 GB one.
-    assert.deepEqual(TVBR_OFFERED_TEXT_MODEL_IDS, [
-      'qwen2.5-0.5b', 'smollm2-360m', 'qwen3-0.6b', 'falcon3-1b',
-      'qwen2.5-1.5b', 'smollm2-1.7b',
-      'minicpm-2b', 'minicpm-v-4.6', 'llama3.2-3b', 'qwen2.5-3b', 'gemma2-2b', 'smollm3-3b'
-    ], 'the test kitchen is the public menu plus the four, interleaved by cost');
+    assert.deepEqual(TVBR_OFFERED_TEXT_MODEL_IDS, OFFERED_TEXT_MODEL_IDS,
+      'the test kitchen offers the same twelve, in the same cost order');
     const tvbrLadder = offeredTextModels().map(m => m.ggufMB);
     assert.deepEqual(tvbrLadder, [...tvbrLadder].sort((a, b) => a - b),
       'and its ladder is still cheapest download first, all twelve of them');
-    const four = TVBR_OFFERED_TEXT_MODEL_IDS.filter(id => !OFFERED_TEXT_MODEL_IDS.includes(id));
-    assert.deepEqual(four, ['minicpm-2b', 'llama3.2-3b', 'qwen2.5-3b', 'gemma2-2b'],
-      'the four held back are the same four, wherever the cost order puts them');
-    assert.ok(four.every(id => TEXT_MODELS.find(m => m.id === id).ggufMB > 1050),
-      'and every one of them is heavier than the 1.7B the public menu used to stop at');
+    assert.deepEqual(TVBR_OFFERED_TEXT_MODEL_IDS.filter(id => !OFFERED_TEXT_MODEL_IDS.includes(id)), [],
+      'nothing is held back from the public menu any more');
     assert.ok(TVBR_OFFERED_TEXT_MODEL_IDS !== OFFERED_TEXT_MODEL_IDS,
-      'as two separate lists, not one alias: a model tested in the second kitchen must not appear in the first');
+      'and they are still two separate arrays rather than one alias, so the day a model is staged in the second kitchen only, it is staged there only');
     assert.deepEqual(offeredTextModels().map(m => m.id), TVBR_OFFERED_TEXT_MODEL_IDS, 'and the menu renders in that order');
     for (const m of offeredTextModels()) {
       assert.ok(m.label && m.desc && m.badge, `${m.id} can be shown in the picker`);
@@ -180,24 +183,29 @@ test('the two kitchens offer different menus again, and the seam between them st
   assert.equal(getSelectedTextModel(), 'falcon3-1b',
     'and it survives the trip back to the public page, because that page offers it too');
 
-  // Reopening the seam puts the old hazard back, so it is pinned here rather than
-  // rediscovered on a device: the four can be chosen in the test kitchen, and the
-  // public page refuses them and falls back to the default. That loses a
-  // preference, not a working app — which is the trade the seam has always cost.
+  // The hazard the seam used to cost is gone while the lists match: a model chosen
+  // behind the door is offered on the public page too, so it survives the trip.
+  // Asserted rather than assumed, because it is the difference between the two lists
+  // being equal and one of them being ignored.
   globalThis.document = { documentElement: { dataset: { backup: '1' } } };
   try {
     setSelectedTextModel('qwen2.5-3b');
-    assert.equal(getSelectedTextModel(), 'qwen2.5-3b', 'the test kitchen offers it, so it sticks there');
+    assert.equal(getSelectedTextModel(), 'qwen2.5-3b', 'chosen behind the door');
   } finally {
     delete globalThis.document;
   }
-  assert.equal(getSelectedTextModel(), DEFAULT_TEXT_MODEL_ID,
-    'the public page does not, and falls back to the default rather than to a model it has no entry for');
+  assert.equal(getSelectedTextModel(), 'qwen2.5-3b',
+    'and it survives the trip to the public page, which offers it too now');
+  // A model on neither menu is still refused, and refusing it still must not cost the
+  // visitor the choice they had already made.
+  setSelectedTextModel('deepseek-r1-1.5b');
+  assert.equal(getSelectedTextModel(), 'qwen2.5-3b',
+    'an id on no menu cannot be chosen, and the last valid choice survives the refusal');
   delete globalThis.localStorage;
   store.clear();
 
   assert.deepEqual(ALL_OFFERED_TEXT_MODEL_IDS, [...TVBR_OFFERED_TEXT_MODEL_IDS],
-    'the union of both menus is the test kitchen\'s: the public eight plus the four held back');
+    'the union of both menus is twelve, which is either of them while they match');
   assert.equal(new Set(ALL_OFFERED_TEXT_MODEL_IDS).size, ALL_OFFERED_TEXT_MODEL_IDS.length, 'and it has no duplicates');
   assert.equal(allOfferedTextModels().length, 12);
   // The invariant the cost-ordered rewrite could have quietly broken: a model
@@ -206,7 +214,7 @@ test('the two kitchens offer different menus again, and the seam between them st
     'everything the public kitchen serves, the test kitchen can serve too');
 });
 
-test('the four the test kitchen grew into price themselves honestly', () => {
+test('the four 1.3 TVBR 4 grew into price themselves honestly, on the public menu now', () => {
   // None of these sizes could be measured here: this sandbox has no route to
   // huggingface.co, same as every other arithmetic figure in the table. What is
   // pinned is not that the numbers are right — the repo tree prices the real
@@ -219,14 +227,34 @@ test('the four the test kitchen grew into price themselves honestly', () => {
   const models = four.map(id => TEXT_MODELS.find(m => m.id === id));
   assert.ok(models.every(Boolean), 'all four are in the table');
 
-  assert.deepEqual(four.filter(id => OFFERED_TEXT_MODEL_IDS.includes(id)), [],
-    'and none of them is on the public menu: four repo paths nobody could check from here are tried in one kitchen first');
-  // A set membership, not a position: the test kitchen's menu is cost-ordered
-  // now, and the public menu has a 3B heavier than all four, so "the last four
-  // entries" is no longer the same statement as "the four held back".
+  // 1.4 promotes them, and promoting them is not the same as vouching for them.
+  // Every one of these four carries `evidence: none` and `sizeSource: none`, which
+  // is the table's way of saying nobody ran it on real hardware and nobody read its
+  // size off a file listing — its Hugging Face repo path has never been checked, and
+  // cannot be from here. That is what the badge rules are for, so they are asserted
+  // at the point where the promotion happens rather than in a separate file.
+  assert.deepEqual(four.filter(id => OFFERED_TEXT_MODEL_IDS.includes(id)), four,
+    'all four are on the public menu now');
   assert.deepEqual(
-    TVBR_OFFERED_TEXT_MODEL_IDS.filter(id => !OFFERED_TEXT_MODEL_IDS.includes(id)), four,
-    'all four are on the test kitchen\'s, and only those four');
+    TVBR_OFFERED_TEXT_MODEL_IDS.filter(id => !OFFERED_TEXT_MODEL_IDS.includes(id)), [],
+    'and nothing is held back for the test kitchen to try alone');
+  for (const m of models) {
+    assert.equal(m.evidence, undefined,
+      `${m.id} still carries no evidence of a run on real hardware`);
+    assert.equal(m.sizeSource, undefined,
+      `${m.id} still carries no measurement of its own file size`);
+    assert.ok(!/recommended|reliable|proven|tested on/i.test(`${m.badge} ${m.desc}`),
+      `${m.id} may be offered, but nothing in what a visitor reads calls it recommended or tested`);
+  }
+  // From the doc comment, not from the `export` line: what the menu promises about
+  // these four is written above the array, and a slice that starts at the array
+  // would pass without reading it.
+  const menuAt = src.indexOf('export const OFFERED_TEXT_MODEL_IDS');
+  const promoted = src.slice(src.lastIndexOf('/**', menuAt), src.indexOf('export const TVBR_OFFERED_TEXT_MODEL_IDS'));
+  assert.match(promoted, /repo path unverified/i,
+    'the public menu says in its own source that these four repo paths are unverified');
+  assert.match(promoted, /not recommended/i,
+    'and that offering them is not recommending them');
 
   // Each says which sibling it was scaled from, rather than presenting a
   // bytes-per-weight rule of thumb as though it were a measurement.

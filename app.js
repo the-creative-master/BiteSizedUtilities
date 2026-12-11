@@ -1,6 +1,6 @@
 import './style.css';
 import { resolveCupboards, resolveTools, cupboardToolCount } from './catalog.js';
-import { waffleMascotSVG, cupboardIconSVG, toolPropSVG, uiIconSVG } from './icons-25d.js';
+import { waffleMascotSVG, waffleCold, cupboardIconSVG, toolPropSVG, uiIconSVG } from './icons-25d.js';
 import { isMuted, toggleMute, playPop, playBoing, playCupboardOpen, playSquish, playSparkle } from './sfx.js';
 import { mountMathScience } from './tools-math-science.js';
 import { mountCode } from './tools-code.js';
@@ -45,6 +45,8 @@ import {
   setSelectedQuantPreset,
   getSmartPromptEnabled,
   setSmartPromptEnabled,
+  getWllamaTurbo,
+  setWllamaTurbo,
   getAiTemperature,
   setAiTemperature,
   isTempUnlocked,
@@ -125,6 +127,10 @@ const KITCHEN_THEMES = [
 let kitchenTheme = storage.get('bite-kitchen-theme', 'butter');
 if (!KITCHEN_THEMES.some(t => t.id === kitchenTheme)) kitchenTheme = 'butter';
 document.documentElement.dataset.kitchenTheme = kitchenTheme;
+// 1.4.1 dresses the whole kitchen for the season. The stylesheet keys the falling
+// snow and the festive accents off this one attribute, so nothing here fights the
+// fourteen kitchen themes — it layers on top of whichever one is active.
+document.documentElement.dataset.season = 'christmas';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -138,7 +144,7 @@ const CUPBOARD_THEME = {
   music:   { color: '#f3b07c', trim: '#ba6e3a', doodles: ['♪', '♫'], tagline: 'COMPOSE. PLAY. GROOVE.' },
   video:   { color: '#84b4eb', trim: '#4b78b3', doodles: ['🎬', '✦'], tagline: 'EDIT. GRADE. RENDER.' },
   fidgets: { color: '#e79a6e', trim: '#b5643c', doodles: ['◉', '✧'], tagline: 'FIFTEEN THINGS FOR YOUR HANDS.' },
-  games:   { color: '#d7b5eb', trim: '#9875b4', doodles: ['★', '♧'], tagline: '67 GAMES + ROPER FANCADE' }
+  games:   { color: '#d7b5eb', trim: '#9875b4', doodles: ['★', '♧'], tagline: '73 GAMES + ROPER FANCADE' }
   // No entry for the Utility Studio, and that is not an omission. It has no cupboard,
   // so there is no door to theme: `openUtilityStudio()` carries its own two colours
   // (`--cup` and `--trim` below) because they belong to the tool rather than to a shelf.
@@ -158,7 +164,7 @@ const BACKUP_BUILD = isBackupBuild();
 // `undefined` then renders as a cupboard with no name, no trim colour and no star.
 const ALL_CUPBOARDS = [
   ...resolveCupboards(BACKUP_BUILD),
-  { id: 'games', name: 'Games & Fun', short: '67 offline arcade & Fancade hits, eight of them drawn in-house', icon: '♧', color: '#d7b5eb', trim: '#9875b4', star: 'games', tools: [] }
+  { id: 'games', name: 'Games & Fun', short: '73 offline arcade & Fancade hits, eight of them drawn in-house', icon: '♧', color: '#d7b5eb', trim: '#9875b4', star: 'games', tools: [] }
 ];
 
 // The console log is a test-kitchen instrument as of 1.3.1. It is switched off
@@ -187,6 +193,7 @@ const aiLocked = isWaffleAiLocked();
 app.innerHTML = `
   <div class="waffle-world" id="waffle-bg">
     <div class="waffle-grid-layer" id="waffle-grid"></div>
+    <div class="snowfall" id="snowfall" aria-hidden="true"></div>
     <div class="waffle-pops" id="waffle-pops" aria-hidden="true"></div>
   </div>
   <div class="game-viewport">
@@ -295,6 +302,14 @@ app.innerHTML = `
           <div id="settings-power-wrap"></div>
           <div class="settings-sub-label">Fallback Order (Experienced Users Only)</div>
           <div id="settings-fallback-wrap"></div>
+          ${BACKUP_BUILD ? `<!-- The loader takes knobs the shipped numbers already answer conservatively, so
+               this one is behind the backup door, off by default, and drawn by
+               renderSettingsModal() below — an empty box here would still be a box
+               in the public kitchen telling visitors about a switch they do not
+               have. Marked data-local-only because it is about WLlama, and WLlama
+               is not what answers once a key is. -->
+          <div class="settings-sub-label" data-local-only>Experimental WLlama Optimizations</div>
+          <div class="settings-exp-wrap" id="settings-wllama-exp" data-local-only></div>` : ''}
         </div>
       </div>
     </div>
@@ -494,7 +509,7 @@ async function triggerWallBounce(clientX, clientY) {
     }
   } catch (err) {
     if (err.name !== 'AbortError') {
-      speech.textContent = 'Boing! Touch me for Waffle AI!';
+      speech.textContent = waffleCold() ? "Brrr.... I'm shivering!" : 'Boing! Touch me for Waffle AI!';
     }
   }
 }
@@ -569,7 +584,7 @@ function cupboardCard(c) {
   // "1 UTILITIES" on its door is the kind of small wrong that makes a whole shelf
   // look unmade.
   const nTools = cupboardToolCount(c.id, BACKUP_BUILD);
-  const countText = c.id === 'games' ? '67 GAMES' : `${nTools} ${nTools === 1 ? 'UTILITY' : 'UTILITIES'}`;
+  const countText = c.id === 'games' ? '73 GAMES' : `${nTools} ${nTools === 1 ? 'UTILITY' : 'UTILITIES'}`;
   return `
     <article class="cupboard-card" style="--cup:${theme.color};--trim:${theme.trim}" data-cupboard="${c.id}">
       <div class="cupboard-crown" aria-hidden="true"></div>
@@ -764,7 +779,7 @@ async function collection(id) {
         <div class="cabinet-bookcase arcade-bookcase">
           <div class="cabinet-crown" aria-hidden="true"></div>
           <div class="cabinet-interior" id="game-root">
-            <p class="empty-msg">Loading 67 Arcade & Fancade games…</p>
+            <p class="empty-msg">Loading 73 Arcade & Fancade games…</p>
           </div>
         </div>
       </section>
@@ -1593,6 +1608,25 @@ function renderSettingsModal() {
     const fbLabel = fbWrap.previousElementSibling;
     if (fbLabel?.classList.contains('settings-sub-label')) fbLabel.hidden = hideLocal;
   }
+  // Experimental WLlama optimizations. Backup Kitchen markup only, so in the
+  // public build the container is absent and this whole block no-ops rather than
+  // drawing a switch that would control nothing.
+  const expWrap = $('#settings-wllama-exp');
+  if (expWrap) {
+    const turboOn = getWllamaTurbo();
+    expWrap.innerHTML = `
+      <button type="button" class="gtoggle ${turboOn ? 'is-on' : ''}" id="settings-wllama-turbo" aria-pressed="${turboOn}">
+        <span class="gtoggle-knob" aria-hidden="true"></span>
+        <span id="settings-wllama-turbo-label">${turboOn ? 'Bigger prompt batches: ON' : 'Bigger prompt batches: OFF'}</span>
+      </button>
+      <p class="settings-sub-note">Asks the loader for four times the prompt batch, so the first token of a long prompt arrives sooner. It costs more of the same WASM heap, which is why it ships off, and it takes effect the next time a model loads.</p>
+    `;
+    expWrap.querySelector('#settings-wllama-turbo')?.addEventListener('click', () => {
+      setWllamaTurbo(!turboOn);
+      playPop(600);
+      renderSettingsModal();
+    });
+  }
   const themeList = $('#settings-theme-list');
   if (themeList) {
     themeList.innerHTML = KITCHEN_THEMES.map(t => `
@@ -2385,6 +2419,31 @@ $('#settings-overlay').addEventListener('click', e => {
   }
 });
 
+/* Snow falls across the kitchen for the season. Built as DOM flakes on a CSS
+ * animation rather than a canvas loop, so nothing runs on a timer and there is
+ * nothing to tear down. Skipped for a downloaded single utility, and skipped when
+ * the visitor has asked for reduced motion — the kitchen is still dressed for them,
+ * just without the weather. */
+function startSnowfall() {
+  if (STANDALONE_TOOL) return;
+  if (document.documentElement.dataset.season !== 'christmas') return;
+  const host = $('#snowfall');
+  if (!host) return;
+  try { if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return; } catch {}
+  const FLAKES = 54;
+  let html = '';
+  for (let i = 0; i < FLAKES; i++) {
+    const left = (Math.random() * 100).toFixed(2);
+    const size = (5 + Math.random() * 9).toFixed(1);        // 5-14px flake
+    const dur = (8 + Math.random() * 10).toFixed(2);        // 8-18s to fall
+    const delay = (-Math.random() * 18).toFixed(2);         // start partway down
+    const drift = (Math.random() * 90 - 45).toFixed(1);     // -45..45px sideways
+    const op = (0.5 + Math.random() * 0.5).toFixed(2);
+    html += `<span class="snowflake" style="left:${left}%;width:${size}px;height:${size}px;opacity:${op};--fall:${dur}s;--delay:${delay}s;--drift:${drift}px"></span>`;
+  }
+  host.innerHTML = html;
+}
+
 bindActions();
 try {
   if (STANDALONE_TOOL) openTool(STANDALONE_TOOL);
@@ -2399,6 +2458,7 @@ try {
   } else home();
 }
 try { initAppI18n(); } catch (e) { console.error(e); }
+if (!STANDALONE_TOOL) { try { startSnowfall(); } catch {} }
 if (!STANDALONE_TOOL) setTimeout(() => { try { warmupWaffleAI(); } catch {} }, 800);
 
 /* Pre-cache whatever this site carries itself, once, in the background.

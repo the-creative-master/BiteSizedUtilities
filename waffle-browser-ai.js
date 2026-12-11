@@ -745,6 +745,7 @@ const KEY_IMAGE = 'bite-ai-image-model';
 const KEY_EXEC = 'bite-ai-exec-mode';
 const KEY_QUANT = 'bite-ai-quant-preset';
 const KEY_SMART = 'bite-ai-smart-prompt';
+const KEY_WLLAMA_TURBO = 'bite-ai-wllama-turbo';
 
 function readPref(key, fallback) {
   try {
@@ -830,6 +831,44 @@ export function getSmartPromptEnabled() {
 }
 export function setSmartPromptEnabled(v) {
   writePref(KEY_SMART, v ? 'true' : 'false');
+}
+
+/* -------- Experimental WLlama optimizations (Backup Kitchen only) -------- */
+
+/**
+ * Whether the experimental WLlama knobs are switched on.
+ *
+ * Off is the shipped behaviour, and off is what every visitor starts on: this
+ * is a preference with no stored value until somebody flips it in the Backup
+ * Kitchen's settings, and `readPref` falls back to `'false'` rather than to the
+ * `'true'` the smart-prompt flag uses.
+ */
+export function getWllamaTurbo() {
+  return readPref(KEY_WLLAMA_TURBO, 'false') === 'true';
+}
+export function setWllamaTurbo(v) {
+  writePref(KEY_WLLAMA_TURBO, v ? 'true' : 'false');
+}
+
+/**
+ * The prompt-processing batch size handed to llama.cpp as `n_batch`.
+ *
+ * `n_batch` is how many prompt tokens the loader evaluates in one pass. Bigger
+ * batches mean fewer passes over a long prompt, so the first generated token
+ * arrives sooner; they also mean a bigger working set inside the same WASM
+ * heap, which is why this sits behind a switch labelled experimental instead of
+ * being the default. Off returns the numbers 1.4 shipped — 256 on the WebGPU
+ * path, 128 on the single-threaded CPU path — so a visitor who never opens the
+ * Backup Kitchen's settings gets bit-identical load parameters.
+ *
+ * `n_ctx` is deliberately not part of this. The context window is the number
+ * every fit check in this file budgets against, and the reliability tests prove
+ * prompt+reply still fit inside it; enlarging it here would quietly invalidate
+ * both.
+ */
+export function wllamaBatch(gpu) {
+  const shipped = gpu ? 256 : 128;
+  return getWllamaTurbo() ? shipped * 4 : shipped;
 }
 
 export function getAiTemperature() {
@@ -4071,7 +4110,7 @@ export async function streamWllamaChat({
       // A smaller context keeps the KV cache affordable when everything has
       // to live in one single-threaded WASM heap.
       n_ctx: gpu ? WLAMA_CTX_GPU : WLAMA_CTX_CPU,
-      n_batch: gpu ? 256 : 128,
+      n_batch: wllamaBatch(gpu),
       n_threads: threads,
       n_gpu_layers: gpu ? 99 : 0,
       log_level: 3,

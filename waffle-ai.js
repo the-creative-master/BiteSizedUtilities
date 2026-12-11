@@ -2429,7 +2429,7 @@ function buildLockedOverlay() {
         <p class="waffle-ai-locked-copy">${esc(WAFFLE_AI_LOCK_MESSAGE)}</p>
         <ul class="waffle-ai-locked-list">
           <li>The chat, CodeHub&rsquo;s AI Error Diagnostics, and the AI writing helpers in English &amp; Languages are all paused together.</li>
-          <li>Everything else in the kitchen &mdash; all 136 utilities and all 67 games &mdash; works exactly as before, on your device, with no account.</li>
+          <li>Everything else in the kitchen &mdash; all 136 utilities and all 73 games &mdash; works exactly as before, on your device, with no account.</li>
           <li>Nothing was deleted. The models and runtimes stay in the build so they can be switched back on when they behave.</li>
         </ul>
         <button type="button" class="gbtn gbtn-primary" id="waffle-ai-locked-done">Back to the Kitchen</button>

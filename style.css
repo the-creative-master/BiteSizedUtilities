@@ -1527,6 +1527,16 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .gtoggle-knob { width: 26px; height: 26px; border-radius: 50%; background: var(--cream); border: 2.5px solid var(--ink); }
 .gtoggle.is-on .gtoggle-knob { transform: translateX(4px); background: var(--butter); }
 
+/* The Experimental WLlama Optimizations row, Backup Kitchen only: the switch on
+   its own line, with what it costs said underneath it rather than tucked into a
+   tooltip, because the cost is the reason it ships off. */
+.settings-exp-wrap { display: flex; flex-direction: column; gap: 7px; align-items: flex-start; }
+.settings-sub-note {
+  margin: 0; max-width: 46ch;
+  font-size: 12.5px; line-height: 1.45;
+  color: var(--ink); opacity: 0.76;
+}
+
 .gfield { display: flex; flex-direction: column; gap: 6px; }
 .gfield-label { font-family: var(--display); font-size: 14px; }
 .gfield-tray { background: #fffbf2; border: var(--outline-thin); border-radius: 15px; padding: 4px 10px; box-shadow: inset 0 4px 0 #eddab8; }
@@ -5924,3 +5934,83 @@ html[data-kitchen-theme="sesame"] .english-device-note {
 .us-example:last-of-type { border-bottom: 0; }
 
 .us-example .gbtn { align-self: flex-start; }
+
+/* ==========================================================================
+   1.4.1 — THE KITCHEN IS DRESSED FOR THE SEASON
+   Snow falls over everything, the corners of the waffle world frost over, the
+   selected nav pill goes holly-green, and Sir Waffle wears a beanie (drawn in
+   icons-25d.js). Every rule here keys off html[data-season="christmas"] or off
+   the snow/shiver classes, so it layers over whichever of the fourteen kitchen
+   themes is active instead of replacing any of them.
+   ========================================================================== */
+
+/* Frost gathering at the edges of the waffle world, over any theme's base. */
+html[data-season="christmas"] .waffle-world::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 160px 44px rgba(255, 255, 255, 0.42);
+}
+
+/* The active nav pill goes holly-green for the season. */
+html[data-season="christmas"] .gnav-btn.selected {
+  background: #cfe8d2;
+  box-shadow: 0 5px 0 #7fae86, 0 8px 12px rgba(79, 47, 35, 0.16);
+}
+
+/* Falling snow, inside the waffle world rather than over the page. The world is
+   `position: fixed; inset: 0; z-index: 0` and clips its children, so an absolute
+   layer here is exactly the viewport and nothing in it can escape onto the UI.
+
+   That placement is the point. A veil over the whole kitchen at a high z-index
+   would have drifted across the toast (1), the speech bubble (3), Sir Waffle
+   himself (45) and every tool card — decoration on top of the things people read
+   and click. Inside the world it falls behind all of them, above the lattice (0)
+   and below the sparkle pops (2), which is where weather belongs: in the kitchen,
+   not on the work. */
+.snowfall {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.snowflake {
+  position: absolute;
+  top: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 6px 1px rgba(255, 255, 255, 0.7);
+  animation-name: snowfallFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  animation-duration: var(--fall, 12s);
+  animation-delay: var(--delay, 0s);
+  will-change: transform;
+}
+
+@keyframes snowfallFall {
+  0%   { transform: translate3d(0, -12vh, 0); }
+  100% { transform: translate3d(var(--drift, 0px), 112vh, 0); }
+}
+
+/* The .waffle-cold class rides on the SVG itself, so it trembles inside the
+   mascot button's own idle bob rather than fighting it. */
+.waffle-cold {
+  animation: waffleShiver 0.36s ease-in-out infinite;
+  transform-origin: 50% 65%;
+}
+
+@keyframes waffleShiver {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  20% { transform: translate(-1.6px, 0.4px) rotate(-1.6deg); }
+  40% { transform: translate(1.6px, -0.4px) rotate(1.6deg); }
+  60% { transform: translate(-1.1px, 0.4px) rotate(-1deg); }
+  80% { transform: translate(1.1px, -0.4px) rotate(1deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowfall { display: none; }
+  .waffle-cold { animation: none; }
+}

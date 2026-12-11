@@ -49,7 +49,7 @@ import { isBackupBuild } from './build-mode.js';
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.4';
+export const APP_VERSION = '1.4.1';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -95,7 +95,7 @@ export const TVBR = 0;
  * the same number today and were not for six releases: the build behind the door is
  * 1.4 plus what 1.4 does not have.
  */
-export const TVBR_CYCLE = '1.4';
+export const TVBR_CYCLE = '1.4.1';
 
 /**
  * `1.4BKB` — the label the backup kitchen reports for itself.
@@ -144,6 +144,43 @@ export function appVersionLabel() {
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: '1.4.1BKB',
+    date: 'December 10, 2026',
+    title: 'Six more games and a kitchen dressed for the season, plus a switch that lets WLlama ask for bigger prompt batches',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1F3AE} What this build carries, and the public kitchen carries it too',
+        items: [
+          'The cabinet goes from sixty-seven games to seventy-three. Bloons Tower Defense 4 and 5 sit beside the first three, so the series no longer stops at the number it stopped at, and four tower puzzles come with them: Big Tower Tiny Square, its second, and the same tower frozen over and lit in neon.',
+          'Each one is a single self-contained file carrying its own assets, so a game still plays with nothing to reach for outside this site. One of them also carried a base tag in its head pointing every relative address at a content delivery network \u2014 the kind of thing that reads as offline and is not. The tag is gone and the game still plays, which is the only version of that sentence worth writing down.',
+          'The kitchen is dressed for the season in both builds: snow across the whole page, frost gathered at the edges of the waffle world, a holly-green pill on wherever you are, and Sir Waffle wearing a beanie over his butter.',
+          'None of that is behind the door. The door opens onto the same kitchen with one more row in its settings, which is what the rest of this entry is about.'
+        ]
+      },
+      {
+        label: '\u{1F9EA} Experimental WLlama Optimizations',
+        items: [
+          'A switch in Settings, in the AI section, in this build only. Off is the default and off is not something anybody has to remember to choose: with nothing stored, the loader is handed exactly the numbers 1.4 shipped, 256 on the WebGPU path and 128 on the single-threaded CPU one, so a visitor who never opens the row gets bit-identical load parameters.',
+          'What it changes is n_batch, how many prompt tokens llama.cpp evaluates in one pass. On, both paths ask for four times that, so a long prompt is walked in fewer passes and the first generated token arrives sooner.',
+          'What it costs is working set inside the same WASM heap. That is on the row itself rather than in a tooltip, because the cost is the reason the switch ships off, and a bigger batch is not a better answer \u2014 it is a sooner one.',
+          'It deliberately does not reach n_ctx. The context window is the number every fit check in the browser AI budgets prompt and reply against, and the reliability tests prove the two still add up to something that fits inside it; enlarging it from a switch would quietly invalidate both. The thread count is pinned by the isolation rules for the same reason, and the switch touches neither.',
+          'It hides with the runtime, quantisation and pre-cache rows once a key of your own is answering, because WLlama is not what answers then, and a switch describing an engine that is no longer in use is worse than no switch at all.',
+          'It takes effect the next time a model loads rather than the moment it is flipped, and the row says so. An instance that is already loaded keeps the parameters it was loaded with, which is the honest description of when anything changes.'
+        ]
+      },
+      {
+        label: '\u{1F4CF} What it cost, and what is not claimed for it',
+        items: [
+          'The public bundle grew to 1,314.51 kB and roughly 443.7 kB gzipped, from 1,301.48 and roughly 439.3, with the stylesheet at 124.12 kB from 122.75. Most of that growth is prose and drawing rather than games: the two release notes are 7.67 kB of source between them, and the six new cabinet logos and the mascot\u2019s new drawing another 4.98 kB. The games themselves are files the cabinet fetches, and they are not in the bundle at all.',
+          'The season is one attribute on the document element and rules keyed off it, which is why all fourteen kitchen themes still work underneath: nothing here replaces a theme\u2019s colours, it lays over whichever one is active. A new theme id would have been a two-file contract with the stylesheet and a test that counts fourteen.',
+          'No timing here was measured on a device. What the switch claims is what llama.cpp documents n_batch as doing, not a speedup taken in this kitchen, so the row says what it asks for and what it costs and puts no number on the result.',
+          'What is still rough: the season is decided once at boot and does not follow the calendar, and the snow is a fixed fifty-four flakes, which is right on a phone and thin on a very wide screen.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4BKB',
     date: 'December 9, 2026',
@@ -1405,6 +1442,39 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.4.1',
+    date: 'December 10, 2026',
+    title: 'Six more games in the cabinet, and the kitchen is dressed for the season',
+    groups: [
+      {
+        label: '\u{1F3AE} Sixty-seven games becomes seventy-three',
+        items: [
+          'Bloons Tower Defense 4 and 5 join the shelf beside the first three, so the series in here is one, two, three, four and five rather than stopping where it stopped.',
+          'Four tower puzzles come with them: Big Tower Tiny Square, its second, and the same tower frozen over and lit in neon. All four are filed under Puzzle, all six are keyboard, mouse and touch, and none of the six is marked as featured.',
+          'Each game is one self-contained file that carries its own art and sound, so it plays with nothing to fetch from anybody else\u2019s server. One of the six had a tag in its head that sent every relative address to a content delivery network instead; that tag is gone, because a file that quietly depends on a third party is not a file that plays on its own.',
+          'What each one is licenced under is written down beside it in the attribution rather than assumed from the fact that it is on the shelf.'
+        ]
+      },
+      {
+        label: '\u{2744}\u{FE0F} The kitchen is dressed for the season',
+        items: [
+          'Snow falls across the whole kitchen \u2014 fifty-four flakes, each with its own size, speed, sideways drift and place in the fall, so it does not read as one flake repeated fifty-four times.',
+          'Frost gathers at the edges of the waffle world, the pill that marks where you are goes holly-green, and Sir Waffle is wearing a beanie over his butter.',
+          'It is drawn rather than downloaded. The weather is markup on a stylesheet animation with no timer behind it and nothing to tear down, and the hat is part of the same drawing the mascot has always been, so there is no new image in the release for any of it.',
+          'A visitor whose system asks for reduced motion gets the dressed kitchen without the weather, and a utility downloaded as one file gets neither \u2014 it is a single tool, not a season. Every kitchen theme still works underneath all of it.'
+        ]
+      },
+      {
+        label: '\u{1F4CF} What it cost, and what is still rough',
+        items: [
+          'This release moved the public bundle from 1,301.48 kB to 1,314.51 kB and from roughly 439.3 kB gzipped to roughly 443.7, with the stylesheet at 124.12 kB from 122.75. Most of that growth is prose and drawing rather than games: the release notes for it are 7.67 kB of source, and the six new cabinet logos and the mascot\u2019s new hat another 4.98 kB.',
+          'The heavy part of the release is heavy on the disk and not on the page. The six games run from 2.7 MB to 20.7 MB each, so the two Bloons together are bigger than the other four games put together, and none of it is in the bundle a visitor downloads to open the kitchen.',
+          'What is still rough: the season is chosen once when the kitchen starts and does not follow the calendar, and the snow is a fixed count of flakes, which looks right on a phone and thin on a very wide screen.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4',
     date: 'December 9, 2026',

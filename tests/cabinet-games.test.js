@@ -684,7 +684,12 @@ test('no cabinet page loads a script, style or tracker from someone else\u2019s 
     const html = fs.readFileSync(`${CABINET}/${file}`, 'utf8');
     // Anything the browser will fetch on its own: a tag attribute, or a url() in
     // the page's own CSS. Links a visitor has to click are their own business.
-    for (const m of html.matchAll(/<(?:script|link|iframe|img|embed|source)\b[^>]*?\b(?:src|href)\s*=\s*["'](https?:\/\/[^"']+)["']/gi)) {
+    // `base` is in this list because of what one of the 1.4.1 games arrived wearing:
+    // a `<base href>` pointing at a CDN. That tag fetches nothing itself, which is why
+    // a sweep of script and link tags never saw it, and it is worse than one that does —
+    // it redirects every relative URL in the document, so the cabinet would have been
+    // holding a pointer to somebody else's server instead of a game.
+    for (const m of html.matchAll(/<(?:script|link|iframe|img|embed|base|source)\b[^>]*?\b(?:src|href)\s*=\s*["'](https?:\/\/[^"']+)["']/gi)) {
       loads.push(`${file} loads ${m[1]}`);
     }
     for (const m of html.matchAll(/url\(\s*["']?(https?:\/\/[^)"']+)["']?\s*\)/gi)) {
@@ -702,6 +707,72 @@ test('no cabinet page loads a script, style or tracker from someone else\u2019s 
 
   assert.deepEqual(loads, [], 'every cabinet page fetches its own scripts and styles from this origin');
   assert.deepEqual(trackers, [], 'no cabinet page reports its visitors to a third party');
+  for (const file of files) {
+    const html = fs.readFileSync(`${CABINET}/${file}`, 'utf8');
+    assert.ok(!/<base\b[^>]+href\s*=\s*["']?https?:/i.test(html),
+      `${file} does not redirect its own relative URLs to another origin`);
+  }
+});
+
+/** The longest run of base64 alphabet characters in a document, found in one pass. */
+function longestBase64Run(text) {
+  const isB64 = c => (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c === 43 || c === 47;
+  let best = 0, bestAt = 0, start = -1;
+  for (let i = 0; i < text.length; i++) {
+    if (isB64(text.charCodeAt(i))) { if (start < 0) start = i; continue; }
+    // Every run is closed here, not only the ones that win: leaving `start` set when a
+    // shorter run ends makes the next one continue from the previous one's beginning,
+    // and the slice then spans characters that are not base64 at all.
+    if (start >= 0) {
+      if (i - start > best) { best = i - start; bestAt = start; }
+      start = -1;
+    }
+  }
+  if (start >= 0 && text.length - start > best) { best = text.length - start; bestAt = start; }
+  return text.slice(bestAt, bestAt + best);
+}
+
+/*
+  Three of the tower games are Construct exports whose page asks for a runtime and a
+  handful of fonts by bare filename — `btts.js`, `c3runtime.js`, `c2runtime.js`. None
+  of those files is in the cabinet, and that is not a gap: each page carries its whole
+  asset tree as one base64 ZIP, unpacks it into blob URLs at load, and hooks
+  `Element.prototype.setAttribute` so a name like `c3runtime.js` resolves to the blob
+  instead of the network.
+
+  So "no external URL in the page" is not the same claim as "the page is complete", and
+  the second is the one the cabinet's offline promise actually makes. This reads the
+  archive the page ships with and checks the runtime it asks for is inside, which is the
+  only way to tell those two apart without a browser.
+*/
+test('the packed tower games carry the runtimes their pages ask for', () => {
+  const packed = {
+    'big-tower-tiny-square.html': ['btts.js', 'data.js'],
+    'big-tower-tiny-square-2.html': ['c3runtime.js', 'akashi.ttf', 'munro.ttf', 'lazer84.ttf',
+      'hartland.ttf', 'hartland-bold.ttf', 'jackeyfont.ttf', 'bad-mofo.regular.ttf'],
+    'big-ice-tower-tiny-square.html': ['c2runtime.js', 'jquery-2.1.1.min.js']
+  };
+  for (const [file, needs] of Object.entries(packed)) {
+    const html = fs.readFileSync(`${CABINET}/${file}`, 'utf8');
+    // The archive is the one enormous base64 run in the document; the game's own code
+    // is minified and contains no other literal that long. Found by scanning rather than
+    // by regex on purpose: `/[A-Za-z0-9+/]{20000,}/` against a four megabyte document
+    // exhausts the stack before it answers, which is a way to fail that says nothing
+    // about the game. Node's base64 decoder does not need the padding, so the scan does
+    // not look for it.
+    const run = longestBase64Run(html);
+    assert.ok(run.length > 100000, `${file} carries an inlined archive (${run.length} characters)`);
+    const raw = Buffer.from(run, 'base64');
+    // A ZIP stores every entry's name twice in plain ASCII — once in its local header
+    // and once in the central directory — so the names are findable without unpacking.
+    for (const want of needs) {
+      assert.ok(raw.includes(want), `${file} asks for ${want} and its own archive contains it`);
+      assert.ok(!new RegExp(`(?:src|href)\\s*=\\s*["']https?://[^"']*${want.replace('.', '\\.')}`, 'i').test(html),
+        `and asks for it locally, not from another origin`);
+    }
+    assert.ok(html.includes('<script src="../arcade-controls.js"></script>'),
+      `${file} loads the shared back-to-arcade control like every other single-file game`);
+  }
 });
 
 test('Tic Tac Toe arrived wearing another site\u2019s clothes, and now wears the kitchen\u2019s', () => {

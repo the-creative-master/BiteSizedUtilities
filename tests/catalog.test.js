@@ -112,11 +112,11 @@ test('no site or utility embeds iframes anywhere in the application', () => {
   }
 });
 
-test('all 67 games (including Roper) have valid entrypoints, unique logos, and no iframe embedding', () => {
+test('all 73 games (including Roper) have valid entrypoints, unique logos, and no iframe embedding', () => {
   const gamesSrc = fs.readFileSync('games.js', 'utf8');
   assert.ok(!gamesSrc.includes('iframe'), 'games.js must not iframe the game sites');
   const games = JSON.parse(fs.readFileSync('games/catalog.json', 'utf8'));
-  assert.equal(games.length, 67);
+  assert.equal(games.length, 73);
   assert.ok(games.some(g => g.id === 'roper' && g.category === 'Fancade'));
   assert.ok(!fs.existsSync('games/arcade'));
   assert.ok(!fs.existsSync('games/original'));
@@ -132,7 +132,7 @@ test('all 67 games (including Roper) have valid entrypoints, unique logos, and n
     assert.ok(fs.statSync(g.entrypoint).size > 200, g.id + ' entrypoint nonempty');
   }
   const gameLogos = games.map(g => gamePropSVG(g, g.category));
-  assert.equal(new Set(gameLogos).size, 67, 'Every game in the arcade must have a unique 2.5D logo');
+  assert.equal(new Set(gameLogos).size, 73, 'Every game in the arcade must have a unique 2.5D logo');
 });
 
 test('CodeHub runtimes (Luau, Haskell, Ruby, PHP, SQL, C++, Clojure, Prolog, Wasm, etc.) and instant tool loading are wired', () => {
@@ -360,7 +360,7 @@ test('a number rendered on a cupboard agrees with its translation in all fourtee
   const counts = [...appSrc.matchAll(/'(\d+ GAMES)'/g)].map(m => m[1]);
   const loading = [...appSrc.matchAll(/<p class="empty-msg">(Loading \d+[^<]*)<\/p>/g)].map(m => m[1]);
   assert.ok(taglines.length >= 10, `found the cupboard taglines (${taglines.length})`);
-  assert.ok(counts.includes('67 GAMES'), `found the arcade count (${counts.join(', ')})`);
+  assert.ok(counts.includes('73 GAMES'), `found the arcade count (${counts.join(', ')})`);
   assert.equal(loading.length, 1, 'found the arcade loading line');
 
   const untranslated = [];

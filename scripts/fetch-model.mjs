@@ -39,7 +39,7 @@ const OUT_DIR = path.join(ROOT, '.cache', 'waffle-ai');
 
 const DEFAULT_MODEL = 'smollm2-135m';
 // Nothing bigger than this is worth serving from a static site: GitHub Pages has
-// a ~1 GB soft cap and the build already ships ~340 MB.
+// a ~1 GB soft cap and the build already ships ~407 MB.
 const MAX_MODEL_MB = 400;
 const MAX_MODEL_BYTES = MAX_MODEL_MB * 1024 ** 2;
 const DEFAULT_PRESET = 'compact';

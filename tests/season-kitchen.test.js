@@ -166,6 +166,24 @@ test('reduced motion is honoured in the stylesheet as well as in the script', ()
 
 /* -------------------------------- the mascot -------------------------------- */
 
+test('the drawing is a function of its arguments and nothing else', () => {
+  // It used to decide something about the drawing for itself, which made every
+  // render of him unpredictable and turned any test that drew him into a flake
+  // that could fail with nothing changed. Deciding belongs to the caller; a
+  // drawing module hands back the picture it was asked for.
+  const iconsSrc = fs.readFileSync('icons-25d.js', 'utf8');
+  assert.ok(!/Math\.random/.test(iconsSrc), 'the drawing module rolls no dice');
+  assert.equal(waffleMascotSVG(), waffleMascotSVG(), 'the same call gives the same picture');
+  assert.equal(waffleMascotSVG(), waffleMascotSVG('waffle-svg', { cold: false }),
+    'and the dressed drawing is the default, whichever way anything else is feeling');
+  assert.notEqual(waffleMascotSVG(), waffleMascotSVG('waffle-svg', { cold: true }),
+    'while asking for the other one really does give the other one');
+  for (const cls of ['waffle-header-svg', 'waffle-mini-svg', 'waffle-locked-svg']) {
+    assert.equal(waffleMascotSVG(cls), waffleMascotSVG(cls), `${cls} is stable too`);
+    assert.match(waffleMascotSVG(cls), new RegExp(`class="${cls}"`), 'and keeps the class it was given');
+  }
+});
+
 test('Sir Waffle is wearing a beanie, over the butter he has always had', () => {
   const svg = waffleMascotSVG();
   assert.ok(svg.startsWith('<svg'), 'it is still the same drawing, not a replacement for it');

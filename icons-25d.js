@@ -2,19 +2,14 @@
 // Every single tool across all cupboards & featured games has its own distinct illustration!
 const INK = '#4f2f23';
 
-// Decided once per load; the whole kitchen agrees on it because every render of
-// Sir Waffle below reads the same value.
-const SIR_WAFFLE_COLD = Math.random() < 0.01;
-
-/** Whether Sir Waffle is drawn in his cold variant this load. */
-export function waffleCold() { return SIR_WAFFLE_COLD; }
-
 export function waffleMascotSVG(cls = 'waffle-svg', opts = {}) {
-  // Two variants. The dressed one wears a beanie over his butter pat; the `cold`
-  // one is drawn without either and carries a `waffle-cold` class the stylesheet
-  // animates. Callers may force it with `opts.cold`; otherwise it follows the
-  // module's `SIR_WAFFLE_COLD`, so every render in a load matches.
-  const cold = opts.cold === undefined ? SIR_WAFFLE_COLD : !!opts.cold;
+  // Two variants of one drawing. The dressed one wears a beanie over his butter
+  // pat; `opts.cold` asks for the other, drawn without either and carrying a
+  // `waffle-cold` class the stylesheet animates. Nothing here decides *when* to
+  // draw which: a drawing module that rolls dice makes every caller's output
+  // unpredictable, and any test that renders him a coin flip. The caller passes
+  // the option, so the same arguments always give the same picture.
+  const cold = !!opts.cold;
   const klass = cold ? `${cls} waffle-cold` : cls;
 
   const butter = cold ? '' : `

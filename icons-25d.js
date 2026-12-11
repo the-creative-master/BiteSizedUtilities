@@ -2,8 +2,54 @@
 // Every single tool across all cupboards & featured games has its own distinct illustration!
 const INK = '#4f2f23';
 
-export function waffleMascotSVG(cls = 'waffle-svg') {
-  return `<svg class="${cls}" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+// Decided once per load; the whole kitchen agrees on it because every render of
+// Sir Waffle below reads the same value.
+const SIR_WAFFLE_COLD = Math.random() < 0.01;
+
+/** Whether Sir Waffle is drawn in his cold variant this load. */
+export function waffleCold() { return SIR_WAFFLE_COLD; }
+
+export function waffleMascotSVG(cls = 'waffle-svg', opts = {}) {
+  // Two variants. The dressed one wears a beanie over his butter pat; the `cold`
+  // one is drawn without either and carries a `waffle-cold` class the stylesheet
+  // animates. Callers may force it with `opts.cold`; otherwise it follows the
+  // module's `SIR_WAFFLE_COLD`, so every render in a load matches.
+  const cold = opts.cold === undefined ? SIR_WAFFLE_COLD : !!opts.cold;
+  const klass = cold ? `${cls} waffle-cold` : cls;
+
+  const butter = cold ? '' : `
+    <rect x="75" y="16" width="50" height="26" rx="9" transform="rotate(-7 100 29)" fill="#fff099" stroke="${INK}" stroke-width="4.5"/>
+    <rect x="83" y="22" width="20" height="6" rx="3" transform="rotate(-7 100 29)" fill="#fffbe2"/>`;
+
+  const beanie = cold ? '' : `
+    <path d="M40 48 C40 14 160 14 160 48 Z" fill="#e0574f" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M45 34 C70 25 130 25 155 34" stroke="#4f9d63" stroke-width="7.5" stroke-linecap="round" fill="none"/>
+    <rect x="34" y="42" width="132" height="17" rx="8.5" fill="#fff8eb" stroke="${INK}" stroke-width="5"/>
+    <circle cx="100" cy="16" r="12" fill="#fff8eb" stroke="${INK}" stroke-width="5"/>`;
+
+  // One pair of eyes, and both faces have them. They were inside the warm branch
+  // only, which left the cold one with eyebrows, a mouth and nothing between them —
+  // a drawing that reads as a mistake rather than as a waffle that is cold.
+  const eyes = `
+    <g>
+      <circle cx="76" cy="95" r="10.5" fill="${INK}"/>
+      <circle cx="124" cy="95" r="10.5" fill="${INK}"/>
+      <circle cx="73" cy="91" r="3.8" fill="#fff8eb"/>
+      <circle cx="121" cy="91" r="3.8" fill="#fff8eb"/>
+    </g>`;
+
+  const face = cold ? `
+    <ellipse cx="64" cy="109" rx="12" ry="7.5" fill="#a9c7e8" opacity="0.92"/>
+    <ellipse cx="136" cy="109" rx="12" ry="7.5" fill="#a9c7e8" opacity="0.92"/>${eyes}
+    <path d="M65 98 Q76 89 87 98" stroke="${INK}" stroke-width="5" stroke-linecap="round" fill="none"/>
+    <path d="M113 98 Q124 89 135 98" stroke="${INK}" stroke-width="5" stroke-linecap="round" fill="none"/>
+    <path d="M84 113 Q89.5 106 95 113 Q100.5 120 106 113 Q111.5 106 117 113" stroke="${INK}" stroke-width="4.6" stroke-linecap="round" fill="none"/>
+    <path d="M20 74 q-7 11 0 22 M180 74 q7 11 0 22" stroke="#8fb6d9" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.85"/>` : `
+    <ellipse cx="64" cy="109" rx="12" ry="7.5" fill="#ff9e9e" opacity="0.88"/>
+    <ellipse cx="136" cy="109" rx="12" ry="7.5" fill="#ff9e9e" opacity="0.88"/>${eyes}
+    <path d="M89 107 Q100 121 111 107" stroke="${INK}" stroke-width="4.8" stroke-linecap="round" fill="none"/>`;
+
+  return `<svg class="${klass}" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <ellipse cx="100" cy="172" rx="76" ry="18" fill="#fff3dc" stroke="${INK}" stroke-width="5"/>
     <ellipse cx="100" cy="170" rx="58" ry="11" fill="#edd3ac"/>
     <ellipse cx="76" cy="162" rx="11" ry="7" fill="#e59a47" stroke="${INK}" stroke-width="4.5"/>
@@ -25,18 +71,7 @@ export function waffleMascotSVG(cls = 'waffle-svg') {
       <rect x="106" y="104" width="22" height="20" rx="6" fill="#d38735" stroke="#b97024" stroke-width="2"/>
       <rect x="134" y="104" width="16" height="20" rx="5" fill="#d38735" stroke="#b97024" stroke-width="2"/>
     </g>
-    <path d="M46 40 C52 24, 148 24, 154 40 C158 54, 145 62, 138 51 C132 42, 124 64, 115 57 C108 51, 103 70, 94 61 C86 52, 78 66, 70 54 C63 44, 53 58, 46 40Z" fill="#c96f2d" stroke="${INK}" stroke-width="4.5" stroke-linejoin="round"/>
-    <rect x="75" y="16" width="50" height="26" rx="9" transform="rotate(-7 100 29)" fill="#fff099" stroke="${INK}" stroke-width="4.5"/>
-    <rect x="83" y="22" width="20" height="6" rx="3" transform="rotate(-7 100 29)" fill="#fffbe2"/>
-    <ellipse cx="64" cy="109" rx="12" ry="7.5" fill="#ff9e9e" opacity="0.88"/>
-    <ellipse cx="136" cy="109" rx="12" ry="7.5" fill="#ff9e9e" opacity="0.88"/>
-    <g>
-      <circle cx="76" cy="95" r="10.5" fill="${INK}"/>
-      <circle cx="124" cy="95" r="10.5" fill="${INK}"/>
-      <circle cx="73" cy="91" r="3.8" fill="#fff8eb"/>
-      <circle cx="121" cy="91" r="3.8" fill="#fff8eb"/>
-    </g>
-    <path d="M89 107 Q100 121 111 107" stroke="${INK}" stroke-width="4.8" stroke-linecap="round" fill="none"/>
+    <path d="M46 40 C52 24, 148 24, 154 40 C158 54, 145 62, 138 51 C132 42, 124 64, 115 57 C108 51, 103 70, 94 61 C86 52, 78 66, 70 54 C63 44, 53 58, 46 40Z" fill="#c96f2d" stroke="${INK}" stroke-width="4.5" stroke-linejoin="round"/>${butter}${beanie}${face}
     <path d="M30 98 C14 89, 13 111, 29 113" fill="#f7c46c" stroke="${INK}" stroke-width="4.8" stroke-linecap="round"/>
     <path d="M170 98 C186 89, 187 111, 171 113" fill="#f7c46c" stroke="${INK}" stroke-width="4.8" stroke-linecap="round"/>
   </svg>`;
@@ -319,6 +354,17 @@ const GAME_SVGS = {
   'bloons-td': wrapTile(C.sky, `<ellipse cx="48" cy="40" rx="18" ry="22" fill="#e78167" stroke="${INK}" stroke-width="4.5"/><path d="M48 62 L44 74 M48 62 L52 74" stroke="${INK}" stroke-width="3"/><circle cx="42" cy="34" r="4" fill="#fff"/>`),
   'bloons-td-2': wrapTile(C.lilac, `<ellipse cx="42" cy="42" rx="14" ry="18" fill="#82bbb6" stroke="${INK}" stroke-width="4"/><ellipse cx="58" cy="38" rx="13" ry="17" fill="#e78167" stroke="${INK}" stroke-width="4"/>`),
   'bloons-td-3': wrapTile(C.coral, `<ellipse cx="48" cy="38" rx="17" ry="21" fill="#ffe17d" stroke="${INK}" stroke-width="4.5"/><path d="M36 48 L48 26 L60 48 Z" fill="#e78167" stroke="${INK}" stroke-width="3"/>`),
+  // 1.4.1: two more Bloons and four tower games. Each gets its own tile rather than
+  // inheriting the family's, because `gamePropSVG` below falls back to
+  // `GAME_SVGS['bloons-td']` for any id containing "bloons" and to the genre tile for
+  // anything else — a sequel wearing its predecessor's artwork makes a shelf of
+  // identical cards, and the cabinet's rule is one logo per game.
+  'bloons-td-4': wrapTile(C.honey, `<ellipse cx="30" cy="58" rx="10" ry="13" fill="#e78167" stroke="${INK}" stroke-width="4"/><ellipse cx="48" cy="44" rx="10" ry="13" fill="#ffe17d" stroke="${INK}" stroke-width="4"/><ellipse cx="66" cy="30" rx="10" ry="13" fill="#82bbb6" stroke="${INK}" stroke-width="4"/><path d="M30 71 L28 79 M48 57 L46 65 M66 43 L64 51" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/>`),
+  'bloons-td-5': wrapTile(C.sage, `<rect x="40" y="52" width="17" height="26" rx="4" fill="#c98a4b" stroke="${INK}" stroke-width="4"/><circle cx="48" cy="44" r="13" fill="#f7c46c" stroke="${INK}" stroke-width="4"/><ellipse cx="71" cy="29" rx="9" ry="12" fill="#e78167" stroke="${INK}" stroke-width="4"/><path d="M71 41 L69 49" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/>`),
+  'big-tower-tiny-square': wrapTile(C.sky, `<rect x="34" y="20" width="30" height="56" rx="4" fill="#e5d5b8" stroke="${INK}" stroke-width="4.5"/><path d="M34 33 H64 M34 46 H64 M34 59 H64" stroke="${INK}" stroke-width="2.6"/><rect x="18" y="64" width="13" height="13" rx="3" fill="#82bbb6" stroke="${INK}" stroke-width="3.4"/>`),
+  'big-tower-tiny-square-2': wrapTile(C.peach, `<rect x="22" y="32" width="22" height="44" rx="4" fill="#d9c6eb" stroke="${INK}" stroke-width="4"/><rect x="50" y="18" width="25" height="58" rx="4" fill="#e5d5b8" stroke="${INK}" stroke-width="4.5"/><path d="M50 31 H75 M50 45 H75 M50 59 H75" stroke="${INK}" stroke-width="2.6"/><rect x="27" y="64" width="12" height="12" rx="3" fill="#f7c46c" stroke="${INK}" stroke-width="3.4"/>`),
+  'big-ice-tower-tiny-square': wrapTile(C.teal, `<rect x="36" y="20" width="30" height="56" rx="4" fill="#dff0fa" stroke="${INK}" stroke-width="4.5"/><path d="M36 33 H66 M36 46 H66 M36 59 H66" stroke="#9fc9e4" stroke-width="3"/><path d="M21 28 V42 M14 35 H28 M16 30 L26 40 M26 30 L16 40" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/><rect x="18" y="64" width="13" height="13" rx="3" fill="#f2b8c6" stroke="${INK}" stroke-width="3.4"/>`),
+  'big-neon-tower-tiny-square': wrapTile(C.lilac, `<rect x="34" y="20" width="30" height="56" rx="4" fill="#4f2f23" stroke="#ff7ad9" stroke-width="4"/><path d="M34 33 H64 M34 46 H64 M34 60 H64" stroke="#7cf9ff" stroke-width="3"/><rect x="18" y="64" width="13" height="13" rx="3" fill="#c6ff7a" stroke="${INK}" stroke-width="3.4"/>`),
   'drive-mad': wrapTile(C.sky, `<rect x="20" y="42" width="56" height="18" rx="7" fill="#e78167" stroke="${INK}" stroke-width="4"/><rect x="30" y="30" width="36" height="14" rx="6" fill="#fff9ec" stroke="${INK}" stroke-width="3.5"/><circle cx="32" cy="64" r="9" fill="#4f2f23"/><circle cx="64" cy="64" r="9" fill="#4f2f23"/>`),
   'retro-bowl': wrapTile(C.lilac, `<ellipse cx="48" cy="48" rx="26" ry="16" transform="rotate(-25 48 48)" fill="#c98550" stroke="${INK}" stroke-width="4.5"/><path d="M39 51 L57 45 M43 44 L46 53 M49 42 L52 51" stroke="#fff9ec" stroke-width="3" stroke-linecap="round"/>`),
   'the-impossible-quiz': wrapTile(C.lilac, `<circle cx="48" cy="48" r="26" fill="#ffe17d" stroke="${INK}" stroke-width="4.5"/><text x="48" y="61" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="38" fill="#e78167">?</text>`),

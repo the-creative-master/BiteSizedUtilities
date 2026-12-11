@@ -1,6 +1,6 @@
 # Games & Fun — Attribution
 
-Sixty-seven games ship inside this repository under `games/cabinet/`, and every one of them plays
+Seventy-three games ship inside this repository under `games/cabinet/`, and every one of them plays
 with no connection at all: no CDN, no analytics, no web font from somebody else's server, no
 request of any kind once the page is open. That is the whole reason the cabinet exists — these are
 games for a filtered school network, where a single blocked request can hang a page until it times
@@ -10,7 +10,7 @@ Three kinds of game are in here, and they are marked in the table at the bottom:
 
 - **†** fifteen games are other people's work, taken from GitHub with their licences beside them.
 - **★** eight were written and drawn for this repository.
-- **⚠** forty-four have no recorded provenance. That is a problem and it is written up below rather
+- **⚠** fifty have no recorded provenance. That is a problem and it is written up below rather
   than quietly left out of the table.
 
 ## Fetched from their own repositories (†)
@@ -104,11 +104,11 @@ with them.
 
 ## Not attributed, and that is a problem (⚠)
 
-Forty-four games in this cabinet have no recorded provenance. The catalog claims this repository as
-both their origin and their licence, and for those forty-four that claim has never been checked and
+Fifty games in this cabinet have no recorded provenance. The catalog claims this repository as
+both their origin and their licence, and for those fifty that claim has never been checked and
 is unlikely to be true. Several are plainly commercial releases by identifiable rights holders:
 
-Bloons Tower Defense 1–3 (Ninja Kiwi), Celeste (Extremely OK Games), BitLife (Candywriter),
+Bloons Tower Defense 1–5 (Ninja Kiwi), Celeste (Extremely OK Games), BitLife (Candywriter),
 Retro Bowl (New Star Games), Google Dino (Google), Doodle Jump (Lima Sky), Paper.io 2 (Voodoo),
 Stickman Hook (Madbox), Level Devil (Unept Games), Johnny Trigger (SayGames), The Impossible Quiz
 (Ace Viral), and the Fancade titles Drive Mad, Monster Match, Monster Tracks, Recoil, Speed King
@@ -120,6 +120,17 @@ exists because an attribution file that lists those games in a table with no mar
 though the question had been asked. The honest options are to find each one's real licence and
 credit it, or to remove the game, and until one of those happens the cabinet is holding work it has
 no recorded permission to hold.
+
+Six more arrived in 1.4.1, all marked ⚠ for the same reason: **Bloons Tower Defense 4** and **5**,
+which extend the Ninja Kiwi series already named above, and four **Big Tower Tiny Square** games —
+the original, its sequel, an Ice variant and a Neon variant. Nothing in this repository records who
+made them or on what terms. The four tower games are Construct exports; each carries its engine,
+scripts and fonts as one base64 archive inside the page and unpacks it to blob URLs at load, so they
+play with no network at all. One edit was made to the six: **Big Tower Tiny Square 2** opened with a
+`<base href>` pointing every relative URL in the document at `cdn.jsdelivr.net`, a content-delivery
+network. That tag requests nothing itself, which is why it is easy to miss, but it would have sent
+the game's own assets to fetch from somebody else's server. It was removed — the packed archive makes
+it unnecessary — and `tests/cabinet-games.test.js` now fails any cabinet page that carries one.
 
 One source was looked at for this release and deliberately not used: `CoolDude2349/Offline-HTML-Games-Pack`,
 a pack of single-file "unblocked" games. It has no licence file at all, its own readme says the
@@ -135,11 +146,17 @@ licence means all rights reserved, so nothing was taken from it.
 | Andromeda Invaders † | Action | `games/cabinet/invaders/index.html` |
 | Asteroids † | Shooter | `games/cabinet/asteroids-html5.html` |
 | Bakery Sort ★ | Logic | `games/cabinet/bakery-sort.html` |
+| Big Ice Tower Tiny Square ⚠ | Puzzle | `games/cabinet/big-ice-tower-tiny-square.html` |
+| Big Neon Tower Tiny Square ⚠ | Puzzle | `games/cabinet/big-neon-tower-tiny-square.html` |
+| Big Tower Tiny Square ⚠ | Puzzle | `games/cabinet/big-tower-tiny-square.html` |
+| Big Tower Tiny Square 2 ⚠ | Puzzle | `games/cabinet/big-tower-tiny-square-2.html` |
 | Bit Planes ⚠ | Action | `games/cabinet/bit-planes.htm` |
 | BitLife ⚠ | Casual | `games/cabinet/bitlife/index.html` |
 | Bloons Tower Defense ⚠ | Action | `games/cabinet/bloons-TD.html` |
 | Bloons Tower Defense 2 ⚠ | Action | `games/cabinet/bloons-TD-2.html` |
 | Bloons Tower Defense 3 ⚠ | Action | `games/cabinet/bloons-TD-3.html` |
+| Bloons Tower Defense 4 ⚠ | Action | `games/cabinet/bloons-TD-4.html` |
+| Bloons Tower Defense 5 ⚠ | Action | `games/cabinet/bloons-TD-5.html` |
 | Celeste ⚠ | Action | `games/cabinet/celeste.html` |
 | Delta † | Shooter | `games/cabinet/delta-html5/index.html` |
 | Doodle Jump ⚠ | Casual | `games/cabinet/doodle-jump.html` |

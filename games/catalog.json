@@ -1191,5 +1191,107 @@
     "license": "BiteSizedUtilities (the-creative-master)",
     "entrypoint": "games/cabinet/zrist.html",
     "controls": "Keyboard / Mouse / Touch"
+  },
+  {
+    "id": "bloons-td-4",
+    "title": "Bloons Tower Defense 4",
+    "category": "Action",
+    "tags": [
+      "Action"
+    ],
+    "description": "The fourth in the series, on the shelf beside the first three.",
+    "emoji": "🎈",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/the-creative-master/BiteSizedUtilities",
+    "website": "https://the-creative-master.github.io/BiteSizedUtilities/",
+    "license": "BiteSizedUtilities (the-creative-master)",
+    "entrypoint": "games/cabinet/bloons-TD-4.html",
+    "controls": "Keyboard / Mouse / Touch"
+  },
+  {
+    "id": "bloons-td-5",
+    "title": "Bloons Tower Defense 5",
+    "category": "Action",
+    "tags": [
+      "Action"
+    ],
+    "description": "The fifth, and the highest-numbered Bloons in here.",
+    "emoji": "🎈",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/the-creative-master/BiteSizedUtilities",
+    "website": "https://the-creative-master.github.io/BiteSizedUtilities/",
+    "license": "BiteSizedUtilities (the-creative-master)",
+    "entrypoint": "games/cabinet/bloons-TD-5.html",
+    "controls": "Keyboard / Mouse / Touch"
+  },
+  {
+    "id": "big-tower-tiny-square",
+    "title": "Big Tower Tiny Square",
+    "category": "Puzzle",
+    "tags": [
+      "Puzzle"
+    ],
+    "description": "A tiny square with a big tower to get out of.",
+    "emoji": "🗼",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/the-creative-master/BiteSizedUtilities",
+    "website": "https://the-creative-master.github.io/BiteSizedUtilities/",
+    "license": "BiteSizedUtilities (the-creative-master)",
+    "entrypoint": "games/cabinet/big-tower-tiny-square.html",
+    "controls": "Keyboard / Mouse / Touch"
+  },
+  {
+    "id": "big-tower-tiny-square-2",
+    "title": "Big Tower Tiny Square 2",
+    "category": "Puzzle",
+    "tags": [
+      "Puzzle"
+    ],
+    "description": "The second tower. The square is still tiny.",
+    "emoji": "🧱",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/the-creative-master/BiteSizedUtilities",
+    "website": "https://the-creative-master.github.io/BiteSizedUtilities/",
+    "license": "BiteSizedUtilities (the-creative-master)",
+    "entrypoint": "games/cabinet/big-tower-tiny-square-2.html",
+    "controls": "Keyboard / Mouse / Touch"
+  },
+  {
+    "id": "big-ice-tower-tiny-square",
+    "title": "Big Ice Tower Tiny Square",
+    "category": "Puzzle",
+    "tags": [
+      "Puzzle"
+    ],
+    "description": "The tower, frozen over.",
+    "emoji": "🧊",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/the-creative-master/BiteSizedUtilities",
+    "website": "https://the-creative-master.github.io/BiteSizedUtilities/",
+    "license": "BiteSizedUtilities (the-creative-master)",
+    "entrypoint": "games/cabinet/big-ice-tower-tiny-square.html",
+    "controls": "Keyboard / Mouse / Touch"
+  },
+  {
+    "id": "big-neon-tower-tiny-square",
+    "title": "Big Neon Tower Tiny Square",
+    "category": "Puzzle",
+    "tags": [
+      "Puzzle"
+    ],
+    "description": "The tower, lit in neon.",
+    "emoji": "🌃",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/the-creative-master/BiteSizedUtilities",
+    "website": "https://the-creative-master.github.io/BiteSizedUtilities/",
+    "license": "BiteSizedUtilities (the-creative-master)",
+    "entrypoint": "games/cabinet/big-neon-tower-tiny-square.html",
+    "controls": "Keyboard / Mouse / Touch"
   }
 ]

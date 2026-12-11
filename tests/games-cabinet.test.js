@@ -387,7 +387,7 @@ test('shelves can be ordered, and the order is the one the chip promises', async
     c.click(sortChip('Most played'));
     assert.deepEqual(c.banners(), ['▣ MOST PLAYED HERE'], 'the chip still reads as selected');
     assert.equal(c.cards().length, 0,
-      'all 67 under a "most played" banner when every count is zero would claim an ordering that has not happened');
+      'all 73 under a "most played" banner when every count is zero would claim an ordering that has not happened');
     const note = c.root.querySelector('.arcade-nothing-yet');
     assert.ok(note, 'with the reason underneath');
     assert.match(note.textContent, /Nothing has been played/);

@@ -64,3 +64,17 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+        # Longer than the action's 10-minute default, because this artifact has
+        # outgrown it. The site is ~407 MB on its own — 232 MB of that the games
+        # cabinet — and the steps above add up to ~213 MB of self-hosted model
+        # weights, so a deploy syncs roughly 620 MB. Syncing ~570 MB took 6.4
+        # minutes; ~620 MB did not finish in ten, and 1.4.1 was merged with its
+        # deployment cancelled. Pages kept serving the previous version, which is
+        # the worst shape this failure has: the release is real and invisible.
+        #
+        # Thirty minutes is headroom for the cabinet to keep growing, not an
+        # answer. At ~620 MB this site is near two thirds of the ~1 GB soft cap,
+        # and the next release that adds games moves it again — so the thing to
+        # reconsider next is what belongs in the artifact at all, not this number.
+        with:
+          timeout: 1800000

@@ -443,6 +443,30 @@ test('the Pages deploy pre-caches after the tests, before the build, and cannot 
     'that second report looks inside the artifact, not the cache');
 });
 
+/* The artifact this workflow uploads has outgrown the deploy action's default
+ * timeout, and the failure that proved it is the quietest kind there is: the build
+ * job succeeds, every test passes, the PR merges, and GitHub Pages goes on serving
+ * the previous version. 1.4.1 shipped exactly that way — merged, and invisible.
+ *
+ * So the timeout is pinned rather than left to the action's default, and pinned
+ * against the number the action documents (600000 ms), because "a timeout is set"
+ * would pass happily with a value that is still too small for ~620 MB. */
+test('the Pages deploy gets longer than the action default to sync the artifact', () => {
+  const yml = fs.readFileSync('.github/workflows/pages.yml', 'utf8');
+  const at = yml.indexOf('uses: actions/deploy-pages@v4');
+  assert.ok(at > 0, 'the deploy step is still there');
+  const step = yml.slice(at);
+  assert.match(step, /with:\s*\n\s*timeout: \d+/, 'and it sets the timeout rather than inheriting one');
+  const ms = Number(/timeout: (\d+)/.exec(step)[1]);
+  assert.ok(ms > 600000,
+    `${ms} ms is longer than the action's documented 600000 ms default, which is what cancelled the 1.4.1 deploy`);
+  assert.ok(ms <= 3600000,
+    'and not so long that a deployment which is genuinely stuck holds the runner for an hour');
+  // The reason sits next to the number on purpose. Without it the next slow deploy
+  // reads as a hung runner and the timeout goes back down.
+  assert.match(step, /10-minute default/, 'the step says which default it is raising, and why');
+});
+
 test('npm run precache is the same command the deploy runs', () => {
   const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
   assert.equal(pkg.scripts.precache, 'node scripts/fetch-model.mjs --all-small --max-mb=320');
@@ -470,7 +494,7 @@ test('the declared quant leads, so the 135M is fetched at F16 and degrades if a 
 });
 
 test('a model too big to serve from a static site is left to Hugging Face, out loud', () => {
-  // GitHub Pages has a ~1 GB soft cap and the build already ships ~340 MB, so
+  // GitHub Pages has a ~1 GB soft cap and the build already ships ~407 MB, so
   // there is a per-model ceiling as well as a total budget. It is applied to the
   // size the repo tree actually reported, not to the table's estimate.
   const script = fs.readFileSync('scripts/fetch-model.mjs', 'utf8');

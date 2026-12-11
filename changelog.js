@@ -173,9 +173,10 @@ export const TVBR_LOG = [
       {
         label: '\u{1F4CF} What it cost, and what is not claimed for it',
         items: [
-          'The public bundle grew to 1,314.51 kB and roughly 443.7 kB gzipped, from 1,301.48 and roughly 439.3, with the stylesheet at 124.12 kB from 122.75. Most of that growth is prose and drawing rather than games: the two release notes are 7.67 kB of source between them, and the six new cabinet logos and the mascot\u2019s new drawing another 4.98 kB. The games themselves are files the cabinet fetches, and they are not in the bundle at all.',
+          'The public bundle grew to 1,315.19 kB and roughly 443.9 kB gzipped, from 1,301.48 and roughly 439.3, with the stylesheet at 124.12 kB from 122.75. Most of that growth is prose and drawing rather than games: the two release notes are 7.67 kB of source between them, and the six new cabinet logos and the mascot\u2019s new drawing another 4.98 kB. The games themselves are files the cabinet fetches, and they are not in the bundle at all.',
           'The season is one attribute on the document element and rules keyed off it, which is why all fourteen kitchen themes still work underneath: nothing here replaces a theme\u2019s colours, it lays over whichever one is active. A new theme id would have been a two-file contract with the stylesheet and a test that counts fourteen.',
           'No timing here was measured on a device. What the switch claims is what llama.cpp documents n_batch as doing, not a speedup taken in this kitchen, so the row says what it asks for and what it costs and puts no number on the result.',
+          'The artifact this release ships in is about 620 MB: 407 MB of site, 232 MB of that the games cabinet, plus up to 213 MB of self-hosted model weights. That outgrew the ten minutes the Pages deploy action allows itself by default, and the first attempt to publish this release was cancelled at the limit while it was still syncing files. Pages goes on serving the previous version when that happens, which is the worst shape the failure has: the build passed, every test passed, the release merged, and nothing a visitor could see changed. The workflow now allows thirty minutes and a test pins that it does, because a timeout too small for the artifact fails in the one place nobody is reading a log.',
           'What is still rough: the season is decided once at boot and does not follow the calendar, and the snow is a fixed fifty-four flakes, which is right on a phone and thin on a very wide screen.'
         ]
       }
@@ -1468,7 +1469,7 @@ export const CHANGELOG = [
       {
         label: '\u{1F4CF} What it cost, and what is still rough',
         items: [
-          'This release moved the public bundle from 1,301.48 kB to 1,314.51 kB and from roughly 439.3 kB gzipped to roughly 443.7, with the stylesheet at 124.12 kB from 122.75. Most of that growth is prose and drawing rather than games: the release notes for it are 7.67 kB of source, and the six new cabinet logos and the mascot\u2019s new hat another 4.98 kB.',
+          'This release moved the public bundle from 1,301.48 kB to 1,315.19 kB and from roughly 439.3 kB gzipped to roughly 443.9, with the stylesheet at 124.12 kB from 122.75. Most of that growth is prose and drawing rather than games: the release notes for it are 7.67 kB of source, and the six new cabinet logos and the mascot\u2019s new hat another 4.98 kB.',
           'The heavy part of the release is heavy on the disk and not on the page. The six games run from 2.7 MB to 20.7 MB each, so the two Bloons together are bigger than the other four games put together, and none of it is in the bundle a visitor downloads to open the kitchen.',
           'What is still rough: the season is chosen once when the kitchen starts and does not follow the calendar, and the snow is a fixed count of flakes, which looks right on a phone and thin on a very wide screen.'
         ]

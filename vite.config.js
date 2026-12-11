@@ -414,9 +414,9 @@ export default defineConfig({
       const ggufSrc = path.resolve('.cache/waffle-ai');
       if (fs.existsSync(ggufSrc)) {
         // GitHub Pages has a ~1 GB soft cap per site and this build already ships
-        // ~340 MB, so cap what we add rather than quietly pushing a deploy over
-        // it. Smallest first: a tight budget should still yield a working model
-        // instead of one huge file and nothing else.
+        // ~407 MB (232 MB of it the games cabinet), so cap what we add rather than
+        // quietly pushing a deploy over it. Smallest first: a tight budget should
+        // still yield a working model instead of one huge file and nothing else.
         const SELF_HOST_TOTAL_MAX = (Number(process.env.WAFFLE_SELF_HOST_MB) > 0
           ? Number(process.env.WAFFLE_SELF_HOST_MB)
           : 400) * 1024 ** 2;

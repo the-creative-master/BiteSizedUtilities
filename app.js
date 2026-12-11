@@ -1,6 +1,6 @@
 import './style.css';
 import { resolveCupboards, resolveTools, cupboardToolCount } from './catalog.js';
-import { waffleMascotSVG, waffleCold, cupboardIconSVG, toolPropSVG, uiIconSVG } from './icons-25d.js';
+import { waffleMascotSVG, cupboardIconSVG, toolPropSVG, uiIconSVG } from './icons-25d.js';
 import { isMuted, toggleMute, playPop, playBoing, playCupboardOpen, playSquish, playSparkle } from './sfx.js';
 import { mountMathScience } from './tools-math-science.js';
 import { mountCode } from './tools-code.js';
@@ -189,6 +189,10 @@ if (STANDALONE_TOOL) document.documentElement.classList.add(STANDALONE_CLASS);
 
 const app = $('#app');
 const aiLocked = isWaffleAiLocked();
+
+// Whether Sir Waffle is drawn cold this load, decided once so that the drawing in
+// his corner and what he says when the wall does not answer agree with each other.
+const SIR_WAFFLE_COLD = Math.random() < 0.01;
 
 app.innerHTML = `
   <div class="waffle-world" id="waffle-bg">
@@ -419,7 +423,7 @@ app.innerHTML = `
       <div class="counter-plate-wrap">
         <button type="button" class="waffle-speech" id="waffle-speech" aria-label="${aiLocked ? 'Say hello to Sir Waffle' : 'Open Waffle AI chatbot'}">${aiLocked ? 'Tap Sir Waffle!' : 'Touch me for Waffle AI!'}</button>
         <button type="button" class="waffle-mascot-btn" id="waffle-mascot" aria-label="${aiLocked ? 'Sir Waffle' : 'Open Waffle AI chatbot'}" title="${aiLocked ? 'Sir Waffle' : 'Open Waffle AI!'}">
-          ${waffleMascotSVG()}
+          ${waffleMascotSVG('waffle-svg', { cold: SIR_WAFFLE_COLD })}
           ${aiLocked ? '' : '<span class="waffle-ai-tag" aria-hidden="true">Waffle AI</span>'}
         </button>
       </div>
@@ -509,7 +513,7 @@ async function triggerWallBounce(clientX, clientY) {
     }
   } catch (err) {
     if (err.name !== 'AbortError') {
-      speech.textContent = waffleCold() ? "Brrr.... I'm shivering!" : 'Boing! Touch me for Waffle AI!';
+      speech.textContent = SIR_WAFFLE_COLD ? "Brrr.... I'm shivering!" : 'Boing! Touch me for Waffle AI!';
     }
   }
 }

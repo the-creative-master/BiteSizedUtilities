@@ -6,10 +6,13 @@
  * allocated at. Both axes grow now, and this suite runs the growth rather than
  * reading the source, because the interesting failures are behaviours:
  *
- *   - a row added in the wrong place re-pitches the whole tune. `getRowMidi`
- *     counts up from the bottom row, so a row appended at the end would shift
- *     every existing note down a scale degree. Nothing about that is visible in
- *     the source of the button that adds it.
+ *   - a row added in the wrong place re-pitches the whole tune. The degree a row
+ *     sings is state anchored to the top row, so a row can go on top or underneath
+ *     with every note already written keeping its pitch. Derive that degree from
+ *     `rows` instead — as this grid did — and the bottom row is welded to the root,
+ *     so a row added underneath transposes the whole tune up a degree. Nothing about
+ *     either is visible in the source of the button that adds it, so both directions
+ *     are run here and read back off the note names the row chips print.
  *   - steps added out of phase with the beat shading put the bar line in the
  *     wrong place within four clicks.
  *   - rebuilding the buttons from state only works if the notes live in the
@@ -69,6 +72,10 @@ function grid() {
   // that used to say "Drum" and now says "Kick", "Snare", "Closed Hat", "Tom Mid".
   const drums = $$('button[aria-label]').filter(b => /^(?!Note row).+ step \d+$/.test(b.getAttribute('aria-label')));
   const drumRow = name => drums.filter(b => b.getAttribute('aria-label').startsWith(`${name} step `));
+  // The gutter chip at the head of every row prints the note that row sings, so the
+  // pitch of each row is readable straight off the DOM. That is what lets the growth
+  // tests assert the *tune* did not move rather than only that the lit cells did not.
+  const chips = $$('button[aria-label^="Row "]');
   const pos = b => {
     // A lit cell says which instrument is on it as well as where it is, so the
     // position has to be read off the front of the label rather than the whole of it.
@@ -85,8 +92,21 @@ function grid() {
     cell: (r, c) => notes.find(b => { const p = pos(b); return p.r === r && p.c === c; }),
     rows: () => new Set(notes.map(b => pos(b).r)).size,
     cols: () => new Set(notes.map(b => pos(b).c)).size,
+    chips: () => chips.map(b => b.textContent.trim()),
+    chipColors: () => chips.map(b => b.style.background),
     btn: label => $$('button').find(b => b.textContent.trim() === label)
   };
+}
+
+/**
+ * A chip's note name back to a MIDI number, so two rows can be compared by pitch
+ * rather than by the spelling of it. The inverse of the lab's own `midiToName`.
+ */
+const CHIP_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+function midiOf(name) {
+  const m = /^([A-G]#?)(-?\d+)$/.exec(name);
+  assert.ok(m, `"${name}" is a note name — not NaN, not empty`);
+  return (Number(m[2]) + 1) * 12 + CHIP_NOTE_NAMES.indexOf(m[1]);
 }
 
 const size = g => `${g.rows()} rows × ${g.cols()} steps`;
@@ -127,6 +147,64 @@ test('a row goes on top, and every note already written keeps its pitch', () => 
   assert.deepEqual(after.lit(), shifted, 'each note moved down one row index, which is up one pitch slot');
   assert.equal(after.cell(0, 0) && !OFF.has(after.cell(0, 0).style.background), false,
     'and the new top row starts empty');
+});
+
+test('a row goes underneath, and every note already written keeps its pitch', () => {
+  const g = openSongMaker();
+  const before = g.lit();
+  const chipsBefore = g.chips();
+  assert.equal(chipsBefore.length, 14, 'one chip per row, so the suite really is reading pitches');
+  click(g.btn('+ Row Below'));
+  const after = grid();
+  assert.equal(after.rows(), 15, 'the grid grew by one row');
+  assert.equal(after.cols(), 16, 'and by nothing else');
+  assert.equal(after.notes.length, 15 * 16, 'so fifteen rows of buttons exist');
+  assert.equal(after.stat, '15 rows × 16 steps');
+  assert.equal(after.lit().length, before.length, 'no note was added or lost');
+  // The mirror image of "+ Row". That one prepends, so every note moves down a row
+  // index and keeps its pitch. This one appends, so every note stays in the very cell
+  // it was in — and keeps its pitch too, which is only true because the degree a row
+  // sings is anchored to the top row instead of being derived from `rows`.
+  assert.deepEqual(after.lit(), before, 'not one note moved, because the row went underneath them');
+  const chipsAfter = after.chips();
+  assert.equal(chipsAfter.length, 15, 'and the new row has a chip of its own');
+  assert.deepEqual(chipsAfter.slice(0, 14), chipsBefore,
+    'every row that was already there still sings the note it sang');
+  assert.equal(midiOf(chipsAfter[14]), midiOf(chipsBefore[13]) - 1,
+    'the new bottom row is the next degree down — a semitone under the root, in Major');
+  const bottom = after.cell(14, 0);
+  assert.ok(bottom && OFF.has(bottom.style.background), 'and it starts empty');
+});
+
+test('growing downward has no ceiling, and the rows under the root are still real notes', () => {
+  const g = openSongMaker();
+  const before = g.lit();
+  const chipsBefore = g.chips();
+  for (let i = 0; i < 20; i++) click(grid().btn('+ Row Below'));
+  const after = grid();
+  assert.equal(after.rows(), 34, 'fourteen rows plus twenty underneath');
+  assert.equal(after.cols(), 16, 'and no sideways growth at all');
+  assert.equal(after.notes.length, 34 * 16, '544 buttons, all of them drawn');
+  assert.equal(after.stat, '34 rows × 16 steps');
+  assert.deepEqual(after.lit(), before, 'the melody never moved: twenty rows went underneath it');
+  const chips = after.chips();
+  assert.equal(chips.length, 34, 'one chip for every row, down to the new bottom');
+  assert.deepEqual(chips.slice(0, 14), chipsBefore, 'the fourteen rows it opened with kept their notes');
+  // Twenty rows below the root is twenty negative scale degrees, and that is where a
+  // `%` remainder indexes the scale at -1 and hands back `undefined`: NaN into the
+  // pitch, and nothing at all printed on the chip. So the names are the assertion.
+  const midi = chips.map(midiOf);
+  for (let r = 1; r < midi.length; r++) {
+    assert.ok(midi[r] < midi[r - 1], `row ${r + 1} (${chips[r]}) sits below row ${r} (${chips[r - 1]})`);
+    const gap = midi[r - 1] - midi[r];
+    assert.ok(gap === 1 || gap === 2,
+      `and by one scale step, which in Major is a semitone or a tone — row ${r + 1} is ${gap} under row ${r}`);
+  }
+  // The chip colour is derived from the same degree, so it needs the same floored
+  // remainder: a negative index into the palette paints the chip with nothing.
+  for (const [r, bg] of after.chipColors().entries()) {
+    assert.ok(bg && bg !== 'undefined', `the chip on row ${r + 1} is painted (${bg || 'nothing'})`);
+  }
 });
 
 test('a bar is eight steps, and the beat shading stays in phase with it', () => {
@@ -182,13 +260,24 @@ test('growth has no ceiling, and a big grid still holds its tune', () => {
   assert.ok(!OFF.has(grid().cell(33, 95).style.background), 'and it takes a note');
 });
 
-test('the row-to-pitch mapping still counts from the bottom, which is what makes + Row safe', () => {
+test('the row-to-pitch mapping is anchored to the top row, which is what makes both directions safe', () => {
   // The one source pin in this file, and it is here because the behaviour above
   // depends on it in a way no amount of clicking would reveal if it were changed
-  // later: the growth is only pitch-preserving while rows are numbered from the
-  // bottom up.
-  assert.match(musicSrc, /const idx = rows - 1 - r;/, 'getRowMidi still counts up from the bottom row');
-  assert.match(musicSrc, /grid\.unshift\(Array\(cols\)\.fill\(null\)\);/, 'and a new row is prepended, not appended');
+  // later: growth is only pitch-preserving in *both* directions while the degree a
+  // row sings is held as state. Derived from `rows` — as it was — the bottom row is
+  // welded to the root, and the grid can only grow upward without transposing itself.
+  assert.match(musicSrc, /let topDegree = rows - 1;/,
+    'the top row\u2019s degree is state, not something recomputed from the row count');
+  assert.match(musicSrc, /const rowDegree = r => topDegree - r;/,
+    'and one mapping serves both readers of it: the pitch, and the colour of the chip');
+  assert.match(musicSrc, /const idx = rowDegree\(r\);/,
+    'getRowMidi reads that mapping rather than keeping its own copy');
+  assert.match(musicSrc, /scaleIntervals\[idx - oct \* scaleIntervals\.length\];/,
+    'a floored remainder, because degrees below the root are negative and `%` keeps the sign');
+  assert.match(musicSrc, /grid\.unshift\(Array\(cols\)\.fill\(null\)\);\s*\n\s*rows \+= 1;\s*\n\s*topDegree \+= 1;/,
+    'a row on top raises the top degree with it, so nothing underneath it moves');
+  assert.match(musicSrc, /grid\.push\(Array\(cols\)\.fill\(null\)\);\s*\n\s*rows \+= 1;\s*\n\s*buildGrid\(\);/,
+    'and a row underneath leaves the top degree alone, which is the whole of the trick');
   assert.ok(!/const cols = 16;\s*\n\s*const rows = 14;/.test(musicSrc),
     'the Song Maker\u2019s size is no longer two constants');
 });

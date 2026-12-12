@@ -471,6 +471,14 @@ function mountWaffleMusicLab(root) {
     // of the grid rather than the grid itself.
     let cols = 16;
     let rows = 14;
+    // The scale degree the top row sings, counted up from the key's root. It starts
+    // at `rows - 1`, which is what the row-to-pitch mapping used to recompute from
+    // `rows` on every call — and recomputing it is what tied the bottom row to the
+    // root, so the grid could only grow upward without re-pitching the tune written
+    // on it. Held as state, a row can go underneath instead: the top keeps its
+    // degree, every note already written keeps its pitch, and the new bottom row is
+    // the first degree below the root.
+    let topDegree = rows - 1;
     let bpm = 120;
     let scaleName = 'Major';
     // The brush: the instrument the next note you draw will sound on. It is not the
@@ -534,17 +542,29 @@ function mountWaffleMusicLab(root) {
     // showing what it can now do instead of waiting to be told.
     const STARTER_VOICES = ['Marimba', 'Pluck', 'Music Box'];
     [0, 2, 4, 7, 9, 11, 12, 14].forEach((c, i) => {
-      grid[rows - 1 - (i % 7)][c] = STARTER_VOICES[i % STARTER_VOICES.length];
+      grid[topDegree - (i % 7)][c] = STARTER_VOICES[i % STARTER_VOICES.length];
     });
     [0, 4, 8, 12].forEach(c => { drums[0][c] = true; });
     [2, 6, 10, 14].forEach(c => { drums[1][c] = true; });
     for (let c = 2; c < cols; c += 2) drums[2][c] = true;
 
+    /**
+     * Which scale degree a row sings, counted up from the key's root. One arithmetic
+     * with two readers — the pitch below and the chip colour under it — because the
+     * colour used to keep its own copy derived from `rows`, and a second copy of a
+     * mapping is a second thing to hold in step every time the grid grows.
+     */
+    const rowDegree = r => topDegree - r;
+
     const getRowMidi = r => {
       const scaleIntervals = SCALES[scaleName] || SCALES.Major;
-      const idx = rows - 1 - r;
+      const idx = rowDegree(r);
       const oct = Math.floor(idx / scaleIntervals.length);
-      const deg = scaleIntervals[idx % scaleIntervals.length];
+      // A floored remainder, not `%`. Rows below the root are what adding a row
+      // underneath produces, and there `idx` is negative, where JS `%` keeps the sign
+      // and `scaleIntervals[-1]` is `undefined` — which would make every note under
+      // the root play as NaN instead of as the degree a scale actually has there.
+      const deg = scaleIntervals[idx - oct * scaleIntervals.length];
       // From the engine's key, not from a 60 written in here. A melody hardcoded to
       // C while the drums are tuned to whatever key is selected is the same bug in
       // the other direction, and the fix has to move both.
@@ -601,7 +621,11 @@ function mountWaffleMusicLab(root) {
       btn.setAttribute('aria-label',
         `Row ${r + 1} is ${name}${lit ? `, ${lit} note${lit === 1 ? '' : 's'} in it` : ''}. Voice this whole row with ${inst}`);
       btn.title = `Voice every note in this row with ${inst}`;
-      btn.style.background = LAB_COLORS[(rows - 1 - r) % LAB_COLORS.length];
+      // The same floored remainder as the pitch. Degrees below the root are negative
+      // now, and a negative index into the palette is `undefined`, which paints the
+      // chip with nothing at all. Colour follows the degree, so a row keeps its colour
+      // whichever way the grid grows and rows an octave apart share one.
+      btn.style.background = LAB_COLORS[((rowDegree(r) % LAB_COLORS.length) + LAB_COLORS.length) % LAB_COLORS.length];
     };
 
     const paintRowNotes = () => {
@@ -872,16 +896,30 @@ function mountWaffleMusicLab(root) {
 
     const sizeStat = statBox('Grid', `${rows} rows × ${cols} steps`);
 
-    // A row goes on top, because that is where the higher notes are — and because
-    // getRowMidi counts up from the bottom row, prepending one and raising `rows`
-    // leaves every note already on the grid at exactly the pitch it had. Appending
-    // a row would have shifted every existing note down a scale degree instead,
-    // which is the kind of growth that quietly rewrites the tune you made.
+    // A row on top is a higher note, so the top row's degree rises with it: the new
+    // row takes the degree above the old top, and every row underneath keeps the
+    // degree it had, which is the same thing as keeping its pitch. Nothing else needs
+    // holding in step, because the instruments live on the notes rather than on the
+    // rows — an empty row prepended leaves every note sounding as it did, on the
+    // voice it was drawn with.
     const addRowBtn = gameBtn('+ Row', '', () => {
       grid.unshift(Array(cols).fill(null));
-      // Nothing to keep in step with the new row: the instruments are on the notes,
-      // so prepending an empty row leaves every note already on the grid sounding
-      // exactly as it did, on the voice it was drawn with.
+      rows += 1;
+      topDegree += 1;
+      buildGrid();
+      sizeStat.set(`${rows} rows × ${cols} steps`);
+    });
+
+    // A row underneath is a lower note, and down is the direction this grid could not
+    // grow before. While the top degree was derived from `rows`, the bottom row was
+    // pinned to the root, so appending one raised every note already written by a
+    // scale degree — growth that quietly rewrites the tune you made, which is exactly
+    // why the only button here grew upward. With the degree held as state the top
+    // stays where it is, everything written keeps its pitch, and the new bottom row is
+    // the first degree below the root: `rowDegree` goes negative there, which is the
+    // case the floored remainder in getRowMidi and the chip colour are written for.
+    const addRowDownBtn = gameBtn('+ Row Below', '', () => {
+      grid.push(Array(cols).fill(null));
       rows += 1;
       buildGrid();
       sizeStat.set(`${rows} rows × ${cols} steps`);
@@ -901,7 +939,7 @@ function mountWaffleMusicLab(root) {
 
     stage.replaceChildren(
       gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '8px' } }, playBtn, randomBtn, clearBtn, exportWavBtn),
-      gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '8px', marginTop: '8px', alignItems: 'center' } }, addRowBtn, addBarBtn, sizeStat.el),
+      gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '8px', marginTop: '8px', alignItems: 'center' } }, addRowBtn, addRowDownBtn, addBarBtn, sizeStat.el),
       gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '10px', marginTop: '8px', alignItems: 'center' } }, scaleTabs.el, instTabs.el, voiceAllBtn),
       bpmSlider.el,
       keyCtl.el,

@@ -49,7 +49,7 @@ import { isBackupBuild } from './build-mode.js';
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.4.1';
+export const APP_VERSION = '1.4.1.1';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -93,9 +93,9 @@ export const TVBR = 0;
  * 1.4 is the first release to close one. The constant stays, and it now names the
  * release this build sits *on* rather than the one it comes before, because those are
  * the same number today and were not for six releases: the build behind the door is
- * 1.4 plus what 1.4 does not have.
+ * 1.4.1.1 plus what 1.4.1.1 does not have.
  */
-export const TVBR_CYCLE = '1.4.1';
+export const TVBR_CYCLE = '1.4.1.1';
 
 /**
  * `1.4BKB` — the label the backup kitchen reports for itself.
@@ -144,6 +144,43 @@ export function appVersionLabel() {
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: '1.4.1.1BKB',
+    date: 'December 11, 2026',
+    title: 'The Song Maker grows downward, which meant moving the anchor its row-to-pitch mapping hung from',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1F3B9} What this build carries, and the public kitchen carries it too',
+        items: [
+          'A second growth button in the Waffle Music Lab\u2019s Song Maker: "+ Row Below" puts a row underneath the grid, where "+ Row" has always put one on top. The grid had one direction it could grow taller in, and it was the upward one, so a melody could not reach below the note it started on without somebody rewriting it.',
+          'Nothing already written moves and nothing changes pitch, in either direction. Downward growth is the harder half of that claim: a note keeps the exact cell it was drawn in, because the row went underneath it rather than above it.',
+          'The new bottom row is the next degree down the scale from the row that was lowest, and it keeps going from there. Twenty rows underneath the root is twenty more notes, each one a real degree of the key and scale the lab is set to, rather than a floor where the pitch runs out or repeats.',
+          'None of it is behind the door. Both kitchens get the button, the mapping underneath it, and the eight tests that run it.'
+        ]
+      },
+      {
+        label: '\u{1F512} The mapping, and why it had to move before the button could exist',
+        items: [
+          'Which note a row sang was derived from how many rows the grid had: `const idx = rows - 1 - r`, counting up from the bottom row. That derivation is what welded the bottom row to the key\u2019s root, and it is the whole reason downward growth was never offered \u2014 append a row and `rows` rises while every index stays put, so every note already on the grid moves up a degree of the scale. Growth that quietly rewrites a tune nobody touched.',
+          'The degree the top row sings is state now (`topDegree`, starting at `rows - 1`, which is what the derivation used to return for r = 0), and one arrow reads it: `rowDegree = r => topDegree - r`. A row on top raises it, so every row underneath keeps its degree and its pitch. A row underneath leaves it alone, so every row above keeps its degree and its pitch, and the new bottom row takes the degree below the root.',
+          'Degrees below the root are negative, and that is where the old arithmetic would have gone quietly wrong twice. `scaleIntervals[idx % len]` keeps the sign of a negative in JS, so it asks the scale for index -1 and gets `undefined`, which makes every note under the root `NaN` rather than a pitch; both the pitch and the chip colour take a floored remainder now, so the first row below the root is the degree a scale actually has there \u2014 a semitone under it, in Major.',
+          'The chip colour was a second copy of the same mapping derived from `rows` on its own, so it would have recoloured every chip in the lab on each downward click even with the pitch correct. It reads `rowDegree` too now: a row keeps its colour whichever way the grid grows, and rows an octave apart share one.',
+          'The bench on the other side of the lab keeps its own copy of the old mapping and still counts up from the bottom row. That is deliberate and not an oversight: it has no growth button, so nothing there can move the scale underneath a tune, and changing a mapping nothing is asking about is risk with no upside. It is written down here because two copies of one idea in one file is the thing that gets forgotten.'
+        ]
+      },
+      {
+        label: '\u{1F4CF} What it cost, and what is not claimed for it',
+        items: [
+          'The public bundle grew to 1,323.37 kB and roughly 446.7 kB gzipped, from 1,315.19 and roughly 443.9, with the stylesheet at 124.12 kB from 124.12. What is in it is one button, one piece of state, one shared arrow and two floored remainders, so the movement is the size of the sentences explaining them rather than of any new machinery.',
+          'Eight tests mount the lab in a real DOM, grow it in both directions and read the note names back off the row chips, so the tune is asserted as behaviour instead of as a shape in the source. The suite was six tests and both of the new ones are about downward growth: one row under, and twenty.',
+          'Every way the mapping could be quietly put back was checked to fail them: "+ Row" no longer raising the top degree, "+ Row Below" raising it too, the pitch derived from `rows` again, a `%` remainder in place of the floored one, and the chip colour left on its own copy. One test failed for the first, three for each of the middle three, and one for the last.',
+          'No claim is made about the sound. Nothing here changes a voice, a tempo, a scale or the drum rows; the four drum rows are their own array and were never indexed by the row-to-pitch mapping, so they are untouched by all of it.',
+          'What is still rough: the grid still grows a whole row at a time and there is no way to take a row back out, the note names on the chips are spelled with sharps only, and the bench keeps its own mapping for the reason given above rather than sharing the one the grid now has.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.1BKB',
     date: 'December 10, 2026',
@@ -1443,6 +1480,39 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.4.1.1',
+    date: 'December 11, 2026',
+    title: 'The Waffle Music Lab grows downward, and the tune you wrote stays where you put it',
+    groups: [
+      {
+        label: '\u{1F3B9} A row can go underneath now',
+        items: [
+          'The Song Maker could grow taller in one direction only: "+ Row" put a row on top, because that is where the higher notes are. There is now a second button beside it, "+ Row Below", which puts one underneath, so a melody can reach lower than the note it started on without anybody rewriting it.',
+          'Nothing already written moves, and nothing changes pitch, in either direction. A note keeps the very cell it was drawn in when the grid grows downward, and the readout on the panel still says how many rows and steps the grid really has.',
+          'The new bottom row is the next note down the scale from the one that was lowest, and the rows keep going from there: twenty underneath the root is twenty more notes, each one a real note of the key and scale the lab is set to, rather than a floor where the pitch runs out.',
+          'The chip at the head of every row prints the note that row sings and is painted by that note too, so the range you have is readable on screen and a row keeps its colour whichever way the grid grows.'
+        ]
+      },
+      {
+        label: '\u{1F527} What had to change underneath, to make that safe',
+        items: [
+          'Which note a row sings used to be worked out from how many rows the grid had, counting up from the bottom one. That is what welded the bottom row to the key\u2019s root, and it is why growing downward had never been offered: a row added underneath would have moved every note already on the grid up a step of the scale, rewriting a tune nobody touched.',
+          'The top row now holds its place in the scale as state of its own, so growing the grid cannot move the scale underneath it. A row added on top raises that place by one step and every other row keeps its note; a row added underneath leaves it alone and the new row takes the step below.',
+          'Notes under the key\u2019s root are a negative number of steps down the scale, and a remainder that keeps the sign of a negative number asks a scale for a degree it does not have. The pitch and the colour of a row\u2019s chip both take a floored remainder now, so the rows underneath are notes and are painted, instead of NaN and blank.',
+          'The bench on the other side of the lab keeps the mapping it has always had. It has no growth button, so nothing there can move the scale underneath a tune.'
+        ]
+      },
+      {
+        label: '\u{1F4CF} What it cost, and what is still rough',
+        items: [
+          'This release moved the public bundle from 1,315.19 kB to 1,323.37 kB and from roughly 443.9 kB gzipped to roughly 446.7, with the stylesheet at 124.12 kB from 124.12.',
+          'Eight tests open the lab in a real document, grow the grid in both directions and read the note names back off the screen, so the tune is checked as behaviour rather than as a shape in the source. Each of the five ways the mapping could be put back to how it was has been checked to fail them.',
+          'What is still rough: the grid grows a whole row at a time and there is no way to take one back out, and the note names are spelled with sharps, so a flat key reads as its sharps instead.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.1',
     date: 'December 10, 2026',

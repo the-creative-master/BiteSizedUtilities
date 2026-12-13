@@ -6014,3 +6014,42 @@ html[data-season="christmas"] .gnav-btn.selected {
   .snowfall { display: none; }
   .waffle-cold { animation: none; }
 }
+
+/* ---------------------------------------------------------------------------
+   Potato mode — one attribute on <html>, flipped in Settings, read by these rules.
+
+   What it gates is motion and particles, which is where the frames go. What it
+   leaves alone is the drawing, because a shadow is painted once and cached while an
+   animation is painted every frame: the borders, the colours, the fourteen moods and
+   the depth on the tiles all stay, and a mode that made the kitchen ugly would be a
+   mode nobody left switched on.
+
+   Durations go to a thousandth of a second rather than to `none` so that anything
+   relying on an animation reaching its end state still reaches it, which is the
+   difference between a kitchen that is still and a kitchen that is stuck halfway
+   through a transition.
+   ------------------------------------------------------------------------- */
+html[data-potato="1"] *,
+html[data-potato="1"] *::before,
+html[data-potato="1"] *::after {
+  animation-duration: 0.001s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001s !important;
+  scroll-behavior: auto !important;
+}
+
+/* The two particle layers. The snow is never built at all when this is on — see
+   startSnowfall() — and a tap on Sir Waffle builds no spans, so this is the belt to
+   that brace: it also covers a page that painted them before the preference was
+   read, and anything a utility drew into the wall on its own. */
+html[data-potato="1"] .snowfall,
+html[data-potato="1"] .waffle-pops { display: none; }
+html[data-potato="1"] .snowflake { will-change: auto; }
+html[data-potato="1"] .waffle-cold { animation: none; }
+
+/* A drop-shadow filter on every tile of a shelf of 136 utilities is the one static
+   effect worth giving up, because it is re-rasterised whenever the shelf moves. The
+   starred tile keeps its glow without being restated here: three classes beat an
+   element, an attribute and one class, so `.shelf-object-slot.is-star .object-tile`
+   still wins this argument on specificity. */
+html[data-potato="1"] .object-tile { filter: none; }

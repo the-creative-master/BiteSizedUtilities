@@ -19,6 +19,7 @@ import {
   byokSnapshot, byokSaveEntry, byokRemoveEntry, byokSelectModel, byokFetchModels, byokIdFor
 } from './waffle-ai.js';
 import { isBackupBuild } from './build-mode.js';
+import { applyPotatoMode, getPotatoMode, isPotatoMode, setPotatoMode } from './potato-mode.js';
 import {
   traceToolMount, formatTelemetryLog, telemetryCount, clearTelemetry, subscribeTelemetry,
   setConsoleLogShipped, consoleLogShipped
@@ -131,6 +132,11 @@ document.documentElement.dataset.kitchenTheme = kitchenTheme;
 // snow and the festive accents off this one attribute, so nothing here fights the
 // fourteen kitchen themes — it layers on top of whichever one is active.
 document.documentElement.dataset.season = 'christmas';
+// Potato mode is read here, before the first paint, for the same reason the two
+// attributes above are set here rather than in a handler: a page that renders its
+// snow and then takes it away has already paid for the snow, and paying is the
+// whole thing this switch exists to stop.
+applyPotatoMode(document);
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -265,6 +271,16 @@ app.innerHTML = `
               <span class="gtoggle-knob" aria-hidden="true"></span>
               <span id="settings-sound-label">${isMuted() ? 'Muted' : 'Kitchen Sounds On'}</span>
             </button>
+          </div>
+        </div>
+        <div class="gfield">
+          <span class="gfield-label">Potato Mode</span>
+          <div>
+            <button type="button" class="gtoggle ${getPotatoMode() ? 'is-on' : ''}" id="settings-potato-toggle" aria-pressed="${getPotatoMode()}">
+              <span class="gtoggle-knob" aria-hidden="true"></span>
+              <span id="settings-potato-label">${getPotatoMode() ? 'Effects Off' : 'All The Effects'}</span>
+            </button>
+            <p class="settings-sub-note">For a device that cannot hold a frame while the snow falls, a tap on Sir Waffle builds six sparks, and every tile on the shelf carries a glow. Turns the motion and the particles off and leaves the drawing alone: the borders, the colours and all fourteen moods stay.</p>
           </div>
         </div>
         <div class="gfield">
@@ -441,7 +457,10 @@ async function triggerWallBounce(clientX, clientY) {
   void grid.offsetWidth;
   grid.classList.add('is-bouncing');
 
-  if (typeof clientX === 'number' && typeof clientY === 'number') {
+  // Potato mode keeps the bounce, which is one class on one element and is the
+  // answer to a tap, and skips the ripple and the five sparks: six spans, two
+  // timers apiece, on every tap of the wall.
+  if (typeof clientX === 'number' && typeof clientY === 'number' && !isPotatoMode()) {
     const pops = $('#waffle-pops');
     const pop = document.createElement('span');
     pop.className = 'waffle-ripple';
@@ -1121,6 +1140,22 @@ window.addEventListener('waffle-open-art-studio', e => {
   }
   openTool('art-studio');
 });
+/**
+ * The potato-mode row, kept in step with the preference the way the sound row is:
+ * the markup is written once with whatever the switch was at boot, and this is what
+ * makes it say the truth after somebody flips it.
+ */
+function syncPotatoUI() {
+  const on = getPotatoMode();
+  const btn = $('#settings-potato-toggle');
+  if (btn) {
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', String(on));
+  }
+  const label = $('#settings-potato-label');
+  if (label) label.textContent = on ? 'Effects Off' : 'All The Effects';
+}
+
 function syncSoundUI() {
   const on = !isMuted();
   const btn = $('#sound-toggle');
@@ -1574,6 +1609,7 @@ function renderByokPanel() {
 
 function renderSettingsModal() {
   syncSoundUI();
+  syncPotatoUI();
   // The heading goes with the section. A label reading "Quantization / File Size"
   // above an empty box still tells a visitor that this page is about downloading
   // weights, which is the thing the key made irrelevant. `[hidden]` is enough on
@@ -2297,6 +2333,20 @@ $('#settings-sound-toggle')?.addEventListener('click', () => {
   syncSoundUI();
   if (!isMuted()) playPop(640);
 });
+$('#settings-potato-toggle')?.addEventListener('click', () => {
+  const on = setPotatoMode(!getPotatoMode());
+  applyPotatoMode(document, on);
+  syncPotatoUI();
+  // Turning it on frees what was already built rather than only hiding it: the snow
+  // is fifty-four spans in the document, and `display: none` stops them animating
+  // without taking them out. Turning it off puts the weather back without a reload,
+  // because a switch that only takes effect on the next visit is one nobody believes.
+  if (on) $('#snowfall')?.replaceChildren();
+  else { try { startSnowfall(); } catch {} }
+  // Sound is not one of the effects this is about, so the row still answers out loud.
+  playPop(on ? 380 : 640);
+  toast(on ? '\u{1F954} Potato mode on \u2014 the motion and the particles are off' : '\u2728 All the effects are back');
+});
 $('#settings-close').addEventListener('click', () => {
   playPop(460);
   $('#settings-overlay').hidden = true;
@@ -2431,6 +2481,10 @@ $('#settings-overlay').addEventListener('click', e => {
 function startSnowfall() {
   if (STANDALONE_TOOL) return;
   if (document.documentElement.dataset.season !== 'christmas') return;
+  // Checked here rather than left to the stylesheet hiding the layer: fifty-four
+  // spans that are built, styled and then `display: none` are fifty-four spans a
+  // weak device already paid for, and not paying is the point of the switch.
+  if (isPotatoMode()) return;
   const host = $('#snowfall');
   if (!host) return;
   try { if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return; } catch {}

@@ -12,8 +12,9 @@ import {
   createLayer, addLayer, removeLayer, duplicateLayer, moveLayer, setLayer, setActiveLayer,
   mergeDown, flattenDoc, resizeDoc,
   pushUndo, popUndo, pushRedo, popRedo, historyBytes, clearHistory,
-  serializeProject, parseProject
+  serializeProject, parseProject, readKeptProject
 } from './art-studio-layers.js';
+import { readToolDeep, saveToolDeep } from './tool-progress.js';
 
 const TEXT_IDS = ['file-converter', 'crazy-text-filters', 'word-counter', 'case-converter', 'json-formatter', 'base64', 'url-codec', 'markdown-preview', 'text-diff', 'find-replace', 'file-splitter', 'hash-generator', 'csv-editor', 'notepad', 'file-inspector'];
 const ART_IDS = ['art-studio', 'color-picker', 'palette-generator', 'gradient-maker', 'pixel-art', 'image-resizer', 'image-cropper', 'image-filters', 'svg-editor', 'contrast-checker', 'color-converter', 'pattern-maker', 'collage-maker', 'ascii-art', 'mandala'];
@@ -21,6 +22,20 @@ const ART_IDS = ['art-studio', 'color-picker', 'palette-generator', 'gradient-ma
 // tools; it is dispatched from here but refuses to mount unless the page is
 // backup.html.
 const ART_LAYERS_IDS = [LAYERS_STUDIO_ID];
+/*
+  Both ids open the same studio — `art-studio` is the one in the catalogue and
+  `art-studio-layers` is the retired one kept working for saved links — so the drawing is
+  kept under a single name. Filed under whichever id happened to open it, a drawing made
+  through one door would not be there behind the other, and the two doors are the same
+  room.
+
+  A second and a half after the last stroke rather than on every one of them: a drawing
+  is PNG-encoded per layer to be written down, which is the one expensive part of keeping
+  it, and encoding sixteen layers per pointermove would cost more frames than the brush
+  does.
+*/
+const ART_PROGRESS_ID = 'art-studio';
+const ART_KEEP_DEBOUNCE = 1500;
 const LIMIT = 20 * 1024 * 1024;
 
 function area(value = '', rows = 7) {
@@ -1134,7 +1149,7 @@ function paintPaperBackdrop(g, mode, width, height) {
   g.restore();
 }
 
-function artStudioLayers(ctx) {
+function artStudioLayers(ctx, progressId = ART_PROGRESS_ID) {
   let doc = createDoc({ width: 1024, height: 1024, name: 'Untitled' });
   const history = createHistory();
   const surfaces = new Map();
@@ -1687,13 +1702,25 @@ function artStudioLayers(ctx) {
     ctx.say(`Saved ${name}.`);
   }
 
-  async function saveProject() {
+  /**
+   * The drawing as one string: every layer's pixels as a PNG data URL, and the document
+   * around them.
+   *
+   * One serialization with two destinations — a file on somebody's disk, and the
+   * browser's own storage — because a drawing written in one shape and read back in
+   * another is two code paths free to disagree about what a layer is.
+   */
+  function projectText() {
     const images = new Map();
     for (const layer of doc.layers) {
       const s = surfaces.get(layer.id);
       if (s) images.set(layer.id, s.canvas.toDataURL('image/png'));
     }
-    const json = serializeProject(doc, images);
+    return serializeProject(doc, images);
+  }
+
+  async function saveProject() {
+    const json = projectText();
     download(json, `${(doc.name || 'art-studio-layers').replace(/[^\w.-]+/g, '-').toLowerCase()}.waffleart.json`, 'application/json');
     ctx.say(`Project saved — ${(json.length / 1024).toFixed(0)} KB with ${doc.layers.length} layers.`);
   }
@@ -1702,23 +1729,74 @@ function artStudioLayers(ctx) {
     if (!file) throw new Error('Choose a project file first.');
     if (file.size > MAX_PROJECT_BYTES) throw new Error('That project file is too large to open.');
     const parsed = parseProject(await file.text());
+    const images = adoptProject(parsed);
+    const loaded = await paintImages(images);
+    ctx.say(`Opened "${doc.name}" — ${doc.layers.length} layers, ${loaded} with pixels.`);
+  }
+
+  /**
+   * Makes a parsed project the one on screen: the document, the layer stack, the panels
+   * and the size fields, all of it synchronously, so there is no moment where the studio
+   * is half-way between two drawings.
+   *
+   * Shared by the file path and the kept-drawing path, which is the point: a drawing that
+   * comes back from the browser arrives exactly the way one arrives from disk, rather than
+   * through a second adoption that could forget a panel.
+   */
+  function adoptProject(parsed) {
     doc = parsed.doc;
     surfaces.forEach(s => s.canvas.remove());
     surfaces.clear();
     clearHistory(history);
     syncAll();
+    wIn.value = String(doc.width);
+    hIn.value = String(doc.height);
+    return parsed.images;
+  }
+
+  /** Decodes each layer's PNG back onto its own surface, and says how many arrived. */
+  async function paintImages(images) {
     let loaded = 0;
-    for (const [id, dataUrl] of parsed.images) {
+    for (const [id, dataUrl] of images) {
       const img = new Image();
       await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = () => reject(new Error('A layer image in that project could not be decoded.')); img.src = dataUrl; });
+      if (!ctx.alive()) return loaded;
       const s = surfaces.get(id);
       if (!s) continue;
       s.g.drawImage(img, 0, 0, doc.width, doc.height);
       loaded++;
     }
-    wIn.value = String(doc.width);
-    hIn.value = String(doc.height);
-    ctx.say(`Opened "${doc.name}" — ${doc.layers.length} layers, ${loaded} with pixels.`);
+    return loaded;
+  }
+
+  /* ----------------------------- keeping the drawing ----------------------------- */
+
+  let keepTimer = null;
+  let saidCannotKeep = false;
+
+  /**
+   * Writes the drawing into the browser's own storage.
+   *
+   * Silent when it works, because a painting tool that announces itself after every
+   * stroke is a painting tool nobody leaves on. Loud once when it cannot: a drawing too
+   * big for this browser to hold is not kept, and the person making it deserves to be
+   * told while there is still something to do about it — which is the Save project button
+   * that was already here, and is the right home for a drawing this size anyway.
+   */
+  function keepProject() {
+    let text;
+    try { text = projectText(); } catch { return; }   // no canvas here, so nothing to keep
+    const written = saveToolDeep(progressId, { art: text });
+    if (written.ok || saidCannotKeep) return;
+    saidCannotKeep = true;
+    ctx.say(written.reason === 'too-big' || written.reason === 'quota'
+      ? 'This drawing is too big for the browser to keep between visits — use 💾 Save project to keep it on your disk.'
+      : 'This browser will not store the drawing, so it is only on screen — use 💾 Save project to keep it.');
+  }
+
+  function keepSoon() {
+    if (keepTimer !== null) clearTimeout(keepTimer);
+    keepTimer = setTimeout(() => { keepTimer = null; keepProject(); }, ART_KEEP_DEBOUNCE);
   }
 
   /* --------------------------------- actions --------------------------------- */
@@ -1830,7 +1908,48 @@ function artStudioLayers(ctx) {
     }
   } catch {}
 
-  ctx.say('Art Studio (with layers) ready — pick a brush, then draw. Every layer has its own opacity and blend mode.');
+  /*
+    The drawing that was here when the studio was last left.
+
+    Adopted before the first stroke rather than after it, and the document swap is
+    synchronous, so there is no window in which somebody paints and then has their work
+    replaced by what came back — a restore that lands late is not a restore, it is a loss.
+    The pixels follow a moment later, decoded from the PNGs they were kept as, which is
+    the same path a project opened from disk takes.
+
+    A kept drawing this build cannot read is worth nothing said rather than an error on
+    open: `parseProject` throws in sentences for a person who chose a file, and nobody
+    chose this one.
+  */
+  const kept = readKeptProject(readToolDeep(progressId));
+  let cameBack = false;
+  if (kept) {
+    try {
+      const parsed = parseProject(kept);
+      cameBack = true;
+      const images = adoptProject(parsed);
+      paintImages(images)
+        .then(loaded => { if (ctx.alive()) ctx.say(`Your drawing came back — ${parsed.doc.layers.length} ${parsed.doc.layers.length === 1 ? 'layer' : 'layers'}, ${loaded} with pixels.`); })
+        .catch(() => { if (ctx.alive()) ctx.say('Your layers came back, but the pixels in them could not be decoded.'); });
+    } catch { /* nothing kept that this build can read; the blank studio is the honest answer */ }
+  }
+
+  // One listener per kind of edit on the studio's own panel, in the bubble phase, so the
+  // save reads the drawing after whichever handler just changed it — and so a control
+  // added to this studio later is covered without anybody remembering a call site.
+  for (const type of ['pointerup', 'click', 'input', 'change']) ctx.form.addEventListener(type, keepSoon);
+  // `tool-dispose` is the kitchen's own signal that this tool is going away, sent by the
+  // app when it navigates and by the cupboard when it re-mounts. Waiting for the debounce
+  // here would mean the last second and a half of a drawing is the part that goes missing.
+  ctx.form.addEventListener('tool-dispose', () => {
+    if (keepTimer !== null) { clearTimeout(keepTimer); keepTimer = null; }
+    keepProject();
+  });
+
+  // Said whenever the drawing did not come back — nothing was kept, or what was kept
+  // could not be read — because a blank studio that says nothing looks like a studio
+  // that is still loading, and one that introduces itself is one that is ready.
+  if (!cameBack) ctx.say('Art Studio (with layers) ready — pick a brush, then draw. Every layer has its own opacity and blend mode.');
 }
 
 /**
@@ -2062,7 +2181,7 @@ export function mountTextArt(id, root) {
     if (TEXT_IDS.includes(id)) textTools(id, ctx);
     // 1.1.1: the layered studio *is* Art Studio now, on every build. The old
     // separate id still opens the same thing, so saved links and drawings work.
-    else if (id === 'art-studio' || id === LAYERS_STUDIO_ID) artStudioLayers(ctx);
+    else if (id === 'art-studio' || id === LAYERS_STUDIO_ID) artStudioLayers(ctx, ART_PROGRESS_ID);
     else if (id === 'pixel-art') artStudio(ctx, true);
     else if (['color-picker', 'palette-generator', 'gradient-maker', 'contrast-checker', 'color-converter'].includes(id)) colorTools(id, ctx);
     else if (['image-resizer', 'image-cropper', 'image-filters'].includes(id)) imageTools(id, ctx);

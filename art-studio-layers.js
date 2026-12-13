@@ -1057,3 +1057,33 @@ export function parseProject(text) {
   };
   return { doc, images };
 }
+
+/**
+ * How much of a drawing the browser is allowed to keep between visits.
+ *
+ * Under the progress store's own ceiling rather than at it: the store holds the fields
+ * of the same utility in the same record, and a drawing that fills the record to the
+ * brim leaves no room for anything else and fails on the next keystroke instead. The
+ * layer pixels travel as PNG data URLs, which are base64 — no quotes and no backslashes
+ * in them — so this is very nearly the number of bytes the drawing takes.
+ */
+export const MAX_KEPT_ART_CHARS = 1_600_000;
+
+/**
+ * The drawing the studio kept last time, if what is in the record is one.
+ *
+ * A cheap look at the head of it rather than a parse: `parseProject` is the authority on
+ * whether a project is a project, and it throws in sentences because it answers to a
+ * person who chose a file from disk. This answers a different question — is there
+ * anything here worth handing to that authority — and a record with a megabyte of
+ * something else in it should not be parsed on every mount to find out that it is not a
+ * drawing.
+ */
+export function readKeptProject(deep) {
+  const text = deep?.art;
+  if (typeof text !== 'string') return null;
+  if (text.length > MAX_KEPT_ART_CHARS) return null;
+  // The magic is the first thing a serialized project says about itself.
+  if (!text.slice(0, 200).includes(PROJECT_MAGIC)) return null;
+  return text;
+}

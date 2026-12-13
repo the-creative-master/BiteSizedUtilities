@@ -147,8 +147,12 @@ test('app.js resolves the tool list through the backup flag and never reads allT
 });
 
 test('the layered studio mounts on both builds, and the old id still opens it', () => {
-  assert.ok(uiSrc.includes("else if (id === 'art-studio' || id === LAYERS_STUDIO_ID) artStudioLayers(ctx);"),
+  assert.ok(uiSrc.includes("else if (id === 'art-studio' || id === LAYERS_STUDIO_ID) artStudioLayers(ctx, ART_PROGRESS_ID);"),
     'Art Studio is the layered studio, and the retired id is an alias for it');
+  // Both doors are the same room, so the drawing is kept under one name: filed under
+  // whichever id happened to open it, work made through one would not be behind the other.
+  assert.match(uiSrc, /const ART_PROGRESS_ID = 'art-studio';/,
+    'and the alias is what the kept drawing is filed under, not the id in the address bar');
   assert.ok(uiSrc.includes('const ART_LAYERS_IDS = [LAYERS_STUDIO_ID];'), 'the alias is still routed, so old links open');
   assert.ok(!uiSrc.includes('only runs in the backup kitchen'), 'no refusal message is left behind');
   assert.ok(!/isBackupPage\(\)\s*\)\s*\{\s*ctx\.say/.test(uiSrc), 'and no page gate is left on the studio');
@@ -838,13 +842,17 @@ test('every blend mode has a human label and a CSS equivalent', () => {
 
 test('the studio UI is driven by the registries rather than hardcoded duplicates', () => {
   for (const needle of [
-    'function artStudioLayers(ctx)', 'brushesForGroup(', 'BRUSH_GROUPS.map(', 'SYMMETRY_MODES.map(',
+    'function artStudioLayers(ctx, progressId', 'brushesForGroup(', 'BRUSH_GROUPS.map(', 'SYMMETRY_MODES.map(',
     'CANVAS_PRESETS.map(', 'for (const mode of BLEND_MODES)', 'STAMP_GLYPHS', 'paintSegment(',
     'drawShape(', 'stampGlyph(', 'smoothedSegment(', 'mirrorPoints(', 'pressureOf(',
     'createHistory()', 'pushUndo(history', 'popUndo(history', 'pushRedo(history', 'popRedo(history',
     'historyBytes(history', 'serializeProject(', 'parseProject(', 'compositePlan(doc)',
     'maxLayersFor(doc.width, doc.height)', 'layerAcceptsPaint(doc)', 'touchedLayerIds(',
-    'cssBlend(', 'blendLabel(', 'validateCanvasSize(', 'flattenDoc(', 'mergeDown(', 'duplicateLayer('
+    'cssBlend(', 'blendLabel(', 'validateCanvasSize(', 'flattenDoc(', 'mergeDown(', 'duplicateLayer(',
+    // The kept drawing goes through the module's own serializer and its own reader, so
+    // what the browser keeps and what a file holds are the same shape of thing.
+    'readKeptProject(', 'readToolDeep(', 'saveToolDeep(', 'serializeProject(doc, images)',
+    'adoptProject(parsed)', 'paintImages(images)'
   ]) assert.ok(uiSrc.includes(needle), `tools-text-art.js uses ${needle}`);
 
   // A brush the UI never asks about would be a dead button.

@@ -121,6 +121,10 @@ function open(id = 'waffle-music-lab', modeTab = null) {
   if (teardown) { teardown(); teardown = null; }
   root().replaceChildren();
   heard.freqs.length = 0; heard.ramps.length = 0; heard.filters.length = 0;
+  // The Song Maker keeps its song between mounts now, so a fresh mount means an empty
+  // store: without this, one test's clicks come back as the next test's opening grid
+  // and the starter melody nobody can see the difference in becomes a lie.
+  window.localStorage.clear();
   teardown = mountMusic(id, root());
   if (modeTab) {
     const tab = $$('button').find(b => b.textContent.includes(modeTab));

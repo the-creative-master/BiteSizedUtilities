@@ -55,6 +55,10 @@ let teardown = null;
 function openSongMaker() {
   if (teardown) { teardown(); teardown = null; }
   root().replaceChildren();
+  // The Song Maker keeps its song between mounts now, so a fresh mount means an empty
+  // store: without this, one test's clicks come back as the next test's opening grid
+  // and the starter melody nobody can see the difference in becomes a lie.
+  window.localStorage.clear();
   teardown = mountMusic('waffle-music-lab', root());
   const g = grid();
   assert.ok(g.notes.length, 'the Song Maker draws its grid on mount');
@@ -266,8 +270,8 @@ test('the row-to-pitch mapping is anchored to the top row, which is what makes b
   // later: growth is only pitch-preserving in *both* directions while the degree a
   // row sings is held as state. Derived from `rows` — as it was — the bottom row is
   // welded to the root, and the grid can only grow upward without transposing itself.
-  assert.match(musicSrc, /let topDegree = rows - 1;/,
-    'the top row\u2019s degree is state, not something recomputed from the row count');
+  assert.match(musicSrc, /let topDegree = kept\?\.topDegree \?\? rows - 1;/,
+    'the top row\u2019s degree is state, not something recomputed from the row count — and a song that was kept brings its own, because where the top row sits is part of the tune rather than part of the panel');
   assert.match(musicSrc, /const rowDegree = r => topDegree - r;/,
     'and one mapping serves both readers of it: the pitch, and the colour of the chip');
   assert.match(musicSrc, /const idx = rowDegree\(r\);/,

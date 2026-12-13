@@ -49,7 +49,7 @@ import { isBackupBuild } from './build-mode.js';
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.4.1.1';
+export const APP_VERSION = '1.4.2';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -57,8 +57,8 @@ export const APP_VERSION = '1.4.1.1';
  * version *after* a release, so it reads 1.3 TVAR 1 rather than TVBR.
  */
 // 0 means no test build is open, which is the state right after a release. It is 0
-// because 1.4 shipped: the counter counted six snapshots and two candidates of the
-// 1.4 cycle, and the rule it has always followed is that it resets when the release
+// because 1.4 shipped, and every release since has shipped with it closed: the counter
+// counted six snapshots and two candidates of the 1.4 cycle, and the rule it has always followed is that it resets when the release
 // it belongs to arrives. 1.2.10, 1.2.11, 1.2.12, 1.3.5, 1.3.10 and 1.3.11 all
 // shipped *part* of an open cycle and correctly left it counting. This one is not
 // that case: 1.4 is the release the cycle was open for, so the cycle is closed.
@@ -93,9 +93,9 @@ export const TVBR = 0;
  * 1.4 is the first release to close one. The constant stays, and it now names the
  * release this build sits *on* rather than the one it comes before, because those are
  * the same number today and were not for six releases: the build behind the door is
- * 1.4.1.1 plus what 1.4.1.1 does not have.
+ * 1.4.2 plus what 1.4.2 does not have.
  */
-export const TVBR_CYCLE = '1.4.1.1';
+export const TVBR_CYCLE = '1.4.2';
 
 /**
  * `1.4BKB` — the label the backup kitchen reports for itself.
@@ -144,6 +144,45 @@ export function appVersionLabel() {
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: '1.4.2BKB',
+    date: 'December 12, 2026',
+    title: 'The kitchen keeps what you were doing, the tab wears the waffle, and there is a switch for a slow machine',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1F4BE} What this build carries, and the public kitchen carries all of it',
+        items: [
+          'Every utility keeps its typed fields across a close and an open, from one hook in the code that opens a utility rather than 136 edits inside them; the Waffle Music Lab keeps the song, its drums, its grid size and the key it is in; and the Art Studio keeps the drawing, document and pixels, in the same string a project file holds.',
+          'Potato Mode is a switch in Settings that collapses every duration to a thousandth of a second and hides both particle layers — shortened rather than removed, because an animation with no duration never reaches its end state and leaves whatever it was moving stranded halfway.',
+          'The tab wears Sir Waffle: 902 bytes returned by the same function that draws the mascot, with the manifest and the page agreeing on the colour the tab is painted.',
+          'Four Z.ai endpoints join the bring-your-own-key row, taking it from fifteen providers to nineteen, and the Anthropic-shaped one gets a single narrow fallback: a 404 on a base URL with no version segment answers one more request to the versioned messages path, and that answer is taken only if it arrives.',
+          'None of it is behind the door. Both kitchens get every line of this entry, which is why the entry exists twice.'
+        ]
+      },
+      {
+        label: '\u{1F512} The mechanics, and the two failures they were written against',
+        items: [
+          'The field keeping is outside-in. Values are read off the DOM when a tool is left and written back when it is opened, then the fields that actually moved are told they changed — in two passes, because a handler that redraws its own panel cannot be allowed to strand the fields after it. Events are made in the element\u2019s own window, so a field inside a frame of its own gets an event that frame will recognise.',
+          'A select whose saved option no longer exists keeps the utility\u2019s default rather than going blank, and a field that changed kind between visits is skipped and counted. Storage that refuses says why in words — no id, unserializable, too big, or the browser said no — rather than throwing at the utility that asked.',
+          'The song is saved from one call site on the Song Maker\u2019s own wrapper, not on the stage that outlives the mode, and not from each of the nine controls that can change it. It returns early while the tune is playing, because a playhead moving is not progress and would write once per step.',
+          'The drawing\u2019s document swap is synchronous and only the pixels are awaited, so there is no window in which somebody paints and then has their work replaced by what came back. A restore that lands late is not a restore.',
+          'The first failure: the icon. A relative icon in an HTML entry is resolved against the project root, not the folder that is copied verbatim, and the root had held a placeholder since the first commit. The drawing was added, its test read the drawing, the built tab served the placeholder. The test now reads both files and the two cannot drift.',
+          'The second failure: a test that passed while asserting nothing. An oversized song record was over the ceiling on both axes at once, so either check alone refused it and removing one changed nothing — and a pin written to forbid an async function matched the async one too, because the async one contains the substring. Every gate in a conjunction now has a case where it alone stands.'
+        ]
+      },
+      {
+        label: '\u{1F4CF} What it cost, and what is not claimed for it',
+        items: [
+          'The public bundle grew to 1,335.02 kB and roughly 451.0 kB gzipped, from 1,323.37 and roughly 446.7, with the stylesheet at 125.48 kB from 124.12. The icon is 902 bytes and is served twice, once hashed into the assets and once copied to the root of the site.',
+          'Seventy-eight new tests, all of them mounting the real thing in a real document: 4 for the icon, 8 for the providers, 12 for the switch, 20 for the countdown, 23 for the field keeping, 11 for the song and 11 for the drawing — and the suite went from 1,371 at the last release to 1,460.',
+          'Every keeping mechanism was mutation-checked, which is the only evidence offered that the tests mean anything: 3 broken lines for the icon, 5 for the providers, 15 for the switch, 21 for the countdown, 22 for the field keeping, 19 for the song and 12 for the drawing, each one caught.',
+          'No claim is made about what any of this costs on a device. The debounce on the drawing is a second and a half and the debounce on the fields is half a second, chosen by reasoning about how often a stroke arrives rather than measured against a frame budget; and no timing here was taken on hardware.',
+          'What is still rough: no per-utility switch for the field keeping, a ceiling on the drawing, five modes of the music lab that keep nothing, and a countdown that is a tab timer and so stops when the tab is in the background.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.1.1BKB',
     date: 'December 11, 2026',
@@ -1480,6 +1519,54 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.4.2',
+    date: 'December 12, 2026',
+    title: 'The kitchen keeps what you were doing, the tab wears the waffle, and there is a switch for a slow machine',
+    groups: [
+      {
+        label: '\u{1F4BE} What you had open is still open when you come back',
+        items: [
+          'Every utility in the kitchen now writes down what you had typed into it when you leave, and puts it back when you open it again — 136 of them, from one hook in the code that opens a utility rather than 136 edits inside them. Closing a tool, opening another, closing the tab: the values come back.',
+          'What comes back is the values, not a picture of the panel. They are written into the fields and the fields are then told they changed, in two passes, so a control that redraws its own half of the panel when it is answered cannot leave the ones after it stranded on the old drawing.',
+          'A field is recognised by its id, then its name, then the label beside it, then where it sits — and two fields that look identical to all four get a number, so a panel of twelve unlabelled boxes keeps twelve separate answers rather than one answer in twelve places.',
+          'Three kinds of field are never written down: a file picker, because the browser will not hand a file back to a page that asks later; a password, because keeping one is a decision that belongs to a password manager and not to a utility kitchen; and anything you have marked with the attribute that says do not keep this. A field whose saved answer is longer than twenty thousand characters is left out too, and named in what the kitchen reports, rather than quietly dropping the rest of the panel with it.',
+          'The Waffle Music Lab\u2019s Song Maker keeps the song itself: the notes, the drum rows, the size of the grid, the tempo, the scale, the voice and the key the whole thing is in. It is written from one place — a listener on the song\u2019s own wrapper — so it runs after whichever control just changed something, and a control added to the Song Maker next year is covered without anybody remembering to call it.',
+          'The key needed its own line and is the reason the song is written down as one piece rather than field by field. It lives on the audio engine, not in the panel, so a restore that put back everything else first would hand you your own tune transposed, with the note names on the row chips spelling the wrong notes. The engine is told the key before anything is allocated or drawn.',
+          'The Art Studio keeps the drawing — the document and the pixels of every layer — in the same string a project file holds, read back through the same reader that opens one from disk. What comes back from the browser arrives exactly the way what comes off your disk arrives, instead of through a second path free to disagree about what a layer is.',
+          'A drawing is bigger than a browser\u2019s storage has room for once it is a real painting on a real canvas, so there is a ceiling, and hitting it says so once and points at the Save project button that was already there. It is not a promise that everything is kept; it is a promise that you are told when it is not.',
+          'The games are deliberately left out of all of this. A saved position in a game is a stale one the moment it is written, and the cabinet has always kept what it keeps on its own terms.'
+        ]
+      },
+      {
+        label: '\u{1F954} A switch for a machine that is finding this heavy, and a tab that says what this is',
+        items: [
+          'Settings has a Potato Mode switch, off by default and yours to leave off. On, every animation and transition in the kitchen collapses to a thousandth of a second and both particle layers go away.',
+          'The durations are shortened rather than removed, which is the whole design of it. An animation with no duration never runs, so anything it was going to end on — a snowflake mid-fall, a speech bubble mid-arrive — is left wherever it started. A thousandth of a second still reaches the end state, and what is left is a kitchen that snaps instead of one that freezes halfway.',
+          'Shadows, borders, colours and all fourteen kitchen moods survive it, and the frost at the edges of the waffle world goes. It is applied before the first paint and flipping it back restores the kitchen without a reload.',
+          'The tab now wears Sir Waffle: a 902-byte drawing returned by the same function that draws him everywhere else on the page, beanie and all, so the icon cannot drift from the mascot. The installed icon\u2019s manifest and the page agree on the colour the tab is painted.',
+          'The first build of this served the wrong picture, and it is worth saying how. There had been a placeholder icon at the top of the project since the first commit, and a relative icon in an HTML page is resolved against the project root rather than the folder of files that are copied as they are — so the drawing was added, its test read the drawing, and the tab kept serving a dark-green square with a letter in it. The test reads both files now and fails if they are not the same picture.'
+        ]
+      },
+      {
+        label: '\u{1F511} Four more ways to bring your own key',
+        items: [
+          'Z.ai joins the bring-your-own-key row with four endpoints: the OpenAI-compatible chat one, the coding one, the v1 one, and one that speaks the Anthropic wire format. Fifteen providers becomes nineteen.',
+          'The Anthropic-shaped one is where the interesting half is. A base URL that ends without a version segment answers 404 rather than a refusal, and a 404 says nothing about whether the key works — so the kitchen now makes exactly one more request to the versioned messages path, and takes that answer only if it arrives.',
+          'That is the whole of the fallback: one extra request, on a 404, to a provider whose wire format is the Anthropic one, at a base URL with no version on the end of it. Anything else that fails still fails the way it did, with the words it arrived with.'
+        ]
+      },
+      {
+        label: '\u{1F4CF} What it cost, and what is still rough',
+        items: [
+          'This release moved the public bundle from 1,323.37 kB to 1,335.02 kB and from roughly 446.7 kB gzipped to roughly 451.0, with the stylesheet at 125.48 kB from 124.12. The growth is the layer that keeps the fields, the countdown card, and the rules Potato Mode reads.',
+          'Seventy-eight tests were written for it — the icon, the four providers, the switch, the countdown, the field keeping, the song and the drawing — and every one of them mounts the real thing in a real document. The suite is 1,460 tests, of which 1,433 pass; the 27 that do not are the same 27 that did not before, and all of them need a real browser to run a runtime or a service worker.',
+          'Each keeping mechanism was then deliberately broken, one line at a time, to check the tests notice. That is how the two ceilings in the Song Maker were found to be hiding behind each other, and how a pin that forbade an async function was found to match one.',
+          'What is still rough: there is no per-utility switch for the field keeping, only the attribute a utility can carry and the twenty-thousand-character ceiling; the Art Studio has a ceiling on the drawing; the Song Maker is kept and the lab\u2019s other five modes are not; and the countdown in the corner is a tab timer, so it does not run while the tab is in the background and catches up when it comes back.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.1.1',
     date: 'December 11, 2026',

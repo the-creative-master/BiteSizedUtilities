@@ -1,5 +1,6 @@
 import { gEl, gameBtn, gameTabs, gameToggle, gameSlider, gameColorPicker, gameFilePill, gameField, statBox, copyToClipboard } from './ui-kit.js';
 import { triggerFileDownload } from './file-tools-client.js';
+import { readToolDeep, saveToolDeep } from './tool-progress.js';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -435,7 +436,78 @@ function renderVoiceInto(out, start, total, sr, name, freq, seconds, level) {
 }
 
 // 1. STAR UTILITY: WAFFLE MUSIC LAB (Chrome Music Lab Knockoff)
-function mountWaffleMusicLab(root) {
+/**
+ * The envelope a song is allowed to come back in.
+ *
+ * The lab puts no ceiling on either axis — a row can go on top or underneath and a bar
+ * can be added for as long as somebody keeps clicking — so these numbers are not a
+ * limit on the music. They are a limit on what a record in localStorage is allowed to
+ * ask this panel to build, because that record was written by an older version of this
+ * grid, or by nothing at all if the bytes went wrong, and a length of 1e9 read back as
+ * `rows` is a request for a billion buttons rather than a song.
+ */
+export const SONG_ROWS_RANGE = { min: 1, max: 256 };
+export const SONG_COLS_RANGE = { min: 1, max: 256 };
+export const SONG_BPM_RANGE = { min: 60, max: 180 };
+export const SONG_DEGREE_RANGE = { min: -256, max: 256 };
+/** A MIDI note, which is the whole of what the engine's key is allowed to be. */
+export const SONG_KEY_RANGE = { min: 0, max: 127 };
+
+const within = (value, range) => typeof value === 'number' && Number.isFinite(value) && value >= range.min && value <= range.max;
+
+/**
+ * Reads the Song Maker's song back, and refuses the whole of it rather than part of it.
+ *
+ * All or nothing, because half a song is the confusing kind of broken: a grid that came
+ * back with its notes but not its scale plays a different tune than the one that was
+ * written, and there is nothing on screen to say so. Two settings are the exception and
+ * fall back instead of refusing — a scale the lab no longer has, and an instrument it no
+ * longer names — because both have a default the lab itself already uses, and losing
+ * somebody's notes over a renamed voice would be the worse trade.
+ */
+export function readSongState(toolId) {
+  const kept = readToolDeep(toolId)?.song;
+  if (!kept || typeof kept !== 'object') return null;
+  if (!Array.isArray(kept.grid) || !Array.isArray(kept.drums)) return null;
+
+  const rows = kept.rows;
+  const cols = kept.cols;
+  if (!Number.isInteger(rows) || !within(rows, SONG_ROWS_RANGE)) return null;
+  if (!Number.isInteger(cols) || !within(cols, SONG_COLS_RANGE)) return null;
+  if (kept.grid.length !== rows) return null;
+  if (kept.grid.some(r => !Array.isArray(r) || r.length !== cols)) return null;
+  // The kit can grow or shrink between versions, so the drum rows are checked for shape
+  // rather than for a count that would be a second copy of the one in the panel.
+  if (kept.drums.length < 1 || kept.drums.length > 8) return null;
+  if (kept.drums.some(d => !Array.isArray(d) || d.length !== cols)) return null;
+  if (!Number.isInteger(kept.topDegree) || !within(kept.topDegree, SONG_DEGREE_RANGE)) return null;
+  // A tempo is a number or the record is not a song, but a tempo *outside the slider's
+  // range* is only a setting that moved: it is clamped below rather than refused here,
+  // because losing somebody's notes over a number is the worse trade.
+  if (typeof kept.bpm !== 'number' || !Number.isFinite(kept.bpm)) return null;
+
+  return {
+    rows,
+    cols,
+    topDegree: kept.topDegree,
+    // Clamped to the slider's own range rather than refused: a tempo outside it is a
+    // setting, and a setting is worth less than the song it is set on.
+    bpm: Math.min(SONG_BPM_RANGE.max, Math.max(SONG_BPM_RANGE.min, kept.bpm)),
+    // The key the song was written in. It lives on the engine rather than in this mode,
+    // so it is restored by telling the engine, and a record without one gets the key the
+    // lab has always opened in rather than losing the song over it.
+    key: Number.isInteger(kept.key) && within(kept.key, SONG_KEY_RANGE) ? kept.key : DEFAULT_KEY,
+    scaleName: Object.prototype.hasOwnProperty.call(SCALES, kept.scaleName) ? kept.scaleName : 'Major',
+    inst: INSTRUMENT_NAMES.includes(kept.inst) ? kept.inst : INSTRUMENT_NAMES[0],
+    // A note on a voice this lab no longer has is dropped rather than kept: the cell
+    // would draw a colour from the fallback and play nothing, which looks like a bug in
+    // the grid instead of a fact about the voice.
+    grid: kept.grid.map(row => row.map(voice => (INSTRUMENT_NAMES.includes(voice) ? voice : null))),
+    drums: kept.drums.map(row => row.map(Boolean))
+  };
+}
+
+function mountWaffleMusicLab(root, toolId = 'waffle-music-lab') {
   const audio = createAudioEngine();
   let mode = 'song';
   let timer = null;
@@ -464,13 +536,22 @@ function mountWaffleMusicLab(root) {
   // --- Mode 1: Song Maker ---
   const renderSongMaker = () => {
     stopLoops();
+    // What this song was the last time it was left, or nothing. Read once, here, before
+    // the sizes below are decided, because everything else in this mode is allocated
+    // from `rows` and `cols` and a song that arrives after them arrives too late.
+    const kept = readSongState(toolId);
+    // Before anything is drawn or allocated, because the row chips print their note names
+    // from the engine's key and every pitch in the grid is counted up from it: a song
+    // restored into the wrong key comes back as a different tune that looks like the one
+    // that was written.
+    if (kept) audio.setKey(kept.key);
     // Both axes grow, and neither has a ceiling. These were `const`, which is what
     // "16 places" actually meant: a fixed-size grid, where a longer song or a
     // wider range was not something this tool could do at any price. They are the
     // state now, and the buttons are rebuilt from them, so the DOM is a rendering
     // of the grid rather than the grid itself.
-    let cols = 16;
-    let rows = 14;
+    let cols = kept?.cols ?? 16;
+    let rows = kept?.rows ?? 14;
     // The scale degree the top row sings, counted up from the key's root. It starts
     // at `rows - 1`, which is what the row-to-pitch mapping used to recompute from
     // `rows` on every call — and recomputing it is what tied the bottom row to the
@@ -478,13 +559,13 @@ function mountWaffleMusicLab(root) {
     // on it. Held as state, a row can go underneath instead: the top keeps its
     // degree, every note already written keeps its pitch, and the new bottom row is
     // the first degree below the root.
-    let topDegree = rows - 1;
-    let bpm = 120;
-    let scaleName = 'Major';
+    let topDegree = kept?.topDegree ?? rows - 1;
+    let bpm = kept?.bpm ?? 120;
+    let scaleName = kept?.scaleName ?? 'Major';
     // The brush: the instrument the next note you draw will sound on. It is not the
     // song's instrument, because the song does not have one any more — each note has
     // its own, and this is only what a new one starts out as.
-    let inst = INSTRUMENT_NAMES[0];
+    let inst = kept?.inst ?? INSTRUMENT_NAMES[0];
     let playing = false;
     let step = 0;
     // A cell is either empty (null) or the name of the instrument that plays it. It
@@ -496,6 +577,14 @@ function mountWaffleMusicLab(root) {
     // engine's kit, so adding one here adds it everywhere it can be drawn.
     const drumRows = ['kick', 'snare', 'hihat', 'tomMid'];
     const drums = Array.from({ length: drumRows.length }, () => Array(cols).fill(false));
+
+    // Cell by cell into the arrays that were just sized, rather than replacing them:
+    // `grid` and `drums` are const and every painter and player in this mode closes over
+    // those two objects, so a restored song has to arrive inside them.
+    if (kept) {
+      kept.grid.forEach((row, r) => row.forEach((voice, c) => { if (grid[r] && c < cols) grid[r][c] = voice; }));
+      kept.drums.forEach((row, d) => row.forEach((on, c) => { if (drums[d] && c < cols) drums[d][c] = !!on; }));
+    }
 
     /*
       The instrument lives on the note, not on the row.
@@ -539,14 +628,19 @@ function mountWaffleMusicLab(root) {
     };
 
     // Cute starter melody, on three voices rather than one, so the grid opens
-    // showing what it can now do instead of waiting to be told.
-    const STARTER_VOICES = ['Marimba', 'Pluck', 'Music Box'];
-    [0, 2, 4, 7, 9, 11, 12, 14].forEach((c, i) => {
-      grid[topDegree - (i % 7)][c] = STARTER_VOICES[i % STARTER_VOICES.length];
-    });
-    [0, 4, 8, 12].forEach(c => { drums[0][c] = true; });
-    [2, 6, 10, 14].forEach(c => { drums[1][c] = true; });
-    for (let c = 2; c < cols; c += 2) drums[2][c] = true;
+    // showing what it can now do instead of waiting to be told. Only over a fresh grid:
+    // a song somebody wrote is worth more than eight notes placed to look inviting, and
+    // writing these on top of one would also index `grid` by a `topDegree` that belongs
+    // to a differently sized grid than the melody assumes.
+    if (!kept) {
+      const STARTER_VOICES = ['Marimba', 'Pluck', 'Music Box'];
+      [0, 2, 4, 7, 9, 11, 12, 14].forEach((c, i) => {
+        grid[topDegree - (i % 7)][c] = STARTER_VOICES[i % STARTER_VOICES.length];
+      });
+      [0, 4, 8, 12].forEach(c => { drums[0][c] = true; });
+      [2, 6, 10, 14].forEach(c => { drums[1][c] = true; });
+      for (let c = 2; c < cols; c += 2) drums[2][c] = true;
+    }
 
     /**
      * Which scale degree a row sings, counted up from the key's root. One arithmetic
@@ -937,7 +1031,27 @@ function mountWaffleMusicLab(root) {
       sizeStat.set(`${rows} rows × ${cols} steps`);
     });
 
-    stage.replaceChildren(
+    /**
+     * Writes the song out.
+     *
+     * One call site rather than one per button. It hangs on the mode's own element in
+     * the bubble phase, so it runs after whichever handler just changed the state and
+     * reads what the song is now — including from a control added to this mode later,
+     * which a list of call sites would quietly miss. It skips while the sequencer is
+     * playing, because the playhead moving is not progress and would write the same
+     * song once per step for as long as it ran.
+     */
+    const keepSong = () => {
+      if (playing) return;
+      saveToolDeep(toolId, { song: { cols, rows, topDegree, bpm, scaleName, inst, key: audio.getKey(), grid, drums } });
+    };
+
+    // Its own wrapper rather than `stage` itself, because `stage` outlives the mode: a
+    // listener on it would still be there in Kandinsky, saving a song nobody can see.
+    const songRoot = gEl('div');
+    for (const type of ['click', 'input', 'change']) songRoot.addEventListener(type, keepSong);
+
+    songRoot.append(
       gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '8px' } }, playBtn, randomBtn, clearBtn, exportWavBtn),
       gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '8px', marginTop: '8px', alignItems: 'center' } }, addRowBtn, addRowDownBtn, addBarBtn, sizeStat.el),
       gEl('div', { class: 'tool-row', style: { flexWrap: 'wrap', gap: '10px', marginTop: '8px', alignItems: 'center' } }, scaleTabs.el, instTabs.el, voiceAllBtn),
@@ -945,6 +1059,7 @@ function mountWaffleMusicLab(root) {
       keyCtl.el,
       gridWrap
     );
+    stage.replaceChildren(songRoot);
   };
 
   // --- Mode 2: Kandinsky (Draw shapes that become music!) ---
@@ -2409,5 +2524,7 @@ const MUSIC_DISPATCH = {
 export function mountMusic(id, root) {
   const fn = MUSIC_DISPATCH[id];
   if (!fn) return false;
-  return fn(root) || (() => {});
+  // The id goes with it: a tool that keeps its own state keeps it under its own name,
+  // and the ones that do not need one simply do not ask for the argument.
+  return fn(root, id) || (() => {});
 }

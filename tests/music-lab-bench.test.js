@@ -52,6 +52,10 @@ let teardown = null;
 function openBench() {
   if (teardown) { teardown(); teardown = null; }
   root().replaceChildren();
+  // The Song Maker keeps its song between mounts now, so a fresh mount means an empty
+  // store: without this, one test's clicks come back as the next test's opening grid
+  // and the starter melody nobody can see the difference in becomes a lie.
+  window.localStorage.clear();
   teardown = mountMusic('waffle-music-lab', root());
   const tab = $$('button').find(b => b.textContent.includes('Experimental'));
   assert.ok(tab, 'the sixth tab is on the panel');

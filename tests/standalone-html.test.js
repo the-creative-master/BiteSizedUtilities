@@ -78,7 +78,7 @@ function dom(html) {
 
 /** The head a built kitchen actually serves, copied from dist/index.html's shape. */
 const BUILT_PAGE = `<!doctype html><html><head>
-<link rel="icon" href="./assets/favicon-DWao4_ZI.svg" type="image/svg+xml">
+<link rel="icon" href="./assets/favicon-CykkbDZY.svg" type="image/svg+xml">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./fonts/fonts.css">
 <script type="module" crossorigin src="./assets/app-CI7KWeN7.js"></script>
@@ -92,7 +92,7 @@ const DEV_PAGE = `<!doctype html><html><head>
 <script type="module" src="./app.js"></script>
 </head><body><div id="app"></div></body></html>`;
 
-const BUILT_ASSETS = { js: './assets/app-CI7KWeN7.js', css: './assets/app-BfeSfejc.css', icon: './assets/favicon-DWao4_ZI.svg' };
+const BUILT_ASSETS = { js: './assets/app-CI7KWeN7.js', css: './assets/app-BfeSfejc.css', icon: './assets/favicon-CykkbDZY.svg' };
 
 /* ------------------------------------------------------------------ sizing */
 
@@ -422,7 +422,7 @@ test('a built kitchen downloads as one file', async () => {
   const fetcher = fakeFetch({
     './assets/app-CI7KWeN7.js': js,
     './assets/app-BfeSfejc.css': FIXTURE_CSS,
-    './assets/favicon-DWao4_ZI.svg': FIXTURE_ICON
+    './assets/favicon-CykkbDZY.svg': FIXTURE_ICON
   });
   const build = await buildStandaloneFile({
     ...TOOL, doc: dom(BUILT_PAGE), fetchImpl: fetcher.impl, version: '1.3.5', now: new Date('2026-12-04T09:00:00Z')
@@ -460,7 +460,7 @@ test('the reported size counts bytes, not characters', async () => {
   const fetcher = fakeFetch({
     './assets/app-CI7KWeN7.js': js,
     './assets/app-BfeSfejc.css': FIXTURE_CSS + '/* 🧇 */',
-    './assets/favicon-DWao4_ZI.svg': FIXTURE_ICON
+    './assets/favicon-CykkbDZY.svg': FIXTURE_ICON
   });
   const build = await buildStandaloneFile({ ...TOOL, doc: dom(BUILT_PAGE), fetchImpl: fetcher.impl, now: new Date('2026-12-04T09:00:00Z') });
   assert.equal(build.ok, true);
@@ -510,7 +510,7 @@ test('source modules that arrive looking like a bundle are still refused', async
   const fetcher = fakeFetch({
     './assets/app-CI7KWeN7.js': sourceFixture(),
     './assets/app-BfeSfejc.css': FIXTURE_CSS,
-    './assets/favicon-DWao4_ZI.svg': FIXTURE_ICON
+    './assets/favicon-CykkbDZY.svg': FIXTURE_ICON
   });
   const build = await buildStandaloneFile({ ...TOOL, doc: dom(BUILT_PAGE), fetchImpl: fetcher.impl });
   assert.equal(build.ok, false);
@@ -533,7 +533,7 @@ test('an icon that cannot be read does not stop the download', async () => {
   const fetcher = fakeFetch({
     './assets/app-CI7KWeN7.js': bundledFixture(),
     './assets/app-BfeSfejc.css': FIXTURE_CSS,
-    './assets/favicon-DWao4_ZI.svg': new Error('gone')
+    './assets/favicon-CykkbDZY.svg': new Error('gone')
   });
   const build = await buildStandaloneFile({ ...TOOL, doc: dom(BUILT_PAGE), fetchImpl: fetcher.impl });
   assert.equal(build.ok, true, 'the icon is a nicety, so its absence is not a failure');
@@ -545,7 +545,7 @@ test('the line a button can show before you commit to a megabyte', async () => {
   const fetcher = fakeFetch({
     './assets/app-CI7KWeN7.js': bundledFixture(),
     './assets/app-BfeSfejc.css': FIXTURE_CSS,
-    './assets/favicon-DWao4_ZI.svg': FIXTURE_ICON
+    './assets/favicon-CykkbDZY.svg': FIXTURE_ICON
   });
   const build = await buildStandaloneFile({ ...TOOL, doc: dom(BUILT_PAGE), fetchImpl: fetcher.impl });
   const line = describeStandaloneBuild(build);
@@ -569,7 +569,7 @@ test('the file is handed to the browser and the object URL is given back', async
   const fetcher = fakeFetch({
     './assets/app-CI7KWeN7.js': bundledFixture(),
     './assets/app-BfeSfejc.css': FIXTURE_CSS,
-    './assets/favicon-DWao4_ZI.svg': FIXTURE_ICON
+    './assets/favicon-CykkbDZY.svg': FIXTURE_ICON
   });
   const build = await buildStandaloneFile({ ...TOOL, doc: dom(BUILT_PAGE), fetchImpl: fetcher.impl });
   const document = dom('<!doctype html><html><body></body></html>');

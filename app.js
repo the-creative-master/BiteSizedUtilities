@@ -19,6 +19,9 @@ import {
   byokSnapshot, byokSaveEntry, byokRemoveEntry, byokSelectModel, byokFetchModels, byokIdFor
 } from './waffle-ai.js';
 import { isBackupBuild } from './build-mode.js';
+import { applyPotatoMode, getPotatoMode, isPotatoMode, setPotatoMode } from './potato-mode.js';
+import { mountWaffleCountdown } from './waffle-countdown.js';
+import { attachToolProgress } from './tool-progress.js';
 import {
   traceToolMount, formatTelemetryLog, telemetryCount, clearTelemetry, subscribeTelemetry,
   setConsoleLogShipped, consoleLogShipped
@@ -103,6 +106,37 @@ let recent = Array.isArray(rawRecent) ? rawRecent : [];
 let active = 'all';
 let view = 0;
 let toolCleanup = null;
+// The progress layer hanging on whichever utility is open, or nothing. It is kept
+// beside the cleanup it is paired with, because the two answer the same question — what
+// has to happen to the tool that is going away — and a place that remembers one of them
+// and forgets the other is how somebody's work gets lost.
+let toolProgress = null;
+
+/**
+ * Lets go of the utility on screen: keeps what was typed into it, then runs its own
+ * teardown.
+ *
+ * In that order, and before anything replaces `#main`. The fields only exist while the
+ * tool's DOM does, so a save that runs after the re-render saves an empty panel and
+ * reads like a bug in the tool rather than in the layer. The five places that used to
+ * call the cleanup call this instead, which is the point of giving it a name: a sixth
+ * that remembered only half of the pair would quietly lose an essay, and nothing about
+ * the way that fails would point here.
+ */
+function closeActiveTool() {
+  try { toolProgress?.detach(); } catch { /* a tool that will not save still has to close */ }
+  toolProgress = null;
+  toolCleanup?.();
+  toolCleanup = null;
+}
+
+/* Closing the tab is the one way out of a utility that does not go through the kitchen,
+   so it gets the same treatment. `pagehide` rather than `beforeunload`, because a page
+   going into the back/forward cache on a phone never fires the second one, and that is
+   exactly the case where the work was not finished. */
+window.addEventListener('pagehide', () => {
+  try { toolProgress?.flush(); } catch {}
+});
 let searchQuery = '';
 let wallQuipAbort = null;
 let bounceStreak = 0;
@@ -131,6 +165,11 @@ document.documentElement.dataset.kitchenTheme = kitchenTheme;
 // snow and the festive accents off this one attribute, so nothing here fights the
 // fourteen kitchen themes — it layers on top of whichever one is active.
 document.documentElement.dataset.season = 'christmas';
+// Potato mode is read here, before the first paint, for the same reason the two
+// attributes above are set here rather than in a handler: a page that renders its
+// snow and then takes it away has already paid for the snow, and paying is the
+// whole thing this switch exists to stop.
+applyPotatoMode(document);
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -265,6 +304,16 @@ app.innerHTML = `
               <span class="gtoggle-knob" aria-hidden="true"></span>
               <span id="settings-sound-label">${isMuted() ? 'Muted' : 'Kitchen Sounds On'}</span>
             </button>
+          </div>
+        </div>
+        <div class="gfield">
+          <span class="gfield-label">Potato Mode</span>
+          <div>
+            <button type="button" class="gtoggle ${getPotatoMode() ? 'is-on' : ''}" id="settings-potato-toggle" aria-pressed="${getPotatoMode()}">
+              <span class="gtoggle-knob" aria-hidden="true"></span>
+              <span id="settings-potato-label">${getPotatoMode() ? 'Effects Off' : 'All The Effects'}</span>
+            </button>
+            <p class="settings-sub-note">For a device that cannot hold a frame while the snow falls, a tap on Sir Waffle builds six sparks, and every tile on the shelf carries a glow. Turns the motion and the particles off and leaves the drawing alone: the borders, the colours and all fourteen moods stay.</p>
           </div>
         </div>
         <div class="gfield">
@@ -420,6 +469,7 @@ app.innerHTML = `
     </div>
 
     ${STANDALONE_TOOL ? '' : `<aside class="waffle-corner" aria-label="${aiLocked ? 'Sir Waffle' : 'Waffle AI Button'}">
+      <div class="waffle-countdown" id="waffle-countdown" role="timer" data-no-i18n hidden></div>
       <div class="counter-plate-wrap">
         <button type="button" class="waffle-speech" id="waffle-speech" aria-label="${aiLocked ? 'Say hello to Sir Waffle' : 'Open Waffle AI chatbot'}">${aiLocked ? 'Tap Sir Waffle!' : 'Touch me for Waffle AI!'}</button>
         <button type="button" class="waffle-mascot-btn" id="waffle-mascot" aria-label="${aiLocked ? 'Sir Waffle' : 'Open Waffle AI chatbot'}" title="${aiLocked ? 'Sir Waffle' : 'Open Waffle AI!'}">
@@ -441,7 +491,10 @@ async function triggerWallBounce(clientX, clientY) {
   void grid.offsetWidth;
   grid.classList.add('is-bouncing');
 
-  if (typeof clientX === 'number' && typeof clientY === 'number') {
+  // Potato mode keeps the bounce, which is one class on one element and is the
+  // answer to a tap, and skips the ripple and the five sparks: six spans, two
+  // timers apiece, on every tap of the wall.
+  if (typeof clientX === 'number' && typeof clientY === 'number' && !isPotatoMode()) {
     const pops = $('#waffle-pops');
     const pop = document.createElement('span');
     pop.className = 'waffle-ripple';
@@ -703,8 +756,7 @@ function renderSearchMatches() {
 }
 
 function home() {
-  toolCleanup?.();
-  toolCleanup = null;
+  closeActiveTool();
   view++;
   active = 'all';
   updateNav();
@@ -766,8 +818,7 @@ function showEnglishEntryWarning() {
 }
 
 async function collection(id) {
-  toolCleanup?.();
-  toolCleanup = null;
+  closeActiveTool();
   view++;
   const ticket = view;
   const prevActive = active;
@@ -865,8 +916,7 @@ async function collection(id) {
  * nothing to favourite, because favourites are a list of utilities.
  */
 function openUtilityStudio() {
-  toolCleanup?.();
-  toolCleanup = null;
+  closeActiveTool();
   view++;
   active = 'all';
   updateNav();
@@ -919,8 +969,7 @@ function openUtilityStudio() {
 function openTool(id) {
   const t = TOOLS.find(x => x.id === id);
   if (!t) return;
-  toolCleanup?.();
-  toolCleanup = null;
+  closeActiveTool();
   view++;
   active = t.cupboard;
   recent = [id, ...recent.filter(x => x !== id)].slice(0, 20);
@@ -1001,6 +1050,10 @@ function openTool(id) {
     });
     if (typeof result === 'function') toolCleanup = result;
     if (!result) rootEl.textContent = 'This toy could not be opened.';
+    // After the mount rather than before it, because there is nothing to put a value
+    // back into until the tool has drawn its fields. Attaching restores what this
+    // utility had last time and then keeps whatever is typed from here on.
+    if (result) toolProgress = attachToolProgress(id, rootEl);
   } catch (e) {
     console.error(e);
     $('#tool-root').textContent = 'Something went wrong opening this toy.';
@@ -1097,8 +1150,7 @@ function navigate(id) {
 
 function route() {
   document.querySelectorAll('.tool-form').forEach(n => n.dispatchEvent(new Event('tool-dispose')));
-  toolCleanup?.();
-  toolCleanup = null;
+  closeActiveTool();
   const hash = decodeURIComponent(location.hash.slice(1));
   if (hash.startsWith('tool/')) openTool(hash.slice(5));
   else if (ALL_CUPBOARDS.some(c => c.id === hash) || ['favorites', 'recent', 'games'].includes(hash)) collection(hash);
@@ -1121,6 +1173,22 @@ window.addEventListener('waffle-open-art-studio', e => {
   }
   openTool('art-studio');
 });
+/**
+ * The potato-mode row, kept in step with the preference the way the sound row is:
+ * the markup is written once with whatever the switch was at boot, and this is what
+ * makes it say the truth after somebody flips it.
+ */
+function syncPotatoUI() {
+  const on = getPotatoMode();
+  const btn = $('#settings-potato-toggle');
+  if (btn) {
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', String(on));
+  }
+  const label = $('#settings-potato-label');
+  if (label) label.textContent = on ? 'Effects Off' : 'All The Effects';
+}
+
 function syncSoundUI() {
   const on = !isMuted();
   const btn = $('#sound-toggle');
@@ -1574,6 +1642,7 @@ function renderByokPanel() {
 
 function renderSettingsModal() {
   syncSoundUI();
+  syncPotatoUI();
   // The heading goes with the section. A label reading "Quantization / File Size"
   // above an empty box still tells a visitor that this page is about downloading
   // weights, which is the thing the key made irrelevant. `[hidden]` is enough on
@@ -2297,6 +2366,20 @@ $('#settings-sound-toggle')?.addEventListener('click', () => {
   syncSoundUI();
   if (!isMuted()) playPop(640);
 });
+$('#settings-potato-toggle')?.addEventListener('click', () => {
+  const on = setPotatoMode(!getPotatoMode());
+  applyPotatoMode(document, on);
+  syncPotatoUI();
+  // Turning it on frees what was already built rather than only hiding it: the snow
+  // is fifty-four spans in the document, and `display: none` stops them animating
+  // without taking them out. Turning it off puts the weather back without a reload,
+  // because a switch that only takes effect on the next visit is one nobody believes.
+  if (on) $('#snowfall')?.replaceChildren();
+  else { try { startSnowfall(); } catch {} }
+  // Sound is not one of the effects this is about, so the row still answers out loud.
+  playPop(on ? 380 : 640);
+  toast(on ? '\u{1F954} Potato mode on \u2014 the motion and the particles are off' : '\u2728 All the effects are back');
+});
 $('#settings-close').addEventListener('click', () => {
   playPop(460);
   $('#settings-overlay').hidden = true;
@@ -2428,9 +2511,36 @@ $('#settings-overlay').addEventListener('click', e => {
  * nothing to tear down. Skipped for a downloaded single utility, and skipped when
  * the visitor has asked for reduced motion — the kitchen is still dressed for them,
  * just without the weather. */
+/**
+ * Hangs the December countdown in Sir Waffle's corner, and leaves the wall alone in
+ * the other eleven months.
+ *
+ * Beside him rather than drawn on the wall, because a card that has to be readable
+ * cannot live inside `.waffle-world`: the world is `z-index: 0` and the page is
+ * `z-index: 1`, so anything on the wall is behind every shelf card that scrolls past
+ * it. The snow belongs back there — weather behind the page is what weather is — and
+ * a clock does not.
+ *
+ * Gated the same way the snow is, though a downloaded file has no corner and so no
+ * host to hang this on: the gate is what keeps a single-file utility from starting a
+ * timer for something it can never show, and one place deciding that is easier to
+ * trust than two places each half-deciding it.
+ */
+function startCountdown() {
+  if (STANDALONE_TOOL) return;
+  // The handle it returns stops the timer, and nothing here needs to: the corner is
+  // part of the page rather than a tool being mounted and unmounted, so it lives as
+  // long as the kitchen does. Tools keep their cleanup because they come and go.
+  mountWaffleCountdown($('#waffle-countdown'));
+}
+
 function startSnowfall() {
   if (STANDALONE_TOOL) return;
   if (document.documentElement.dataset.season !== 'christmas') return;
+  // Checked here rather than left to the stylesheet hiding the layer: fifty-four
+  // spans that are built, styled and then `display: none` are fifty-four spans a
+  // weak device already paid for, and not paying is the point of the switch.
+  if (isPotatoMode()) return;
   const host = $('#snowfall');
   if (!host) return;
   try { if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return; } catch {}
@@ -2463,6 +2573,7 @@ try {
 }
 try { initAppI18n(); } catch (e) { console.error(e); }
 if (!STANDALONE_TOOL) { try { startSnowfall(); } catch {} }
+if (!STANDALONE_TOOL) { try { startCountdown(); } catch {} }
 if (!STANDALONE_TOOL) setTimeout(() => { try { warmupWaffleAI(); } catch {} }, 800);
 
 /* Pre-cache whatever this site carries itself, once, in the background.

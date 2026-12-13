@@ -165,6 +165,50 @@ export const BYOK_PROVIDERS = [
     baseUrl: 'https://api.x.ai/v1',
     home: 'https://console.x.ai'
   },
+  // One provider, four rows, which is the only time this list does that. Z.ai
+  // publishes four bases that are not aliases of each other: its own versioned API,
+  // a separate one for keys bought as a coding plan, an OpenAI-compatible face, and
+  // an Anthropic-compatible one. A picker that offered one of the four would send a
+  // coding-plan key to an endpoint that refuses it, and that refusal reads as a bad
+  // key rather than as a wrong row — which is the confusing kind of broken.
+  //
+  // None of the four was reachable from the sandbox this was written in, so each
+  // wire below is inferred from the shape that provider publishes for that path
+  // rather than observed answering one. Somebody with a key who meets a 404 should
+  // try the row beside this one before concluding the key is wrong, and the
+  // Anthropic-shaped one has a fallback of its own at the request, below.
+  {
+    id: 'zai',
+    label: 'Z.ai',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.z.ai/api/paas/v4',
+    home: 'https://z.ai',
+    note: 'The provider\u2019s own API, where a GLM key is issued. The version is in the path rather than appended to it, so it is in the base.'
+  },
+  {
+    id: 'zai-coding',
+    label: 'Z.ai Coding Plan',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.z.ai/api/coding/paas/v4',
+    home: 'https://z.ai',
+    note: 'A different endpoint and not an alias of the one above: a key bought as a coding plan is refused by the general API.'
+  },
+  {
+    id: 'zai-v1',
+    label: 'Z.ai (OpenAI-compatible)',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.z.ai/api/v1',
+    home: 'https://z.ai',
+    note: 'The OpenAI-compatible face of the same provider, for a key that arrived with this base and no other.'
+  },
+  {
+    id: 'zai-anthropic',
+    label: 'Z.ai (Anthropic-compatible)',
+    wire: BYOK_WIRE_ANTHROPIC,
+    baseUrl: 'https://api.z.ai/api/anthropic',
+    home: 'https://z.ai',
+    note: 'The other wire format. Its base is published without the /v1 that the Anthropic SDK appends for itself, so a 404 on the plain messages path is answered by trying the versioned one.'
+  },
   {
     id: 'ollama',
     label: 'Ollama on this device',
@@ -735,12 +779,35 @@ export async function streamByokChat({
   }
 
   onStatus?.({ state: 'loading', detail: `Asking ${modelId}…` });
-  const res = await fetchImpl(endpoint, {
+  let res = await fetchImpl(endpoint, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
     signal
   });
+  // An Anthropic-compatible relay publishes its base either with or without the
+  // `/v1` that the Anthropic SDK appends for itself, and the two conventions are not
+  // distinguishable from the URL alone. A 404 on `{base}/messages` from a base with
+  // no version segment in it is that disagreement and very little else: a wrong key
+  // is a 401, and a model the provider has never heard of is a 404 from a base that
+  // does carry its version. So the retry is gated on the base having no `/vN` to
+  // begin with, on the wire being the Anthropic one, and on the retry actually
+  // answering — a second failure leaves the first response in place, so the error
+  // a person reads names the endpoint they configured rather than one they did not.
+  if (res?.status === 404 && isAnthropic && !/\/v\d+$/.test(url.url)) {
+    const versioned = `${url.url}/v1/messages`;
+    onStatus?.({ state: 'loading', detail: 'The plain messages path is not there; trying the versioned one…' });
+    const again = await fetchImpl(versioned, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal
+    });
+    if (again?.ok) {
+      endpoint = versioned;
+      res = again;
+    }
+  }
   if (!res?.ok) {
     const said = await res?.text?.().catch(() => '');
     throw new Error(redactSecrets(describeHttpError(res?.status ?? 0, said), [key.key]));

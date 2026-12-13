@@ -72,6 +72,47 @@ export function waffleMascotSVG(cls = 'waffle-svg', opts = {}) {
   </svg>`;
 }
 
+/**
+ * The favicon: Sir Waffle, dressed, reduced to what survives sixteen pixels.
+ *
+ * It is a function rather than a file somebody drew once, for the reason the rest
+ * of this module exists: the tab icon and the mascot in the corner are the same
+ * character, and a second drawing of a character is a second drawing to keep in
+ * step. `public/favicon.svg` on disk is this function's output, and a test says so,
+ * so the two cannot drift the way the icon this replaced had drifted — that one was
+ * a green rounded square with a letterform in it, from a prototype that predates the
+ * kitchen, and its green appears nowhere in the stylesheet.
+ *
+ * What is kept and what is dropped is decided by the size it is read at. Four units
+ * of this 64-unit box is one pixel on a tab, so the plate and its shadow, the syrup
+ * drip, the butter pat, the twelve waffle pockets and the ears are all gone: they are
+ * detail, and detail at this size is mud. What survives is the silhouette a person
+ * recognises — the golden waffle, the red hat with its green stripe, the cream brim
+ * and pom-pom, two eyes with their highlights, and the smile. Strokes are four units
+ * rather than the mascot's five because they have less distance to carry, and the
+ * pom-pom sits low enough that its stroke stays inside the box: at this size an
+ * eighth of the drawing clipped off the top is a flat edge on a round thing.
+ *
+ * No arguments and no dice. The kitchen is dressed for the season permanently, so the
+ * icon is too, and a favicon that changed between two loads would be a favicon
+ * somebody had drawn twice.
+ */
+export function waffleFaviconSVG() {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect x="4" y="22" width="56" height="38" rx="13" fill="#f7c46c" stroke="#4f2f23" stroke-width="4"/>
+  <path d="M6 26 C6 6 58 6 58 26 Z" fill="#e0574f" stroke="#4f2f23" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M12 16 C24 11 40 11 52 16" stroke="#4f9d63" stroke-width="5" stroke-linecap="round" fill="none"/>
+  <rect x="3" y="24" width="58" height="10" rx="5" fill="#fff8eb" stroke="#4f2f23" stroke-width="4"/>
+  <circle cx="32" cy="8.5" r="6" fill="#fff8eb" stroke="#4f2f23" stroke-width="4"/>
+  <circle cx="23" cy="42" r="5.5" fill="#4f2f23"/>
+  <circle cx="41" cy="42" r="5.5" fill="#4f2f23"/>
+  <circle cx="21.4" cy="40.2" r="2" fill="#fff8eb"/>
+  <circle cx="39.4" cy="40.2" r="2" fill="#fff8eb"/>
+  <path d="M27 51 Q32 56 37 51" stroke="#4f2f23" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+</svg>
+`;
+}
+
 export function cupboardIconSVG(id) {
   const icons = {
     math: `<svg class="game-svg" viewBox="0 0 96 96" fill="none">

@@ -570,6 +570,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   z-index: 45;
   display: flex;
   justify-content: flex-end;
+  align-items: flex-end;
   pointer-events: none;
 }
 
@@ -640,6 +641,49 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   0% { transform: scale(0.7); }
   60% { transform: scale(1.1); }
   100% { transform: scale(1); }
+}
+
+/* The countdown to the 25th of December, hanging beside Sir Waffle. Drawn as the
+   speech bubble is — cream, inked, with the hard offset edge the kitchen is drawn
+   with — so it reads as part of the corner rather than as a widget dropped on it.
+   It is `hidden` in the other eleven months, and the global `[hidden]` rule above
+   carries an `!important` that this `display: flex` does not: without that, a card
+   with a display of its own would sit on the wall all year. */
+.waffle-countdown {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  margin-right: 10px;
+  padding: 6px 12px 7px;
+  background: var(--cream);
+  border: var(--outline-thin);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 #c7a97e, 0 8px 14px rgba(79, 47, 35, 0.16);
+  font-family: var(--display);
+  color: var(--ink);
+  text-align: right;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.waffle-countdown-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.waffle-countdown-clock {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  /* The numbers are redrawn once a second. Tabular figures are what stop the card
+     changing width when a 1 becomes an 8, which is the difference between a clock
+     and a twitch. */
+  font-variant-numeric: tabular-nums;
 }
 
 /* ==========================================================================
@@ -3192,6 +3236,13 @@ html[data-kitchen-theme="midnight"] .english-device-note {
   box-shadow: 0 5px 0 #1f120d;
 }
 
+/* The countdown card hangs on the same tile as the bubble, so it takes the same
+   darkened edge. The test beside this rule compares the two colours instead of
+   trusting a second copy of the hex to stay right. */
+html[data-kitchen-theme="midnight"] .waffle-countdown {
+  box-shadow: 0 5px 0 #1f120d;
+}
+
 html[data-kitchen-theme="blueberry"] {
   --waffle-base: #bed7f2;
 }
@@ -3278,6 +3329,13 @@ html[data-kitchen-theme="espresso"] .english-device-note {
   box-shadow: 0 5px 0 #1a1310;
 }
 
+/* The countdown card hangs on the same tile as the bubble, so it takes the same
+   darkened edge. The test beside this rule compares the two colours instead of
+   trusting a second copy of the hex to stay right. */
+html[data-kitchen-theme="espresso"] .waffle-countdown {
+  box-shadow: 0 5px 0 #1a1310;
+}
+
 html[data-kitchen-theme="sesame"] {
   --waffle-base: #3a3a42;
 }
@@ -3287,6 +3345,13 @@ html[data-kitchen-theme="sesame"] .waffle-grid-layer {
 }
 html[data-kitchen-theme="sesame"] .waffle-speech,
 html[data-kitchen-theme="sesame"] .english-device-note {
+  box-shadow: 0 5px 0 #21212a;
+}
+
+/* The countdown card hangs on the same tile as the bubble, so it takes the same
+   darkened edge. The test beside this rule compares the two colours instead of
+   trusting a second copy of the hex to stay right. */
+html[data-kitchen-theme="sesame"] .waffle-countdown {
   box-shadow: 0 5px 0 #21212a;
 }
 
@@ -4229,6 +4294,9 @@ html[data-kitchen-theme="sesame"] .english-device-note {
   .waffle-corner { right: 10px; bottom: 10px; }
   .waffle-svg { width: 88px; height: 88px; }
   .waffle-speech { font-size: 12px; padding: 4px 10px; }
+  .waffle-countdown { margin-right: 6px; padding: 4px 8px 5px; border-radius: 12px; }
+  .waffle-countdown-label { font-size: 10px; }
+  .waffle-countdown-clock { font-size: 14px; }
 
   /* Strictly 2x3 cupboard grid on mobile, chunky & easy to tap */
   .cupboard-grid {
@@ -6014,3 +6082,42 @@ html[data-season="christmas"] .gnav-btn.selected {
   .snowfall { display: none; }
   .waffle-cold { animation: none; }
 }
+
+/* ---------------------------------------------------------------------------
+   Potato mode — one attribute on <html>, flipped in Settings, read by these rules.
+
+   What it gates is motion and particles, which is where the frames go. What it
+   leaves alone is the drawing, because a shadow is painted once and cached while an
+   animation is painted every frame: the borders, the colours, the fourteen moods and
+   the depth on the tiles all stay, and a mode that made the kitchen ugly would be a
+   mode nobody left switched on.
+
+   Durations go to a thousandth of a second rather than to `none` so that anything
+   relying on an animation reaching its end state still reaches it, which is the
+   difference between a kitchen that is still and a kitchen that is stuck halfway
+   through a transition.
+   ------------------------------------------------------------------------- */
+html[data-potato="1"] *,
+html[data-potato="1"] *::before,
+html[data-potato="1"] *::after {
+  animation-duration: 0.001s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001s !important;
+  scroll-behavior: auto !important;
+}
+
+/* The two particle layers. The snow is never built at all when this is on — see
+   startSnowfall() — and a tap on Sir Waffle builds no spans, so this is the belt to
+   that brace: it also covers a page that painted them before the preference was
+   read, and anything a utility drew into the wall on its own. */
+html[data-potato="1"] .snowfall,
+html[data-potato="1"] .waffle-pops { display: none; }
+html[data-potato="1"] .snowflake { will-change: auto; }
+html[data-potato="1"] .waffle-cold { animation: none; }
+
+/* A drop-shadow filter on every tile of a shelf of 136 utilities is the one static
+   effect worth giving up, because it is re-rasterised whenever the shelf moves. The
+   starred tile keeps its glow without being restated here: three classes beat an
+   element, an attribute and one class, so `.shelf-object-slot.is-star .object-tile`
+   still wins this argument on specificity. */
+html[data-potato="1"] .object-tile { filter: none; }

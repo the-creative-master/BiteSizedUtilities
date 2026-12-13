@@ -20,6 +20,7 @@ import {
 } from './waffle-ai.js';
 import { isBackupBuild } from './build-mode.js';
 import { applyPotatoMode, getPotatoMode, isPotatoMode, setPotatoMode } from './potato-mode.js';
+import { mountWaffleCountdown } from './waffle-countdown.js';
 import {
   traceToolMount, formatTelemetryLog, telemetryCount, clearTelemetry, subscribeTelemetry,
   setConsoleLogShipped, consoleLogShipped
@@ -436,6 +437,7 @@ app.innerHTML = `
     </div>
 
     ${STANDALONE_TOOL ? '' : `<aside class="waffle-corner" aria-label="${aiLocked ? 'Sir Waffle' : 'Waffle AI Button'}">
+      <div class="waffle-countdown" id="waffle-countdown" role="timer" data-no-i18n hidden></div>
       <div class="counter-plate-wrap">
         <button type="button" class="waffle-speech" id="waffle-speech" aria-label="${aiLocked ? 'Say hello to Sir Waffle' : 'Open Waffle AI chatbot'}">${aiLocked ? 'Tap Sir Waffle!' : 'Touch me for Waffle AI!'}</button>
         <button type="button" class="waffle-mascot-btn" id="waffle-mascot" aria-label="${aiLocked ? 'Sir Waffle' : 'Open Waffle AI chatbot'}" title="${aiLocked ? 'Sir Waffle' : 'Open Waffle AI!'}">
@@ -2478,6 +2480,29 @@ $('#settings-overlay').addEventListener('click', e => {
  * nothing to tear down. Skipped for a downloaded single utility, and skipped when
  * the visitor has asked for reduced motion — the kitchen is still dressed for them,
  * just without the weather. */
+/**
+ * Hangs the December countdown in Sir Waffle's corner, and leaves the wall alone in
+ * the other eleven months.
+ *
+ * Beside him rather than drawn on the wall, because a card that has to be readable
+ * cannot live inside `.waffle-world`: the world is `z-index: 0` and the page is
+ * `z-index: 1`, so anything on the wall is behind every shelf card that scrolls past
+ * it. The snow belongs back there — weather behind the page is what weather is — and
+ * a clock does not.
+ *
+ * Gated the same way the snow is, though a downloaded file has no corner and so no
+ * host to hang this on: the gate is what keeps a single-file utility from starting a
+ * timer for something it can never show, and one place deciding that is easier to
+ * trust than two places each half-deciding it.
+ */
+function startCountdown() {
+  if (STANDALONE_TOOL) return;
+  // The handle it returns stops the timer, and nothing here needs to: the corner is
+  // part of the page rather than a tool being mounted and unmounted, so it lives as
+  // long as the kitchen does. Tools keep their cleanup because they come and go.
+  mountWaffleCountdown($('#waffle-countdown'));
+}
+
 function startSnowfall() {
   if (STANDALONE_TOOL) return;
   if (document.documentElement.dataset.season !== 'christmas') return;
@@ -2517,6 +2542,7 @@ try {
 }
 try { initAppI18n(); } catch (e) { console.error(e); }
 if (!STANDALONE_TOOL) { try { startSnowfall(); } catch {} }
+if (!STANDALONE_TOOL) { try { startCountdown(); } catch {} }
 if (!STANDALONE_TOOL) setTimeout(() => { try { warmupWaffleAI(); } catch {} }, 800);
 
 /* Pre-cache whatever this site carries itself, once, in the background.

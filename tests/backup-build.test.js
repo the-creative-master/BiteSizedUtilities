@@ -482,7 +482,7 @@ test('the public kitchen holds the shipped 136, and the test kitchen holds those
   assert.ok(cupboards.find(c => c.id === 'fidgets'), 'and Fidgets & Gimmicks is a shipped cupboard now');
 
   const ui = fs.readFileSync('tools-text-art.js', 'utf8');
-  assert.ok(ui.includes('artStudioLayers(ctx)'), 'Art Studio mounts the layered studio');
+  assert.ok(ui.includes('artStudioLayers(ctx, ART_PROGRESS_ID)'), 'Art Studio mounts the layered studio');
   assert.match(ui, /id === 'art-studio' \|\| id === LAYERS_STUDIO_ID/, 'and the retired id still reaches it');
 });
 

@@ -22,6 +22,18 @@ import { waffleFaviconSVG, waffleMascotSVG } from '../icons-25d.js';
 
 const FILE = 'public/favicon.svg';
 const onDisk = fs.readFileSync(FILE, 'utf8');
+/*
+  There are two files with this name and only one of them is served, which is the bug this
+  second constant exists to catch. `index.html` says `./favicon.svg`, and a relative asset
+  in an HTML entry is resolved by the bundler against the *project root*, not against
+  `public/` — `public/` is what gets copied verbatim for anything the bundler does not
+  resolve, which at runtime is the same URL but a different file on disk. The root copy has
+  been there since the first commit and is a dark-green placeholder, so the first version
+  of this test read `public/favicon.svg`, found the drawing it wanted, and passed while the
+  built kitchen served somebody else's icon in the tab.
+*/
+const ROOT_FILE = 'favicon.svg';
+const servedFromRoot = fs.readFileSync(ROOT_FILE, 'utf8');
 const indexHtml = fs.readFileSync('index.html', 'utf8');
 const manifest = JSON.parse(fs.readFileSync('public/manifest.webmanifest', 'utf8'));
 const BOX = 64;
@@ -94,7 +106,11 @@ test('every stroke stays inside the box it is served in', () => {
 
 test('the pages that serve it point at it, and agree on the colour of the tab', () => {
   assert.match(indexHtml, /<link rel="icon" href="\.\/favicon\.svg" type="image\/svg\+xml">/,
-    'index.html links the icon in public/');
+    'index.html links the icon by the one URL both files answer to');
+  assert.equal(servedFromRoot, onDisk,
+    'and the root copy the bundler actually resolves is the same drawing as the public one it copies, so the tab and the installed icon cannot disagree');
+  assert.equal(servedFromRoot, waffleFaviconSVG(),
+    'which is to say the file that is served is the function too, not only the file that is copied');
   assert.equal(manifest.icons.length, 1, 'the manifest names one icon');
   assert.equal(manifest.icons[0].src, './favicon.svg', 'and it is the same file');
   assert.equal(manifest.icons[0].type, 'image/svg+xml');

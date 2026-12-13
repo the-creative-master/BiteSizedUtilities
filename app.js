@@ -21,6 +21,7 @@ import {
 import { isBackupBuild } from './build-mode.js';
 import { applyPotatoMode, getPotatoMode, isPotatoMode, setPotatoMode } from './potato-mode.js';
 import { mountWaffleCountdown } from './waffle-countdown.js';
+import { attachToolProgress } from './tool-progress.js';
 import {
   traceToolMount, formatTelemetryLog, telemetryCount, clearTelemetry, subscribeTelemetry,
   setConsoleLogShipped, consoleLogShipped
@@ -105,6 +106,37 @@ let recent = Array.isArray(rawRecent) ? rawRecent : [];
 let active = 'all';
 let view = 0;
 let toolCleanup = null;
+// The progress layer hanging on whichever utility is open, or nothing. It is kept
+// beside the cleanup it is paired with, because the two answer the same question — what
+// has to happen to the tool that is going away — and a place that remembers one of them
+// and forgets the other is how somebody's work gets lost.
+let toolProgress = null;
+
+/**
+ * Lets go of the utility on screen: keeps what was typed into it, then runs its own
+ * teardown.
+ *
+ * In that order, and before anything replaces `#main`. The fields only exist while the
+ * tool's DOM does, so a save that runs after the re-render saves an empty panel and
+ * reads like a bug in the tool rather than in the layer. The five places that used to
+ * call the cleanup call this instead, which is the point of giving it a name: a sixth
+ * that remembered only half of the pair would quietly lose an essay, and nothing about
+ * the way that fails would point here.
+ */
+function closeActiveTool() {
+  try { toolProgress?.detach(); } catch { /* a tool that will not save still has to close */ }
+  toolProgress = null;
+  toolCleanup?.();
+  toolCleanup = null;
+}
+
+/* Closing the tab is the one way out of a utility that does not go through the kitchen,
+   so it gets the same treatment. `pagehide` rather than `beforeunload`, because a page
+   going into the back/forward cache on a phone never fires the second one, and that is
+   exactly the case where the work was not finished. */
+window.addEventListener('pagehide', () => {
+  try { toolProgress?.flush(); } catch {}
+});
 let searchQuery = '';
 let wallQuipAbort = null;
 let bounceStreak = 0;
@@ -724,8 +756,7 @@ function renderSearchMatches() {
 }
 
 function home() {
-  toolCleanup?.();
-  toolCleanup = null;
+  closeActiveTool();
   view++;
   active = 'all';
   updateNav();
@@ -787,8 +818,7 @@ function showEnglishEntryWarning() {
 }
 
 async function collection(id) {
-  toolCleanup?.();
-  toolCleanup = null;
+  closeActiveTool();
   view++;
   const ticket = view;
   const prevActive = active;
@@ -886,8 +916,7 @@ async function collection(id) {
  * nothing to favourite, because favourites are a list of utilities.
  */
 function openUtilityStudio() {
-  toolCleanup?.();
-  toolCleanup = null;
+  closeActiveTool();
   view++;
   active = 'all';
   updateNav();
@@ -940,8 +969,7 @@ function openUtilityStudio() {
 function openTool(id) {
   const t = TOOLS.find(x => x.id === id);
   if (!t) return;
-  toolCleanup?.();
-  toolCleanup = null;
+  closeActiveTool();
   view++;
   active = t.cupboard;
   recent = [id, ...recent.filter(x => x !== id)].slice(0, 20);
@@ -1022,6 +1050,10 @@ function openTool(id) {
     });
     if (typeof result === 'function') toolCleanup = result;
     if (!result) rootEl.textContent = 'This toy could not be opened.';
+    // After the mount rather than before it, because there is nothing to put a value
+    // back into until the tool has drawn its fields. Attaching restores what this
+    // utility had last time and then keeps whatever is typed from here on.
+    if (result) toolProgress = attachToolProgress(id, rootEl);
   } catch (e) {
     console.error(e);
     $('#tool-root').textContent = 'Something went wrong opening this toy.';
@@ -1118,8 +1150,7 @@ function navigate(id) {
 
 function route() {
   document.querySelectorAll('.tool-form').forEach(n => n.dispatchEvent(new Event('tool-dispose')));
-  toolCleanup?.();
-  toolCleanup = null;
+  closeActiveTool();
   const hash = decodeURIComponent(location.hash.slice(1));
   if (hash.startsWith('tool/')) openTool(hash.slice(5));
   else if (ALL_CUPBOARDS.some(c => c.id === hash) || ['favorites', 'recent', 'games'].includes(hash)) collection(hash);

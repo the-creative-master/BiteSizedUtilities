@@ -17,14 +17,16 @@ import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import os from 'node:os';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { JSDOM } from 'jsdom';
 import {
   DECEMBER, GIFT_YEAR, GIFT_FIRST_DAY, GIFT_LAST_DAY, GIFT_CHRISTMAS_DAY, GIFT_GONE_DAY,
   GIFT_HIDDEN, GIFT_WAITING, GIFT_OPEN, GIFT_CHRISTMAS, GIFT_PREVIEW,
   GIFTS, SITE_ORIGIN, TICK_GIFT_TREE, CHEAT_MARGIN_MS, TREE_SVG,
   giftState, giftsRevealed, giftView, giftHeading, ordinal,
-  giftKey, giftHeader, encodeGift, decodeGift, siteRoot, openGift, previewStamp, mountGiftTree
+  giftKey, giftHeader, encodeGift, decodeGift, siteRoot, openGift, previewStamp, mountGiftTree,
+  giftsStillShip
 } from '../event-gifts.js';
 import { resolveTools, resolveCupboards, allTools } from '../catalog.js';
 
@@ -142,8 +144,41 @@ function mount(start, opts = {}) {
 }
 
 /** The four committed gifts, decoded. Read once: they are a third of a megabyte. */
-const CIPHER = Object.fromEntries(GIFTS.map(g => [g.id, fs.readFileSync(path.resolve('public/gifts', path.basename(g.file)), 'utf8')]));
-const PLAIN = Object.fromEntries(GIFTS.map(g => [g.id, decodeGift(CIPHER[g.id], { origin: SITE_ORIGIN, basePath: '/' })]));
+/*
+ * Whether the four ciphertexts are still in the repository.
+ *
+ * They are deleted on the 26th of December, by design and by a scheduled workflow,
+ * and this suite has to survive that: `.github/workflows/pages.yml` runs `npm test`
+ * before it builds, so a test demanding a file the event has already deleted would
+ * fail every deploy from the 26th onwards. That is the worst shape this could take —
+ * the release is real and the site stops shipping.
+ *
+ * So the tests that read the ciphertext skip, with the reason recorded, and the ones
+ * that do not — the dates, the key, the markup, the tree, the refusals — keep running
+ * against the module that is still in the bundle. A skip is not a pass: it shows up in
+ * the count and it says why.
+ */
+const GIFTS_SHIPPED = GIFTS.every(g => fs.existsSync(path.resolve('public/gifts', path.basename(g.file))));
+const CIPHER = GIFTS_SHIPPED
+  ? Object.fromEntries(GIFTS.map(g => [g.id, fs.readFileSync(path.resolve('public/gifts', path.basename(g.file)), 'utf8')]))
+  : {};
+const PLAIN = GIFTS_SHIPPED
+  ? Object.fromEntries(GIFTS.map(g => [g.id, decodeGift(CIPHER[g.id], { origin: SITE_ORIGIN, basePath: '/' })]))
+  : {};
+
+/**
+ * Skips a test that needs the committed ciphertext, once the event has deleted it.
+ *
+ * Returns whether it skipped, and the caller has to stop itself: `t.skip()` marks the
+ * test skipped and then lets the body carry on, so a guard that does not return
+ * produces a test reported as both skipped and failed. That is worse than either on
+ * its own — the skipped count looks right and the suite is still red.
+ */
+function needsGifts(t) {
+  if (GIFTS_SHIPPED) return false;
+  t.skip('the four days of gifts were deleted after the event ended, so there is no ciphertext to read');
+  return true;
+}
 
 afterEach(() => {
   window.document.querySelector('#app').replaceChildren();
@@ -341,7 +376,8 @@ test('the header above the ciphertext describes the file it is in, not the door'
 
 /* ------------------------- the files in the repository ------------------------ */
 
-test('all four gifts are committed, and every one of them decodes for the site', () => {
+test('all four gifts are committed, and every one of them decodes for the site', t => {
+  if (needsGifts(t)) return;
   for (const gift of GIFTS) {
     const p = path.resolve('public/gifts', path.basename(gift.file));
     assert.ok(fs.existsSync(p), `${gift.file} is in the repository`);
@@ -352,7 +388,8 @@ test('all four gifts are committed, and every one of them decodes for the site',
   }
 });
 
-test('what is committed is ciphertext: the repository holds nothing readable', () => {
+test('what is committed is ciphertext: the repository holds nothing readable', t => {
+  if (needsGifts(t)) return;
   for (const gift of GIFTS) {
     const body = CIPHER[gift.id];
     assert.ok(!body.includes('<html'), `${gift.file} does not contain a document`);
@@ -365,7 +402,8 @@ test('what is committed is ciphertext: the repository holds nothing readable', (
   }
 });
 
-test('the committed ciphertext refuses every address that is not the site', () => {
+test('the committed ciphertext refuses every address that is not the site', t => {
+  if (needsGifts(t)) return;
   const elsewhere = [
     'http://localhost:5173', 'http://localhost:4173', 'http://127.0.0.1:4173',
     'https://raw.githubusercontent.com', 'file://', 'null',
@@ -379,7 +417,8 @@ test('the committed ciphertext refuses every address that is not the site', () =
   }
 });
 
-test('every custom property a gift uses is defined inside that same gift', () => {
+test('every custom property a gift uses is defined inside that same gift', t => {
+  if (needsGifts(t)) return;
   // An undefined custom property is the one CSS failure that looks like a success:
   // `border: var(--nope)` is invalid at computed-value time, so the declaration is
   // dropped, nothing is logged, and the border simply is not there. A gift that
@@ -415,7 +454,8 @@ test('the plaintext is not in the repository either, which is the whole point of
     GIFTS.map(g => `public/${g.file}`).sort(), 'and it tracks exactly the four ciphertext files');
 });
 
-test('a gift is one document with nothing fetched into it', () => {
+test('a gift is one document with nothing fetched into it', t => {
+  if (needsGifts(t)) return;
   for (const gift of GIFTS) {
     const html = PLAIN[gift.id];
     const external = [...html.matchAll(/(?:<script|<link)\b[^>]*\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)]
@@ -434,7 +474,8 @@ test('a gift is one document with nothing fetched into it', () => {
   }
 });
 
-test('the typeface travels as bytes, because a blob URL cannot ask the site for one', () => {
+test('the typeface travels as bytes, because a blob URL cannot ask the site for one', t => {
+  if (needsGifts(t)) return;
   for (const gift of GIFTS) {
     assert.match(PLAIN[gift.id], /@font-face \{[^}]*src: url\(data:font\/woff2;base64,[A-Za-z0-9+/=]{2000,}/,
       `${gift.name} carries Fredoka inside itself`);
@@ -451,7 +492,8 @@ test('the typeface travels as bytes, because a blob URL cannot ask the site for 
 
 /* ------------------------- the gifts are not utilities ------------------------ */
 
-test('no gift is a row in a cupboard, so the catalogue is the same before, during and after', () => {
+test('no gift is a row in a cupboard, so the catalogue is the same before, during and after', t => {
+  if (needsGifts(t)) return;
   // "You cannot get these anywhere else" is honoured by there being no cupboard,
   // no search result and no catalogue row that leads to one — not by the bytes
   // being unobtainable, which nothing on a static site can promise.
@@ -516,7 +558,8 @@ function liftFrom(source, name) {
   throw new Error(`${name} has unbalanced braces`);
 }
 
-test('day 2 carries the cupboard calculator\u2019s engine, byte for byte', () => {
+test('day 2 carries the cupboard calculator\u2019s engine, byte for byte', t => {
+  if (needsGifts(t)) return;
   const html = PLAIN['snowy-calc-1900-rightside'];
   for (const name of ['numberText', 'integerCheck', 'evalExpression']) {
     const lifted = liftFrom(MATH_SRC, name);
@@ -527,7 +570,8 @@ test('day 2 carries the cupboard calculator\u2019s engine, byte for byte', () =>
   assert.match(html, /Lifted verbatim from tools-math-numbers\.js/, 'and the gift says where it came from');
 });
 
-test('the lifted engine computes the same answers as the cupboard\u2019s', async () => {
+test('the lifted engine computes the same answers as the cupboard\u2019s', async t => {
+  if (needsGifts(t)) return;
   const html = PLAIN['snowy-calc-1900-rightside'];
   const from = html.indexOf('// Lifted verbatim from tools-math-numbers.js');
   const to = html.indexOf('/* =================== end of the lifted engine');
@@ -555,7 +599,8 @@ test('the lifted engine computes the same answers as the cupboard\u2019s', async
   }
 });
 
-test('day 2 is the 1900 chassis key for key, with the keypad moved to the right', () => {
+test('day 2 is the 1900 chassis key for key, with the keypad moved to the right', t => {
+  if (needsGifts(t)) return;
   const html = PLAIN['snowy-calc-1900-rightside'];
   const chassis = MATH_SRC.match(/id: '1900',[\s\S]*?keys: \[([\s\S]*?)\n {4}\]/);
   assert.ok(chassis, 'the cupboard still has a 1900 chassis to compare against');
@@ -577,7 +622,8 @@ test('day 2 is the 1900 chassis key for key, with the keypad moved to the right'
 
 /* ------------------------- day 3: the fetched game ------------------------ */
 
-test('day 3 is a frame round a game that was fetched, not a game that was written', () => {
+test('day 3 is a frame round a game that was fetched, not a game that was written', t => {
+  if (needsGifts(t)) return;
   const html = PLAIN.snowthrow;
   const frames = [...html.matchAll(/<iframe\b[^>]*src="([^"]+)"/g)].map(m => m[1]);
   assert.deepEqual(frames, ['https://the-creative-master.github.io/games/cabinet/snowthrow.html'],
@@ -598,7 +644,8 @@ test('day 3 is a frame round a game that was fetched, not a game that was writte
   assert.ok(row.tags.includes('Christmas'), 'it is tagged as a Christmas game');
 });
 
-test('day 3 names where the game came from, who made it, and what was taken out', () => {
+test('day 3 names where the game came from, who made it, and what was taken out', t => {
+  if (needsGifts(t)) return;
   const html = PLAIN.snowthrow;
   assert.match(html, /github\.com\/LaurenceScotford\/snowthrow/, 'the repository it was fetched from');
   assert.match(html, /MIT · Copyright \(c\) 2020 Laurence Scotford/, 'the license and the copyright holder');
@@ -616,7 +663,8 @@ test('day 3 names where the game came from, who made it, and what was taken out'
   assert.match(fs.readFileSync('games/cabinet/snowthrow.LICENSE', 'utf8'), /Copyright \(c\) 2020 Laurence Scotford/);
 });
 
-test('day 3 lists the twelve lives in the carol\u2019s own order, and they are the game\u2019s own entities', () => {
+test('day 3 lists the twelve lives in the carol\u2019s own order, and they are the game\u2019s own entities', t => {
+  if (needsGifts(t)) return;
   const html = PLAIN.snowthrow;
   const carol = [...html.matchAll(/<li>(\d+) · (\w+)<\/li>/g)].map(m => [Number(m[1]), m[2]]);
   assert.equal(carol.length, 12, 'twelve days, twelve lives');
@@ -632,7 +680,8 @@ test('day 3 lists the twelve lives in the carol\u2019s own order, and they are t
   }
 });
 
-test('day 3 says the game is not the gift, because the game stays after the gift goes', () => {
+test('day 3 says the game is not the gift, because the game stays after the gift goes', t => {
+  if (needsGifts(t)) return;
   assert.match(PLAIN.snowthrow, /Snowthrow lives in the arcade cabinet all year/,
     'it does not claim the game as the present');
   const catalog = JSON.parse(fs.readFileSync('games/catalog.json', 'utf8'));
@@ -644,7 +693,8 @@ test('day 3 says the game is not the gift, because the game stays after the gift
 
 /* ------------------------- day 4: the physics ------------------------ */
 
-test('day 4 quotes published figures, and computes the ones it shows', () => {
+test('day 4 quotes published figures, and computes the ones it shows', t => {
+  if (needsGifts(t)) return;
   const html = PLAIN['snow-physics'];
   // The equation and every constant in it, as printed on the page.
   assert.match(html, /4 g D ρ<sub>s<\/sub>/, 'the terminal-velocity equation');
@@ -662,7 +712,8 @@ test('day 4 quotes published figures, and computes the ones it shows', () => {
   assert.ok((html.match(/<li>/g) || []).length >= 11, 'with the sources listed, not merely thanked');
 });
 
-test('day 4 has four bands, each one a range the sources actually give', () => {
+test('day 4 has four bands, each one a range the sources actually give', t => {
+  if (needsGifts(t)) return;
   const html = PLAIN['snow-physics'];
   const bands = [...html.matchAll(/\{ lo: (-?\d+), hi: (-?\d+),/g)].map(m => [Number(m[1]), Number(m[2])]);
   assert.deepEqual(bands, [[-3, 0], [-10, -3], [-22, -10], [-60, -22]],
@@ -677,7 +728,8 @@ test('day 4 has four bands, each one a range the sources actually give', () => {
   }
 });
 
-test('day 4 draws a different picture for each habit, because a branch count is not a shape', () => {
+test('day 4 draws a different picture for each habit, because a branch count is not a shape', t => {
+  if (needsGifts(t)) return;
   const html = PLAIN['snow-physics'];
   // Checked as reachability over the whole grid rather than as a string in the
   // source, because the fernlike form is not in any cell of the table: it is what
@@ -700,7 +752,8 @@ test('day 4 draws a different picture for each habit, because a branch count is 
   assert.match(html, /One picture per habit, not one picture per amount of branching/, 'and the file says why');
 });
 
-test('day 4\u2019s mass readout uses the right factor for the unit it prints', () => {
+test('day 4\u2019s mass readout uses the right factor for the unit it prints', t => {
+  if (needsGifts(t)) return;
   const html = PLAIN['snow-physics'];
   const fn = html.match(/function fmtMass\(kg\) \{([\s\S]*?)\n {2}\}/)[1];
   // 1 kg = 1e9 µg = 1e6 mg = 1e3 g. Two of these three were once wrong by a
@@ -854,7 +907,9 @@ test('an open panel survives a redraw, and a closed one stays closed', () => {
   assert.equal(panelOf(host).hidden, true, 'a panel the visitor closed stays closed');
 });
 
-test('opening a gift fetches the ciphertext from the site, decodes it and opens a tab', async () => {
+test('opening a gift fetches the ciphertext from the site, decodes it and opens a tab', async t => {
+  // Opens a gift, so it needs the ciphertext even though it never names it.
+  if (needsGifts(t)) return;
   const { host, fetched, opened } = mount(dec(23));
   btnOf(host).click();
   boxOf(host, 'snowthrow').click();
@@ -911,7 +966,9 @@ test('a wrapped box answers when pressed, and the answer is the reason, not a sh
   assert.match(saidOf(host), /Day 23 is still wrapped/, 'a panel box answers for itself too');
 });
 
-test('a gift wrapped for another address is refused in a sentence a visitor can act on', async () => {
+test('a gift wrapped for another address is refused in a sentence a visitor can act on', async t => {
+  // Opens a gift, so it needs the ciphertext even though it never names it.
+  if (needsGifts(t)) return;
   // The tree is mounted for an origin the ciphertext was not made for, which is
   // what a clone of the repository served from a laptop looks like.
   const { host } = mount(dec(23), { origin: 'http://localhost:5173' });
@@ -1112,7 +1169,9 @@ test('the corner holds a drawn tree with four presents in its snow, not a button
   assert.ok(!ps[1].getAttribute('aria-label').includes('SNOWY'), 'not even in the label a screen reader reads');
 });
 
-test('the presents unwrap on the same days as the boxes, and the panel is not the only way in', async () => {
+test('the presents unwrap on the same days as the boxes, and the panel is not the only way in', async t => {
+  // Opens a gift, so it needs the ciphertext even though it never names it.
+  if (needsGifts(t)) return;
   const { host, clock, opened } = mount(dec(GIFT_FIRST_DAY));
   for (const [day, wrapped] of [[21, [false, true, true, true]], [22, [false, false, true, true]],
     [23, [false, false, false, true]], [24, [false, false, false, false]], [25, [false, false, false, false]]]) {
@@ -1134,7 +1193,9 @@ test('the presents unwrap on the same days as the boxes, and the panel is not th
 
 /* ------------------------------------------------- the backup kitchen preview */
 
-test('in the backup kitchen all four can be previewed, and nothing is claimed', async () => {
+test('in the backup kitchen all four can be previewed, and nothing is claimed', async t => {
+  // Opens a gift, so it needs the ciphertext even though it never names it.
+  if (needsGifts(t)) return;
   // Preview is the backup kitchen's, and the backup kitchen is a page: data-backup="1"
   // on <html>. Mounted here by hand rather than by making a second document, because
   // what is under test is the tree's behaviour and not the flag's plumbing — which
@@ -1183,7 +1244,8 @@ test('in the backup kitchen all four can be previewed, and nothing is claimed', 
   assert.match(page, /class="gift-doc"/, 'and the gift underneath is still the gift');
 });
 
-test('the preview stamp sits above the gift and cannot be scrolled away or mistaken for it', () => {
+test('the preview stamp sits above the gift and cannot be scrolled away or mistaken for it', t => {
+  if (needsGifts(t)) return;
   const gift = PLAIN['snow-physics'];
   const stamped = previewStamp(gift, GIFTS[3]);
   // Above, in flow: sticky rather than fixed, so it never covers the gift's own
@@ -1223,7 +1285,9 @@ test('the preview stamp sits above the gift and cannot be scrolled away or mista
 
 /* ----------------------------------------------------------------- the guilt */
 
-test('a clock moved forward is caught by the kitchen\u2019s own server, and told so', async () => {
+test('a clock moved forward is caught by the kitchen\u2019s own server, and told so', async t => {
+  // Opens a gift, so it needs the ciphertext even though it never names it.
+  if (needsGifts(t)) return;
   // The visitor's clock says Christmas; the kitchen's server, asked in the same
   // request the gift came by, says the 21st.
   const { host, opened, fetched } = mount(dec(GIFT_CHRISTMAS_DAY, 9), {
@@ -1254,7 +1318,9 @@ test('a clock moved forward is caught by the kitchen\u2019s own server, and told
   assert.match(saidOf(host), /Train Track is open in a new tab/, 'with no accusation attached');
 });
 
-test('an honest clock is never accused, however far its timezone is from the server', async () => {
+test('an honest clock is never accused, however far its timezone is from the server', async t => {
+  // Opens a gift, so it needs the ciphertext even though it never names it.
+  if (needsGifts(t)) return;
   // Fourteen hours apart on a calendar, and about a second apart as instants — which
   // is what the check compares. A visitor in Kiribati reaches midnight on the 21st
   // while UTC is still on the 20th, and must not be told they cheated.
@@ -1278,7 +1344,8 @@ test('an honest clock is never accused, however far its timezone is from the ser
   assert.equal(opened.length, 1, 'no date, no accusation');
 });
 
-test('every gift carries a line about its own day, aimed at whoever took the wrapping apart', () => {
+test('every gift carries a line about its own day, aimed at whoever took the wrapping apart', t => {
+  if (needsGifts(t)) return;
   // The tree refuses a visitor who moved their clock, but that refusal lives in the
   // kitchen. Somebody who decoded the ciphertext offline never goes near the tree, and
   // this sentence — injected into the plaintext at wrap time — is the only one in the
@@ -1343,7 +1410,9 @@ test('the preview is the backup kitchen\u2019s, read off the page rather than pa
   after.tree.stop();
 });
 
-test('a tester is never accused of moving the clock, however stale the server\u2019s date is', async () => {
+test('a tester is never accused of moving the clock, however stale the server\u2019s date is', async t => {
+  // Opens a gift, so it needs the ciphertext even though it never names it.
+  if (needsGifts(t)) return;
   // The clock check exists to catch a visitor hurrying the event. In the backup
   // kitchen seeing it early is the whole privilege, so the check has to stand down —
   // and nothing drove that combination until a mutation removed `!preview` and every
@@ -1372,4 +1441,143 @@ test('a tester is never accused of moving the clock, however stale the server\u2
   await new Promise(r => setTimeout(r, 0));
   assert.deepEqual(pubOpened, [], 'the same date, the same server, and the public kitchen refuses');
   assert.match(saidOf(pub), /Day 24 has not arrived/, 'and says why');
+});
+
+/* ------------------------------------------------------- the event ending */
+
+test('a build stops shipping the gifts after the event, and that is not the tree\u2019s question', () => {
+  const at = (y, m, d, hh = 12) => new Date(y, m, d, hh);
+  // Ships from well before the event — the tree goes up on the 1st and the files have
+  // to be on the server when it does, or the first gift opens whenever somebody
+  // happens to redeploy rather than at midnight.
+  for (const d of [at(2025, 5, 5), at(2026, 0, 1), at(2026, 10, 30), at(GIFT_YEAR, DECEMBER, 1),
+    at(GIFT_YEAR, DECEMBER, 20), at(GIFT_YEAR, DECEMBER, GIFT_FIRST_DAY),
+    at(GIFT_YEAR, DECEMBER, GIFT_CHRISTMAS_DAY), at(GIFT_YEAR, DECEMBER, GIFT_CHRISTMAS_DAY, 23, 59)]) {
+    assert.equal(giftsStillShip(d), true, `ships on ${d.toDateString()} at ${d.getHours()}:${d.getMinutes()}`);
+  }
+  // And stops on the 26th, which is the day the files are deleted.
+  for (const d of [at(GIFT_YEAR, DECEMBER, GIFT_GONE_DAY, 0, 0), at(GIFT_YEAR, DECEMBER, GIFT_GONE_DAY),
+    at(GIFT_YEAR, DECEMBER, 31), at(GIFT_YEAR + 1, 0, 1), at(GIFT_YEAR + 1, DECEMBER, 23)]) {
+    assert.equal(giftsStillShip(d), false, `does not ship on ${d.toDateString()}`);
+  }
+  // Not the same question as giftState, and the two dates below are the proof: in
+  // January the tree is hidden but a build still ships the files, and on the 26th the
+  // tree is hidden and the build does not. Conflating them would either take the tree
+  // down in November or keep serving gifts in January.
+  assert.equal(giftsStillShip(at(GIFT_YEAR, 0, 15)), true, 'January: the files still ship');
+  assert.equal(giftState(at(GIFT_YEAR, 0, 15)), GIFT_HIDDEN, 'January: and there is no tree');
+  assert.equal(giftsStillShip(at(GIFT_YEAR, DECEMBER, GIFT_GONE_DAY)), false, 'the 26th: the files are gone');
+  assert.equal(giftState(at(GIFT_YEAR, DECEMBER, GIFT_GONE_DAY)), GIFT_HIDDEN, 'the 26th: and so is the tree');
+  assert.equal(giftsStillShip(at(GIFT_YEAR, DECEMBER, GIFT_FIRST_DAY)), true, 'the 21st: both are up');
+  assert.equal(giftState(at(GIFT_YEAR, DECEMBER, GIFT_FIRST_DAY)), GIFT_OPEN, 'the 21st: and the first gift is open');
+});
+
+test('the build deletes dist/gifts once the event is over, before the worker precaches anything', () => {
+  const cfg = fs.readFileSync('vite.config.js', 'utf8');
+  assert.match(cfg, /^import \{ GIFTS, SITE_ORIGIN, giftKey, giftHeader, giftsStillShip, GIFT_YEAR, GIFT_CHRISTMAS_DAY \} from '\.\/event-gifts\.js';$/m,
+    'the build asks the same module the browser does, so the two cannot disagree about when the event ends');
+  assert.match(cfg, /if \(!giftsStillShip\(\)\) \{/, 'and deletes on the answer');
+  assert.match(cfg, /fs\.rmSync\(giftOut, \{ recursive: true, force: true \}\);/, 'the whole directory, not a pattern');
+  // publicDir is copied into dist/ before closeBundle runs, so there is nothing to
+  // skip: the files are already there and have to be removed.
+  assert.match(cfg, /`public\/gifts\/` has already been copied/, 'and the comment says why it deletes rather than skips');
+
+  // Before the shell walk, for the reason the backup door is: the worker precaches
+  // what is on disk, so it must never see a gift that is about to be removed.
+  const removed = cfg.indexOf('fs.rmSync(giftOut');
+  const walked = cfg.indexOf('Cache the application shell');
+  assert.ok(removed > 0 && walked > 0 && removed < walked,
+    'the deletion happens before the precache walk');
+});
+
+test('the sweep refuses before the 26th, deletes when told to, and says nothing the second time', () => {
+  // Run against a copy, because the real thing is the repository and the plaintext
+  // sources are not in it: a test that deleted gift-src/ to prove a point would be a
+  // test that could not be run twice.
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'sweep-'));
+  try {
+    fs.mkdirSync(path.join(scratch, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(scratch, 'public/gifts'), { recursive: true });
+    fs.mkdirSync(path.join(scratch, 'gift-src'), { recursive: true });
+    for (const f of ['event-gifts.js', 'backup-cipher.js', 'build-mode.js']) {
+      fs.copyFileSync(f, path.join(scratch, f));
+    }
+    fs.copyFileSync('scripts/sweep-gifts.mjs', path.join(scratch, 'scripts/sweep-gifts.mjs'));
+    for (const gift of GIFTS) {
+      fs.writeFileSync(path.join(scratch, 'public/gifts', path.basename(gift.file)), 'x');
+    }
+    fs.writeFileSync(path.join(scratch, 'gift-src/day-1.html'), '<html></html>');
+
+    const run = (...args) => {
+      const out = path.join(scratch, 'gh-output.txt');
+      fs.writeFileSync(out, '');
+      const r = spawnSync(process.execPath, ['scripts/sweep-gifts.mjs', ...args], {
+        cwd: scratch, encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: out }
+      });
+      return { code: r.status, said: r.stdout + r.stderr, swept: fs.readFileSync(out, 'utf8').trim() };
+    };
+    const giftsThere = () => fs.existsSync(path.join(scratch, 'public/gifts'));
+    const srcThere = () => fs.existsSync(path.join(scratch, 'gift-src'));
+
+    // Whether it refuses depends on today's date, and the suite must be right on both
+    // sides of the 26th rather than only on the side it was written on.
+    const early = giftsStillShip(new Date());
+    const first = run();
+    assert.equal(first.code, 0, 'a refusal is not a failure, because this is on a schedule');
+    if (early) {
+      assert.equal(first.swept, 'swept=false', 'and the workflow is told not to commit');
+      assert.ok(giftsThere() && srcThere(), 'nothing is deleted before the event ends');
+      assert.match(first.said, /not yet/, 'it says so');
+      assert.match(first.said, /--force/, 'and how to override it');
+    } else {
+      assert.equal(first.swept, 'swept=true', 'after the 26th it needs no override');
+      assert.ok(!giftsThere() && !srcThere(), 'and both directories go');
+    }
+
+    const forced = run('--force');
+    assert.equal(forced.code, 0, '--force always succeeds');
+    assert.equal(forced.swept, 'swept=true', 'and reports a deletion');
+    assert.ok(!giftsThere() && !srcThere(), 'both directories are gone');
+    for (const gift of GIFTS) {
+      assert.ok(forced.said.includes(gift.name), `the log names ${gift.name}, so the history says what the event was`);
+    }
+    assert.match(forced.said, /Left in place on purpose/, 'and what it did not touch');
+
+    // Idempotent: the cron runs daily through February, and a second run must not
+    // produce an empty commit or a failure.
+    const again = run('--force');
+    assert.equal(again.code, 0, 'a second run is not an error');
+    assert.equal(again.swept, 'swept=false', 'and does not ask the workflow to commit');
+    assert.match(again.said, /nothing to do/, 'it says there was nothing left');
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test('the sweep workflow exists, can be run by hand, and stops on its own', () => {
+  const wf = fs.readFileSync('.github/workflows/gift-sweep.yml', 'utf8');
+  assert.match(wf, /workflow_dispatch:/, 'a person can run it by hand if the schedule does not');
+  // Two crons, because one expression cannot say "the 26th to the 31st of December and
+  // then every day of January and February". Starting on the 26th, the day the files
+  // are meant to go, and ending in February so it does not run forever.
+  assert.match(wf, /- cron: '17 6 26-31 12 \*'/, 'it runs from the 26th of December');
+  assert.match(wf, /- cron: '17 6 \* 1,2 \*'/, 'and through January and February, then stops');
+  assert.ok(!/- cron: '\S+ (?:0|30) /.test(wf), 'not on the hour or the half hour, which GitHub asks every workflow to avoid');
+  assert.match(wf, /contents: write/, 'it can push the deletion');
+  assert.match(wf, /^concurrency:\n  group: gift-sweep\n\n/m,
+    'and two runs cannot race over the same directory, since there is no cancel-in-progress key to interrupt one mid-deletion');
+  assert.match(wf, /if: steps\.sweep\.outputs\.swept == 'true'/, 'it commits only when something was deleted');
+  assert.match(wf, /node scripts\/sweep-gifts\.mjs/, 'by running the script rather than by shelling out to rm');
+  // Anchored as YAML keys rather than searched for as words. The workflow's own
+  // comment explains why there is no install, and it says "npm ci" and "cache: npm"
+  // to do it — so an unanchored search finds the sentence that rules them out and
+  // reports the file as violating its own rule.
+  assert.ok(!/^\s*- run: npm ci\s*$/m.test(wf), 'no install step');
+  assert.ok(!/^\s+cache: npm\s*$/m.test(wf),
+    'and no dependency cache: the script imports two local modules, so a sweep that could not run because a registry was down would be a poor way to end an event');
+  assert.match(wf, /^\s*- uses: actions\/setup-node@v4$/m, 'node is pinned, which is all it needs');
+  // The reason it is not the only safeguard is written down in the file, because a
+  // workflow that looks load-bearing and is not will be trusted by the wrong person.
+  assert.match(wf, /giftsStillShip/, 'it says that the build stops shipping the gifts anyway');
+  assert.match(wf, /no activity for sixty days/, 'and that scheduled workflows are the unreliable part');
 });

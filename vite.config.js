@@ -1,5 +1,5 @@
 import { BACKUP_DOOR_FILE, backupPassphrase, encodePayload, decodePayload } from './backup-cipher.js';
-import { GIFTS, SITE_ORIGIN, giftKey, giftHeader } from './event-gifts.js';
+import { GIFTS, SITE_ORIGIN, giftKey, giftHeader, giftsStillShip, GIFT_YEAR, GIFT_CHRISTMAS_DAY } from './event-gifts.js';
 import { defineConfig } from 'vite';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -578,6 +578,30 @@ export default defineConfig({
         console.warn('[waffle] dist/backup.html was not built, so there is no backup kitchen to disguise');
       }
       if (!backupPassphrase()) throw new Error('the door has no passphrase');
+
+      // The four days of gifts are an event and not a feature, so the build stops
+      // shipping them once the event is over. `public/gifts/` has already been copied
+      // into dist/ by the time this runs — that is what Vite does with publicDir — so
+      // this deletes rather than skips. It runs before the shell walk below for the
+      // same reason the backup door does: the worker precaches what is on disk, and it
+      // should never precache four files that are about to be removed.
+      //
+      // This needs no workflow and no human. Any build made after the 25th of December
+      // 2026 ships no gifts, so the deployed site stops serving them the first time it
+      // is redeployed, whether or not anybody remembered to clean the repository out.
+      const giftOut = path.resolve('dist/gifts');
+      if (!giftsStillShip()) {
+        if (fs.existsSync(giftOut)) {
+          const gone = fs.readdirSync(giftOut).length;
+          fs.rmSync(giftOut, { recursive: true, force: true });
+          console.log(`[gifts] the event ended on the ${GIFT_CHRISTMAS_DAY}th of December ${GIFT_YEAR}: dist/gifts/ removed (${gone} file(s)), so this build serves no gifts`);
+        } else {
+          console.log(`[gifts] the event ended on the ${GIFT_CHRISTMAS_DAY}th of December ${GIFT_YEAR}, and there was nothing in dist/gifts/ to remove`);
+        }
+      } else if (fs.existsSync(giftOut)) {
+        const n = fs.readdirSync(giftOut).filter(f => f.endsWith('.txt')).length;
+        console.log(`[gifts] shipping ${n} gift(s) in dist/gifts/; the tree takes itself down and the build stops shipping them after the ${GIFT_CHRISTMAS_DAY}th of December ${GIFT_YEAR}`);
+      }
 
       // Cache the application shell, not hundreds of megabytes of optional games/runtimes.
       const files = [];

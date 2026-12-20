@@ -633,16 +633,27 @@ test('the retired wording for the second build is gone from the whole repository
   // what a visitor can read is the decoded gift, so the decoded gift is what gets
   // swept. Each one is decoded here rather than trusted to the event's own suite,
   // because the guarantee belongs to this rule and should fail here if it breaks.
-  for (const rel of NOT_TEXT) {
-    assert.ok(fs.existsSync(rel), `${rel} still exists, so the exemption is not dead`);
-    const body = fs.readFileSync(rel, 'utf8');
-    assert.match(body, /^day-\d\.txt\n=+\n/, `${rel} is ciphertext wearing a build-artifact header`);
-    assert.ok(!/<html/i.test(body), `${rel} really is not readable as it stands`);
-    const giftRel = rel.replace('public/', '');
-    const plain = decodeGift(body, { origin: SITE_ORIGIN, basePath: '/', file: giftRel });
-    assert.ok(plain.length > body.length / 2, `${rel} decoded to a document, ${plain.length} bytes`);
-    assert.deepEqual(retiredWordingIn(`${rel} (decoded)`, plain), [],
-      'and the gift a visitor actually reads carries none of the retired wording');
+  // All four or none. The sweep that deletes them after the event deletes the
+  // directory, so a repository holding three of the four is a mistake and not a
+  // state this rule should quietly accept — and "quietly accept" is what a loop
+  // over `if (exists)` would do.
+  const present = [...NOT_TEXT].filter(rel => fs.existsSync(rel));
+  assert.ok(present.length === 0 || present.length === NOT_TEXT.size,
+    `either every gift is committed or the event has swept them all, not ${present.length} of ${NOT_TEXT.size}`);
+  // Guarded rather than returned-from: the assertions after this block are about the
+  // art studio and the README, and they are no less true once the event is over. An
+  // early return here would have quietly retired them along with the gifts.
+  if (present.length === NOT_TEXT.size) {
+    for (const rel of NOT_TEXT) {
+      const body = fs.readFileSync(rel, 'utf8');
+      assert.match(body, /^day-\d\.txt\n=+\n/, `${rel} is ciphertext wearing a build-artifact header`);
+      assert.ok(!/<html/i.test(body), `${rel} really is not readable as it stands`);
+      const giftRel = rel.replace('public/', '');
+      const plain = decodeGift(body, { origin: SITE_ORIGIN, basePath: '/', file: giftRel });
+      assert.ok(plain.length > body.length / 2, `${rel} decoded to a document, ${plain.length} bytes`);
+      assert.deepEqual(retiredWordingIn(`${rel} (decoded)`, plain), [],
+        'and the gift a visitor actually reads carries none of the retired wording');
+    }
   }
 
   // And the README stays off that list. Handing testers the way in is documentation,

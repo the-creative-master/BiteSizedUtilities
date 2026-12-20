@@ -186,6 +186,31 @@ export function giftHeading(view) {
   };
 }
 
+/**
+ * Whether a build made right now should carry the gift files at all.
+ *
+ * Deliberately not the same question as `giftState`, and the difference is the whole
+ * reason this exists separately. The tree is up from the 1st of December with four
+ * wrapped boxes and the first gift opens at local midnight on the 21st, so the files
+ * have to be sitting on the server *before* the event begins — a reveal driven by a
+ * redeploy would open day one whenever somebody happened to push, not at midnight,
+ * and an advent calendar that arrives late is not an advent calendar. What this
+ * answers is only whether the event is over.
+ *
+ * Past the 26th it says no, and `vite.config.js` deletes `dist/gifts/` on the
+ * strength of it. That is the half of "on the 26th the files are deleted" that needs
+ * no workflow, no cron and no human: any build made after the event simply does not
+ * ship them, so the deployed site stops serving a gift the moment it is redeployed.
+ */
+export function giftsStillShip(now = new Date()) {
+  const year = now.getFullYear();
+  if (year !== GIFT_YEAR) return year < GIFT_YEAR;
+  // Inside the event's year, every month before December still ships: the tree goes
+  // up on the 1st and the files have to be there when it does.
+  if (now.getMonth() !== DECEMBER) return true;
+  return now.getDate() < GIFT_GONE_DAY;
+}
+
 /* --------------------------------- the key --------------------------------- */
 
 /**

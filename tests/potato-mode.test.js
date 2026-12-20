@@ -209,8 +209,8 @@ test('the starred tile keeps its glow without the glow being restated', () => {
 });
 
 test('it is a separate question from prefers-reduced-motion, and neither answers the other', () => {
-  assert.equal((css.match(/@media \(prefers-reduced-motion: reduce\)/g) || []).length, 6,
-    'the six reduced-motion blocks are all still there: a visitor who told their system they do not want movement is not asked to find a switch');
+  assert.equal((css.match(/@media \(prefers-reduced-motion: reduce\)/g) || []).length, 7,
+    'the seven reduced-motion blocks are all still there: a visitor who told their system they do not want movement is not asked to find a switch — the seventh is the changelog caret, which is the newest thing on the site that moves');
   assert.ok(!potatoCssLive.includes('prefers-reduced-motion'),
     'and potato mode does not hide inside that media query, because a device that cannot afford the snow has not necessarily said so');
   assert.match(appSrc, /matchMedia\?\.\('\(prefers-reduced-motion: reduce\)'\)\.matches/,

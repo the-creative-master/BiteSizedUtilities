@@ -297,7 +297,11 @@ test('TVBR entries reset with each release and are rendered only in the backup b
     'and the label this kitchen prints no longer asks the counter, because a closed counter does not make the two builds the same build');
   assert.match(src, /BKB says only which kitchen it is/,
     'with the fourth spelling defined where the other three are, rather than only in the template it appears in');
-  assert.match(src, /const releases = isBackupBuild\(\) \? \[\.\.\.TVBR_LOG, \.\.\.CHANGELOG\] : CHANGELOG;/,
+  // The line moved into a function of its own in 1.4.5, because the card that draws
+  // the list is not the only thing that needs to know which list this kitchen has: the
+  // chips are derived from it too, and a rule written inside a renderer cannot be asked
+  // a question. Same rule, and it now hands back a copy so no caller can edit the data.
+  assert.match(src, /return isBackupBuild\(\) \? \[\.\.\.TVBR_LOG, \.\.\.CHANGELOG\] : \[\.\.\.CHANGELOG\];/,
     'the renderer only prepends TVBR entries in the backup build');
   assert.match(src, /\$\{esc\(appVersionLabel\(\)\)\}/, 'and the footer prints the label for this build');
   assert.match(src, /entry\.tvbr \? ' is-tvbr' : ''/, 'TVBR entries are marked in the markup');

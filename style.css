@@ -3684,6 +3684,134 @@ html[data-kitchen-theme="sesame"] .waffle-countdown {
   font-weight: 800;
   color: var(--ink-soft);
 }
+
+/* ---- 1.4.5: the notes can be narrowed ----
+   Everything here reads the kitchen's own variables, so all fourteen themes get it
+   without a theme rule of their own. */
+
+.changelog-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.changelog-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--cream);
+  border: var(--outline-thin);
+  border-radius: 999px;
+  padding: 2px 15px;
+  box-shadow: inset 0 3px 0 #ead5b0;
+}
+.changelog-search .search-svg {
+  width: 18px;
+  height: 18px;
+}
+.changelog-search .gfield-input {
+  min-height: 34px;
+  font-size: 14px;
+}
+.changelog-tool-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.changelog-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 1 240px;
+}
+.changelog-chip {
+  min-height: 32px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 900;
+  background: var(--parchment);
+}
+.changelog-chip.is-active {
+  background: var(--sage);
+}
+.changelog-tool-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+/* The version rail is a row of buttons rather than a dropdown: this project uses no
+   <select> anywhere, and one card is not the place to start. It scrolls, because a
+   rail with forty-eight versions on it is longer than the card is tall. */
+.changelog-vpills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 128px;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--cream);
+  border: var(--outline-thin);
+  border-radius: 14px;
+}
+.changelog-vpill {
+  min-height: 30px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  background: #fffbf2;
+}
+.changelog-vpill.is-active {
+  background: var(--butter);
+  box-shadow: 0 3px 0 #c99d38;
+}
+.changelog-count {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+/* The head of an entry is the button that opens it. It is a real <button> so that
+   Enter, Space and a screen reader's list of buttons all work without this card
+   inventing its own keyboard handling. */
+.changelog-entry-head {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.changelog-caret {
+  font-size: 12px;
+  color: var(--ink-soft);
+  transition: transform 0.18s ease;
+}
+.changelog-entry.is-open .changelog-caret {
+  transform: rotate(180deg);
+}
+.changelog-entry-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.changelog-empty {
+  margin: 0;
+  padding: 20px 14px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  background: #fffbf2;
+  border: var(--outline-thin);
+  border-radius: 18px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .changelog-caret { transition: none; }
+}
 .settings-lang-grid {
   max-height: 260px;
   overflow-y: auto;

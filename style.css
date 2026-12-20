@@ -687,6 +687,173 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 }
 
 /* ==========================================================================
+   FOUR DAYS OF GIFTS — THE TREE IN THE CORNER
+   Sits in .waffle-corner beside the countdown and follows its rules: the corner
+   is pointer-events:none so the mascot stays clickable around it, so anything
+   here that can be pressed has to opt back in. No animation and therefore no
+   reduced-motion block, which matters because the count of those blocks in this
+   file is pinned by a test and a tree that pulses is not worth moving it for.
+   ========================================================================== */
+
+.gift-tree {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  margin-right: 8px;
+  pointer-events: none;
+}
+
+.gift-tree-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  font-size: 25px;
+  line-height: 1;
+  background: var(--cream);
+  border: var(--outline-thin);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 #c7a97e, 0 8px 14px rgba(79, 47, 35, 0.16);
+  cursor: pointer;
+}
+
+.gift-tree-btn:focus-visible { outline: 3px solid #2f6fb3; outline-offset: 2px; }
+
+.gift-tree-panel {
+  pointer-events: auto;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 9px);
+  width: min(330px, calc(100vw - 26px));
+  max-height: min(62vh, 460px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 13px 13px 14px;
+  background: var(--cream);
+  border: var(--outline);
+  border-radius: 18px;
+  box-shadow: 0 8px 0 #c7a97e, 0 16px 26px rgba(79, 47, 35, 0.2);
+}
+
+.gift-tree-title {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 16.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.gift-tree-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.gift-tree-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gift-box {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 9px 11px;
+  text-align: left;
+  font-family: var(--body);
+  background: #fffbf2;
+  border: var(--outline-thin);
+  border-radius: 14px;
+  box-shadow: 0 4px 0 #dcc6a4;
+  cursor: pointer;
+}
+
+.gift-box:disabled {
+  background: #f3e7d3;
+  box-shadow: 0 4px 0 #d8c6ab;
+  cursor: not-allowed;
+}
+
+/* A wrapped box keeps its name to itself. That is the whole discipline of an
+   advent calendar, and it is why the kind is printed instead: knowing that day
+   two is a calculator is a teaser, and knowing that it is called
+   SNOWY-CALC-1900-RIGHTSIDE would be the gift. */
+.gift-box:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 5px 0 #dcc6a4; }
+.gift-box:not(:disabled):active { transform: translateY(3px); box-shadow: 0 1px 0 #dcc6a4; }
+.gift-box:focus-visible { outline: 3px solid #2f6fb3; outline-offset: 2px; }
+
+.gift-box.is-open { background: #e6f2d9; box-shadow: 0 4px 0 #9dbd84; }
+
+.gift-box-name {
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.gift-box-kind {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.gift-box-badge {
+  position: absolute;
+  top: -11px;
+  right: 9px;
+  padding: 2px 9px;
+  font-family: var(--display);
+  font-size: 11px;
+  background: var(--berry);
+  box-shadow: 0 2px 0 #c98b98;
+}
+
+/* The one line of feedback for a fetch that goes wrong, or for the sentence
+   that says a gift was not wrapped for this address. It is an attribute rather
+   than an element so that a redraw cannot lose it mid-sentence. */
+.gift-tree[data-gift-note]::after {
+  content: attr(data-gift-note);
+  display: block;
+  margin-top: 2px;
+  padding: 7px 9px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #6b4a12;
+  background: #ffefc7;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+}
+
+html[data-kitchen-theme="midnight"] .gift-tree-btn,
+html[data-kitchen-theme="midnight"] .gift-tree-panel {
+  box-shadow: 0 5px 0 #1f120d;
+}
+
+html[data-kitchen-theme="espresso"] .gift-tree-btn,
+html[data-kitchen-theme="espresso"] .gift-tree-panel {
+  box-shadow: 0 5px 0 #1a1310;
+}
+
+html[data-kitchen-theme="sesame"] .gift-tree-btn,
+html[data-kitchen-theme="sesame"] .gift-tree-panel {
+  box-shadow: 0 5px 0 #21212a;
+}
+
+/* ==========================================================================
    OPEN CUPBOARD WALNUT BOOKCASE CABINET & BESPOKE SHELF TILES
    ========================================================================== */
 
@@ -4425,6 +4592,9 @@ html[data-kitchen-theme="sesame"] .waffle-countdown {
   .waffle-countdown { margin-right: 6px; padding: 4px 8px 5px; border-radius: 12px; }
   .waffle-countdown-label { font-size: 10px; }
   .waffle-countdown-clock { font-size: 14px; }
+  .gift-tree { margin-right: 5px; }
+  .gift-tree-btn { width: 40px; height: 40px; font-size: 21px; border-radius: 13px; }
+  .gift-tree-panel { width: min(292px, calc(100vw - 20px)); padding: 11px; }
 
   /* Strictly 2x3 cupboard grid on mobile, chunky & easy to tap */
   .cupboard-grid {

@@ -21,6 +21,7 @@ import {
 import { isBackupBuild } from './build-mode.js';
 import { applyPotatoMode, getPotatoMode, isPotatoMode, setPotatoMode } from './potato-mode.js';
 import { mountWaffleCountdown } from './waffle-countdown.js';
+import { mountGiftTree } from './event-gifts.js';
 import { attachToolProgress } from './tool-progress.js';
 import {
   traceToolMount, formatTelemetryLog, telemetryCount, clearTelemetry, subscribeTelemetry,
@@ -469,6 +470,7 @@ app.innerHTML = `
     </div>
 
     ${STANDALONE_TOOL ? '' : `<aside class="waffle-corner" aria-label="${aiLocked ? 'Sir Waffle' : 'Waffle AI Button'}">
+      <div class="gift-tree" id="gift-tree" data-no-i18n hidden></div>
       <div class="waffle-countdown" id="waffle-countdown" role="timer" data-no-i18n hidden></div>
       <div class="counter-plate-wrap">
         <button type="button" class="waffle-speech" id="waffle-speech" aria-label="${aiLocked ? 'Say hello to Sir Waffle' : 'Open Waffle AI chatbot'}">${aiLocked ? 'Tap Sir Waffle!' : 'Touch me for Waffle AI!'}</button>
@@ -2534,6 +2536,22 @@ function startCountdown() {
   mountWaffleCountdown($('#waffle-countdown'));
 }
 
+/* The four days of gifts.
+ *
+ * Mounted beside the countdown rather than inside it, and for the same reason the
+ * countdown is mounted at all: it is furniture that belongs to the page and not to
+ * a tool, so it lives as long as the kitchen does and nothing has to clean it up.
+ *
+ * It renders nothing at all outside the event's five days, so for fifty-one weeks
+ * of the year this is a function that mounts a host and sets `hidden` on it. That
+ * is deliberate — the alternative is a tree that shows in a month it has nothing
+ * to say, which is the failure the countdown was written to avoid.
+ */
+function startGiftTree() {
+  if (STANDALONE_TOOL) return;
+  mountGiftTree($('#gift-tree'));
+}
+
 function startSnowfall() {
   if (STANDALONE_TOOL) return;
   if (document.documentElement.dataset.season !== 'christmas') return;
@@ -2574,6 +2592,7 @@ try {
 try { initAppI18n(); } catch (e) { console.error(e); }
 if (!STANDALONE_TOOL) { try { startSnowfall(); } catch {} }
 if (!STANDALONE_TOOL) { try { startCountdown(); } catch {} }
+if (!STANDALONE_TOOL) { try { startGiftTree(); } catch {} }
 if (!STANDALONE_TOOL) setTimeout(() => { try { warmupWaffleAI(); } catch {} }, 800);
 
 /* Pre-cache whatever this site carries itself, once, in the background.

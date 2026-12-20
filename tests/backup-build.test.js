@@ -15,6 +15,7 @@ import {
   APP_VERSION, TVBR, TVBR_CYCLE, APP_VERSION_EXTENDED, TVBR_LOG, CHANGELOG, appVersionLabel
 } from '../changelog.js';
 import { isBackupBuild, isPublicBuild } from '../build-mode.js';
+import { decodeGift, SITE_ORIGIN } from '../event-gifts.js';
 import { cupboards, allTools, backupToolAdditions, backupCupboards, resolveTools, resolveCupboards } from '../catalog.js';
 
 /** Points `document` at a page whose <html> carries (or lacks) the flag. */
@@ -535,6 +536,27 @@ function* walk(dir) {
 // Written for people, so judged by what they say rather than by one word in them.
 const DOC_EXT = new Set(['.md', '.txt']);
 
+/**
+ * Files that are not text at all, and so are not swept.
+ *
+ * The four days of gifts ship as ciphertext: base64 of an XOR keystream, chunked
+ * 88 characters to a line. Base64 of anything is noise, and noise contains every
+ * short letter sequence with some probability — the wrap that is committed today
+ * happens to contain `ABeta` inside `OaABetalD4`, purely by chance, and the next
+ * re-wrap will contain something else. Sweeping it therefore asserts nothing about
+ * the project and makes this suite flaky in a way nobody could diagnose, because
+ * the offender would be a different random string every time.
+ *
+ * That is not a hole, because the rule is about what a visitor can read and the
+ * ciphertext is not readable: the companion assertion below decodes each gift and
+ * sweeps the result, which is the text that actually reaches anybody. Excluding
+ * these from `ALLOWED` rather than adding them to it matters too — an `ALLOWED`
+ * entry has to keep tripping the rule to stay honest, and a file that trips it by
+ * accident would fail that check at the next re-wrap.
+ */
+const NOT_TEXT = new Set(['public/gifts/day-1.txt', 'public/gifts/day-2.txt',
+  'public/gifts/day-3.txt', 'public/gifts/day-4.txt']);
+
 // The shapes the second build used to advertise itself in, taken from the commit
 // that renamed it: something code names, something the app draws, or a way in and
 // out of it that a visitor could read. `isBetaTesting`, `BETA_BUILD`, `beta-banner`,
@@ -583,7 +605,7 @@ test('the retired wording for the second build is gone from the whole repository
   for (const file of walk('.')) {
     const rel = path.relative('.', file).split(path.sep).join('/');
     scanned += 1;
-    if (ALLOWED.has(rel)) continue;
+    if (ALLOWED.has(rel) || NOT_TEXT.has(rel)) continue;
     offenders.push(...retiredWordingIn(rel, fs.readFileSync(file, 'utf8')));
   }
   assert.ok(scanned > 40, `the sweep really walked the repository (${scanned} files)`);
@@ -606,6 +628,22 @@ test('the retired wording for the second build is gone from the whole repository
   }
   const studio = fs.readFileSync('art-studio-layers.js', 'utf8');
   assert.match(studio, /LEGACY_PROJECT_MAGIC/, 'the one surviving mention is the legacy project magic');
+
+  // The companion to NOT_TEXT, and the reason excluding those files is not a hole:
+  // what a visitor can read is the decoded gift, so the decoded gift is what gets
+  // swept. Each one is decoded here rather than trusted to the event's own suite,
+  // because the guarantee belongs to this rule and should fail here if it breaks.
+  for (const rel of NOT_TEXT) {
+    assert.ok(fs.existsSync(rel), `${rel} still exists, so the exemption is not dead`);
+    const body = fs.readFileSync(rel, 'utf8');
+    assert.match(body, /^day-\d\.txt\n=+\n/, `${rel} is ciphertext wearing a build-artifact header`);
+    assert.ok(!/<html/i.test(body), `${rel} really is not readable as it stands`);
+    const giftRel = rel.replace('public/', '');
+    const plain = decodeGift(body, { origin: SITE_ORIGIN, basePath: '/', file: giftRel });
+    assert.ok(plain.length > body.length / 2, `${rel} decoded to a document, ${plain.length} bytes`);
+    assert.deepEqual(retiredWordingIn(`${rel} (decoded)`, plain), [],
+      'and the gift a visitor actually reads carries none of the retired wording');
+  }
 
   // And the README stays off that list. Handing testers the way in is documentation,
   // not advertising; whether the way in still works is pinned in tests/backup-door.test.js.

@@ -159,29 +159,48 @@ const LINE_RE = /var _0x[0-9a-f]+=\["([^"]+)"\];/g;
 
 const lineName = i => `var _0x${(0x1f2a + i * 37).toString(16)}=`;
 
-/** Wrap a built page as the disguised file. Called by `vite.config.js`. */
-export function encodePayload(html, key = backupPassphrase()) {
+/**
+ * Wrap a built page as a disguised file. Called by `vite.config.js` for the
+ * backup kitchen, and by `scripts/make-gifts.mjs` for the four days of gifts.
+ *
+ * `opts.header` replaces the prose above the payload. It is part of the
+ * disguise, so it has to read like whatever the filename claims to be — the
+ * door's file claims to be a Jekyll note and says so, and a gift's file claims
+ * to be a generated build artifact under `gifts/` and says that instead. A
+ * header describing the wrong file is the tell that gives the whole scheme
+ * away, which is what happened once already.
+ */
+export function encodePayload(html, key = backupPassphrase(), opts = {}) {
   const b64 = bytesToBase64(xor(utf8(html), utf8(key)));
   const lines = [];
   for (let i = 0; i < b64.length; i += CHUNK) {
     lines.push(`${lineName(lines.length)}["${b64.slice(i, i + CHUNK)}"];`);
   }
-  return `${HEADER}\n${BEGIN}\n${lines.join('\n')}\n${END}\n`;
+  return `${opts.header ?? HEADER}\n${BEGIN}\n${lines.join('\n')}\n${END}\n`;
 }
 
-/** Read it back. Called by the browser, with the passphrase as the key. */
-export function decodePayload(body, key = backupPassphrase()) {
+/**
+ * Read it back. Called by the browser, with the passphrase as the key for the
+ * door and with an origin-derived key for a gift.
+ *
+ * `opts.label` is the filename the errors name. Defaulting it to the door's is
+ * what keeps every existing caller and every existing test message correct;
+ * passing one is what stops a gift failing with an error about a dotfile it has
+ * never heard of.
+ */
+export function decodePayload(body, key = backupPassphrase(), opts = {}) {
+  const label = opts.label ?? BACKUP_DOOR_FILE;
   const chunks = [];
   const re = new RegExp(LINE_RE.source, 'g');
   let m;
   while ((m = re.exec(String(body ?? '')))) chunks.push(m[1]);
-  if (!chunks.length) throw new Error(`${BACKUP_DOOR_FILE} holds no payload`);
+  if (!chunks.length) throw new Error(`${label} holds no payload`);
   const bytes = base64ToBytes(chunks.join(''));
   const html = new TextDecoder().decode(xor(bytes, utf8(key)));
   // A wrong key does not throw, it produces noise — so say which of the two this
   // was instead of mounting a document full of it.
   if (!/<html[\s>]/i.test(html)) {
-    throw new Error(`${BACKUP_DOOR_FILE} did not decode to a page: wrong key, or a file that has been edited`);
+    throw new Error(`${label} did not decode to a page: wrong key, or a file that has been edited`);
   }
   return html;
 }

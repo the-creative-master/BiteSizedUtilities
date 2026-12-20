@@ -234,8 +234,15 @@ test('the door fetches the disguised file, relative to the page', async () => {
 
 test('the build ships the disguise and deletes the page', () => {
   const cfg = fs.readFileSync('vite.config.js', 'utf8');
-  assert.match(cfg, /import \{ BACKUP_DOOR_FILE, backupPassphrase, encodePayload \} from '\.\/backup-cipher\.js';/,
+  // The shape of the import rather than its exact member list: the build has to
+  // encode with the same module the browser decodes with, and it now also imports
+  // `decodePayload` so the dev server can re-wrap a gift for a local origin. A pin
+  // on the whole list broke the moment that one name was added, while the rule it
+  // exists to protect had not changed at all.
+  assert.match(cfg, /^import \{ BACKUP_DOOR_FILE, backupPassphrase, encodePayload[^}]*\} from '\.\/backup-cipher\.js';$/m,
     'the build encodes with the same code the browser decodes with');
+  assert.match(cfg, /^import \{ BACKUP_DOOR_FILE, backupPassphrase, encodePayload,/m,
+    'and the three names the door needs are still the first three it asks for');
   assert.match(cfg, /fs\.writeFileSync\(path\.resolve\('dist', BACKUP_DOOR_FILE\), payload\);/, 'it writes the .txt');
   assert.match(cfg, /fs\.rmSync\(backupPage\);/, 'and removes dist/backup.html, so the address 404s');
   const wrote = cfg.indexOf('BACKUP_DOOR_FILE), payload');

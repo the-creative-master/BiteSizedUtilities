@@ -278,12 +278,19 @@ test('stopAutoPrecache reports whether there was anything to stop', () => {
 test('the WLlama loader tries this origin before Hugging Face, and keeps the copy', () => {
   const src = fs.readFileSync('waffle-browser-ai.js', 'utf8');
   const local = src.indexOf('// 2) A GGUF this origin serves itself.');
-  const hf = src.indexOf('// 3) HuggingFace → downloaded straight into on-device storage.');
-  const none = src.indexOf('// 4) Nothing on this device');
-  assert.ok(local > 0 && hf > 0 && none > 0, 'all three steps are still there');
-  assert.ok(local < hf && hf < none, 'the same-origin copy is tried first, then HF, then an honest error');
+  const pasted = src.indexOf('// 3) A URL somebody pasted.');
+  const hf = src.indexOf('// 4) HuggingFace → downloaded straight into on-device storage.');
+  const none = src.indexOf('// 5) Nothing on this device');
+  assert.ok(local > 0 && pasted > 0 && hf > 0 && none > 0, 'all four steps are still there');
+  assert.ok(local < pasted && pasted < hf && hf < none,
+    'the same-origin copy is tried first, then a link somebody pasted, then HF, then an honest error');
+  // Numbered rather than merely present: a loader whose steps are numbered is one a
+  // person can read in order, and two steps sharing a number is how a reordering goes
+  // unnoticed. Asserted here because this file already reads the numbers.
+  const steps = src.match(/^    \/\/ (\d)\)/gm) || [];
+  assert.deepEqual(steps.map(t => t.replace(/\D/g, '')), ['1', '2', '3', '4', '5'], 'and they count up once each');
 
-  const region = src.slice(local, hf);
+  const region = src.slice(local, pasted);
   assert.ok(region.length > 900, 'the same-origin step is a real step, not a stub');
   assert.match(region, /inspectSelfHostedCopy/, 'it asks this origin whether the file exists');
   assert.match(region, /downloadModel\(\{ url: localGgufUrl \}/, 'it copies the file into on-device storage');

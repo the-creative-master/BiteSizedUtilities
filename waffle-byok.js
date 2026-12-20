@@ -210,6 +210,18 @@ export const BYOK_PROVIDERS = [
     note: 'The other wire format. Its base is published without the /v1 that the Anthropic SDK appends for itself, so a 404 on the plain messages path is answered by trying the versioned one.'
   },
   {
+    id: 'pollinations',
+    label: 'Pollinations AI',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://gen.pollinations.ai/v1',
+    home: 'https://enter.pollinations.ai/keys',
+    // Written from their own API documentation rather than from memory, because the
+    // host moved: the text endpoint this kitchen would once have pointed at is not in
+    // the current document at all, and a preset is the one place a stale URL is
+    // guaranteed to be trusted.
+    note: 'An MIT-licensed platform in front of a great many models, open-weight ones among them. Its ids carry the provider inside them, so what you pick is a pair rather than a name. It will list what your key can run, and it says plainly that a secret key belongs to the person using it and not to an app.'
+  },
+  {
     id: 'ollama',
     label: 'Ollama on this device',
     wire: BYOK_WIRE_OPENAI,
@@ -496,8 +508,22 @@ export function entryIsUsable(entry) {
   return Boolean(entry && entry.providerId && entry.baseUrl && entry.apiKey && entry.enabled !== false);
 }
 
+/**
+ * The empty config.
+ *
+ * `lastSelected` is the model that answered last, kept after the kitchen has been
+ * handed back to its own. It exists for one reason: switching is supposed to be a
+ * switch. Without it, turning a key off is easy — one button — and turning it back on
+ * means finding the model again in a list the provider served, or retyping a name
+ * somebody had already typed once. A two-way switch with a one-way second half is not
+ * a switch, and the alternative people reach for is deleting the key, which loses the
+ * secret as well as the choice.
+ *
+ * It is a model id and never a key: the entries hold the keys, and this holds a
+ * pointer into them, so removing a provider removes what pointed at it.
+ */
 export function emptyByokConfig() {
-  return { version: 1, entries: [], selectedModel: '' };
+  return { version: 1, entries: [], selectedModel: '', lastSelected: '' };
 }
 
 /**
@@ -522,7 +548,16 @@ export function parseByokConfig(text) {
     .filter((e, i, all) => all.findIndex(x => x.providerId === e.providerId) === i)
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   const selected = typeof doc.selectedModel === 'string' ? doc.selectedModel.trim() : '';
-  return { version: 1, entries, selectedModel: isByokModelId(selected) ? selected : '' };
+  const last = typeof doc.lastSelected === 'string' ? doc.lastSelected.trim() : '';
+  // Carried through the parser rather than added at the call sites, because `saveByok`
+  // re-parses what it is given: a field the parser drops is a field no write can keep,
+  // and it disappears silently at the moment it is saved.
+  return {
+    version: 1,
+    entries,
+    selectedModel: isByokModelId(selected) ? selected : '',
+    lastSelected: isByokModelId(last) ? last : ''
+  };
 }
 
 export function loadByok(storage = globalThis.localStorage) {
@@ -565,11 +600,18 @@ export function withEntry(config, entry) {
 export function withoutEntry(config, providerId) {
   const entries = (config?.entries || []).filter(e => e.providerId !== providerId);
   const selected = parseByokModelId(config?.selectedModel);
+  const last = parseByokModelId(config?.lastSelected);
+  // Both pointers, not just the live one. A key that has been deleted is a key that
+  // cannot be switched back to, and a "answer with it again" button pointing at a
+  // provider with no entry would refuse on the press — a control that only ever
+  // produces an error is worse than no control.
+  const gone = id => id && id.providerId === providerId;
   return {
     ...(config || emptyByokConfig()),
     version: 1,
     entries,
-    selectedModel: selected && selected.providerId === providerId ? '' : (config?.selectedModel || '')
+    selectedModel: gone(selected) ? '' : (config?.selectedModel || ''),
+    lastSelected: gone(last) ? '' : (config?.lastSelected || '')
   };
 }
 

@@ -298,8 +298,12 @@ test('a key of your own goes at the front of the existing chain, not in place of
 
   // An image turn does not go to a text endpoint, and a provider that could see a
   // photo would still be shown none, so the attempt is not built for one at all.
-  const skip = aiSrc.slice(aiSrc.lastIndexOf('const byokSelection', pushedAt), pushedAt);
-  assert.match(skip, /hasImages \? null :/, 'and a turn carrying an image does not offer one');
+  // Both halves now, because there are two ways a key can join the chain: one the
+  // visitor chose, and one an agent's turn is routed to. An image turn must offer
+  // neither, so the slice starts at the chosen key and runs to the unshift.
+  const skip = aiSrc.slice(aiSrc.lastIndexOf('const selectedKey', pushedAt), pushedAt);
+  assert.match(skip, /const selectedKey = hasImages \? null :/, 'a turn carrying an image does not offer the key you chose');
+  assert.match(skip, /hasImages \|\| !preferKey \? null :/, 'nor one it was routed to');
 });
 
 test('the attempt that gets logged holds no key', () => {

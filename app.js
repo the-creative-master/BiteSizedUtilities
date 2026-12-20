@@ -16,7 +16,7 @@ import { mountFidgets } from './tools-fidgets.js';
 import { mountGames } from './games.js';
 import {
   openWaffleAI, warmupWaffleAI, isWaffleAiLocked, WAFFLE_AI_LOCK_MESSAGE,
-  byokSnapshot, byokSaveEntry, byokRemoveEntry, byokSelectModel, byokFetchModels, byokIdFor
+  byokSnapshot, byokSaveEntry, byokRemoveEntry, byokSelectModel, byokSelectLast, byokFetchModels, byokIdFor
 } from './waffle-ai.js';
 import { isBackupBuild } from './build-mode.js';
 import { applyPotatoMode, getPotatoMode, isPotatoMode, setPotatoMode } from './potato-mode.js';
@@ -37,6 +37,10 @@ import { gameSlider, copyToClipboard } from './ui-kit.js';
 import {
   TEXT_MODELS,
   offeredTextModels,
+  menuTextModels,
+  getCustomTextModel,
+  setCustomTextModel,
+  clearCustomTextModel,
   EXECUTION_MODES,
   QUANT_PRESETS,
   getSelectedTextModel,
@@ -1756,26 +1760,63 @@ function renderSettingsModal() {
     // fallbacks — because they are still the fallbacks, and hiding them so
     // thoroughly that nobody could choose one would be a different mistake.
     const keyAnswering = byokSnapshot().selected;
+    // Read beside the question it answers rather than in the BYOK panel below,
+    // because this is where the confusion is: a visitor who has handed the kitchen
+    // back to its own models is looking at a list of models, and the way to undo that
+    // should be in front of them and not in another section.
+    const keyReturnable = byokSnapshot().lastSelectedLabel;
     if (localModelsHidden()) {
       textList.innerHTML = `
         <p class="waffle-device-detail" style="display:block">\u{1F511} <strong>${esc(keyAnswering.label)}</strong> answers on your key. Nothing on this device is being asked, and nothing here needs downloading.</p>
-        <button type="button" class="gbtn gbtn-mini" id="settings-show-local-models">Show what runs if the key does not answer</button>`;
+        <button type="button" class="gbtn gbtn-mini" id="settings-show-local-models">Show what runs if the key does not answer</button>
+        <button type="button" class="gbtn gbtn-mini" id="settings-use-device-models" title="The key stays saved in this browser. This only decides which of the two answers.">Answer on this device instead</button>`;
       textList.querySelector('#settings-show-local-models')?.addEventListener('click', () => {
         showLocalModelsAnyway = true;
         playPop(600);
         renderSettingsModal();
       });
+      textList.querySelector('#settings-use-device-models')?.addEventListener('click', () => {
+        byokSelectModel('');
+        playPop(520);
+        renderSettingsModal();
+      });
     } else {
-      const pills = offeredTextModels().map(m => `
+      // The menu rather than the offer, so a model somebody pasted is a row they
+      // can pick. It is appended, never sorted in: the offered list is in cost order
+      // and a pasted model has no measured size, so there is no rung for it to sit on.
+      const pills = menuTextModels().map(m => `
         <button type="button" class="gbtn waffle-model-pill ${curText === m.id ? 'selected' : ''}" data-set-text="${esc(m.id)}" title="${esc(m.desc)}${keyAnswering ? ' \u00b7 runs behind your key' : ''}">
           <strong>${esc(m.label)}</strong>
           <small>${esc(m.badge)}</small>
         </button>
       `).join('');
+      const pasted = getCustomTextModel();
+      // The box says what it accepts and what happens to it, because "paste a model
+      // id" is not an instruction anybody can follow from a label alone: there are two
+      // shapes, and only one of them goes looking for a quant.
+      const pasteBox = `
+        <div class="waffle-device-detail" style="display:block;margin-top:10px">
+          <strong>Add a model of your own to this list</strong>
+          <p style="margin:4px 0 6px">A Hugging Face GGUF repository id — <code>bartowski/Llama-3.2-1B-Instruct-GGUF</code> — or an https link straight to a <code>.gguf</code> file. A repository is read for the quants this kitchen prefers; a link is loaded exactly as it is. It runs in your browser through WLlama, it is stored in this browser only, and nothing here knows its size until it loads.</p>
+          <div class="waffle-byok-models waffle-byok-models-manual">
+            <input class="gfield-input" type="text" id="settings-custom-gguf" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" maxlength="300"
+              placeholder="${pasted ? esc(pasted.hfGgufRepo || pasted.ggufUrl || '') : 'owner/model-GGUF  or  https://…/model.gguf'}"
+              value="${pasted ? esc(pasted.hfGgufRepo || pasted.ggufUrl || '') : ''}" aria-label="A GGUF repository id or link of your own">
+            <button type="button" class="gbtn gbtn-mini" id="settings-custom-gguf-save">${pasted ? 'Change it' : 'Add it'}</button>
+            ${pasted ? '<button type="button" class="gbtn gbtn-mini" id="settings-custom-gguf-clear">Remove it</button>' : ''}
+          </div>
+          <p class="waffle-device-detail" id="settings-custom-gguf-note" style="display:block;margin:4px 0 0"${pasted ? '' : ' hidden'}>${pasted ? esc(pasted.desc) : ''}</p>
+        </div>`;
+      // The switch back, drawn only when there is something to switch back to: a
+      // key saved and a model that was answering on it. It is the same call the BYOK
+      // panel's own button makes, so the two cannot disagree about what "back" means.
+      const returnBox = !keyAnswering && keyReturnable
+        ? `<button type="button" class="gbtn gbtn-mini" id="settings-use-key-again" title="Nothing was deleted. This puts the saved key back in charge.">Answer with <strong>${esc(keyReturnable)}</strong> again</button>`
+        : '';
       textList.innerHTML = keyAnswering
-        ? `<p class="waffle-device-detail" style="display:block">\u{1F511} <strong>${esc(keyAnswering.label)}</strong> is answering on your key. These are the models on this device: they run behind it, and take over if the key does not answer.</p>${pills}
+        ? `<p class="waffle-device-detail" style="display:block">\u{1F511} <strong>${esc(keyAnswering.label)}</strong> is answering on your key. These are the models on this device: they run behind it, and take over if the key does not answer.</p>${pills}${pasteBox}
            <button type="button" class="gbtn gbtn-mini" id="settings-hide-local-models">Hide them again</button>`
-        : pills;
+        : `${returnBox}${pills}${pasteBox}`;
       textList.querySelectorAll('[data-set-text]').forEach(btn => {
         btn.addEventListener('click', () => {
           setSelectedTextModel(btn.dataset.setText);
@@ -1786,6 +1827,43 @@ function renderSettingsModal() {
       textList.querySelector('#settings-hide-local-models')?.addEventListener('click', () => {
         showLocalModelsAnyway = false;
         playPop(600);
+        renderSettingsModal();
+      });
+      // The note is written in place rather than in an alert: a refusal here is a
+      // sentence about the shape of what was pasted, and an alert for a typo in a
+      // text box is a heavier thing than the mistake.
+      const ggufField = textList.querySelector('#settings-custom-gguf');
+      const ggufNote = textList.querySelector('#settings-custom-gguf-note');
+      const sayGguf = text => {
+        if (!ggufNote) return;
+        ggufNote.textContent = text;
+        ggufNote.hidden = !text;
+      };
+      textList.querySelector('#settings-custom-gguf-save')?.addEventListener('click', () => {
+        const result = setCustomTextModel(ggufField?.value ?? '');
+        if (!result.ok) { sayGguf(result.reason); playPop(300); ggufField?.focus(); return; }
+        // Selected as well as saved. Adding a model and then having to find it in a
+        // list of thirteen to press it again is two steps for one intention, and the
+        // row that was just typed is unambiguously the one meant.
+        setSelectedTextModel(result.model.id);
+        playSparkle();
+        renderSettingsModal();
+      });
+      ggufField?.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); textList.querySelector('#settings-custom-gguf-save')?.click(); }
+      });
+      textList.querySelector('#settings-use-key-again')?.addEventListener('click', () => {
+        const result = byokSelectLast();
+        // `alert`, matching the other BYOK handlers in this function. `say()` belongs
+        // to the panel below and is not in scope here, so using it would have thrown on
+        // the press — a switch that fails only when somebody presses it.
+        if (!result.ok) { alert(result.reason); playPop(300); return; }
+        playSparkle();
+        renderSettingsModal();
+      });
+      textList.querySelector('#settings-custom-gguf-clear')?.addEventListener('click', () => {
+        clearCustomTextModel();
+        playPop(520);
         renderSettingsModal();
       });
     }

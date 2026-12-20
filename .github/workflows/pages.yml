@@ -73,8 +73,14 @@ jobs:
         # the worst shape this failure has: the release is real and invisible.
         #
         # Thirty minutes is headroom for the cabinet to keep growing, not an
-        # answer. At ~620 MB this site is near two thirds of the ~1 GB soft cap,
-        # and the next release that adds games moves it again — so the thing to
-        # reconsider next is what belongs in the artifact at all, not this number.
+        # answer. The figures above are MiB, which is what `du -sh` prints and
+        # what the cap is *not* counted in: measured in the units GitHub counts
+        # the same artifact is 427 MB, and the same cabinet 244 MB, of a soft
+        # cap near 1,000 MB. That is under a half rather than two thirds, and
+        # the difference is the whole margin this site has left, so the two
+        # units are written down here rather than left to whoever reads it next
+        # to rediscover. The next release that adds games moves it again — so
+        # the thing to reconsider next is what belongs in the artifact at all,
+        # not this number.
         with:
           timeout: 1800000

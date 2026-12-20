@@ -198,7 +198,7 @@ export const TVBR_LOG = [
       {
         label: '📏 What it cost, and what is not claimed for it',
         items: [
-          'The public bundle went from 1,335.02 kB to 1,391.77 kB, and from roughly 451.0 kB gzipped to roughly 470.03, with the stylesheet at 133.12 kB from 125.48. The committed ciphertext for the four gifts is about 342.8 kB, which is not in the bundle at all: it is fetched when a present is opened, and after the 26th it is not fetched because it is not there.',
+          'The public bundle went from 1,335.02 kB to 1,392.10 kB, and from roughly 451.0 kB gzipped to roughly 470.13, with the stylesheet at 133.12 kB from 125.48. The committed ciphertext for the four gifts is about 342.8 kB, which is not in the bundle at all: it is fetched when a present is opened, and after the 26th it is not fetched because it is not there.',
           'Nothing here is claimed to be faster. The on-device runtime upgrade that came with this cycle reports up to 2.8 times faster inference and caching in origin-private storage; neither was measured in this project, and the two wasm files it ships came out smaller, by 695.8 kB and 781.9 kB, so the upgrade cost nothing in bytes. What it has not bought is a measured number: the speedup is still only what its own release notes claim.',
           'The gifts were not tested on a device. Every one of them was run in a DOM with a stubbed canvas, which catches a missing function and cannot catch a frame rate.',
           'Three things were asked for and are not in this release, deliberately and with their own cycle named for them: the utility studio laid out like a code editor, the experiential on-device runtime work that the caching and the speed claim belong to, and the tutorial for the little language this kitchen has in it. They are 1.5S1.',
@@ -1636,10 +1636,11 @@ export const CHANGELOG = [
       {
         label: '📏 What it cost, and what is still rough',
         items: [
-          'This release moved the public bundle from 1,335.02 kB to 1,391.77 kB and from roughly 451.0 kB gzipped to roughly 470.03, with the stylesheet at 133.12 kB from 125.48. The growth is the gifts and their wrapping, the drawn tree, the changelog chips, the routing rule, and the loader branch that fetches a model you pasted.',
+          'This release moved the public bundle from 1,335.02 kB to 1,392.10 kB and from roughly 451.0 kB gzipped to roughly 470.13, with the stylesheet at 133.12 kB from 125.48. The growth is the gifts and their wrapping, the drawn tree, the changelog chips, the routing rule, and the loader branch that fetches a model you pasted.',
           'A long conversation on this device can still run out of room without saying so. The kitchen counts the tokens it has used against the window it loaded the model with, and nothing yet acts on that count — the request goes in and the runtime stops answering rather than the kitchen noticing first. It is diagnosed, it is written down in the test build’s notes, and it is not fixed.',
           'The sampling row sends top-p, top-k, min-p and a repeat penalty inside the same options object the on-device runtime already accepts. None of those four names appears in the runtime’s own glue at either version measured here, and the reasoning that they travel through the serialised object anyway has not been checked against a running model, because this project has no way to run one.',
-          'The gifts are four utilities that exist for six days and then do not. Anything learned from them about what people actually open is worth more than the utilities, and none of it is measured yet.'
+          'The gifts are four utilities that exist for six days and then do not. Anything learned from them about what people actually open is worth more than the utilities, and none of it is measured yet.',
+          'Three things were asked for and are not here: the utility studio laid out like a code editor, the work that would make the on-device runtime feel faster rather than only report that it is, and a tutorial for the little language built into the kitchen. They have their own release rather than a hope, and this one is not it.'
         ]
       }
     ]

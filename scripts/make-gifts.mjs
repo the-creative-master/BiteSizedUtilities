@@ -34,7 +34,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { encodeGift, decodeGift, giftKey, giftHeader, siteRoot, GIFTS, SITE_ORIGIN } from '../event-gifts.js';
+import { encodeGift, decodeGift, giftKey, giftHeader, siteRoot, ordinal, GIFTS, SITE_ORIGIN } from '../event-gifts.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_DIR = path.join(ROOT, 'gift-src');
@@ -226,9 +226,53 @@ function vet(html) {
   return { problems, siteRefs };
 }
 
-function wrapOne(gift, shared, engine, fonts) {
+/**
+ * The line every gift carries about its own day, injected here rather than written
+ * into the four sources.
+ *
+ * Injected because it is the same sentence four times with two numbers in it, and a
+ * sentence copied by hand into four files is a sentence that ends up different in one
+ * of them — usually the one nobody re-reads. The tree already refuses a visitor who
+ * moved their clock, but that refusal lives in the kitchen: somebody who took the
+ * ciphertext apart offline never goes near the tree, and this is the only sentence in
+ * the project that reaches them. It says the kitchen cannot stop them, because it
+ * cannot, and a guilt that claims an ability it does not have is just a boast.
+ */
+function dayStamp(gift) {
+  const nth = GIFTS.findIndex(g => g.id === gift.id) + 1;
+  if (nth < 1) die(`${gift.id} is not one of the four gifts`);
+  return `<p class="gift-day">Day ${nth} of four. It unwraps at midnight on the `
+    + `${ordinal(gift.day)} of December, wherever you are. If you are reading it before `
+    + `then, you took the wrapping apart to get here \u2014 which the kitchen cannot stop `
+    + `and would rather you had not done. One gift a day is the entire present.</p>
+    `;
+}
+
+/**
+ * The plaintext of one gift: its source, filled, with the day stamp above the footer.
+ *
+ * One function, and the wrap and `--check` both call it. They were two copies of the
+ * same three lines, and the day stamp landed in only one of them — which is precisely
+ * the failure `--check` exists to report, and precisely the failure a shared helper
+ * makes impossible. A build and a check that disagree about what a gift is would be
+ * worse than either of them being wrong on its own: the check would keep saying STALE
+ * forever and everybody would learn to ignore it.
+ */
+function plaintext(gift, shared, engine, fonts) {
   const file = path.join(SRC_DIR, SOURCES[gift.id]);
-  const html = fill(read(file, `the day-${gift.day} gift source`), shared, engine, fonts);
+  const filled = fill(read(file, `the day-${gift.day} gift source`), shared, engine, fonts);
+  // Above the font-and-provenance footer, which is the last thing on every gift and
+  // the only anchor all four share. Checked rather than assumed: a stamp that quietly
+  // failed to land in one gift would leave that one without the only line that speaks
+  // to somebody reading it early.
+  if (filled.split('<p class="gift-foot"').length !== 2) {
+    die(`${gift.file} does not have exactly one gift-foot to put the day stamp above`);
+  }
+  return filled.replace('<p class="gift-foot"', `${dayStamp(gift)}<p class="gift-foot"`);
+}
+
+function wrapOne(gift, shared, engine, fonts) {
+  const html = plaintext(gift, shared, engine, fonts);
   const { problems, siteRefs } = vet(html);
   if (problems.length) {
     console.error(`[gifts] ${gift.file} (${gift.name}) refused:`);
@@ -280,7 +324,7 @@ function main() {
       const root = siteRoot(ORIGIN, '/');
       const source = path.join(SRC_DIR, SOURCES[gift.id]);
       const fresh = fs.existsSync(source)
-        ? fill(fs.readFileSync(source, 'utf8'), shared, engine, fonts).split('{{SITE}}').join(root)
+        ? plaintext(gift, shared, engine, fonts).split('{{SITE}}').join(root)
         : null;
       const verdict = fresh === null
         ? ' (no source to compare \u2014 decoded only)'

@@ -21,10 +21,10 @@ import { execFileSync } from 'node:child_process';
 import { JSDOM } from 'jsdom';
 import {
   DECEMBER, GIFT_YEAR, GIFT_FIRST_DAY, GIFT_LAST_DAY, GIFT_CHRISTMAS_DAY, GIFT_GONE_DAY,
-  GIFT_HIDDEN, GIFT_WAITING, GIFT_OPEN, GIFT_CHRISTMAS,
-  GIFTS, SITE_ORIGIN, TICK_GIFT_TREE,
-  giftState, giftsRevealed, giftView, giftHeading,
-  giftKey, giftHeader, encodeGift, decodeGift, siteRoot, openGift, mountGiftTree
+  GIFT_HIDDEN, GIFT_WAITING, GIFT_OPEN, GIFT_CHRISTMAS, GIFT_PREVIEW,
+  GIFTS, SITE_ORIGIN, TICK_GIFT_TREE, CHEAT_MARGIN_MS, TREE_SVG,
+  giftState, giftsRevealed, giftView, giftHeading, ordinal,
+  giftKey, giftHeader, encodeGift, decodeGift, siteRoot, openGift, previewStamp, mountGiftTree
 } from '../event-gifts.js';
 import { resolveTools, resolveCupboards, allTools } from '../catalog.js';
 
@@ -75,6 +75,21 @@ function makeHost() {
 }
 
 const btnOf = host => host.querySelector('.gift-tree-btn');
+const svgOf = host => host.querySelector('.gift-tree-svg');
+const presentsOf = host => [...host.querySelectorAll('.gift-present')];
+const presentOf = (host, id) => host.querySelector(`.gift-present[data-gift="${id}"]`);
+/**
+ * Whether each box is wrapped.
+ *
+ * Read off `aria-disabled` and not off `disabled`, and the difference is the point of
+ * the change: a wrapped box used to be `disabled`, which is right for a control that
+ * does nothing and wrong for one that should say no. A disabled button cannot be
+ * focused, cannot be clicked and cannot explain itself, so pressing a wrapped gift did
+ * nothing at all. The polarity is the same — true means wrapped — so every assertion
+ * below reads as it did.
+ */
+const wrappedOf = host => boxesOf(host).map(b => b.getAttribute('aria-disabled') === 'true');
+const presentsWrappedOf = host => presentsOf(host).map(b => b.getAttribute('aria-disabled') === 'true');
 const panelOf = host => host.querySelector('.gift-tree-panel');
 const boxesOf = host => [...host.querySelectorAll('.gift-box')];
 const boxOf = (host, id) => host.querySelector(`.gift-box[data-gift="${id}"]`);
@@ -92,6 +107,8 @@ function mount(start, opts = {}) {
   const fetched = [];
   const opened = [];
   const revoked = [];
+  /** The Blobs handed to createObjectURL, so a test can read what actually opened. */
+  const blobs = [];
   const tree = mountGiftTree(host, {
     now: clock.now,
     after: clock.after,
@@ -106,10 +123,14 @@ function mount(start, opts = {}) {
         const err = new Error(`${file} holds no payload`);
         throw err;
       }
-      return fs.readFileSync(onDisk, 'utf8');
+      const text = fs.readFileSync(onDisk, 'utf8');
+      // The string shape is the old contract and every test that does not care about
+      // the clock still uses it; the object shape is how a test says what the kitchen's
+      // own server thought the date was, which is the only way to reach the check.
+      return opts.serverDate === undefined ? text : { text, date: opts.serverDate };
     },
     openGift: {
-      createObjectURL: () => { const url = `blob:stub/${opened.length}`; return url; },
+      createObjectURL: blob => { blobs.push(blob); return `blob:stub/${blobs.length - 1}`; },
       open: url => { opened.push(url); return { closed: false }; },
       revokeObjectURL: url => revoked.push(url),
       after: (fn) => { revoked.pending = fn; return 1; },
@@ -117,7 +138,7 @@ function mount(start, opts = {}) {
     },
     ...opts.extra
   });
-  return { host, clock, tree, fetched, opened, revoked };
+  return { host, clock, tree, fetched, opened, revoked, blobs };
 }
 
 /** The four committed gifts, decoded. Read once: they are a third of a megabyte. */
@@ -354,6 +375,31 @@ test('the committed ciphertext refuses every address that is not the site', () =
     for (const origin of elsewhere) {
       assert.throws(() => decodeGift(CIPHER[gift.id], { origin, basePath: '/', file: gift.file }),
         /did not decode to a page/, `${gift.file} opened from ${origin}`);
+    }
+  }
+});
+
+test('every custom property a gift uses is defined inside that same gift', () => {
+  // An undefined custom property is the one CSS failure that looks like a success:
+  // `border: var(--nope)` is invalid at computed-value time, so the declaration is
+  // dropped, nothing is logged, and the border simply is not there. A gift that
+  // shipped this way would render as a page with no outlines and no console error,
+  // and the builder's vet() could not see it either — vet() refuses what reaches
+  // out, and this reaches nowhere. So it is checked here, per gift, against the
+  // bytes that are actually decoded rather than against gift.css on disk.
+  for (const [id, html] of Object.entries(PLAIN)) {
+    const defined = new Set([...html.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map(m => m[1]));
+    assert.ok(defined.size > 10, `${id} carries its own palette (${defined.size} properties)`);
+    const used = new Set([...html.matchAll(/var\(\s*(--[a-z0-9-]+)/gi)].map(m => m[1]));
+    const missing = [...used].filter(name => !defined.has(name)).sort();
+    assert.deepEqual(missing, [], `${id} defines every property it uses`);
+  }
+  // And the two that matter most are present in all four, with the kitchen's own
+  // values: a gift that quietly re-tuned the palette would look fine and be wrong.
+  for (const [id, html] of Object.entries(PLAIN)) {
+    for (const [name, value] of [['--outline', '3.5px solid #4f2f23'], ['--outline-thin', '3px solid #4f2f23'],
+      ['--ink', '#4f2f23'], ['--cream', '#fff8e8']]) {
+      assert.ok(html.includes(`${name}: ${value};`), `${id} defines ${name} as the kitchen does`);
     }
   }
 });
@@ -695,7 +741,7 @@ test('before the event the tree is up with four wrapped boxes, and after it ther
   for (const date of [dec(1), dec(10), dec(20, 23, 59, 59)]) {
     const { host } = mount(date);
     assert.equal(host.hidden, false, `${date.toDateString()}: the tree is already up`);
-    assert.deepEqual(boxesOf(host).map(b => b.disabled), [true, true, true, true], 'with nothing openable');
+    assert.deepEqual(wrappedOf(host), [true, true, true, true], 'with nothing openable');
     assert.deepEqual(boxesOf(host).map(nameOf), ['Day 21', 'Day 22', 'Day 23', 'Day 24'], 'and nothing named');
     assert.deepEqual(boxesOf(host).map(badgeOf), [null, null, null, null], 'and nothing new');
     assert.match(noteOf(host), /21st of December/, `saying when the first arrives on ${date.toDateString()}`);
@@ -718,10 +764,11 @@ test('outside the event the host is hidden and says nothing', () => {
 test('on the first day one box is open, three are wrapped, and only the open one is named', () => {
   const { host } = mount(dec(GIFT_FIRST_DAY));
   assert.equal(host.hidden, false, 'the tree is on the wall');
-  assert.equal(btnOf(host).textContent, '\u{1F384}', 'and it is a tree');
+  assert.equal(btnOf(host).textContent.trim(), '', 'and it is a drawn tree, not a glyph in a box');
+  assert.ok(svgOf(host), 'there is an SVG in the corner');
   const boxes = boxesOf(host);
   assert.equal(boxes.length, 4);
-  assert.deepEqual(boxes.map(b => b.disabled), [false, true, true, true], 'only day one can be opened');
+  assert.deepEqual(wrappedOf(host), [false, true, true, true], 'only day one can be opened');
   assert.equal(nameOf(boxes[0]), 'Train Track', 'the open box is named');
   assert.match(kindOf(boxes[0]), /little train/, 'and described');
   for (const [i, day] of [[1, 22], [2, 23], [3, 24]]) {
@@ -749,7 +796,7 @@ test('each day opens the next box and moves the badge, without a remount', () =>
     clock.fire();
     assert.equal(host.hidden, false, `the ${day}th`);
     assert.deepEqual(boxesOf(host).map(nameOf), names, `the ${day}th opens the right box`);
-    assert.deepEqual(boxesOf(host).map(b => b.disabled), names.map((n, i) => i > badgeIndex),
+    assert.deepEqual(wrappedOf(host), names.map((n, i) => i > badgeIndex),
       `and only the opened ones can be pressed`);
     assert.deepEqual(boxesOf(host).map(badgeOf).filter(Boolean), ['New today'], 'one badge, one arrival');
     assert.equal(badgeOf(boxesOf(host)[badgeIndex]), 'New today', `on the box that arrived on the ${day}th`);
@@ -757,7 +804,7 @@ test('each day opens the next box and moves the badge, without a remount', () =>
   clock.set(dec(GIFT_CHRISTMAS_DAY));
   clock.fire();
   assert.match(titleOf(host), /Merry Christmas/, 'Christmas Day says so');
-  assert.deepEqual(boxesOf(host).map(b => b.disabled), [false, false, false, false], 'all four open');
+  assert.deepEqual(wrappedOf(host), [false, false, false, false], 'all four open');
   assert.deepEqual(boxesOf(host).map(badgeOf), [null, null, null, null], 'and nothing is new');
   clock.set(dec(GIFT_GONE_DAY));
   clock.fire();
@@ -820,15 +867,48 @@ test('opening a gift fetches the ciphertext from the site, decodes it and opens 
   assert.match(saidOf(host), /Snowthrow is open in a new tab/, 'and says so');
 });
 
-test('a wrapped box does nothing when pressed, so nothing can be opened early', async () => {
-  const { host, fetched } = mount(dec(GIFT_FIRST_DAY));
+test('a wrapped box answers when pressed, and the answer is the reason, not a shrug', async () => {
+  // Nothing can be opened early — that is unchanged, and it is asserted below by the
+  // fetch never happening. What changed is that the box is no longer `disabled`,
+  // because a disabled control cannot be focused, cannot be clicked and cannot say
+  // anything, and "nothing happens" is the least useful answer an advent calendar
+  // can give. It is `aria-disabled`, which keeps it out of the set a screen reader
+  // calls usable and leaves it able to explain itself.
+  const { host, fetched, opened } = mount(dec(GIFT_FIRST_DAY));
   btnOf(host).click();
-  const wrapped = boxOf(host, 'snow-physics');
-  assert.equal(wrapped.disabled, true, 'it is disabled, which is the real guard');
-  wrapped.click();
+  for (const id of ['snowy-calc-1900-rightside', 'snowthrow', 'snow-physics']) {
+    const wrapped = boxOf(host, id);
+    assert.equal(wrapped.getAttribute('aria-disabled'), 'true', `${id} is wrapped`);
+    assert.equal(wrapped.disabled, false, `${id} is still focusable, which is why it can answer`);
+    wrapped.click();
+    await new Promise(r => setTimeout(r, 0));
+    const day = { 'snowy-calc-1900-rightside': 22, snowthrow: 23, 'snow-physics': 24 }[id];
+    assert.match(saidOf(host), new RegExp(`Day ${day} is still wrapped`), `${id} says which day it is`);
+    assert.match(saidOf(host), /midnight wherever you are/, 'and when it arrives');
+    assert.match(saidOf(host), /pressing it harder does not make midnight come sooner/,
+      'and that hurrying it is not a thing that works');
+  }
+  assert.deepEqual(fetched, [], 'and pressing a wrapped box fetches nothing at all');
+  assert.deepEqual(opened, [], 'and opens nothing');
+
+  // The same refusal from the presents under the tree, which is where a visitor is
+  // more likely to press: they are the boxes you can see without opening the panel.
+  // The note is cleared first, and that clearing is the whole test: without it the
+  // line above is still on the host from the panel box, and this assertion passes
+  // whether or not the present said anything at all. A mutation that deleted the
+  // present's refusal handler survived until the stale note was taken away.
+  host.removeAttribute('data-gift-note');
+  presentOf(host, 'snow-physics').click();
   await new Promise(r => setTimeout(r, 0));
-  assert.deepEqual(fetched, [], 'and pressing it fetches nothing');
-  assert.equal(saidOf(host), null, 'and says nothing');
+  assert.match(saidOf(host), /Day 24 is still wrapped/, 'a present answers the same way');
+  assert.match(saidOf(host), /pressing it harder/, 'with the same sentence, not a shorter one');
+  assert.deepEqual(fetched, [], 'and still fetches nothing');
+
+  // And the panel box, whose note was also stale by then.
+  host.removeAttribute('data-gift-note');
+  boxOf(host, 'snowthrow').click();
+  await new Promise(r => setTimeout(r, 0));
+  assert.match(saidOf(host), /Day 23 is still wrapped/, 'a panel box answers for itself too');
 });
 
 test('a gift wrapped for another address is refused in a sentence a visitor can act on', async () => {
@@ -927,17 +1007,40 @@ test('the tree is styled for the corner it hangs in, including the three dark ki
   assert.match(css, /\.gift-tree-panel \{[\s\S]{0,600}pointer-events: auto/, 'including the panel');
   assert.match(css, /\.gift-tree-panel \{[\s\S]{0,600}bottom: calc\(100% \+ 9px\)/,
     'anchored above the button, because the corner is at the bottom of the screen');
-  assert.match(css, /\.gift-box:disabled \{/, 'a wrapped box looks wrapped');
+  assert.match(css, /\.gift-box\[aria-disabled="true"\] \{/, 'a wrapped box looks wrapped');
+  assert.ok(!/\.gift-box:disabled/.test(css),
+    'and nothing styles the disabled attribute any more, because no box carries it');
   assert.match(css, /\.gift-box\.is-open \{/, 'and an open one looks open');
   assert.match(css, /\.gift-tree\[data-gift-note\]::after \{\n {2}content: attr\(data-gift-note\);/,
     'the note is an attribute, so a redraw cannot lose it mid-sentence');
+  // The three dark kitchens are darker than the greens, so the tree re-declares
+  // its own palette there rather than leaning on a heavier shadow: a near-black
+  // needle on a near-black page is a silhouette, and a silhouette is not a tree.
   for (const theme of ['midnight', 'espresso', 'sesame']) {
-    assert.match(css, new RegExp(`html\\[data-kitchen-theme="${theme}"\\] \\.gift-tree-btn`),
-      `${theme} is a dark kitchen and needs the countdown's shadow override too`);
+    const block = css.slice(css.indexOf(`html[data-kitchen-theme="${theme}"] .gift-tree {`));
+    assert.ok(block.length > 0, `${theme} re-declares the tree's palette`);
+    for (const prop of ['--gt-needle-1', '--gt-needle-2', '--gt-needle-3', '--gt-snow']) {
+      assert.match(block.slice(0, block.indexOf('}')), new RegExp(`${prop}:`),
+        `${theme} lightens ${prop}, which is the part that would disappear into the page`);
+    }
+    assert.match(css, new RegExp(`html\\[data-kitchen-theme="${theme}"\\] \\.gift-tree-panel`),
+      `and ${theme} still deepens the panel's shadow, which sits on a cream card`);
   }
-  // Pinned elsewhere, and checked here because this change is what would break it.
-  assert.equal((css.match(/@media \(prefers-reduced-motion: reduce\)/g) || []).length, 7,
-    'the tree adds no animation and therefore no reduced-motion block');
+
+  // The tree does move — the star breathes and a present that arrived today bobs —
+  // so it owes a reduced-motion override, and this is the place that would notice
+  // it going missing. Checked as three separate things rather than one count, because
+  // a block that exists but names neither animation satisfies a count and helps nobody.
+  const rm = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .gt-star'));
+  assert.ok(rm.length > 0, 'the tree has its own reduced-motion block');
+  const rmBlock = rm.slice(0, rm.indexOf('\n}'));
+  assert.match(rmBlock, /\.gt-star \{ animation: none/, 'the star stops breathing');
+  assert.match(rmBlock, /\.gift-present\.is-new \{ animation: none/, 'and the new present stops bobbing');
+  assert.match(rmBlock, /transform: none/, 'and the hover lifts go with them');
+  // Pinned by count in tests/potato-mode.test.js, and repeated here because this
+  // block is what moves the number: eight now, and the eighth is the tree's.
+  assert.equal((css.match(/@media \(prefers-reduced-motion: reduce\)/g) || []).length, 8,
+    'the tree added exactly one reduced-motion block, for its two animations');
   assert.ok(!/backdrop-filter/.test(css), 'and no backdrop-filter');
 });
 
@@ -952,4 +1055,321 @@ test('the tree renders nothing in the eleven months it has nothing to say', () =
   }
   assert.ok(hiddenDays > 300, `${hiddenDays} days of the year have no tree`);
   assert.ok(shownDays > 0 && shownDays <= 31, `and ${shownDays} do, which is one month at most`);
+});
+
+/* ------------------------------------------------------------------ the tree */
+
+test('the corner holds a drawn tree with four presents in its snow, not a button with a menu', () => {
+  const { host } = mount(dec(GIFT_FIRST_DAY));
+  const svg = svgOf(host);
+  assert.ok(svg, 'the button carries a drawing');
+  assert.equal(svg.namespaceURI, 'http://www.w3.org/2000/svg', 'and it really is SVG, not a div with a class');
+  assert.equal(svg.getAttribute('viewBox'), '0 0 48 70', 'in a box the coordinates were written against');
+
+  // The parts, counted rather than assumed: a tree is three tiers of branches, a
+  // trunk, a star, a snowdrift, two garlands and six baubles. Counting them is what
+  // turns "it is a tree" from an opinion into a fact, and what would notice a tier
+  // quietly going missing from the path list.
+  const q = sel => [...host.querySelectorAll(sel)];
+  assert.equal(q('.gt-tier').length, 3, 'three tiers of branches');
+  assert.equal(q('.gt-star').length, 1, 'one star on top');
+  assert.equal(q('.gt-trunk').length, 1, 'one trunk');
+  assert.equal(q('.gt-snow').length, 1, 'and a drift of snow at the base');
+  assert.equal(q('.gt-garland').length, 2, 'two garlands');
+  assert.equal(q('.gt-baub').length, 6, 'six baubles');
+  assert.deepEqual(q('.gt-tier').map(t => t.getAttribute('d').slice(0, 7)), ['M24 36 ', 'M24 23 ', 'M24 12.'],
+    'drawn widest first, so each narrower tier overlaps the one below it');
+
+  // Nothing may hang outside the viewBox, or the tree is cropped and the star — the
+  // one part everybody looks at — is the thing that goes.
+  for (const el of q('path, circle, rect, ellipse')) {
+    for (const n of (el.getAttribute('d') || '').match(/-?\d+\.?\d*/g) || []) {
+      assert.ok(Number(n) >= 0 && Number(n) <= 70, `${el.getAttribute('class')} stays inside the box at ${n}`);
+    }
+  }
+  const snow = host.querySelector('.gt-snow');
+  assert.ok(Number(snow.getAttribute('cy')) + Number(snow.getAttribute('ry')) <= 70,
+    'and the snowdrift reaches the bottom of it without spilling');
+
+  // One description for the whole drawing. A screen reader handed fifteen shapes
+  // reads fifteen shapes; the SVG is aria-hidden and the button speaks for it.
+  assert.equal(svg.getAttribute('aria-hidden'), 'true', 'the drawing is hidden from a screen reader');
+  assert.match(btnOf(host).getAttribute('aria-label'), /Four days of gifts/, 'and the button describes the event instead');
+
+  // The presents are the four gifts, in day order, sitting in that snow.
+  const ps = presentsOf(host);
+  assert.equal(ps.length, 4, 'four presents under the tree');
+  assert.deepEqual(ps.map(el => el.dataset.gift), GIFTS.map(g => g.id), 'one per gift, in day order');
+  assert.deepEqual(ps.map(el => el.dataset.day), ['21', '22', '23', '24'], 'each wearing its day');
+  assert.deepEqual(presentsWrappedOf(host), [false, true, true, true], 'the arrived one is unwrapped');
+  assert.deepEqual(ps.map(el => el.classList.contains('is-open')), [true, false, false, false], 'and looks it');
+  assert.deepEqual(ps.map(el => el.classList.contains('is-new')), [true, false, false, false],
+    'the one that arrived today is the one that bobs');
+  assert.equal(ps[0].getAttribute('aria-label'), 'Train Track, the 21st of December. Open it.',
+    'an open present says what it is and when it came');
+  assert.equal(ps[1].getAttribute('aria-label'), 'A gift, still wrapped. It arrives the 22nd of December.',
+    'and a wrapped one says when, but never what');
+  assert.ok(!ps[1].getAttribute('aria-label').includes('SNOWY'), 'not even in the label a screen reader reads');
+});
+
+test('the presents unwrap on the same days as the boxes, and the panel is not the only way in', async () => {
+  const { host, clock, opened } = mount(dec(GIFT_FIRST_DAY));
+  for (const [day, wrapped] of [[21, [false, true, true, true]], [22, [false, false, true, true]],
+    [23, [false, false, false, true]], [24, [false, false, false, false]], [25, [false, false, false, false]]]) {
+    clock.set(dec(day, 12));
+    clock.fire();
+    assert.deepEqual(presentsWrappedOf(host), wrapped, `the presents on the ${day}th`);
+    assert.deepEqual(wrappedOf(host), wrapped, `agreeing with the panel on the ${day}th`);
+    assert.deepEqual(presentsOf(host).map(el => el.classList.contains('is-new')),
+      wrapped.map((w, i) => !w && i === day - GIFT_FIRST_DAY && day <= GIFT_LAST_DAY),
+      `and only the arrival of the ${day}th bobs`);
+  }
+  // Pressing a present opens the gift, with the panel never opened.
+  presentOf(host, 'snow-physics').click();
+  await new Promise(r => setTimeout(r, 0));
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(opened.length, 1, 'a present is a way in, not a decoration');
+  assert.match(saidOf(host), /Snow Physics is open in a new tab/, 'and it says so');
+});
+
+/* ------------------------------------------------- the backup kitchen preview */
+
+test('in the backup kitchen all four can be previewed, and nothing is claimed', async () => {
+  // Preview is the backup kitchen's, and the backup kitchen is a page: data-backup="1"
+  // on <html>. Mounted here by hand rather than by making a second document, because
+  // what is under test is the tree's behaviour and not the flag's plumbing — which
+  // build-mode.js and its own suite already cover.
+  const { host, opened, blobs } = mount(dec(1), { extra: { preview: true } });
+  assert.equal(host.hidden, false, 'the tree is up in January, because a tester is not a date');
+  assert.ok(host.classList.contains('is-preview'), 'and it says which kitchen it is on');
+  assert.match(titleOf(host), /tester preview/i, 'in the title');
+  assert.match(noteOf(host), /None of them is yours/, 'and in the note');
+  assert.match(noteOf(host), /main kitchen/, 'pointing at where the real event is');
+  assert.deepEqual(wrappedOf(host), [false, false, false, false], 'all four are openable');
+  assert.deepEqual(boxesOf(host).map(nameOf),
+    ['Train Track', 'SNOWY-CALC-1900-RIGHTSIDE', 'Snowthrow', 'Snow Physics'],
+    'and all four are named, because a tester cannot test a mystery');
+  assert.deepEqual(boxesOf(host).map(badgeOf), [null, null, null, null],
+    'with no "New today" badge: nothing arrived, the tester is merely early');
+  // Said again on a date that matters, because in January no gift shares a day with
+  // the clock and the badge cannot appear whatever the code does. Previewing on the
+  // 23rd is the case where "New today" would be a lie — Snowthrow really did arrive
+  // that morning, just not for this tester and not in this kitchen — and a mutation
+  // that dropped the state from the badge's condition survived until it was checked
+  // on a day the event is actually running.
+  for (const day of [GIFT_FIRST_DAY, 22, 23, GIFT_LAST_DAY, GIFT_CHRISTMAS_DAY]) {
+    const on = mount(dec(day), { extra: { preview: true } });
+    assert.deepEqual(boxesOf(on.host).map(badgeOf), [null, null, null, null],
+      `no arrival is claimed on the ${day}th in the backup kitchen either`);
+    assert.deepEqual(presentsOf(on.host).map(el => el.classList.contains('is-new')), [false, false, false, false],
+      `and no present bobs on the ${day}th`);
+    on.tree.stop();
+    on.host.remove();
+  }
+  for (const box of boxesOf(host)) {
+    assert.match(kindOf(box), /preview only, nothing is claimed/, `${nameOf(box)} says what pressing it does`);
+  }
+
+  btnOf(host).click();
+  boxOf(host, 'snow-physics').click();
+  await new Promise(r => setTimeout(r, 0));
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(opened.length, 1, 'and it really opens');
+  assert.match(saidOf(host), /stamped as a preview\. It is not yours yet/, 'without ever calling it a claim');
+  const page = await blobs[0].text();
+  assert.match(page, /gift-preview-stamp/, 'the page itself carries the stamp');
+  assert.match(page, /Tester preview/, 'in words a screenshot cannot lose');
+  assert.match(page, /Snow Physics/, 'over the gift it is stamped on');
+  assert.match(page, /class="gift-doc"/, 'and the gift underneath is still the gift');
+});
+
+test('the preview stamp sits above the gift and cannot be scrolled away or mistaken for it', () => {
+  const gift = PLAIN['snow-physics'];
+  const stamped = previewStamp(gift, GIFTS[3]);
+  // Above, in flow: sticky rather than fixed, so it never covers the gift's own
+  // heading and needs nothing else on the page to move out of its way.
+  assert.match(stamped, /<body[^>]*><div class="gift-preview-stamp"/, 'it is the body\u2019s first child');
+  assert.match(stamped, /\.gift-preview-stamp\{position:sticky/, 'and sticky, not fixed');
+  // Compared as elements, not as first mentions of a class name: the gift's own sheet
+  // defines `.gift-doc` in <head>, so a plain indexOf finds the rule and not the box,
+  // and the assertion measures the stylesheet instead of the document order.
+  const barAt = stamped.indexOf('<div class="gift-preview-stamp"');
+  const docAt = stamped.indexOf('class="gift-doc"');
+  assert.ok(barAt > -1 && docAt > -1 && barAt < docAt,
+    'so the bar renders above the gift rather than on top of it');
+  // Its styles are appended last, which is what makes them win without an !important
+  // anywhere — a stamp that lost to the gift's own sheet would be a stamp in name only.
+  const stampStyleAt = stamped.indexOf('<style>.gift-preview-stamp{');
+  assert.ok(stampStyleAt > stamped.indexOf('<style>'), 'the stamp\u2019s style comes after the gift\u2019s');
+  assert.ok(stampStyleAt < stamped.indexOf('</head>'), 'and still inside the head, where a style belongs');
+  assert.ok(!/!important/.test(stamped.slice(stamped.lastIndexOf('<style>'))), 'and needs no !important to do it');
+  // What it says.
+  assert.match(stamped, /gift 4 of four/, 'which of the four it is');
+  assert.match(stamped, /unwrapping the 24th of December 2026/, 'and when it arrives for everybody else');
+  assert.ok(!/day 24 of four/.test(stamped),
+    'a December date is not a position in a list, and the two were said as one');
+  assert.match(stamped, /backup kitchen/, 'where the tester is');
+  assert.match(stamped, /one a day from the 21st to the 24th/, 'when the real event runs');
+  assert.match(stamped, /gone on the 26th/, 'and when it ends');
+  assert.match(stamped, /role="note"/, 'announced rather than merely painted');
+  // And it is a stamp on the gift, not a rewrite of it: take the two insertions away
+  // and what is left is the gift, byte for byte. Removed by their own content rather
+  // than by "the first style block", which is the gift's own sheet and not the stamp's.
+  const unstamped = stamped
+    .replace(/<style>\.gift-preview-stamp\{[^]*?<\/style>/, '')
+    .replace(/<div class="gift-preview-stamp"[^]*?<\/div>/, '');
+  assert.equal(unstamped, gift, 'take the stamp away and the gift is byte-identical');
+});
+
+/* ----------------------------------------------------------------- the guilt */
+
+test('a clock moved forward is caught by the kitchen\u2019s own server, and told so', async () => {
+  // The visitor's clock says Christmas; the kitchen's server, asked in the same
+  // request the gift came by, says the 21st.
+  const { host, opened, fetched } = mount(dec(GIFT_CHRISTMAS_DAY, 9), {
+    serverDate: 'Mon, 21 Dec 2026 09:00:12 GMT'
+  });
+  btnOf(host).click();
+  assert.deepEqual(wrappedOf(host), [false, false, false, false], 'the moved clock opens every box');
+  boxOf(host, 'snow-physics').click();
+  await new Promise(r => setTimeout(r, 0));
+  await new Promise(r => setTimeout(r, 0));
+  const said = saidOf(host);
+  assert.match(said, /Day 24 has not arrived/, 'it names the gift rather than the trick');
+  assert.match(said, /asked its own server what day it is/, 'and says where the other opinion came from');
+  assert.match(said, /server said the 21st of December/, 'with the honest date');
+  assert.match(said, /your clock says the 25th/, 'and the dishonest one');
+  assert.match(said, /One gift a day is the entire present/, 'which is the actual reason, not a rule');
+  assert.match(said, /turn the date back/, 'and what to do about it');
+  assert.deepEqual(opened, [], 'and the gift does not open');
+  assert.equal(fetched.length, 1, 'having fetched the file — the server\u2019s date arrives with it');
+  assert.ok(!said.includes('did not decode'), 'the ciphertext decoded fine; this is not a key problem');
+
+  // But the box that has genuinely arrived is not lectured. A clock a day fast is
+  // still wrong, and the visitor is still entitled to the gift that is really there.
+  boxOf(host, 'train-track').click();
+  await new Promise(r => setTimeout(r, 0));
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(opened.length, 1, 'day one opens');
+  assert.match(saidOf(host), /Train Track is open in a new tab/, 'with no accusation attached');
+});
+
+test('an honest clock is never accused, however far its timezone is from the server', async () => {
+  // Fourteen hours apart on a calendar, and about a second apart as instants — which
+  // is what the check compares. A visitor in Kiribati reaches midnight on the 21st
+  // while UTC is still on the 20th, and must not be told they cheated.
+  for (const serverDate of ['Sun, 20 Dec 2026 10:00:00 GMT', 'Mon, 21 Dec 2026 00:00:03 GMT',
+    'Mon, 21 Dec 2026 09:59:59 GMT']) {
+    const { host, opened } = mount(dec(GIFT_FIRST_DAY), { serverDate });
+    btnOf(host).click();
+    boxOf(host, 'train-track').click();
+    await new Promise(r => setTimeout(r, 0));
+    await new Promise(r => setTimeout(r, 0));
+    assert.equal(opened.length, 1, `${serverDate}: the gift opens`);
+    assert.match(saidOf(host), /Train Track is open in a new tab/, 'and says nothing about clocks');
+  }
+  // And a fetcher that answers with no date at all — an old service worker, a proxy
+  // that strips it, a test double — is treated as no opinion rather than as evidence.
+  const { host, opened } = mount(dec(GIFT_CHRISTMAS_DAY), { serverDate: null });
+  btnOf(host).click();
+  boxOf(host, 'snow-physics').click();
+  await new Promise(r => setTimeout(r, 0));
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(opened.length, 1, 'no date, no accusation');
+});
+
+test('every gift carries a line about its own day, aimed at whoever took the wrapping apart', () => {
+  // The tree refuses a visitor who moved their clock, but that refusal lives in the
+  // kitchen. Somebody who decoded the ciphertext offline never goes near the tree, and
+  // this sentence — injected into the plaintext at wrap time — is the only one in the
+  // project that reaches them.
+  for (const [i, gift] of GIFTS.entries()) {
+    const html = PLAIN[gift.id];
+    const stamp = html.match(/<p class="gift-day">([^]*?)<\/p>/);
+    assert.ok(stamp, `${gift.id} carries a day stamp`);
+    assert.match(stamp[1], new RegExp(`Day ${i + 1} of four`), `${gift.id} says which of the four it is`);
+    assert.match(stamp[1], new RegExp(`midnight on the ${gift.day}${{ 1: 'st', 2: 'nd', 3: 'rd', 4: 'th' }[gift.day % 10] || 'th'} of December`),
+      `${gift.id} says when it unwraps`);
+    assert.match(stamp[1], /you took the wrapping apart to get here/, 'and what reading it early means');
+    assert.match(stamp[1], /the kitchen cannot stop/, 'admitting it is a door rather than pretending it is a lock');
+    assert.match(stamp[1], /One gift a day is the entire present/, 'which is the reason, not the rule');
+    // Above the footer, so it is read before the provenance rather than after it.
+    assert.ok(html.indexOf('<p class="gift-day">') < html.indexOf('<p class="gift-foot"'),
+      `${gift.id} puts the day above the footer`);
+  }
+  // Injected by the builder rather than written into four sources, so the same
+  // sentence cannot drift in the one nobody re-reads. All four are identical bar the
+  // two numbers, which is the property the injection exists to guarantee.
+  const shapes = GIFTS.map(g => PLAIN[g.id]
+    .match(/<p class="gift-day">([^]*?)<\/p>/)[1]
+    .replace(/Day \d of four/, 'Day N of four')
+    .replace(/on the \d+(?:st|nd|rd|th) of December/, 'on the DTH of December'));
+  assert.equal(new Set(shapes).size, 1, 'one sentence, four times, with two numbers in it');
+});
+
+test('dates are written as dates, because "21th" undoes every careful sentence around it', () => {
+  assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 24, 25, 26, 31].map(ordinal),
+    ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '24th', '25th', '26th', '31st']);
+});
+
+test('the preview is the backup kitchen\u2019s, read off the page rather than passed in', () => {
+  // Every other preview test here says `preview: true` by hand, which is how the
+  // wiring from the actual backup page went untested: a mutation that hard-coded
+  // `false` survived, because nothing drove the real path. The backup kitchen is a
+  // page, not a setting — `data-backup="1"` on <html> — so that attribute is what
+  // has to be under test.
+  const { documentElement } = window.document;
+  assert.equal(documentElement.dataset.backup, undefined, 'this document starts as the public kitchen');
+  const plain = mount(dec(1));
+  assert.equal(plain.tree.preview, false, 'so the tree is not a preview');
+  assert.deepEqual(wrappedOf(plain.host), [true, true, true, true], 'and in January every box is wrapped');
+  plain.tree.stop();
+  plain.host.remove();
+
+  documentElement.dataset.backup = '1';
+  try {
+    const backup = mount(dec(1));
+    assert.equal(backup.tree.preview, true, 'the same date in the backup kitchen is a preview');
+    assert.ok(backup.host.classList.contains('is-preview'), 'and the tree says so');
+    assert.deepEqual(wrappedOf(backup.host), [false, false, false, false], 'with all four openable');
+    assert.match(titleOf(backup.host), /tester preview/i, 'and all four named');
+    backup.tree.stop();
+    backup.host.remove();
+  } finally {
+    delete documentElement.dataset.backup;
+  }
+  const after = mount(dec(1));
+  assert.equal(after.tree.preview, false, 'and the public kitchen is the public kitchen again');
+  after.tree.stop();
+});
+
+test('a tester is never accused of moving the clock, however stale the server\u2019s date is', async () => {
+  // The clock check exists to catch a visitor hurrying the event. In the backup
+  // kitchen seeing it early is the whole privilege, so the check has to stand down —
+  // and nothing drove that combination until a mutation removed `!preview` and every
+  // test still passed, because no preview test carried a server date at all.
+  const { host, opened, blobs } = mount(dec(GIFT_CHRISTMAS_DAY), {
+    serverDate: 'Tue, 01 Dec 2026 09:00:00 GMT',
+    extra: { preview: true }
+  });
+  btnOf(host).click();
+  boxOf(host, 'snow-physics').click();
+  await new Promise(r => setTimeout(r, 0));
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(opened.length, 1, 'the gift opens');
+  assert.match(saidOf(host), /stamped as a preview/, 'as a preview');
+  assert.ok(!/has not arrived/.test(saidOf(host)), 'with no accusation attached');
+  assert.match(await blobs[0].text(), /Tester preview/, 'and the stamp, not a lecture, is what marks it');
+
+  // The same stale date in the public kitchen is the accusation, for contrast: the
+  // difference between these two runs is the kitchen and nothing else.
+  const { host: pub, opened: pubOpened } = mount(dec(GIFT_CHRISTMAS_DAY), {
+    serverDate: 'Tue, 01 Dec 2026 09:00:00 GMT'
+  });
+  btnOf(pub).click();
+  boxOf(pub, 'snow-physics').click();
+  await new Promise(r => setTimeout(r, 0));
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(pubOpened, [], 'the same date, the same server, and the public kitchen refuses');
+  assert.match(saidOf(pub), /Day 24 has not arrived/, 'and says why');
 });

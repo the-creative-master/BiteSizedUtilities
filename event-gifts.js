@@ -36,6 +36,7 @@
  * so the thing that encodes a gift and the thing that decodes it cannot drift.
  */
 import { encodePayload, decodePayload } from './backup-cipher.js';
+import { isBackupBuild } from './build-mode.js';
 
 /** Zero-based, like every month JavaScript has ever used. */
 export const DECEMBER = 11;
@@ -81,11 +82,20 @@ export const GIFTS = Object.freeze([
   })
 ]);
 
-/** The three things the tree is allowed to be doing. A fourth would be a lie. */
+/**
+ * What the tree is doing. Four of these are dates and one is a kitchen.
+ *
+ * GIFT_PREVIEW is not a date at all: it is the backup kitchen, where a tester can
+ * see all four gifts before their day. It is a separate state rather than a flag
+ * bolted onto GIFT_OPEN because everything downstream reads differently — the
+ * heading, the action word on a box, and whether the opened page is stamped — and
+ * a flag that changes three sentences is a state wearing a smaller hat.
+ */
 export const GIFT_HIDDEN = 'hidden';
 export const GIFT_WAITING = 'waiting';
 export const GIFT_OPEN = 'open';
 export const GIFT_CHRISTMAS = 'christmas';
+export const GIFT_PREVIEW = 'preview';
 
 /**
  * Which state this date falls in, or GIFT_HIDDEN when there is no tree at all.
@@ -117,17 +127,24 @@ export function giftsRevealed(now) {
  * that arrived today. One function decides all three so that a box cannot be drawn
  * openable on a day its gift has not arrived, or marked new on a day it is not.
  */
-export function giftView(now) {
-  const state = giftState(now);
-  const revealed = giftsRevealed(now);
+export function giftView(now, opts = {}) {
+  const preview = opts.preview === true;
+  const state = preview ? GIFT_PREVIEW : giftState(now);
+  const revealed = preview ? GIFTS.length : giftsRevealed(now);
   const day = now.getMonth() === DECEMBER && now.getFullYear() === GIFT_YEAR ? now.getDate() : 0;
   return {
     state,
+    preview,
     revealed,
     gifts: GIFTS.map((gift, i) => ({
       ...gift,
       index: i,
-      open: i < revealed,
+      open: preview || i < revealed,
+      // No preview guard here, and that is deliberate. `state` above is GIFT_PREVIEW
+      // whenever this is a preview, so `state === GIFT_OPEN` already excludes it: a
+      // tester never sees a "New today" badge, because nothing arrived and they are
+      // merely early. An extra `!preview &&` was here until a mutation removed it and
+      // every test still passed, which is what dead weight looks like from the inside.
       isNew: state === GIFT_OPEN && gift.day === day
     }))
   };
@@ -142,6 +159,14 @@ export function giftView(now) {
  * sort of bug that only ever shows up at midnight.
  */
 export function giftHeading(view) {
+  if (view.state === GIFT_PREVIEW) {
+    return {
+      title: '\u{1F384} Four days of gifts \u2014 tester preview',
+      note: 'All four are open here because this is the backup kitchen. None of them is '
+        + 'yours: they unwrap for everybody on the main kitchen, one a day from the 21st '
+        + 'to the 24th of December, and every page opened from here says so across the top.'
+    };
+  }
   if (view.state === GIFT_CHRISTMAS) {
     return { title: '\u{1F384} Merry Christmas', note: 'All four gifts are open. They go away tomorrow.' };
   }
@@ -295,6 +320,113 @@ export function openGift(html, opts = {}) {
 }
 
 /**
+ * "21st", "22nd", "23rd" — the tree's copy is full of dates and a date written
+ * "21th" undoes every careful sentence around it.
+ */
+export function ordinal(n) {
+  const d = Number(n) % 100;
+  if (d >= 11 && d <= 13) return `${n}th`;
+  return `${n}${{ 1: 'st', 2: 'nd', 3: 'rd' }[Number(n) % 10] || 'th'}`;
+}
+
+/**
+ * The tree, drawn rather than typed.
+ *
+ * A 🎄 emoji in a rounded square is a button that happens to be festive, and it is
+ * what this was: one glyph, one menu, and nothing under it. This is three tiers of
+ * branches with curved hems, a trunk, a star, two garlands, six baubles and a drift
+ * of snow at the base — and the four presents are real buttons sitting in that snow,
+ * one per gift, wrapped until their day.
+ *
+ * It is SVG rather than an image because the kitchen has fourteen themes and three of
+ * them are dark: every fill is a CSS custom property, so the same tree is lit for
+ * cream and dimmed for midnight without a second asset. It is also why there is no
+ * <img> here at all — a gift is one document that fetches nothing, and the chrome
+ * around it should not start.
+ *
+ * viewBox is 48 by 70 and every coordinate is inside it, which a test checks by
+ * reading the numbers back out rather than by trusting this sentence.
+ *
+ * The paint order is the drawing. Trunk first, then the tiers widest-last so each
+ * narrower one overlaps the tier below it, then the drift over the trunk's foot so
+ * the tree is standing in snow rather than floating above it, then the garlands and
+ * baubles on top of the needles, and the star last so it sits on the apex instead of
+ * behind it. Reordering any two of those is a different picture and a worse one: a
+ * trunk painted after the tiers is a brown rectangle through the middle of the tree,
+ * and a trunk that stops at the hem is no trunk at all.
+ */
+export const TREE_SVG = `<svg class="gift-tree-svg" viewBox="0 0 48 70" aria-hidden="true" focusable="false">
+<rect class="gt-trunk" x="20" y="53" width="8" height="11" rx="1.6"/>
+<path class="gt-tier gt-tier-3" d="M24 36 L46 56 Q24 60 2 56 Z"/>
+<path class="gt-tier gt-tier-2" d="M24 23 L40 41 Q24 46.5 8 41 Z"/>
+<path class="gt-tier gt-tier-1" d="M24 12.5 L34 27 Q24 31.5 14 27 Z"/>
+<ellipse class="gt-snow" cx="24" cy="64.5" rx="21" ry="3.5"/>
+<path class="gt-garland" d="M11 52 Q24 58.5 37 52"/>
+<path class="gt-garland" d="M14.5 36.5 Q24 41.5 33.5 36.5"/>
+<circle class="gt-baub gt-baub-butter" cx="12.5" cy="54.5" r="2.1"/>
+<circle class="gt-baub gt-baub-berry" cx="24" cy="55" r="2.1"/>
+<circle class="gt-baub gt-baub-sky" cx="35.5" cy="54.5" r="2.1"/>
+<circle class="gt-baub gt-baub-peach" cx="17.5" cy="37.5" r="1.9"/>
+<circle class="gt-baub gt-baub-lavender" cx="30.5" cy="37.5" r="1.9"/>
+<circle class="gt-baub gt-baub-butter" cx="24" cy="23.5" r="1.7"/>
+<path class="gt-star" d="M24 3 L25.29 6.72 L29.23 6.8 L26.09 9.18 L27.23 12.95 L24 10.7 L20.77 12.95 L21.91 9.18 L18.77 6.8 L22.71 6.72 Z"/>
+</svg>`;
+
+/**
+ * The bar a tester sees across the top of a gift opened from the backup kitchen.
+ *
+ * Sticky rather than fixed, so it never covers the gift's own heading: the gifts lay
+ * out as one `.gift-doc` in normal flow, and a fixed bar would sit on top of it and
+ * need the body re-padded to compensate. Sticky stays in the flow, stays in view, and
+ * needs nothing else to move.
+ *
+ * The styles are appended immediately before `</head>` so they come after the gift's
+ * own inlined sheet, which is what makes them win without an `!important` anywhere.
+ */
+export function previewStamp(html, gift) {
+  const style = '<style>'
+    + '.gift-preview-stamp{position:sticky;top:0;z-index:9999;margin:0 0 14px;padding:10px 14px;'
+    + 'background:#4f2f23;color:#fff8e8;border:3px solid #4f2f23;border-bottom:4px solid #ffd766;'
+    + 'border-radius:0 0 14px 14px;font:800 13px/1.5 system-ui,sans-serif;text-align:center}'
+    + '.gift-preview-stamp b{color:#ffd766}'
+    + '</style>';
+  // Which of the four this is, found rather than trusted: `gift.index` is added by
+  // giftView, and a stamp that reads "day undefined of four" because somebody called
+  // this with a bare GIFTS entry is worse than no stamp.
+  const nth = GIFTS.findIndex(g => g.id === gift.id) + 1;
+  const bar = `<div class="gift-preview-stamp" role="note"><b>Tester preview</b> &middot; ${gift.name}, `
+    + `gift ${nth} of four, unwrapping the ${ordinal(gift.day)} of December ${GIFT_YEAR}. `
+    + `Seen early in the backup kitchen, where nothing is claimed: the four unwrap for `
+    + `everybody on the main kitchen, one a day from the 21st to the 24th, and then they `
+    + `are gone on the 26th.</div>`;
+  const headed = html.includes('</head>') ? html.replace('</head>', `${style}</head>`) : `${style}${html}`;
+  // Inserted as the body's first child, which puts it above `.gift-doc` in the flow.
+  return headed.replace(/(<body[^>]*>)/i, `$1${bar}`);
+}
+
+/**
+ * How far ahead of the kitchen's own server a clock has to be before the tree stops
+ * believing it. Twenty-six hours.
+ *
+ * The reveal is at local midnight wherever the visitor is, so the visitor's clock is
+ * the authority by design and cannot be overruled by a server sitting in UTC. That is
+ * safe here because the comparison is between two instants, not between two dates: a
+ * visitor in Kiribati reaching midnight on the 21st and the server's clock at that
+ * same moment are the same instant fourteen hours apart on a calendar and about zero
+ * seconds apart on a clock. Timezone drops out of the arithmetic entirely, and what is
+ * left is skew — which for an honest device is seconds.
+ *
+ * So the margin is not doing timezone work. It is refusing to accuse anybody over
+ * something small and ordinary: a system clock that has drifted, a proxy or a service
+ * worker answering with a stale `Date`, a device that has been asleep. A day and a bit
+ * is far past all of those and far short of somebody who moved the date to open the
+ * whole calendar at once, which is the only case this exists to catch.
+ */
+export const CHEAT_MARGIN_MS = 26 * 60 * 60 * 1000;
+
+export const TICK_GIFT_TREE = 60_000;
+
+/**
  * Puts the tree on the wall and keeps it right.
  *
  * Same contract as the countdown: `host` missing is not an error, the returned handle
@@ -302,31 +434,67 @@ export function openGift(html, opts = {}) {
  * self-scheduling timeout rather than an interval. There is no fast tick here, because
  * nothing in the tree counts seconds — the only moment it changes is a midnight, and a
  * minute is close enough to a midnight that no visitor sees the difference.
+ *
+ * What it draws is a tree and not a button: an SVG of three tiers, a star and a
+ * snowdrift, with the four gifts as presents sitting in that drift. The panel is
+ * still there behind it, because a present eleven pixels wide is a signal and not a
+ * label — it says how many days have gone by, and the panel says what each one is.
  */
-export const TICK_GIFT_TREE = 60_000;
-
 export function mountGiftTree(host, opts = {}) {
   if (!host) return null;
   const read = opts.now || (() => new Date());
   const after = opts.after || ((fn, ms) => setTimeout(fn, ms));
   const cancel = opts.cancel || (id => clearTimeout(id));
-  const fetchText = opts.fetchText || (async url => (await fetch(url)).text());
+  const doc = host.ownerDocument;
+  // A tester preview is the backup kitchen's, and the backup kitchen is a page
+  // rather than a setting: `data-backup="1"` on <html>, reached through the door.
+  // Read from the host's own document so a tree mounted anywhere agrees with the
+  // page it is on, and overridable so a test can ask for either without a document.
+  const preview = opts.preview ?? isBackupBuild(doc);
   const origin = opts.origin ?? (typeof location === 'undefined' ? SITE_ORIGIN : location.origin);
   const basePath = opts.basePath ?? (typeof location === 'undefined' ? '/BiteSizedUtilities/' : location.pathname.replace(/[^/]*$/, ''));
+
+  // What the kitchen's own server thinks the date is, learned from the `Date` header
+  // of a request the tree was making anyway. Null until the first fetch answers, and
+  // left null forever when a test injects its own `fetchText` — which is the point:
+  // no opinion is not evidence, and everything below fails open without one.
+  let serverDate = null;
+  /**
+   * Fetches a gift, and brings back the server's own opinion of the date with it.
+   *
+   * An injected `fetchText` may answer with either a plain string — the contract it
+   * has always had, and what every caller that does not care about the clock uses —
+   * or with `{ text, date }`. The second shape is the only way to drive the clock
+   * check without a network, and it is why the check is testable at all: a rule that
+   * can only be exercised against a live server is a rule nobody exercises.
+   */
+  const fetchBody = opts.fetchText || (async url => {
+    const res = await fetch(url);
+    return { text: await res.text(), date: res?.headers?.get?.('date') || null };
+  });
+  const takeDate = stamp => {
+    if (!stamp) return;
+    const said = new Date(stamp);
+    if (!Number.isNaN(said.getTime())) serverDate = said;
+  };
 
   let timer = null;
   let written = null;
   let panelOpen = false;
-  const doc = host.ownerDocument;
 
   host.replaceChildren();
+  const stand = doc.createElement('div');
+  stand.className = 'gift-tree-stand';
   const btn = doc.createElement('button');
   btn.type = 'button';
   btn.className = 'gift-tree-btn';
+  const presents = doc.createElement('div');
+  presents.className = 'gift-tree-presents';
   const panel = doc.createElement('div');
   panel.className = 'gift-tree-panel';
   panel.hidden = true;
-  host.replaceChildren(btn, panel);
+  stand.replaceChildren(btn, presents);
+  host.replaceChildren(stand, panel);
 
   btn.addEventListener('click', () => {
     panelOpen = !panelOpen;
@@ -334,15 +502,55 @@ export function mountGiftTree(host, opts = {}) {
     btn.setAttribute('aria-expanded', String(panelOpen));
   });
 
+  /** Says something on the host, where the stylesheet turns it into a line of copy. */
+  const say = text => { host.setAttribute('data-gift-note', text); };
+
+  /**
+   * A box that is not openable still answers.
+   *
+   * It used to be `disabled`, which is correct for a control that does nothing and
+   * wrong for one that should say no: a disabled button cannot be focused, cannot be
+   * clicked and cannot explain itself, so pressing a wrapped gift did nothing at all
+   * and the visitor was left guessing whether it was broken or early. `aria-disabled`
+   * keeps it out of the "you can use this" set for a screen reader while leaving it
+   * able to answer, and the answer is the guilt the event is built on — one gift a
+   * day is the present, and the tree says so rather than just refusing.
+   */
+  function refuse(gift) {
+    say(`Day ${gift.day} is still wrapped. It arrives at midnight wherever you are, `
+      + `and pressing it harder does not make midnight come sooner.`);
+  }
+
   /** Opens one gift, or says why it could not. Never leaves the visitor with silence. */
   async function unwrap(gift) {
-    const say = text => { host.setAttribute('data-gift-note', text); };
+    const now = read();
     try {
-      say('Unwrapping\u2026');
-      const body = await fetchText(`${siteRoot(origin, basePath)}${gift.file}`);
-      const html = decodeGift(body, { origin, basePath, file: gift.file });
+      say(preview ? `Fetching ${gift.name} to preview\u2026` : 'Unwrapping\u2026');
+      const got = await fetchBody(`${siteRoot(origin, basePath)}${gift.file}`);
+      const body = typeof got === 'string' ? got : got?.text;
+      takeDate(typeof got === 'string' ? null : got?.date);
+      // The clock check runs after the fetch because the fetch is where the server's
+      // opinion comes from, and before the decode because a visitor who moved the date
+      // should not get the page at all — the guilt is worth nothing if the gift arrives
+      // with it. It compares instants, so a timezone is never mistaken for a lie, and
+      // it only fires for a gift the server agrees has not arrived yet: somebody whose
+      // clock is a day fast but who presses a box that is genuinely open gets their
+      // gift and no lecture. A tester preview is exempt — seeing it early is the whole
+      // privilege, and it is stamped rather than refused.
+      if (!preview && serverDate && now - serverDate > CHEAT_MARGIN_MS
+        && gift.index >= giftsRevealed(serverDate)) {
+        say(`Day ${gift.day} has not arrived. The kitchen asked its own server what day it is `
+          + `and the server said the ${ordinal(serverDate.getDate())} of December; your clock says `
+          + `the ${ordinal(now.getDate())}. One gift a day is the entire present \u2014 turn the date `
+          + `back and what has really arrived is under the tree, waiting for you.`);
+        return;
+      }
+      let html = decodeGift(body, { origin, basePath, file: gift.file });
+      if (preview) html = previewStamp(html, gift);
       openGift(html, { window: doc.defaultView, origin, basePath, ...(opts.openGift || {}) });
-      say(`${gift.name} is open in a new tab.`);
+      say(preview
+        ? `${gift.name} is open in a new tab, stamped as a preview. It is not yours yet.`
+        : `${gift.name} is open in a new tab.`);
     } catch (err) {
       // A wrong key does not throw a network error, it produces noise — decodePayload
       // is what notices, and it says so in two distinct ways. The honest sentence names
@@ -351,32 +559,56 @@ export function mountGiftTree(host, opts = {}) {
       // means the file was edited or is not there at all.
       const said = String(err?.message || err);
       say(said.includes('did not decode')
-        ? 'That gift was not made for this address. It opens on the kitchen\u2019s own site.'
+        ? 'That gift was not made for this address. Taken from anywhere but the kitchen\u2019s own '
+          + 'site it decodes to noise, and it was always going to: what ships here is a door, not a lock.'
         : said.includes('holds no payload')
-          ? 'That gift is not here any more. The event ended on the 25th.'
+          ? 'That gift is not here any more. The event ended on the 25th, and the files went with it.'
           : `That gift could not be opened: ${said}`);
     }
   }
 
+  /** One present in the snow, and one row in the panel, from the same gift. */
+  function present(gift, view) {
+    const el = doc.createElement('button');
+    el.type = 'button';
+    el.className = `gift-present${gift.open ? ' is-open' : ''}${gift.isNew ? ' is-new' : ''}`;
+    el.dataset.gift = gift.id;
+    el.dataset.day = String(gift.day);
+    el.setAttribute('aria-disabled', String(!gift.open));
+    el.setAttribute('aria-label', gift.open
+      ? `${gift.name}, the ${ordinal(gift.day)} of December. ${view.preview ? 'Preview it' : 'Open it'}.`
+      : `A gift, still wrapped. It arrives the ${ordinal(gift.day)} of December.`);
+    el.title = gift.open
+      ? `${gift.name} \u2014 day ${gift.day}`
+      : `Day ${gift.day} \u2014 still wrapped`;
+    el.addEventListener('click', () => { if (gift.open) unwrap(gift); else refuse(gift); });
+    return el;
+  }
+
   function tick() {
-    const view = giftView(read());
+    const view = giftView(read(), { preview });
     const showing = view.state !== GIFT_HIDDEN;
     const next = showing
       ? `${view.state}\u0000${view.revealed}\u0000${view.gifts.map(g => `${g.id}:${g.open}:${g.isNew}`).join(',')}`
       : '';
     if (next !== written) {
       written = next;
+      host.classList.toggle('is-preview', view.preview);
       if (!showing) {
         btn.replaceChildren();
+        btn.removeAttribute('aria-label');
+        btn.removeAttribute('aria-expanded');
+        presents.replaceChildren();
         panel.replaceChildren();
         panel.hidden = true;
         panelOpen = false;
-        btn.removeAttribute('aria-label');
       } else {
         const head = giftHeading(view);
-        btn.textContent = '\u{1F384}';
+        btn.innerHTML = TREE_SVG;
         btn.setAttribute('aria-label', `${head.title}. ${head.note}`);
         btn.setAttribute('aria-expanded', String(panelOpen));
+        presents.replaceChildren(...view.gifts.map(g => present(g, view)));
+
         panel.replaceChildren();
         const title = doc.createElement('p');
         title.className = 'gift-tree-title';
@@ -392,13 +624,15 @@ export function mountGiftTree(host, opts = {}) {
           box.type = 'button';
           box.className = `gift-box${gift.open ? ' is-open' : ''}${gift.isNew ? ' is-new' : ''}`;
           box.dataset.gift = gift.id;
-          box.disabled = !gift.open;
+          box.setAttribute('aria-disabled', String(!gift.open));
           const name = doc.createElement('span');
           name.className = 'gift-box-name';
           name.textContent = gift.open ? gift.name : `Day ${gift.day}`;
           const what = doc.createElement('span');
           what.className = 'gift-box-kind';
-          what.textContent = gift.open ? gift.blurb : `A ${gift.kind}, still wrapped`;
+          what.textContent = gift.open
+            ? `${gift.blurb} ${view.preview ? '\u2014 preview only, nothing is claimed.' : ''}`
+            : `A ${gift.kind}, still wrapped`;
           box.replaceChildren(name, what);
           if (gift.isNew) {
             const badge = doc.createElement('span');
@@ -406,7 +640,7 @@ export function mountGiftTree(host, opts = {}) {
             badge.textContent = 'New today';
             box.append(badge);
           }
-          box.addEventListener('click', () => { if (gift.open) unwrap(gift); });
+          box.addEventListener('click', () => { if (gift.open) unwrap(gift); else refuse(gift); });
           li.append(box);
           list.append(li);
         }
@@ -420,5 +654,5 @@ export function mountGiftTree(host, opts = {}) {
   }
 
   tick();
-  return { tick, stop() { if (timer !== null) { cancel(timer); timer = null; } }, unwrap };
+  return { tick, stop() { if (timer !== null) { cancel(timer); timer = null; } }, unwrap, preview };
 }

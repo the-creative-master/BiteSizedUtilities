@@ -1,4 +1,5 @@
-import { BACKUP_DOOR_FILE, backupPassphrase, encodePayload } from './backup-cipher.js';
+import { BACKUP_DOOR_FILE, backupPassphrase, encodePayload, decodePayload } from './backup-cipher.js';
+import { GIFTS, SITE_ORIGIN, giftKey, giftHeader, giftsStillShip, GIFT_YEAR, GIFT_CHRISTMAS_DAY } from './event-gifts.js';
 import { defineConfig } from 'vite';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,6 +7,60 @@ import { createRequire } from 'node:module';
 import { attachWaffleAiMiddleware, scheduleWaffleWarmup } from './waffle-ai-server.js';
 
 const nodeRequire = createRequire(import.meta.url);
+
+/**
+ * Serve the four days of gifts to a local origin.
+ *
+ * A gift is wrapped against the address the kitchen is really served from, and a
+ * dev server is not that address. So this reads the committed ciphertext,
+ * unwraps it with the canonical key, and wraps it again with the key for whatever
+ * origin made the request. Without it the tree renders and every box says the
+ * gift was not made for this address — correct production behaviour, and a
+ * useless way to develop.
+ *
+ * It runs in `configureServer` and `configurePreviewServer` and nowhere else. The
+ * deployed build ships the committed ciphertext untouched and the browser derives
+ * its own key, so nothing here weakens what goes live: re-wrapping needs the
+ * canonical key, and the canonical key needs the canonical origin, which is the
+ * thing a clone of the repository does not have.
+ */
+function attachGiftRewrap(middlewares) {
+  middlewares.use((req, res, next) => {
+    const wanted = (req.url || '').split('?')[0];
+    // Matched on the basename under a gifts/ directory rather than on an exact
+    // path, because the base differs between dev (`/gifts/day-1.txt`) and a built
+    // preview under a project path (`/BiteSizedUtilities/gifts/day-1.txt`).
+    const base = wanted.split('/').pop();
+    const found = wanted.endsWith('.txt') && wanted.includes('/gifts/')
+      ? GIFTS.find(g => g.file.endsWith(`/${base}`)) : null;
+    if (!found) return next();
+    const rel = found.file;
+    try {
+      // `public/` is where the wrap writes and `dist/` is where a built preview
+      // serves from; the first that has the file wins.
+      const onDisk = ['public', 'dist', '.']
+        .map(dir => path.resolve(dir, rel))
+        .find(p => fs.existsSync(p));
+      if (!onDisk) {
+        res.statusCode = 404;
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.end(`${rel} has not been wrapped yet: node scripts/make-gifts.mjs`);
+        return;
+      }
+      const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
+      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+      const origin = host ? `${proto}://${host}` : SITE_ORIGIN;
+      const plain = decodePayload(fs.readFileSync(onDisk, 'utf8'), giftKey(SITE_ORIGIN), { label: rel });
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(encodePayload(plain, giftKey(origin), { header: giftHeader(rel) }));
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.end(`gift payload failed: ${err?.message || err}`);
+    }
+  });
+}
 
 /** Walk up from a resolved module file until its own package.json is found. */
 function packageRootOf(resolvedFile) {
@@ -366,6 +421,7 @@ export default defineConfig({
         }
       });
 
+      attachGiftRewrap(server.middlewares);
       server.middlewares.use((req, res, next) => {
         let pathname;
         try {
@@ -394,6 +450,7 @@ export default defineConfig({
       attachLocalModelRoutes(server.middlewares);
     },
     configurePreviewServer(server) {
+      attachGiftRewrap(server.middlewares);
       attachWaffleAiMiddleware(server.middlewares);
       scheduleWaffleWarmup(1500);
       attachLocalModelRoutes(server.middlewares);
@@ -521,6 +578,30 @@ export default defineConfig({
         console.warn('[waffle] dist/backup.html was not built, so there is no backup kitchen to disguise');
       }
       if (!backupPassphrase()) throw new Error('the door has no passphrase');
+
+      // The four days of gifts are an event and not a feature, so the build stops
+      // shipping them once the event is over. `public/gifts/` has already been copied
+      // into dist/ by the time this runs — that is what Vite does with publicDir — so
+      // this deletes rather than skips. It runs before the shell walk below for the
+      // same reason the backup door does: the worker precaches what is on disk, and it
+      // should never precache four files that are about to be removed.
+      //
+      // This needs no workflow and no human. Any build made after the 25th of December
+      // 2026 ships no gifts, so the deployed site stops serving them the first time it
+      // is redeployed, whether or not anybody remembered to clean the repository out.
+      const giftOut = path.resolve('dist/gifts');
+      if (!giftsStillShip()) {
+        if (fs.existsSync(giftOut)) {
+          const gone = fs.readdirSync(giftOut).length;
+          fs.rmSync(giftOut, { recursive: true, force: true });
+          console.log(`[gifts] the event ended on the ${GIFT_CHRISTMAS_DAY}th of December ${GIFT_YEAR}: dist/gifts/ removed (${gone} file(s)), so this build serves no gifts`);
+        } else {
+          console.log(`[gifts] the event ended on the ${GIFT_CHRISTMAS_DAY}th of December ${GIFT_YEAR}, and there was nothing in dist/gifts/ to remove`);
+        }
+      } else if (fs.existsSync(giftOut)) {
+        const n = fs.readdirSync(giftOut).filter(f => f.endsWith('.txt')).length;
+        console.log(`[gifts] shipping ${n} gift(s) in dist/gifts/; the tree takes itself down and the build stops shipping them after the ${GIFT_CHRISTMAS_DAY}th of December ${GIFT_YEAR}`);
+      }
 
       // Cache the application shell, not hundreds of megabytes of optional games/runtimes.
       const files = [];

@@ -7,14 +7,14 @@
 [![Version](https://img.shields.io/badge/Version-1.4.2-red)](#)
 [![Built for the web](https://img.shields.io/badge/Built%20for-the%20web-orange)](#)
 [![Utilities](https://img.shields.io/badge/Utilities-136-green)](#)
-[![Games](https://img.shields.io/badge/Games-73-purple)](#)
+[![Games](https://img.shields.io/badge/Games-74-purple)](#)
 
 ---
 
 ## ✨ Highlights
 
 - **136 utility tools** across nine cupboards
-- **73 offline arcade and puzzle games**
+- **74 offline arcade and puzzle games**
 - **No account required** and mostly browser-powered
 - **Favorites and recently opened tools** saved in local browser storage
 - **Search, surprise picks, and 14 kitchen themes**
@@ -59,7 +59,7 @@ Runtimes and asset behavior are documented in [`runtimes/README.md`](runtimes/RE
 
 The arcade loads from a local game catalog and can launch games directly or in a new tab. It includes favorites and fan-content, with search and category filters.
 
-- **73 game entries** in the catalog
+- **74 game entries** in the catalog
 - Action, puzzle, casual, and Fancade categories
 - Direct local launch without iframe embedding
 - Offline assets where included

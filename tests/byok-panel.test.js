@@ -37,7 +37,7 @@ globalThis.alert = text => spoken.push(['alert', String(text)]);
 globalThis.confirm = text => { spoken.push(['confirm', String(text)]); return confirmAnswer; };
 
 const {
-  byokSnapshot, byokSaveEntry, byokRemoveEntry, byokSelectModel, byokFetchModels, byokIdFor
+  byokSnapshot, byokSaveEntry, byokRemoveEntry, byokSelectModel, byokSelectLast, byokFetchModels, byokIdFor
 } = await import('../waffle-ai.js');
 const { BYOK_LS_KEY, loadByok } = await import('../waffle-byok.js');
 
@@ -432,14 +432,22 @@ const pickerFrom = appSrc.indexOf(PICKER_START);
 const pickerTo = appSrc.indexOf(PICKER_END);
 assert.ok(pickerFrom > -1 && pickerTo > pickerFrom, 'the text-model picker still sits in front of renderByokPanel()');
 const pickerSrc = appSrc.slice(pickerFrom, pickerTo);
-assert.ok(pickerSrc.includes('offeredTextModels()'), 'and this really lifted the whole block');
+// The identifying call changed when a pasted model joined the list: the picker draws
+// the menu, which is the offer plus one row only this browser has. Asserting the old
+// name here would have been asserting that the picker cannot draw a pasted model.
+assert.ok(pickerSrc.includes('menuTextModels()'), 'and this really lifted the whole block');
+assert.ok(pickerSrc.includes('settings-custom-gguf'), 'including the box a model of your own is pasted into');
 
 window.document.body.insertAdjacentHTML('beforeend', '<div id="settings-ai-text-list"></div>');
-const { offeredTextModels, getSelectedTextModel } = await import('../waffle-browser-ai.js');
+const {
+  offeredTextModels, menuTextModels, getSelectedTextModel, setSelectedTextModel,
+  getCustomTextModel, setCustomTextModel, clearCustomTextModel
+} = await import('../waffle-browser-ai.js');
 const pickerList = () => window.document.querySelector('#settings-ai-text-list');
 const pickerOnce = new Function(
-  '$', 'offeredTextModels', 'getSelectedTextModel', 'byokSnapshot', 'setSelectedTextModel', 'playPop', 'renderSettingsModal',
-  'localModelsHidden',
+  '$', 'offeredTextModels', 'menuTextModels', 'getSelectedTextModel', 'byokSnapshot', 'setSelectedTextModel',
+  'getCustomTextModel', 'setCustomTextModel', 'clearCustomTextModel', 'byokSelectModel', 'byokSelectLast',
+  'playPop', 'playSparkle', 'renderSettingsModal', 'localModelsHidden',
   `${escLine}\n${pickerSrc}\nreturn textList ? textList.innerHTML : null;`
 );
 /**
@@ -452,7 +460,8 @@ let disclosed = false;
 /** Draws the picker fresh each time, so it reads the storage as it is now. */
 const drawPicker = () => pickerOnce(
   sel => window.document.querySelector(sel),
-  offeredTextModels, getSelectedTextModel, byokSnapshot,
+  offeredTextModels, menuTextModels, getSelectedTextModel, byokSnapshot, setSelectedTextModel,
+  getCustomTextModel, setCustomTextModel, clearCustomTextModel, byokSelectModel, byokSelectLast,
   () => {}, () => {}, () => {},
   () => Boolean(byokSnapshot().selected) && !disclosed
 );
@@ -517,4 +526,78 @@ test('with no key saved, the model list says nothing about keys', () => {
   const picked = [...pickerList().querySelectorAll('[data-set-text]')].filter(p => p.className.includes('selected'));
   assert.equal(picked.length, 1, 'and exactly one pill is the picked model on this device, as before');
   assert.equal(picked[0].dataset.setText, getSelectedTextModel());
+});
+
+/* ------------------- the switch, which is what the list is now also for ------------------- *
+ *
+ * Handing the kitchen back to its own models was already one button in the panel below.
+ * What was missing was the way forwards again: the selection lived in one field, clearing
+ * it emptied that field, and the model name went with it — so the switch back meant finding
+ * the model in a fetched list or retyping a name, and the thing people did instead was
+ * delete the key. Both halves are tested as presses here, because a button that is drawn is
+ * not a button that works, and the second half calls a function that did not exist before.
+ */
+
+test('the way off the key is beside the disclosure, and pressing it keeps the key', () => {
+  reset();
+  disclosed = false;
+  byokSaveEntry({ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: KEY });
+  byokSelectModel(byokIdFor('openai', 'a-model-on-the-key'));
+
+  const html = drawPicker();
+  const off = pickerList().querySelector('#settings-use-device-models');
+  assert.ok(off, 'the button is drawn while a key answers and the list is closed');
+  assert.match(off.textContent, /on this device instead/, 'and it says what pressing it does');
+  assert.match(html, /settings-show-local-models/, 'next to the disclosure, which is the other thing to do here');
+
+  click(off);
+  assert.equal(byokSnapshot().selected, null, 'nothing is answering on the key now');
+  const entry = byokSnapshot().entries.find(e => e.providerId === 'openai');
+  assert.ok(entry?.hasKey, 'and the key was not the price of the switch');
+});
+
+test('the way back on is one press, naming the model that would answer', () => {
+  // Drawn fresh: the list is now the no-key list, which is the one a visitor is looking
+  // at when they want to undo what they just did.
+  disclosed = false;
+  const html = drawPicker();
+  const back = pickerList().querySelector('#settings-use-key-again');
+  assert.ok(back, 'the button appears once there is something to go back to');
+  assert.match(back.textContent, /a-model-on-the-key/, 'naming the model rather than saying "your key"');
+  assert.match(back.textContent, /again/, 'and saying it is a return, not a first choice');
+  assert.ok(!/settings-use-device-models/.test(html), 'not both halves at once, which would be two buttons for one state');
+  assert.match(html, /data-set-text/, 'drawn above a list of models, which is where the confusion was');
+
+  click(back);
+  const snap = byokSnapshot();
+  assert.equal(snap.selected?.model, 'a-model-on-the-key', 'one press, and it is answering again');
+  assert.equal(spoken.filter(([kind]) => kind === 'alert').length, 0, 'with nothing to complain about');
+});
+
+test('with no key ever saved, neither half is drawn', () => {
+  reset();
+  const html = drawPicker();
+  assert.ok(!pickerList().querySelector('#settings-use-device-models'), 'nothing to switch off');
+  assert.ok(!pickerList().querySelector('#settings-use-key-again'), 'and nothing to switch back to');
+  assert.ok(!/again</.test(html), 'so the list is the list, with no switch in it');
+});
+
+test('a key saved but never used offers no way back, because there is nowhere to go', () => {
+  reset();
+  byokSaveEntry({ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: KEY });
+  drawPicker();
+  assert.ok(!pickerList().querySelector('#settings-use-key-again'),
+    'the button needs a model that was answering, not merely a key in storage');
+});
+
+test('deleting the key takes the way back with it', () => {
+  byokSelectModel(byokIdFor('openai', 'a-model-on-the-key'));
+  byokSelectModel('');
+  drawPicker();
+  assert.ok(pickerList().querySelector('#settings-use-key-again'), 'there is a way back while the key exists');
+
+  byokRemoveEntry('openai');
+  drawPicker();
+  assert.ok(!pickerList().querySelector('#settings-use-key-again'),
+    'and it is gone with the key, rather than being a button that only ever refuses');
 });

@@ -746,6 +746,8 @@ const KEY_EXEC = 'bite-ai-exec-mode';
 const KEY_QUANT = 'bite-ai-quant-preset';
 const KEY_SMART = 'bite-ai-smart-prompt';
 const KEY_WLLAMA_TURBO = 'bite-ai-wllama-turbo';
+const KEY_CUSTOM_GGUF = 'bite-ai-custom-gguf';
+const KEY_AGENTS_USE_KEY = 'bite-ai-agents-use-key';
 
 function readPref(key, fallback) {
   try {
@@ -782,14 +784,132 @@ function writePref(key, val) {
  */
 export const DEFAULT_TEXT_MODEL_ID = 'qwen2.5-0.5b';
 
+/** The id the pasted model is known by. One id, because there is only ever one of them. */
+export const CUSTOM_TEXT_MODEL_ID = 'custom-gguf';
+
+/**
+ * What a visitor is allowed to paste, and what each shape becomes.
+ *
+ * Two shapes, because they are the two things WLlama can actually be handed. A
+ * Hugging Face repository id goes down the path every shipped model already goes
+ * down: the repo tree is read, the quants this kitchen prefers are looked for in
+ * it, and the file that matches is loaded. A direct URL to a `.gguf` skips all of
+ * that and is loaded as-is, which is the only way to reach a model nobody
+ * published to Hugging Face — one on a company mirror, a NAS, or a GitHub release.
+ *
+ * Everything else is refused with a reason naming both shapes. The tempting wrong
+ * answer is to accept any string and let the fetch fail: a typo in a repository id
+ * then costs a network round trip and an error from somebody else's server, and the
+ * message a visitor gets is a 404 rather than "that is not a repository id".
+ *
+ * Plain http is refused for a URL and not merely warned about. There is no key in
+ * this request, so the reason is not a leaked secret — it is that a page served over
+ * https cannot fetch over http at all, so the load would fail in the browser with a
+ * mixed-content error that names neither the model nor the fix.
+ */
+export function parseCustomGgufInput(raw) {
+  const value = String(raw ?? '').trim();
+  if (!value) return { ok: false, reason: 'Paste a Hugging Face GGUF repository id, or an https link to a .gguf file.' };
+  if (/^https?:\/\//i.test(value)) {
+    let parsed;
+    try { parsed = new URL(value); } catch { return { ok: false, reason: 'That link is not a URL.' }; }
+    if (parsed.protocol !== 'https:') {
+      return { ok: false, reason: 'That link is not https. This page is, so the browser would refuse to fetch the model from it.' };
+    }
+    if (!/\.gguf(\?|#|$)/i.test(parsed.pathname + parsed.search + parsed.hash)) {
+      return { ok: false, reason: 'That link does not end in .gguf, so it is not a model file this can load.' };
+    }
+    return { ok: true, kind: 'url', value: parsed.toString(), name: parsed.pathname.split('/').filter(Boolean).pop() || 'your model' };
+  }
+  if (/^[\w.-]+\/[\w.-]+$/.test(value)) {
+    return { ok: true, kind: 'repo', value, name: value.split('/').pop() };
+  }
+  return {
+    ok: false,
+    reason: 'That is neither a repository id like "bartowski/Llama-3.2-1B-Instruct-GGUF" nor an https link to a .gguf file.'
+  };
+}
+
+/**
+ * The pasted model as a row, or null.
+ *
+ * Built rather than stored: the row is derived from one string, so there is no
+ * second copy of it to fall out of step, and clearing the preference removes the
+ * model completely. It carries no `evidence` and no `ggufMB`, because both of those
+ * are claims this kitchen measures — a pasted model has been priced by nobody. An
+ * unknown size is not treated as a small one: `estBytes` comes out 0 and the
+ * "does not fit this device" warning stays quiet rather than guessing.
+ *
+ * `kind` is `browser` and not something new. That is what makes the fallback chain
+ * need no special case: the ONNX attempts look the id up in `TEXT_MODELS`, do not
+ * find it, and skip themselves, so WLlama carries the model and the shipped
+ * fallbacks stay behind it exactly as they are for any other row.
+ */
+export function getCustomTextModel() {
+  const parsed = parseCustomGgufInput(readPref(KEY_CUSTOM_GGUF, ''));
+  if (!parsed.ok) return null;
+  return {
+    id: CUSTOM_TEXT_MODEL_ID,
+    label: parsed.name.replace(/\.gguf$/i, ''),
+    badge: parsed.kind === 'url' ? 'Your link · loaded as-is' : 'Your repo · quants resolved',
+    kind: 'browser',
+    pasted: true,
+    hfGgufRepo: parsed.kind === 'repo' ? parsed.value : null,
+    ggufUrl: parsed.kind === 'url' ? parsed.value : null,
+    ggufMB: null,
+    desc: parsed.kind === 'url'
+      ? `Loaded straight from ${parsed.value}. Nothing about it is known here — not its size, not its quants.`
+      : `Resolved from the Hugging Face repository ${parsed.value}, using the quants this kitchen prefers.`
+  };
+}
+
+/** Saves a pasted model. Returns the reason rather than throwing, because the box is in a form. */
+export function setCustomTextModel(raw) {
+  const parsed = parseCustomGgufInput(raw);
+  if (!parsed.ok) return { ok: false, reason: parsed.reason };
+  writePref(KEY_CUSTOM_GGUF, parsed.value);
+  return { ok: true, reason: '', model: getCustomTextModel() };
+}
+
+/**
+ * Removes it, and hands the picker back to a model that exists.
+ *
+ * The stored preference is not left pointing at the row that just went: a selection
+ * that names nothing is corrected on the next read anyway, but correcting it here
+ * means the picker redraws with something selected rather than with a gap.
+ */
+export function clearCustomTextModel() {
+  writePref(KEY_CUSTOM_GGUF, '');
+  if (readPref(KEY_TEXT, '') === CUSTOM_TEXT_MODEL_ID) writePref(KEY_TEXT, DEFAULT_TEXT_MODEL_ID);
+}
+
+/**
+ * The menu a picker draws: what this page offers, then the pasted model if there is
+ * one.
+ *
+ * Kept apart from `offeredTextModels()` on purpose, and the reason is a deploy.
+ * `allOfferedTextModels()` is what `scripts/fetch-model.mjs` prices and downloads, so
+ * a model one visitor pasted must never reach it — a CI job cannot download a
+ * repository id that lives in somebody's localStorage, and should not try. The
+ * shipped menu stays exactly the shipped menu; this is the shipped menu plus one row
+ * that only this browser has.
+ */
+export function menuTextModels(models = TEXT_MODELS) {
+  const offered = offeredTextModels(models);
+  const custom = getCustomTextModel();
+  return custom ? [...offered, custom] : offered;
+}
+
 export function getSelectedTextModel() {
   const saved = readPref(KEY_TEXT, DEFAULT_TEXT_MODEL_ID);
   // Checked against the menu rather than the table: a preference stored for a
-  // model 1.2 no longer offers must not be quietly honoured.
-  return offeredTextModels().some(m => m.id === saved) ? saved : DEFAULT_TEXT_MODEL_ID;
+  // model 1.2 no longer offers must not be quietly honoured. The menu here includes
+  // a pasted model, so that one is honoured too — and stops being honoured the
+  // moment it is cleared, by the same check.
+  return menuTextModels().some(m => m.id === saved) ? saved : DEFAULT_TEXT_MODEL_ID;
 }
 export function setSelectedTextModel(id) {
-  if (offeredTextModels().some(m => m.id === id)) writePref(KEY_TEXT, id);
+  if (menuTextModels().some(m => m.id === id)) writePref(KEY_TEXT, id);
 }
 
 /**
@@ -824,6 +944,34 @@ export function getSelectedQuantPreset() {
 }
 export function setSelectedQuantPreset(id) {
   if (QUANT_PRESETS.some(q => q.id === id)) writePref(KEY_QUANT, id);
+}
+
+/**
+ * Whether an agent's turn goes to a key of your own when one is saved.
+ *
+ * On by default, and the reason is a measured failure rather than a preference. A
+ * persona is up to 1200 characters of instructions on top of the kitchen's own identity
+ * and house rules, and the models this device can carry are small: the smallest on the
+ * menu is 320 MB. Holding a name, a manner and a list of rules at once is the first thing
+ * a model that size stops doing, and what comes back is a reply that ignores the persona
+ * it was just given — which reads to the person who wrote it as the feature not working.
+ *
+ * So an agent turn asks the key that was last answering, if there is one. Only that: with
+ * no key saved, or with one saved but never used, nothing changes and the agent runs on
+ * this device exactly as it did before. It never invents a provider, never picks a model
+ * nobody chose, and never sends anything anywhere a message from this kitchen was not
+ * already going.
+ *
+ * It is a switch because it is a privacy decision and not everybody's. Somebody who has
+ * handed the kitchen back to its own models on purpose may want that to hold for agents
+ * too, and the setting says so in the panel where the instructions are written rather
+ * than only working.
+ */
+export function getAgentsUseKey() {
+  return readPref(KEY_AGENTS_USE_KEY, 'true') !== 'false';
+}
+export function setAgentsUseKey(v) {
+  writePref(KEY_AGENTS_USE_KEY, v ? 'true' : 'false');
 }
 
 export function getSmartPromptEnabled() {
@@ -3987,6 +4135,7 @@ function compatAssetsAvailable() {
 
 export async function streamWllamaChat({
   ggufFile = null,
+  ggufUrl = null,
   hfRepo = null,
   hfQuant = null,
   ggufQuants = null,
@@ -4015,6 +4164,22 @@ export async function streamWllamaChat({
   // Only meaningful when the caller named a real file; a guessed name would
   // silently load a different model than the one the user picked.
   const localGgufUrl = ggufFile ? resolveAssetUrl(`api/waffle-ai/gguf/${ggufFile}`) : null;
+  // A URL somebody pasted, checked again here rather than trusted from the box it
+  // was typed into. This function is exported, so the preference parser is not the
+  // only way in, and the two things worth refusing are cheap to refuse: a link that
+  // is not https cannot be fetched from an https page at all, and one that is not a
+  // model file loads something that is not a model.
+  const pastedUrl = (() => {
+    if (!ggufUrl) return null;
+    let parsed;
+    try { parsed = new URL(String(ggufUrl)); } catch { return null; }
+    if (parsed.protocol !== 'https:') return null;
+    if (!/\.gguf(\?|#|$)/i.test(parsed.pathname + parsed.search + parsed.hash)) return null;
+    return parsed.toString();
+  })();
+  if (ggufUrl && !pastedUrl && !hfRepo && !ggufFile) {
+    throw new Error('That link is not an https address of a .gguf file, so there is nothing here to load.');
+  }
   const budget = diag?.wasmBudgetBytes || 0;
 
   // Fit the prompt once against the *smallest* window we might end up loading
@@ -4042,7 +4207,10 @@ export async function streamWllamaChat({
   // GPU offload aborts the whole WASM module when the adapter has no
   // shader-f16 feature (ngxson/wllama#241), so only ask for it when safe.
   let useGpu = Boolean(useWebGPU && diag?.wllamaGpuSafe && !wllamaGpuPoisoned);
-  const targetKey = `${hfRepo ? `${hfRepo}:${preset.id}` : ggufFile}`;
+  // The cache and the turn ledger are both keyed on this, so a pasted URL needs a
+  // key of its own: without one it would come out `null`, and every pasted model
+  // would share a ledger with every other one.
+  const targetKey = hfRepo ? `${hfRepo}:${preset.id}` : (pastedUrl || ggufFile);
 
   // Vision on this path is a projector file, not a different model class: WLlama
   // loads the language model and an mmproj side by side, and the chat call then
@@ -4216,7 +4384,22 @@ export async function streamWllamaChat({
       }
     }
 
-    // 3) HuggingFace → downloaded straight into on-device storage.
+    // 3) A URL somebody pasted. Loaded as-is, with no repo tree to read and no
+    //    quant to choose: the visitor named a file, so this asks for that file and
+    //    nothing else. WLlama's own cache (`useCache` above, which in 4.x is OPFS)
+    //    keeps it on the device, so the second start needs no network — the same
+    //    thing the branch above does by hand for a file this origin serves.
+    if (pastedUrl) {
+      const fileName = pastedUrl.split('/').filter(Boolean).pop() || 'your model';
+      onStatus?.({
+        state: 'loading',
+        detail: `Loading ${fileName} from the link you pasted via WLlama (${gpu ? 'WebGPU' : 'CPU WASM'})…`
+      });
+      await inst.loadModelFromUrl(pastedUrl, loadParams);
+      return { source: 'pasted', quant: 'as linked', sizeBytes: null };
+    }
+
+    // 4) HuggingFace → downloaded straight into on-device storage.
     if (hfRepo) {
       const picked = await resolveBestHFGguf(hfRepo, quantList, signal, budget,
         { strict: Boolean(ggufQuants?.length) });
@@ -4239,11 +4422,15 @@ export async function streamWllamaChat({
       return { source: 'hf', quant: quantLabel, sizeBytes: picked.sizeBytes };
     }
 
-    // 4) Nothing on this device, nothing served by this origin, and no
+    // 5) Nothing on this device, nothing served by this origin, no link pasted, and no
     //    HuggingFace repo configured to fall back on.
+    //
+    // It names every source it tried rather than the two it started with, because this
+    // is the message somebody reads when a model will not load, and a list that leaves
+    // out the one thing they did supply sends them looking in the wrong place.
     throw new Error(ggufFile
-      ? `Local GGUF (${ggufFile}) is not served by this host and no HuggingFace GGUF repo is configured.`
-      : 'No HuggingFace GGUF repo is configured for this model and this host serves no local GGUF.');
+      ? `Local GGUF (${ggufFile}) is not served by this host, no link was pasted, and no HuggingFace GGUF repo is configured.`
+      : 'This model has no HuggingFace GGUF repo configured, this host serves no local GGUF for it, and no link to one was pasted.');
   };
 
   const wasDirty = wllamaDirty === true;

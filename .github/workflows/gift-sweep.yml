@@ -1,0 +1,85 @@
+name: Sweep the four days of gifts
+
+# The event runs from the 21st to the 25th of December 2026 and the files are
+# supposed to be gone on the 26th. This deletes them from the repository.
+#
+# It is not the only thing standing between the event and a gift that never goes
+# away, and deliberately so. `vite.config.js` asks `giftsStillShip()` on every build
+# and removes `dist/gifts/` when the answer is no, so the deployed site stops serving
+# the gifts the first time it is redeployed after the 25th — no cron, no bot and no
+# human involved. What is left here is the tidier half: not leaving four files of
+# ciphertext in the git history's head once there is nothing for them to decode into.
+#
+# That split matters because scheduled workflows are the least reliable thing in this
+# file. GitHub stops running them on a repository with no activity for sixty days, a
+# queue can drop a run, and a branch protection rule can refuse the push. Every one of
+# those leaves the gifts in the repository and none of them leaves a gift on the site.
+#
+# Two crons rather than one, because a single expression cannot say "the 26th to the
+# 31st of December, then every day of January and February". It runs daily through
+# February and then stops on its own; the script is idempotent, so a second run finds
+# nothing and says so. The hour is 06:17 rather than the top of the hour because
+# GitHub asks that scheduled jobs avoid :00 and :30, when every other workflow in the
+# world has asked for the same minute.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 26-31 12 *'
+    - cron: '17 6 * 1,2 *'
+
+permissions:
+  contents: write
+
+# Not cancel-in-progress: two runs racing to delete the same directory and push the
+# same commit is how a sweep ends up half-done and the second run ends up confused.
+concurrency:
+  group: gift-sweep
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Pinned to the same major version the deploy uses. No `npm ci` and no
+      # `cache: npm`: scripts/sweep-gifts.mjs imports event-gifts.js, which imports
+      # two local modules and nothing from node_modules, so there is nothing to
+      # install. Skipping it is also what keeps this workflow off the dependency
+      # tree entirely — a sweep that cannot run because a package registry is down
+      # would be a poor way to end an event.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Delete the gifts, if the event is over
+        id: sweep
+        run: node scripts/sweep-gifts.mjs
+
+      # Only reached when something was actually deleted. The script says so through
+      # $GITHUB_OUTPUT rather than by exit code, because "not yet" and "already gone"
+      # are both successes that should not produce an empty commit.
+      - name: Commit the deletion
+        if: steps.sweep.outputs.swept == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m "Delete the four days of gifts
+
+          The event ran from the 21st to the 25th of December 2026 and the files
+          were meant to be gone on the 26th, so here they are gone. Builds made
+          after the event had already stopped shipping them; this removes them
+          from the repository as well.
+
+          event-gifts.js, its tests and the builder stay: the tree hides itself
+          without them being edited, and unwiring it is a change for a person to
+          make and read rather than one for a scheduled job to attempt."
+          git push
+
+      - name: Say what happened
+        run: |
+          if [ "${{ steps.sweep.outputs.swept }}" = "true" ]; then
+            echo "the four days of gifts were deleted and pushed"
+          else
+            echo "nothing deleted: either the event has not ended, or it was already swept"
+          fi

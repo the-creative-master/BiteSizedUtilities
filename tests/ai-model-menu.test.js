@@ -394,8 +394,14 @@ test('a typo in the menu throws instead of quietly shortening it', () => {
 
 test('the picker and the pre-cache panel render the menu, not the archive', () => {
   const appSrc = fs.readFileSync('app.js', 'utf8');
-  assert.equal(appSrc.split('offeredTextModels()').length - 1, 2,
-    'the model list and the pre-cache rows both go through it');
+  // One each, and the split is the point: the pre-cache panel renders the *offer*,
+  // which is what a deploy can download, while the picker renders the *menu*, which is
+  // the offer plus a model somebody pasted. A pasted repository id lives in one
+  // visitor's localStorage, so it must never reach the list a CI job prices and fetches.
+  assert.equal(appSrc.split('offeredTextModels()').length - 1, 1, 'the pre-cache rows go through the offer');
+  assert.equal(appSrc.split('menuTextModels()').length - 1, 1, 'and the picker goes through the menu');
+  assert.match(appSrc, /const rows = offeredTextModels\(\)\.filter\(m => m\.hfGgufRepo\)/, 'the panel still reads the offer');
+  assert.match(appSrc, /const pills = menuTextModels\(\)\.map/, 'and the list still reads the menu');
   assert.ok(!/textList\.innerHTML = TEXT_MODELS\.map/.test(appSrc), 'the picker no longer renders the whole table');
   assert.ok(!/TEXT_MODELS\.filter\(m => m\.hfGgufRepo\)/.test(appSrc), 'nor does the pre-cache panel');
 

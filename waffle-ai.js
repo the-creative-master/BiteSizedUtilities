@@ -26,6 +26,9 @@ import {
   streamBrowserChat,
   streamWllamaChat,
   getSelectedTextModel,
+  menuTextModels,
+  getAgentsUseKey,
+  setAgentsUseKey,
   getSelectedImageModel,
   getSelectedExecutionMode,
   getSmartPromptEnabled,
@@ -168,6 +171,16 @@ let codeArtifacts = [];
  */
 let feedArtifactBase = [];
 let imageMode = false;
+
+/**
+ * What the kitchen is doing right now, in the words the chain last used.
+ *
+ * Held here rather than on the message because a thread is persisted, and a field
+ * that only means something for the length of one turn has no business being written
+ * into somebody's saved conversation. Cleared in the same `finally` that stops the
+ * generation, so it can never be read as the state of a turn that is over.
+ */
+let liveThinking = '';
 let webSearchMode = false;
 let imageCaps = { hasWebGPU: false, hasF16: false, mode: '', threads: 1, quotaOK: null };
 let deviceDiag = { hasWebGPU: false, isOldIOS: false, hasRisk: true, summaryLabel: 'Checking device…' };
@@ -583,7 +596,7 @@ function renderModelSourceReport(facts, classified) {
     (fix ? `\n- **Fix:** ${fix}` : '');
 }
 
-export async function streamWaffleChat({ modelId, messages: msgList, imageUrls = [], systemPrompt, maxTokens = 520, temperature = 0.7, signal, onStatus, onToken, onRuntime }) {
+export async function streamWaffleChat({ modelId, messages: msgList, imageUrls = [], systemPrompt, maxTokens = 520, temperature = 0.7, signal, onStatus, onToken, onRuntime, preferKey = '' }) {
   // One gate for every caller: the Sir Waffle chat, CodeHub's AI Error
   // Diagnostics and the English tools' AI writing all come through here, so
   // pausing the feature cannot leave a tool half-working.
@@ -655,14 +668,16 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     // device gets the last word, and the log records that they took it.
     if (webgpu && !wllamaGpuOk && !force) return;
     // Never invent a filename: a guessed GGUF name would quietly run a
-    // different model than the one the user picked.
-    if (!m.hfGgufRepo && !m.ggufFile) return;
+    // different model than the one the user picked. A URL somebody pasted is the
+    // third way to have a model to load, and it is not a guess either — it is the
+    // file they named.
+    if (!m.hfGgufRepo && !m.ggufFile && !m.ggufUrl) return;
     // ggufQuants travels with the attempt: the range is a property of the model,
     // and the loader that resolves the file is three modules away from the table.
     // mmprojFile travels with the attempt for the same reason ggufQuants does:
     // the loader that needs it is three modules away from the table, and a
     // projector name reconstructed at the call site is a guess about a file.
-    attempts.push({ kind: 'wllama', gguf: m.ggufFile, hfRepo: m.hfGgufRepo, hfQuant: m.hfGgufQuant, ggufQuants: m.ggufQuants || null, mmprojFile: m.mmprojFile || null, webgpu, label: m.label, vision, forced: force, step });
+    attempts.push({ kind: 'wllama', gguf: m.ggufFile, ggufUrl: m.ggufUrl || null, hfRepo: m.hfGgufRepo, hfQuant: m.hfGgufQuant, ggufQuants: m.ggufQuants || null, mmprojFile: m.mmprojFile || null, webgpu, label: m.label, vision, forced: force, step });
   };
   const pushServer = (id = cfg.kind === 'server' ? cfg.id : SERVER_FALLBACK_ID) => {
     attempts.push({ kind: 'server', id, label: cfg.label });
@@ -769,10 +784,17 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
   // carries text — a provider that could see the picture would still be shown
   // nothing, and describing nothing confidently is the one failure this kitchen
   // refuses to have.
-  const byokSelection = hasImages ? null : resolveByokSelection(loadByok());
+  const byokConfig = loadByok();
+  // A key of your own, or the one an agent's turn is routed to. `agentRouted` says which
+  // of the two it was, and it is carried on the attempt rather than recomputed: the status
+  // line has to be able to say why the request is leaving the device, and by the time it
+  // is written the chain has already been built.
+  const selectedKey = hasImages ? null : resolveByokSelection(byokConfig);
+  const byokSelection = selectedKey || (hasImages || !preferKey ? null : resolveByokSelection(byokConfig, preferKey));
   if (byokSelection) {
     attempts.unshift({
       kind: 'byok',
+      agentRouted: !selectedKey,
       id: byokSelection.id,
       label: byokSelection.label,
       providerLabel: byokSelection.provider.label,
@@ -824,6 +846,7 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     attempts: attempts.length,
     order: attempts.map(a => a.step || a.kind).join('>'),
     manual: isFallbackOrderCustom() ? 'yes' : 'no',
+    agentRouted: attempts.some(a => a.agentRouted) ? 'yes' : 'no',
     forced: attempts.filter(a => a.forced).map(a => a.step || a.kind).join('>') || 'none',
     modelMiB: cfg.ggufMB || 'unknown',
     wasmBudgetMiB: budgetBytes ? Math.round(budgetBytes / 1024 ** 2) : 'unknown',
@@ -865,7 +888,15 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     // names a model on this device. Without this the only name on screen during a
     // key’s answer was the one that was not answering.
     if (i === 0 && step.kind === 'byok') {
-      onStatus?.({ state: 'loading', detail: `Asking ${stepLabel}…` });
+      // Said out loud when the turn was routed here because an agent is speaking, and not
+      // only when a key was chosen. A request leaving this device on a rule the visitor
+      // did not just press is a request that has to announce itself.
+      onStatus?.({
+        state: 'loading',
+        detail: step.agentRouted
+          ? `Asking ${stepLabel} — an agent is speaking, so this one goes to your key…`
+          : `Asking ${stepLabel}…`
+      });
     } else if (i > 0) {
       onStatus?.({ state: 'loading', detail: `Switching to ${stepLabel}…` });
     }
@@ -926,7 +957,7 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
           return streamServerChat({ modelId: step.id, messages: msgList, systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken });
         }
         if (step.kind === 'wllama') {
-          return streamWllamaChat({ ggufFile: step.gguf, hfRepo: step.hfRepo, hfQuant: step.hfQuant, ggufQuants: step.ggufQuants, mmprojFile: step.mmprojFile || null, imageUrls: step.vision ? imageUrls : [], messages: msgList, systemPrompt, maxTokens, temperature, useWebGPU: step.webgpu, signal, onStatus: beatStatus, onToken: beatToken });
+          return streamWllamaChat({ ggufFile: step.gguf, ggufUrl: step.ggufUrl || null, hfRepo: step.hfRepo, hfQuant: step.hfQuant, ggufQuants: step.ggufQuants, mmprojFile: step.mmprojFile || null, imageUrls: step.vision ? imageUrls : [], messages: msgList, systemPrompt, maxTokens, temperature, useWebGPU: step.webgpu, signal, onStatus: beatStatus, onToken: beatToken });
         }
         return streamBrowserChat({ modelId: step.id, messages: msgList, imageUrls: step.vision ? imageUrls : [], systemPrompt, maxTokens, temperature, preferredDevice: step.dev, signal, onStatus: beatStatus, onToken: beatToken });
       }, { kind: step.kind, signal });
@@ -1040,9 +1071,16 @@ export function byokSnapshot() {
   const selected = resolveByokSelection(config);
   const fallbackId = getSelectedTextModel();
   const fallback = TEXT_MODELS.find(m => m.id === fallbackId) || null;
+  // The model a key was answering with, and what it would be called if it were put
+  // back. Resolved here rather than in the panel, because "can this be switched back
+  // to" is a question about the entries and not about the markup: a button that shows
+  // up and then refuses on the press is worse than no button.
+  const last = resolveByokSelection(config, config.lastSelected || undefined);
   return {
     providers: BYOK_PROVIDERS,
     selectedModel: config.selectedModel,
+    lastSelected: config.lastSelected || '',
+    lastSelectedLabel: last && !selected ? last.label : '',
     selected: selected
       ? { id: selected.id, providerId: selected.provider.id, label: selected.label, model: selected.model }
       : null,
@@ -1155,7 +1193,10 @@ export function byokSelectModel(modelId) {
       ? sanitizeByokEntry({ ...e, models: [parsed.model, ...e.models] })
       : e))
     : config.entries;
-  const saved = saveByok({ ...config, entries, selectedModel: next });
+  // `lastSelected` is written only when something is being chosen, and left alone
+  // when the kitchen is handed back. That is the whole mechanism: the pointer survives
+  // the switch off, so the switch back on is one press and needs nothing retyped.
+  const saved = saveByok({ ...config, entries, selectedModel: next, ...(next ? { lastSelected: next } : {}) });
   if (!saved) return { ok: false, reason: 'This browser would not keep that choice.' };
   // Reported rather than assumed, and reported as the state and not the action:
   // "the name is on the key now" is true whether this call put it there or it was
@@ -1165,6 +1206,28 @@ export function byokSelectModel(modelId) {
   const onKey = Boolean(parsed
     && entries.some(e => e.providerId === parsed.providerId && e.models.includes(parsed.model)));
   return { ok: true, selectedModel: next, onKey };
+}
+
+/**
+ * Hands the kitchen back to the key it was answering with before.
+ *
+ * The other half of the switch, and the half that was missing. Turning a key off was
+ * one button; turning it back on meant finding the model again in a fetched list or
+ * retyping a name, so the thing people actually did was delete the key — which loses
+ * the secret as well as the choice, and then costs a trip to the provider's dashboard
+ * to get it back. Nothing is deleted here: the entry, the key and the model name all
+ * stay in storage, and this only moves the pointer that says which one answers.
+ *
+ * It re-checks that the model still resolves rather than trusting the stored id. A key
+ * can have been edited, disabled or removed in another tab since, and a selection that
+ * cannot work produces an error on the next message instead of an answer — which is the
+ * failure `byokSelectModel` already refuses to save.
+ */
+export function byokSelectLast() {
+  const config = loadByok();
+  const last = String(config.lastSelected || '').trim();
+  if (!last) return { ok: false, reason: 'There is no model on a key to go back to yet.' };
+  return byokSelectModel(last);
 }
 
 /**
@@ -1237,7 +1300,11 @@ export async function warmupWaffleAI() {
 
 function activeTextCfg() {
   const id = getSelectedTextModel();
-  return TEXT_MODELS.find(m => m.id === id) || TEXT_MODELS[0];
+  // The menu, not the table. A model somebody pasted is on the menu and is not in
+  // `TEXT_MODELS`, so searching the table would quietly answer with the first row
+  // of it — a preference honoured by the picker, written to the badge, and then
+  // run as a different model, which is the one failure this lookup must not have.
+  return menuTextModels().find(m => m.id === id) || menuTextModels()[0];
 }
 
 function activeImageCfg() {
@@ -1661,7 +1728,7 @@ function paintStreamingMessage(idx) {
   // the formatter rebuild them from the same base is what keeps every earlier
   // bubble's buttons pointing at the entries they were rendered with.
   codeArtifacts.length = base;
-  body.innerHTML = (m.content ? formatWaffleMarkdown(m.content, true) : '<span class="waffle-thinking">Warming up the waffle iron\u2026</span>')
+  body.innerHTML = (m.content ? formatWaffleMarkdown(m.content, true) : thinkingHtml(true))
     + '<span class="waffle-cursor" aria-hidden="true">\u258c</span>';
   wireArtifactButtons(bubble);
   feed.scrollTop = feed.scrollHeight;
@@ -1749,7 +1816,7 @@ function renderMessages() {
         </div>
       `;
     } else {
-      bodyHtml = m.content ? formatWaffleMarkdown(m.content, streamingNow) : '<span class="waffle-thinking">Warming up the waffle iron…</span>';
+      bodyHtml = m.content ? formatWaffleMarkdown(m.content, streamingNow) : thinkingHtml(streamingNow);
     }
 
     const webSourcesBar = !isUser && m.webSources?.length
@@ -2208,6 +2275,14 @@ async function sendMessage(rawText) {
     `The user uploaded the file "${f.name}". Its extracted content/details are provided directly below — read and use them directly:\n--- BEGIN FILE: ${f.name} ---\n${f.text}\n--- END FILE: ${f.name} ---`
   ).join('\n\n');
   const tCfg = activeTextCfg();
+  // Both asked here, above everything that reads them, and each asked once. The agent is
+  // wanted by the system prompt below as well as by the routing rule, and the route is
+  // wanted by the author line and the first thinking line as well as by the chain: two
+  // calls could disagree if a key were saved in another tab in between, and a screen that
+  // names one model while another answers is the bug this release is fixing elsewhere.
+  const speakingAs = promptAgent();
+  const agentKey = agentRouteId(speakingAs);
+  const answering = answeringLabel(imageUrls.length > 0, agentKey);
 
   playPop(580);
   messages.push({
@@ -2219,10 +2294,11 @@ async function sendMessage(rawText) {
   });
   messages.push({
     role: 'assistant',
-    authorLabel: `${assistantSignature()} · ${tCfg.label}`,
+    authorLabel: `${assistantSignature()} · ${answering}`,
     webSources: [],
     content: ''
   });
+  liveThinking = `Asking ${answering}\u2026`;
   isGenerating = true;
   renderMessages();
   syncComposerState();
@@ -2297,7 +2373,6 @@ async function sendMessage(rawText) {
   // `undefined` still means "let the server use its own persona", which is the
   // same text built by the same function.
   const usesBrowserEngine = tCfg.kind === 'browser' || !modelState.serverReachable || !modelState.preCached;
-  const speakingAs = promptAgent();
   // `undefined` means "use your own persona", and exactly one engine has one: the
   // llama.cpp server, which builds it from this same function. For everything else
   // it does not mean Sir Waffle, it means *nobody* — no name, no house rules, no
@@ -2319,12 +2394,18 @@ async function sendMessage(rawText) {
       messages: historyPayload,
       imageUrls,
       systemPrompt: effectiveSystemPrompt,
+      preferKey: agentKey,
       maxTokens: tCfg.kind === 'browser' ? 560 : 680,
       temperature: getAiTemperature(),
       signal: activeAbort.signal,
       onStatus(payload) {
-        if (payload.detail) updateStatusBadge(payload.detail);
-        else if (payload.state === 'loading') updateStatusBadge(`Loading ${tCfg.label}…`);
+        if (payload.detail) {
+          updateStatusBadge(payload.detail);
+          // The bubble and the badge say the same thing, because they are the same
+          // claim in two places and a visitor reads whichever one they are looking at.
+          liveThinking = payload.detail;
+          if (!messages[assistantIdx].content) scheduleFeedRender(assistantIdx);
+        } else if (payload.state === 'loading') updateStatusBadge(`Loading ${answering}…`);
         else if (payload.state === 'generating') {
           modelState.loaded = true;
           modelState.modelId = tCfg.id;
@@ -2374,6 +2455,7 @@ async function sendMessage(rawText) {
   } finally {
     isGenerating = false;
     activeAbort = null;
+    liveThinking = '';
     // A frame may still be holding the last few tokens, and the reply is
     // finished now, so this paints rather than queues.
     renderMessagesNow();
@@ -2429,7 +2511,7 @@ function buildLockedOverlay() {
         <p class="waffle-ai-locked-copy">${esc(WAFFLE_AI_LOCK_MESSAGE)}</p>
         <ul class="waffle-ai-locked-list">
           <li>The chat, CodeHub&rsquo;s AI Error Diagnostics, and the AI writing helpers in English &amp; Languages are all paused together.</li>
-          <li>Everything else in the kitchen &mdash; all 136 utilities and all 73 games &mdash; works exactly as before, on your device, with no account.</li>
+          <li>Everything else in the kitchen &mdash; all 136 utilities and all 74 games &mdash; works exactly as before, on your device, with no account.</li>
           <li>Nothing was deleted. The models and runtimes stay in the build so they can be switched back on when they behave.</li>
         </ul>
         <button type="button" class="gbtn gbtn-primary" id="waffle-ai-locked-done">Back to the Kitchen</button>
@@ -2601,6 +2683,81 @@ async function ensureAgentStore() {
 function assistantSignature() {
   const agent = currentAgent();
   return agent.builtIn ? 'Sir Waffle' : agent.name;
+}
+
+/**
+ * The name of whatever is about to answer, which is not always the model picked in
+ * Settings.
+ *
+ * A key of your own goes at the front of the chain rather than replacing it, so when
+ * one is saved it is what answers, and it is what the screen should say. Two places
+ * needed that answer and each had its own guess: the bubble's author line named the
+ * on-device model for the whole turn — and permanently, if the turn was stopped before
+ * `onRuntime` reported — and the status badge's bare-loading fallback named it too.
+ * Both were accurate about the fallback sitting behind the key and wrong about the
+ * thing answering, which is the same mistake `updateStatusBadge` was already fixed for
+ * and the reason its fix is spelled out in a comment there.
+ *
+ * One function, so the two cannot drift. `hasImages` mirrors the condition the chain
+ * itself uses to decide whether a key is in it at all: a key is text, so an image turn
+ * runs on this device whatever else is answering, and naming the key there would
+ * promise a provider a picture it is never shown.
+ */
+/**
+ * The key an agent's turn is routed to, as a model id, or `''` for none.
+ *
+ * Four conditions, and each one is a reason not to send anything anywhere:
+ *
+ *   - there is an agent speaking, with instructions. Sir Waffle is not enough, because
+ *     he is the identity the prompt already opens with and every turn has him.
+ *   - the preference is on.
+ *   - no key is *already* answering. If one is selected it is first in the chain anyway,
+ *     so there is nothing to promote and nothing to decide.
+ *   - a model on a key was answering before, and still resolves. The route goes back to
+ *     a choice somebody made; it never picks a provider or a model on its own, and a key
+ *     saved but never used has no model to send to.
+ *
+ * Returned as an id rather than as a selection so the caller can hand it to the chain and
+ * to the label alike — see `answeringLabel`, which has to reach the same answer or the
+ * screen will name a model that is not the one answering.
+ */
+function agentRouteId(agent = promptAgent()) {
+  if (!agent || !getAgentsUseKey()) return '';
+  const config = loadByok();
+  if (resolveByokSelection(config)) return '';
+  const last = String(config.lastSelected || '').trim();
+  return last && resolveByokSelection(config, last) ? last : '';
+}
+
+function answeringLabel(hasImages = false, preferKey = '') {
+  if (hasImages) return activeTextCfg().label;
+  const config = loadByok();
+  // The selected key first, then the one an agent's turn is routed to. Both are read from
+  // the same storage in the same order the chain reads them, which is the only reason the
+  // label and the answer cannot come apart.
+  const keySel = resolveByokSelection(config)
+    || (preferKey ? resolveByokSelection(config, preferKey) : null);
+  return keySel ? keySel.label : activeTextCfg().label;
+}
+
+/**
+ * The line an assistant bubble shows while it has nothing to say yet.
+ *
+ * It was one joke for every silence — "Warming up the waffle iron…" — and the silences
+ * are not the same. Downloading 882 MB of weights, asking somebody's provider over the
+ * network, starting a quant from on-device cache, and a chain on its third attempt
+ * after two failures are four different waits, and a visitor who cannot tell them apart
+ * cannot tell whether to keep waiting or to give up. So the bubble now carries the last
+ * thing the chain actually reported, which is the same sentence the badge shows and is
+ * specific enough to act on.
+ *
+ * `live` distinguishes the bubble being streamed from one merely rendered empty: a
+ * saved thread can hold an assistant message with no content, and showing it this
+ * turn's status would be showing it a lie about the past.
+ */
+function thinkingHtml(live) {
+  const said = live && liveThinking ? liveThinking : 'Thinking\u2026';
+  return `<span class="waffle-thinking">${esc(said)}</span>`;
 }
 
 /**
@@ -2930,6 +3087,12 @@ function renderAgentEditor(close = false) {
   const chats = isNew ? 0 : chatThreads.filter(t => t.agentId === draft.id).length;
   const nameLen = String(draft.name || '').length;
   const noteLen = String(draft.instructions || '').length;
+  // Read here rather than in the markup so the button and its explanation cannot be
+  // built from two different answers to the same question.
+  const agentsUseKey = getAgentsUseKey();
+  const routeFine = agentsUseKey
+    ? 'One setting for every agent. It uses a model you already chose on a key of your own — never one picked for you — and with no key saved, or one you have never used, agents run on this device exactly as they did before.'
+    : 'One setting for every agent. Their instructions go into the system prompt of whatever model this kitchen is using, and nothing leaves this device because of them.';
 
   panel.hidden = false;
   panel.innerHTML = `
@@ -2977,6 +3140,16 @@ function renderAgentEditor(close = false) {
       </span>
     </label>
 
+    <div class="gfield">
+      <span class="gfield-label">Who answers them?</span>
+      <button type="button" class="gbtn waffle-model-pill${agentsUseKey ? ' selected' : ''}" id="waffle-ai-agent-route" aria-pressed="${agentsUseKey}"
+        title="${agentsUseKey ? 'An agent’s turn goes to the model on your key, if you have used one' : 'Every agent runs on this device'}">
+        <strong>${agentsUseKey ? '\u{1F511} Your key, when one is saved' : '\u{1F916} This device, always'}</strong>
+        <small>${agentsUseKey ? 'A persona is a lot of instructions for a small model' : 'Nothing about an agent leaves this device'}</small>
+      </button>
+      <p class="waffle-ai-agent-fine">${routeFine}</p>
+    </div>
+
     <div class="waffle-ai-agent-btns">
       <button type="button" class="gbtn gbtn-primary" id="waffle-ai-agent-save">${isNew ? '＋ Make agent' : '✓ Save'}</button>
       <button type="button" class="gbtn" id="waffle-ai-agent-cancel">Cancel</button>
@@ -2998,6 +3171,15 @@ function renderAgentEditor(close = false) {
     draft.instructions = noteEl.value.slice(0, AGENT_INSTRUCTIONS_MAX);
     const counter = panel.querySelector('.waffle-ai-agent-count');
     if (counter) counter.textContent = `${draft.instructions.length}/${AGENT_INSTRUCTIONS_MAX}`;
+  });
+
+  // Re-rendered rather than relabelled in place, because the explanation under the
+  // button is a different sentence in each state and a toggle that changes its own
+  // meaning without changing its own description is a toggle that gets misread.
+  panel.querySelector('#waffle-ai-agent-route')?.addEventListener('click', () => {
+    setAgentsUseKey(!getAgentsUseKey());
+    playPop?.(620);
+    renderAgentEditor();
   });
 
   // Picking a face or a colour re-renders the panel, which is safe only because

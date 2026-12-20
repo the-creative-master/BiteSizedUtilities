@@ -62,6 +62,28 @@ const DEV_FILES = [
   /screenshot/i, /\.psd$/i, /\.afdesign$/i, /(^|\/)devdiary\//i, /\.sketch$/i
 ];
 
+/*
+  A third-party loader a page builds in JavaScript instead of writing in markup:
+  `document.createElement('script')`, then a src assembled at runtime out of a
+  protocol test and a hostname that never appears anywhere with a scheme in front
+  of it.
+
+  Neither of the cabinet's two existing rules can see this, and both fail in a
+  confusing direction. The markup sweep looks for `src="https://…"` and there is no
+  such attribute; and the bundle's leftover sweep asks whether a quoted string is a
+  URL, and a bare `clay.io/api/….js` is not one — so that sweep reads the host as a
+  *local file the bundle failed to include* and rejects the whole game, reporting a
+  hostname as a missing asset. Snowthrow arrived exactly that way: a page with one
+  sprite folder and no external tag at all, refused for a string nobody could read
+  off the markup.
+
+  Matching the block rather than the URL is what makes the loader three things at
+  once: removable, attributable (the host comes back out of group 1), and visible to
+  the vetting sweep below, which is the only place a loader like this can be caught
+  in a game nobody remembered to strip.
+*/
+const INLINE_LOADER = /document\.createElement\(\s*["']script["']\s*\)[\s\S]{0,600}?["']((?:[a-z0-9-]+\.)+[a-z]{2,}\/[^"'\s]*)["']/i;
+
 const MANIFEST = [
   {
     id: 'tetris-classic',
@@ -238,6 +260,32 @@ const MANIFEST = [
     root: 'demo',
     entry: 'demo/index.html',
     out: 'zero-distraction'
+  },
+  {
+    id: 'snowthrow',
+    title: 'Snowthrow',
+    category: 'Action',
+    controls: 'Mouse / Touch',
+    repo: 'LaurenceScotford/snowthrow',
+    ref: 'master',
+    license: 'MIT',
+    mode: 'bundle',
+    take: ['.'],
+    drop: DEV_FILES,
+    /*
+      Its page hands the browser a leaderboard script on clay.io, and it does it the
+      invisible way: no src attribute, just a protocol test concatenated with a bare
+      hostname inside an inline block. Nothing the snowball fight needs is on that
+      host — every sprite it draws is in media/, and the engine is inlined in
+      snowthrow.js — and the author's own readme says the clay.io code was never
+      tested against a recent version of the service and needs a game key nobody has.
+      Taking the loader out is the whole change, and the one call site that survives
+      it is answered by the stub in games/arcade-controls.js.
+    */
+    strip: true,
+    loader: INLINE_LOADER,
+    entry: 'index.html',
+    out: 'snowthrow.html'
   },
   // codyebberson/js13k-callisto is MIT and would fit, but it commits its source and
   // a build script rather than a build, so there is nothing to vendor without running
@@ -483,20 +531,47 @@ function bundle(staged, game) {
 }
 
 /**
+ * The host an inline loader block reaches for, so that taking the block out can be
+ * recorded instead of done quietly. The URL is never written down whole — it is a
+ * protocol test concatenated with a quoted hostname-and-path — and the quoted part is
+ * what comes back out of the same pattern that identified the block.
+ */
+function loaderHost(block) {
+  const m = INLINE_LOADER.exec(block);
+  return m ? m[1] : null;
+}
+
+/**
  * Takes out the tags that would make the page fetch from somebody else's origin.
  *
  * Two of the games here ship as a page on their author's own site, with that site's
  * stylesheet, logo, project list and personal analytics wrapped around the game. That
  * wrapping is not the game, and on a filtered school network every one of those
  * requests hangs until it times out — which is the whole reason this cabinet exists.
- * Removing them is a change to somebody's work, so it is recorded per game and named
- * in the attribution rather than done quietly. Links a visitor has to click are left
- * alone: they cost nothing until they are clicked, and they are the author's to keep.
+ * A third asks Google for a webfont. Removing them is a change to somebody's work, so
+ * it is recorded per game and named in the attribution rather than done quietly. Links
+ * a visitor has to click are left alone: they cost nothing until they are clicked, and
+ * they are the author's to keep.
+ *
+ * A game that declares `loader` also loses the inline block that builds a third-party
+ * script for itself, which is not a tag and has no src to match. The block goes whole
+ * rather than down to the one line that names the host: what is left would still be a
+ * page reaching for an origin it can no longer name.
  */
 function stripExternal(html, game, sink) {
   if (!game.strip) return html;
-  return html.replace(/<(script|link|img|iframe|embed|source)\b[^>]*?\b(?:src|href)\s*=\s*["'](https?:\/\/[^"']+)["'][^>]*>(?:\s*<\/\1>)?/gi,
+  let out = html.replace(/<(script|link|img|iframe|embed|source)\b[^>]*?\b(?:src|href)\s*=\s*["'](https?:\/\/[^"']+)["'][^>]*>(?:\s*<\/\1>)?/gi,
     (m, tag, url) => { sink.push(`<${tag}> ${url}`); return ''; });
+  if (game.loader) {
+    // An inline block is a <script> with no src of its own. The lookahead is what
+    // keeps a real external tag from being read as one and having its body eaten.
+    out = out.replace(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi, (m, body) => {
+      if (!game.loader.test(body)) return m;
+      sink.push(`<script> ${loaderHost(body) || 'an unnamed host'} (a loader the page builds itself)`);
+      return '';
+    });
+  }
+  return out;
 }
 
 /** The back-to-arcade button, injected the way the cabinet's other vendored games carry it. */
@@ -516,6 +591,17 @@ function vet(html, label) {
     if (!isFontUrl(m[1])) problems.push(`${label} loads ${m[1]}`);
   }
   if (TRACKERS.test(html)) problems.push(`${label} names a tracker or a font CDN`);
+  /*
+    And the loader none of those three sweeps can see. A page that assembles a script
+    URL in JavaScript has no src attribute to match, no url() to match, and no scheme
+    in the string for the tracker list to match — so it would pass vetting while still
+    handing the browser somebody else's origin to fetch from. This is the rule that
+    Snowthrow's clay.io loader should have arrived against instead of arriving as a
+    bundling failure: a page with no external tag anywhere in it, refused for a string
+    that was not a URL and not a file either.
+  */
+  const built = INLINE_LOADER.exec(html);
+  if (built) problems.push(`${label} builds a loader in JavaScript for ${built[1]}`);
   return problems;
 }
 

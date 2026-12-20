@@ -38,6 +38,41 @@
     orig.databases?.();
   } catch {}
 
+  /*
+    Snowthrow's end screen has a leaderboard button, and all that button ever did was
+    hand a score to clay.io. The vendoring step takes that loader out — it is another
+    origin, the author's own readme says the code was never tested against a recent
+    version of the service and needs a game key nobody has, and not one sprite in the
+    game comes from it. But the call site is `new Clay.Leaderboard({ id: 0000 })`
+    inside the game's own bytes, and this cabinet does not edit those.
+
+    So the button is still there and still runs. Without this shim the line throws a
+    ReferenceError inside Impact's update loop, which is not a dead button but a dead
+    game: the loop never recovers. With it, the click does nothing at all. A dead
+    button is the smaller of the two, and it is named in games/ATTRIBUTION.md rather
+    than left for somebody to find by clicking it.
+
+    `ready` and `gameKey` were part of the block that went: the page installed a
+    two-line shim of its own in front of the loader, for a script that was still on
+    its way. Nothing in the game calls either one — the only `Clay` the artefact names
+    is the constructor below — so nothing is stubbed for them.
+  */
+  if (!window.Clay) {
+    window.Clay = {
+      Leaderboard: function Leaderboard() {
+        return {
+          show() {},
+          // The game passes a callback and shows the board from inside it, so calling it
+          // keeps the shape the real one had: submit once, then nothing. Those two are
+          // the only methods the game calls — read out of its bytes by
+          // tests/fetched-games.test.js, which fails if upstream ever calls a third,
+          // rather than this stub guessing at a surface nobody asked for.
+          post(_entry, done) { if (typeof done === 'function') done({}); }
+        };
+      }
+    };
+  }
+
   if (window.__arcadeControlsInstalled) return;
   window.__arcadeControlsInstalled = true;
 

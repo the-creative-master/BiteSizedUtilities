@@ -687,6 +687,348 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 }
 
 /* ==========================================================================
+   FOUR DAYS OF GIFTS — THE TREE IN THE CORNER
+   Sits in .waffle-corner beside the countdown and follows its rules: the corner
+   is pointer-events:none so the mascot stays clickable around it, so anything
+   here that can be pressed has to opt back in.
+
+   This is a drawing, not a glyph. The tree is inline SVG in event-gifts.js and
+   every colour it wears is a custom property declared here, which is what lets
+   one tree serve all fourteen kitchens: the three dark ones re-declare the
+   greens and the snow rather than getting a second asset. The four presents are
+   real buttons sitting in the tree's own snowdrift, one per gift, wrapped until
+   their day.
+
+   Two animations live here — the star breathing and a present that arrived today
+   bobbing — so this block carries a reduced-motion override of its own, and the
+   count of those in this file moves with it. Both are slow and small on purpose:
+   this is a fixed corner of every page, and a thing that never stops moving
+   somewhere you cannot look away from is not decoration.
+   ========================================================================== */
+
+.gift-tree {
+  /* The tree's own palette. Declared on the host rather than :root so a kitchen
+     theme can re-declare it against .gift-tree alone and touch nothing else. */
+  --gt-needle-1: #5c9a52;
+  --gt-needle-2: #47803f;
+  --gt-needle-3: #35652f;
+  --gt-trunk: #8a5a34;
+  --gt-snow: #fffaf0;
+  --gt-star: #ffd766;
+  --gt-garland: rgba(255, 248, 232, 0.55);
+  --gt-wrap: #d9a06b;
+  --gt-ribbon: #a8542f;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-right: 8px;
+  pointer-events: none;
+}
+
+.gift-tree-stand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  pointer-events: none;
+}
+
+/* No plate and no border. A tree in a rounded box is a button wearing a costume;
+   the drop-shadow is what lifts it off the page instead, and it is on the SVG so
+   the shadow follows the branches rather than a rectangle around them. */
+.gift-tree-btn {
+  pointer-events: auto;
+  display: block;
+  width: 46px;
+  height: 67px;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  transition: transform 0.16s ease;
+}
+
+.gift-tree-btn:hover { transform: translateY(-2px); }
+.gift-tree-btn:active { transform: translateY(1px); }
+.gift-tree-btn:focus-visible { outline: 3px solid #2f6fb3; outline-offset: 2px; border-radius: 12px; }
+
+.gift-tree-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 4px 6px rgba(79, 47, 35, 0.24));
+}
+
+.gt-tier { stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+.gt-tier-1 { fill: var(--gt-needle-1); }
+.gt-tier-2 { fill: var(--gt-needle-2); }
+.gt-tier-3 { fill: var(--gt-needle-3); }
+.gt-trunk { fill: var(--gt-trunk); stroke: var(--ink); stroke-width: 2; }
+.gt-snow { fill: var(--gt-snow); stroke: var(--ink); stroke-width: 2; }
+.gt-garland { fill: none; stroke: var(--gt-garland); stroke-width: 1.6; stroke-linecap: round; }
+.gt-baub { stroke: var(--ink); stroke-width: 1.4; }
+.gt-baub-butter { fill: var(--butter, #ffd766); }
+.gt-baub-berry { fill: var(--berry, #c2453f); }
+.gt-baub-sky { fill: var(--sky, #7fb2d9); }
+.gt-baub-peach { fill: var(--peach, #f2a679); }
+.gt-baub-lavender { fill: var(--lavender, #b39ddb); }
+
+.gt-star {
+  fill: var(--gt-star);
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  animation: giftStarBreathe 3.6s ease-in-out infinite;
+}
+
+@keyframes giftStarBreathe {
+  0%, 100% { opacity: 0.82; }
+  50% { opacity: 1; }
+}
+
+/* ---------------------------------------------------------------- presents
+   Four boxes in the snowdrift, one per gift, in day order. Drawn in CSS rather
+   than added to the SVG because each one is its own button: a present that is
+   still wrapped has to be focusable and has to be able to answer when pressed,
+   and a <path> inside one shared <svg> can be neither. */
+.gift-tree-presents {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  margin-top: -4px;
+}
+
+.gift-present {
+  position: relative;
+  width: 12px;
+  height: 11px;
+  padding: 0;
+  background: var(--gt-wrap);
+  border: 2px solid var(--ink);
+  border-radius: 2.5px;
+  box-shadow: 0 2px 0 rgba(79, 47, 35, 0.3);
+  cursor: pointer;
+  transition: transform 0.14s ease;
+}
+
+/* The ribbon: a band down the front, and a lid across the top. Both hang off the
+   border-box so they still line up when the box is eleven pixels wide. */
+.gift-present::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 50%;
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--gt-ribbon);
+}
+
+.gift-present::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  right: -2px;
+  height: 3.5px;
+  background: var(--gt-ribbon);
+  border-radius: 2.5px 2.5px 0 0;
+}
+
+.gift-present:hover { transform: translateY(-2px); }
+.gift-present:focus-visible { outline: 2.5px solid #2f6fb3; outline-offset: 2px; }
+
+/* Wrapped is muted and slightly back; arrived is the kitchen's own green with a
+   red ribbon and full weight. The difference has to be readable at eleven pixels
+   and at a glance, because it is the only thing telling a visitor how many days
+   have gone by without opening anything. */
+.gift-present[aria-disabled="true"] { opacity: 0.68; cursor: pointer; }
+.gift-present.is-open { --gt-wrap: #e6f2d9; --gt-ribbon: #c2453f; opacity: 1; }
+
+/* The backup kitchen previews all four, and its presents wear gold so a tester
+   can tell at a glance that what they are looking at is not the real event. */
+.gift-tree.is-preview .gift-present.is-open { --gt-ribbon: #b98a2e; }
+.gift-tree.is-preview .gift-tree-btn { filter: saturate(0.82); }
+
+.gift-present.is-new { animation: giftPresentBob 1.9s ease-in-out infinite; }
+
+@keyframes giftPresentBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+.gift-tree-panel {
+  pointer-events: auto;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 9px);
+  width: min(330px, calc(100vw - 26px));
+  max-height: min(62vh, 460px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 13px 13px 14px;
+  background: var(--cream);
+  border: var(--outline);
+  border-radius: 18px;
+  box-shadow: 0 8px 0 #c7a97e, 0 16px 26px rgba(79, 47, 35, 0.2);
+}
+
+.gift-tree-title {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 16.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.gift-tree-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.gift-tree-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gift-box {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 9px 11px;
+  text-align: left;
+  font-family: var(--body);
+  background: #fffbf2;
+  border: var(--outline-thin);
+  border-radius: 14px;
+  box-shadow: 0 4px 0 #dcc6a4;
+  cursor: pointer;
+}
+
+/* aria-disabled rather than the disabled attribute, and the styling follows: a
+   wrapped box still answers when pressed — it says the gift has not arrived and
+   why hurrying it would spoil it — and a control that cannot be focused cannot
+   say anything to anybody. */
+.gift-box[aria-disabled="true"] {
+  background: #f3e7d3;
+  box-shadow: 0 4px 0 #d8c6ab;
+}
+
+/* A wrapped box keeps its name to itself. That is the whole discipline of an
+   advent calendar, and it is why the kind is printed instead: knowing that day
+   two is a calculator is a teaser, and knowing that it is called
+   SNOWY-CALC-1900-RIGHTSIDE would be the gift. */
+.gift-box:hover { transform: translateY(-1px); box-shadow: 0 5px 0 #dcc6a4; }
+.gift-box:active { transform: translateY(3px); box-shadow: 0 1px 0 #dcc6a4; }
+.gift-box:focus-visible { outline: 3px solid #2f6fb3; outline-offset: 2px; }
+
+.gift-box.is-open { background: #e6f2d9; box-shadow: 0 4px 0 #9dbd84; }
+.gift-tree.is-preview .gift-box.is-open { background: #fdf3d7; box-shadow: 0 4px 0 #d8bb72; }
+
+.gift-box-name {
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.gift-box-kind {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.gift-box-badge {
+  position: absolute;
+  top: -11px;
+  right: 9px;
+  padding: 2px 9px;
+  font-family: var(--display);
+  font-size: 11px;
+  background: var(--berry);
+  box-shadow: 0 2px 0 #c98b98;
+}
+
+/* The one line of feedback for a fetch that goes wrong, for the sentence that
+   says a gift was not wrapped for this address, and for the two refusals — a box
+   that has not arrived, and a clock that has been moved. It is an attribute
+   rather than an element so that a redraw cannot lose it mid-sentence, and it is
+   where the guilt lands: the tree does not simply fail to open. */
+.gift-tree[data-gift-note]::after {
+  content: attr(data-gift-note);
+  display: block;
+  margin-top: 2px;
+  padding: 7px 9px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #6b4a12;
+  background: #ffefc7;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gt-star { animation: none; opacity: 1; }
+  .gift-present.is-new { animation: none; }
+  .gift-tree-btn,
+  .gift-tree-btn:hover,
+  .gift-present,
+  .gift-present:hover,
+  .gift-box,
+  .gift-box:hover { transition: none; transform: none; }
+}
+
+/* The dark kitchens are darker than the greens, so the tree gets lighter rather
+   than the shadow getting heavier: a near-black needle on a near-black page is
+   a silhouette, and a silhouette is not a Christmas tree. */
+html[data-kitchen-theme="midnight"] .gift-tree {
+  --gt-needle-1: #74b568;
+  --gt-needle-2: #5a9a51;
+  --gt-needle-3: #457c3e;
+  --gt-snow: #e9eef7;
+  --gt-garland: rgba(233, 238, 247, 0.6);
+}
+
+html[data-kitchen-theme="espresso"] .gift-tree {
+  --gt-needle-1: #7cb76c;
+  --gt-needle-2: #5f9a52;
+  --gt-needle-3: #487c3e;
+  --gt-snow: #f4e9dd;
+  --gt-garland: rgba(244, 233, 221, 0.6);
+}
+
+html[data-kitchen-theme="sesame"] .gift-tree {
+  --gt-needle-1: #79b56e;
+  --gt-needle-2: #5d9a53;
+  --gt-needle-3: #467c3f;
+  --gt-snow: #eceaf5;
+  --gt-garland: rgba(236, 234, 245, 0.6);
+}
+
+html[data-kitchen-theme="midnight"] .gift-tree-panel,
+html[data-kitchen-theme="espresso"] .gift-tree-panel,
+html[data-kitchen-theme="sesame"] .gift-tree-panel {
+  box-shadow: 0 8px 0 rgba(0, 0, 0, 0.45), 0 16px 26px rgba(0, 0, 0, 0.4);
+}
+
+/* ==========================================================================
    OPEN CUPBOARD WALNUT BOOKCASE CABINET & BESPOKE SHELF TILES
    ========================================================================== */
 
@@ -3684,6 +4026,134 @@ html[data-kitchen-theme="sesame"] .waffle-countdown {
   font-weight: 800;
   color: var(--ink-soft);
 }
+
+/* ---- 1.4.5: the notes can be narrowed ----
+   Everything here reads the kitchen's own variables, so all fourteen themes get it
+   without a theme rule of their own. */
+
+.changelog-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.changelog-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--cream);
+  border: var(--outline-thin);
+  border-radius: 999px;
+  padding: 2px 15px;
+  box-shadow: inset 0 3px 0 #ead5b0;
+}
+.changelog-search .search-svg {
+  width: 18px;
+  height: 18px;
+}
+.changelog-search .gfield-input {
+  min-height: 34px;
+  font-size: 14px;
+}
+.changelog-tool-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.changelog-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 1 240px;
+}
+.changelog-chip {
+  min-height: 32px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 900;
+  background: var(--parchment);
+}
+.changelog-chip.is-active {
+  background: var(--sage);
+}
+.changelog-tool-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+/* The version rail is a row of buttons rather than a dropdown: this project uses no
+   <select> anywhere, and one card is not the place to start. It scrolls, because a
+   rail with forty-eight versions on it is longer than the card is tall. */
+.changelog-vpills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 128px;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--cream);
+  border: var(--outline-thin);
+  border-radius: 14px;
+}
+.changelog-vpill {
+  min-height: 30px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  background: #fffbf2;
+}
+.changelog-vpill.is-active {
+  background: var(--butter);
+  box-shadow: 0 3px 0 #c99d38;
+}
+.changelog-count {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+/* The head of an entry is the button that opens it. It is a real <button> so that
+   Enter, Space and a screen reader's list of buttons all work without this card
+   inventing its own keyboard handling. */
+.changelog-entry-head {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.changelog-caret {
+  font-size: 12px;
+  color: var(--ink-soft);
+  transition: transform 0.18s ease;
+}
+.changelog-entry.is-open .changelog-caret {
+  transform: rotate(180deg);
+}
+.changelog-entry-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.changelog-empty {
+  margin: 0;
+  padding: 20px 14px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  background: #fffbf2;
+  border: var(--outline-thin);
+  border-radius: 18px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .changelog-caret { transition: none; }
+}
 .settings-lang-grid {
   max-height: 260px;
   overflow-y: auto;
@@ -4297,6 +4767,10 @@ html[data-kitchen-theme="sesame"] .waffle-countdown {
   .waffle-countdown { margin-right: 6px; padding: 4px 8px 5px; border-radius: 12px; }
   .waffle-countdown-label { font-size: 10px; }
   .waffle-countdown-clock { font-size: 14px; }
+  .gift-tree { margin-right: 5px; }
+  .gift-tree-btn { width: 38px; height: 55px; }
+  .gift-present { width: 10px; height: 9px; }
+  .gift-tree-panel { width: min(292px, calc(100vw - 20px)); padding: 11px; }
 
   /* Strictly 2x3 cupboard grid on mobile, chunky & easy to tap */
   .cupboard-grid {

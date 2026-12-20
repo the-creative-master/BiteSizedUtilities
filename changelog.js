@@ -49,7 +49,7 @@ import { isBackupBuild } from './build-mode.js';
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.4.2';
+export const APP_VERSION = '1.4.5';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -95,7 +95,7 @@ export const TVBR = 0;
  * the same number today and were not for six releases: the build behind the door is
  * 1.4.2 plus what 1.4.2 does not have.
  */
-export const TVBR_CYCLE = '1.4.2';
+export const TVBR_CYCLE = '1.4.5';
 
 /**
  * `1.4BKB` — the label the backup kitchen reports for itself.
@@ -144,6 +144,69 @@ export function appVersionLabel() {
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: '1.4.5BKB',
+    date: 'December 20, 2026',
+    title: 'Four days of gifts under a drawn tree, release notes you can narrow, and an AI that says what it is doing',
+    tvbr: true,
+    groups: [
+      {
+        label: '💾 What this build carries, and the public kitchen carries all of it',
+        items: [
+          'Everything in the public notes for 1.4.5: the four days of gifts and the drawn tree, the changelog chips, the status line that says what the AI is doing, the two places that named the wrong model while a key answered, the switch that keeps the key, Pollinations as the twentieth provider, the agent routing rule, and the pasted model. None of it is held back for this build.',
+          'What this build has that the public one does not is the early look: all four gifts are visible here from the first of December, stamped as a preview, with the day each one unwraps written across the top of it and the words “nothing is claimed” in the same sentence. A tester can check that a gift works without spending it.',
+          'The preview stamp names the gift, its number out of four, the date it unwraps, and what the main kitchen will do — one a day from the 21st to the 24th, gone on the 26th. It is injected above the footer of the gift itself rather than wrapped around it, so it survives being opened in a tab of its own.',
+          'The test build’s own label moves with the release: APP_VERSION_EXTENDED is derived from the cycle and a kitchen word, so it is 1.4.5BKB now and was never written down by hand.'
+        ]
+      },
+      {
+        label: '🔒 The mechanics, and the failures they were written against',
+        items: [
+          'The gifts are committed as ciphertext and decoded in the browser with a key stretched from the site’s own origin and base path. Decoding works from the canonical origin and from a page served by a dev or preview server for the origin it is actually being read from; it refuses raw.githubusercontent.com, file://, and a null origin. Three requests to three hosts produce three different payloads from one file on disk.',
+          'The build re-wraps on the way out for the origin serving it, in both server hooks, because a preview host is not the canonical origin and a middleware registered in only one of the two leaves a stale build serving a gift that will not open.',
+          'On the 26th of December 2026 the build stops shipping them. That is a date check inside the bundler’s closeBundle, not a scheduled job: any build made after the 25th deletes dist/gifts/ on the way out, so the deployed site stops serving them the first time it is redeployed, with no cron, no bot and no human. It runs before the shell walk for the same reason the disguised door does — the worker precaches what is on disk.',
+          'The date question the build asks is not the question the tree asks, and the two dates that prove it are January and the 26th. In January the tree is hidden and a build still ships the files, because the tree goes up on the 1st with four wrapped boxes and the first gift opens at local midnight on the 21st — a reveal driven by a redeploy would open day one whenever somebody happened to push, and an advent calendar that arrives late is not an advent calendar. On the 26th both go. One function for both would either take the tree down in November or keep serving gifts in January.',
+          'A scheduled workflow sweeps the repository after the event: it deletes the ciphertext and the plaintext sources, refuses before the 26th, refuses with a success exit code because a cron that fires in November has not failed, is idempotent, reports through the step output rather than by exit code so an empty sweep makes no empty commit, and installs no dependencies — the script imports two local modules, so a sweep that could not run because a registry was down would be a poor way to end an event. It is not load-bearing and the file says so at length: GitHub stops scheduling workflows on a repository with no activity for sixty days, and every way that can fail leaves the ciphertext in the repository and no gift on the site.',
+          'The sweep would have broken every deploy after the 26th if the tests had not been made tolerant first, because the deploy workflow runs the suite before it builds. Twenty-seven of the sixty-five gift tests read the committed ciphertext and now skip with the reason recorded when it is gone; the other thirty-eight keep running. A skip is not a pass and shows in the count.',
+          'A key that is switched off is remembered, so switching back on is one press. The pointer is carried by the config parser rather than added at the call sites, because the writer re-parses what it is given and a field the parser drops cannot be saved at all. Deleting a provider deletes the pointer at it, so no button offers a dead end.',
+          'An agent’s turn is routed by asking for the stored pointer and re-checking that it still resolves. It returns that id or nothing: no fallback to “the first usable entry”, because a first usable entry is a model nobody chose.'
+        ]
+      },
+      {
+        label: '🧪 What is checked, and what a check caught',
+        items: [
+          'The suite is 1613 tests across 87 files. Twenty-seven fail, all of them the browser-only failures that were failing before this release and are byte-identical to that list; four more pass than used to, because they compare a built bundle against a built page and only run when a build is present.',
+          'The gifts have 65 tests of their own: the calendar states across eleven dates, the drawn tree’s geometry read out of its path data rather than described, the four decoded utilities executed in a DOM with no errors, the day stamps, the preview stamp, the refusals, the re-wrap across three hosts, the expiry dates, the build deletion, the sweep script, and the workflow’s shape.',
+          'Every new rule here was reversed by mutation and the mutation had to be caught: 33 on the tree and its refusals, 18 on the expiry and the sweep, 13 on the status line and the wrong-name fix, 20 on the pasted model, 21 on the switch and the routing. None survived.',
+          'Three real bugs were found by tests rather than by reading, and all three would have shipped. A constant used 150 lines above its declaration threw on every agent turn. The loader was left with two steps numbered 4, so the ordering a test asserts by index was unreadable. A refusal path called a function that is not in scope in that function, which would have thrown only on the press.',
+          'Four of my own assertions were wrong before the code was: two matched the words “npm ci” and “cancel-in-progress” inside the comments explaining why they are absent, so the workflow was reported as violating its own rule; one asserted that a key is absent from localStorage, where this project has always kept it by design and says so; and one expected a route filter that lives one function up and is deliberately not duplicated.',
+          'A test that can only fail in a month nobody tests in tests nothing. The “new today” badge on a gift could not be checked in January, when no gift shares a day with the clock, so it is checked on all five event dates instead.',
+          'A skip that does not stop the test body produces a test reported as both skipped and failed, which is worse than either alone because the skip count looks right and the suite is red. The guard returns a boolean and the caller stops itself.'
+        ]
+      },
+      {
+        label: '⚠️ Known rough edges',
+        items: [
+          'The token window is counted and never acted on. The ledger accumulates across turns, resets only when a fresh model instance is loaded, and nothing reads it before a request — so a conversation that has filled the window produces a runtime that stops answering rather than a kitchen that says why. Two fixes are written down and neither is in: dispose and reset the ledger before a turn that cannot fit, or abort through the signal that is already passed in.',
+          'The on-device runtime will not forward a nucleus cutoff, a top-k, a min-p or a repeat penalty as named parameters, at either of the two versions measured. The kitchen sends them inside the serialised options object and the code path has no whitelist around them, but that has not been observed working, and this project has no route to a running model.',
+          'The gifts are a door, not a vault, and the code says so where the key is derived. The scrambling buys two things: a copy taken from the repository does not open, and opening one early is something you had to do on purpose, with a sentence waiting for you if you did. It does not buy secrecy from anybody determined.',
+          'The plaintext sources of the four gifts are ignored by git and exist only on a machine that built them. That is the point — the repository holds ciphertext — but it also means the gifts cannot be rebuilt from a fresh clone without writing them again.',
+          'A pasted model has no measured size, so the warning that says a model is too big for this device stays quiet for it. That is honest and it is also less help than the warning is for the twelve models somebody priced.',
+          'The preview server re-wraps a gift for the origin it is served from, which makes a preview host able to open gifts the canonical site would refuse. That is the feature — a tester on a preview has to be able to open them — and it is why the canonical origin is checked from the pages API rather than assumed.'
+        ]
+      },
+      {
+        label: '📏 What it cost, and what is not claimed for it',
+        items: [
+          'The public bundle went from 1,335.02 kB to 1,392.10 kB, and from roughly 451.0 kB gzipped to roughly 470.13, with the stylesheet at 133.12 kB from 125.48. The committed ciphertext for the four gifts is about 342.8 kB, which is not in the bundle at all: it is fetched when a present is opened, and after the 26th it is not fetched because it is not there.',
+          'Nothing here is claimed to be faster. The on-device runtime upgrade that came with this cycle reports up to 2.8 times faster inference and caching in origin-private storage; neither was measured in this project, and the two wasm files it ships came out smaller, by 695.8 kB and 781.9 kB, so the upgrade cost nothing in bytes. What it has not bought is a measured number: the speedup is still only what its own release notes claim.',
+          'The gifts were not tested on a device. Every one of them was run in a DOM with a stubbed canvas, which catches a missing function and cannot catch a frame rate.',
+          'Three things were asked for and are not in this release, deliberately and with their own cycle named for them: the utility studio laid out like a code editor, the experiential on-device runtime work that the caching and the speed claim belong to, and the tutorial for the little language this kitchen has in it. They are 1.5S1.',
+          'The four days of gifts were built to be deleted. Six days of availability, one script that removes them, one date check that stops the build shipping them, and a repository that ends up holding four scrambled files and then none. If nobody notices them going, that is the design working.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.2BKB',
     date: 'December 12, 2026',
@@ -1520,6 +1583,69 @@ export const TVBR_LOG = [
 
 export const CHANGELOG = [
   {
+    version: '1.4.5',
+    date: 'December 20, 2026',
+    title: 'Four days of gifts under a drawn tree, release notes you can narrow, and an AI that says what it is doing',
+    groups: [
+      {
+        label: '🎁 Four days of gifts, and then they are gone',
+        items: [
+          'From the 21st of December to the 24th, one gift unwraps at midnight wherever you are: a little train you can run laps with, a calculator whose keypad sits on the right-hand side, a whole Christmas game somebody else made — fetched, credited and left byte for byte as it was — and a bench that grows snow crystals at the temperature and humidity you set and prices each one by how fast it falls. On the 25th all four are open. On the 26th they go away, and the tree takes itself down with them.',
+          'They are under a drawn tree in the corner of the kitchen, beside the countdown: three tiers of needles, a trunk standing proud of the lowest hem, a drift over its foot, two garlands, six baubles, a star that overlaps the top tier by less than half a unit, and four presents stacked below. A wrapped one shows the day it opens and the cupboard it belongs to, and never its name.',
+          'None of the four is in a cupboard and none of them turns up in a search. The kitchen still has 136 utilities and nine cupboards; the gifts are not among them. The tree is the only way in, and after the 26th there is no way in at all.',
+          'What is committed to the repository is scrambled, and the thing that unscrambles it is stretched from the address of the site — so a copy lifted from GitHub opens as noise, and the same bytes served from here open as a page. It is a door rather than a vault, and the notes for the test build say so plainly: anybody who reads what the site sends them can have the bytes.',
+          'The kitchen asks its own server what day it is before it opens anything, using the date on the reply rather than the clock on the device. Moving your clock forward therefore gets you a sentence — the server said the 21st, your clock says the 25th, turn the date back — rather than a gift. Pressing a wrapped present gets you a shorter one: midnight wherever you are, and pressing it harder does not make midnight come sooner.',
+          'The test kitchen sees all four early, stamped across the top as a preview, with nothing claimed by looking at them. They still unwrap for everybody here, one a day.'
+        ]
+      },
+      {
+        label: '🔎 Release notes you can narrow down',
+        items: [
+          'The changelog tab has chips: everything, releases only, the newest one, and one per subject that turns up often enough to be worth pressing. Each says how many entries it covers, so you can see what you are about to read before you read it.',
+          'It also says what it is showing — this many entries of that many, and which chips are doing the narrowing — because a filter whose only result is an empty page is not a filter, and a page that quietly shows nothing is worse than one that shows everything.'
+        ]
+      },
+      {
+        label: '🤖 The AI says what it is actually doing',
+        items: [
+          'A reply that had not started used to say “Warming up the waffle iron…” whether it was downloading the 882 MB of weights behind Qwen 2.5 1.5B, asking a provider of your own, starting a model from the copy already on your device, or trying a third engine after two had failed. Those are four different waits and only one of them is a joke. The bubble now carries the last sentence the engine reported — the same one the badge above the feed shows — so the two places you look agree.',
+          'A thread you reopen does not inherit that sentence. A saved reply with nothing in it says “Thinking…” and not last week’s download percentage.',
+          'Two places named a model on this device while a key of yours was answering: the line above the reply, which was written when the message was created and only overwritten at the end of a successful turn, so stopping a reply early left it attributed to a model that was never asked; and the status shown when an engine reports nothing specific. Both now name whatever is answering, through one function, so they cannot drift apart.',
+          'An image turn is the exception and says so: a key is text, so /imagine runs on this device whatever else is answering, and naming a provider there would promise it a picture it is never shown.'
+        ]
+      },
+      {
+        label: '🔑 Your key: a switch in both directions, a twentieth provider, and a rule for agents',
+        items: [
+          'Switching between a key of your own and the models on this device no longer costs the key. Turning one off was already a button; turning it back on meant finding the model again in a fetched list or retyping a name you had already typed, so in practice people deleted the key — losing the secret as well as the choice, and then having to visit somebody else’s dashboard to get it back. Both halves now sit in the model list, where the confusion was, and neither deletes anything.',
+          'Pollinations AI joins the providers, taking them from nineteen to twenty. It is an MIT-licensed platform in front of a great many models, open-weight ones among them, and its model names carry the provider inside them, so what you pick is a pair rather than a name.',
+          'Its endpoint and its model list were read from its own current documentation rather than remembered, because the host it used to answer on does not appear in that documentation any more. A preset is the one place a stale address is trusted without question.',
+          'An agent you made can be answered by the model on your key instead of by a model on this device. A persona is up to 1200 characters of your instructions on top of the kitchen’s own identity and house rules, and holding a name, a manner and a list of rules at once is among the first things the 320 MB model this kitchen starts with stops doing — which reads, from the chair of the person who wrote it, as the feature not working. The rule is narrow: there has to be an agent with instructions, the switch has to be on, no key can already be answering, and a model on a key has to have been chosen before and still resolve. It never picks a provider or a model of its own. With no key saved, or one saved and never used, nothing about an agent changes at all.',
+          'The switch is in the agent editor, under the box the instructions go into, because that is where the question occurs to somebody. It is one setting for every agent, it is on by default, and when it routes a turn the status line says so out loud rather than leaving a request to slip off the device unannounced.'
+        ]
+      },
+      {
+        label: '🧩 A model of your own, pasted in',
+        items: [
+          'The on-device picker takes a thirteenth row, and it is yours: a Hugging Face GGUF repository id, or an https link straight to a .gguf file. A repository is read for the quantisations this kitchen prefers, exactly as the twelve shipped ones are; a link is loaded as it is, which is the only way to reach a model nobody published where this kitchen looks — one on a company mirror, a NAS, or a release page.',
+          'It runs in your browser through WLlama and is kept on your device, so a second start needs no network. Nothing here knows its size until it loads, and it does not pretend to: the row carries no measured megabytes and no claim about where its numbers came from.',
+          'What it will not do is accept a guess. Anything that is neither a two-part repository id nor an https link to a .gguf is refused with a sentence naming both shapes, because a typo accepted silently costs a network round trip and an error from somebody else’s server.',
+          'A model you paste is not added to the list a deploy downloads in advance. That list is read by a build job, which cannot see your browser and should not try.'
+        ]
+      },
+      {
+        label: '📏 What it cost, and what is still rough',
+        items: [
+          'This release moved the public bundle from 1,335.02 kB to 1,392.10 kB and from roughly 451.0 kB gzipped to roughly 470.13, with the stylesheet at 133.12 kB from 125.48. The growth is the gifts and their wrapping, the drawn tree, the changelog chips, the routing rule, and the loader branch that fetches a model you pasted.',
+          'A long conversation on this device can still run out of room without saying so. The kitchen counts the tokens it has used against the window it loaded the model with, and nothing yet acts on that count — the request goes in and the runtime stops answering rather than the kitchen noticing first. It is diagnosed, it is written down in the test build’s notes, and it is not fixed.',
+          'The sampling row sends top-p, top-k, min-p and a repeat penalty inside the same options object the on-device runtime already accepts. None of those four names appears in the runtime’s own glue at either version measured here, and the reasoning that they travel through the serialised object anyway has not been checked against a running model, because this project has no way to run one.',
+          'The gifts are four utilities that exist for six days and then do not. Anything learned from them about what people actually open is worth more than the utilities, and none of it is measured yet.',
+          'Three things were asked for and are not here: the utility studio laid out like a code editor, the work that would make the on-device runtime feel faster rather than only report that it is, and a tutorial for the little language built into the kitchen. They have their own release rather than a hope, and this one is not it.'
+        ]
+      }
+    ]
+  },
+  {
     version: '1.4.2',
     date: 'December 12, 2026',
     title: 'The kitchen keeps what you were doing, the tab wears the waffle, and there is a switch for a slow machine',
@@ -2627,38 +2753,318 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[c]));
 
-let overlayEl = null;
+/* ------------------------------------------------------------------------ *
+ * Reading it back
+ *
+ * These notes are long. The public kitchen carries twenty-three releases and
+ * this one carries forty-eight entries between them, 209 group headings and
+ * more than a thousand lines, and not one of those lines is short. A card that
+ * dumps all of it on the reader and asks them to scroll is a card that gets
+ * closed, which is how a changelog ends up read by nobody.
+ *
+ * So the card can be narrowed, four ways that compose: words typed into a
+ * search, a chip for the kind of entry, a chip for the paragraphs a release
+ * keeps coming back to, and a pill for one version. Every one of them says how
+ * much it is showing, because a filter that does not count its own results
+ * leaves the reader guessing whether an empty card means "nothing matched" or
+ * "it broke".
+ *
+ * The narrowing lives in plain functions over the data — changelogReleases,
+ * releaseMatches, visibleReleases, changelogGroupChips — and the card is a
+ * drawing of what those return. That split is the reason there are tests for
+ * the filtering at all: the functions can be asked about a list without a
+ * document, and the card can be asked about a click without a fixture.
+ * ------------------------------------------------------------------------ */
 
-function onKeydown(e) {
-  if (e.key === 'Escape' && overlayEl && !overlayEl.hidden) closeChangelog();
+/** The entries this kitchen shows, newest first, exactly as the data lists them. */
+export function changelogReleases() {
+  return isBackupBuild() ? [...TVBR_LOG, ...CHANGELOG] : [...CHANGELOG];
+}
+
+/**
+ * The same list with a position on it.
+ *
+ * The position is what the open-and-closed set keys on, not the version string:
+ * a test build and the release it was built around differ by a suffix, and both
+ * are in this list, so a version is not quite enough to identify a row. Records
+ * carry `groups` alongside `entry` so that a narrowed row and a whole one are
+ * the same shape and the drawing does not have to know which it got.
+ */
+function changelogRecords(releases = changelogReleases()) {
+  return releases.map((entry, i) => ({ entry, i, newest: i === 0, groups: entry.groups }));
+}
+
+/** Everything a search can find in one entry, in one lowercase string. */
+export function entryText(rec) {
+  const e = rec.entry;
+  return [e.version, e.date, e.title, ...e.groups.flatMap(g => [g.label, ...g.items])]
+    .join('\n').toLowerCase();
+}
+
+/**
+ * The chips that are always there.
+ *
+ * `all`, `release` and `test` are kinds of entry. `only:latest` is not a kind
+ * but a length — one entry, whichever is newest — because "did anything change?"
+ * is the question most of the people who open this card are asking, and the
+ * honest answer to it is a single screenful rather than a scroll.
+ */
+export const CHANGELOG_FILTERS = Object.freeze([
+  Object.freeze({ id: 'all', label: 'Everything' }),
+  Object.freeze({ id: 'release', label: 'Releases' }),
+  Object.freeze({ id: 'test', label: 'Test builds' }),
+  Object.freeze({ id: 'only:latest', label: 'Newest only' })
+]);
+
+/**
+ * The kind chips this kitchen has something for.
+ *
+ * The public kitchen holds no test builds, so it is not offered that chip. A
+ * filter whose only possible result is an empty card is not a filter, and on the
+ * public page the words would also be the one place that vocabulary appears.
+ */
+export function changelogKindChips(records) {
+  const hasTest = records.some(r => r.entry.tvbr);
+  return CHANGELOG_FILTERS.filter(f => f.id !== 'test' || hasTest);
+}
+
+/**
+ * The mark a group heading wears: the emoji in front of the words.
+ *
+ * Headings do not repeat — 209 of them and 184 appear exactly once, because each
+ * release writes its own. What repeats is the mark, because the mark is how these
+ * notes say "this paragraph is the same kind of paragraph as that one": ⚠️ on
+ * eighteen entries, 🧪 on thirteen, 📏 on ten. So the marks are the vocabulary and
+ * the words are the label.
+ */
+const HEADING_MARK = /^(\p{Extended_Pictographic}(?:[\uFE0F\u200D]|\p{Extended_Pictographic})*)\s*/u;
+
+/** Words a cut label may not end on: they read as a truncation, not as a subject. */
+const LABEL_STOP = new Set(['the', 'a', 'an', 'and', 'or', 'of', 'in', 'on', 'to', 'for',
+  'is', 'are', 'was', 'it', 'its', 'this', 'that', 'with', 'at', 'by', 'as', 'your']);
+const LABEL_MAX_WORDS = 6;
+
+/**
+ * The words a group chip wears, taken from a real heading.
+ *
+ * The clause in front of the first comma, semicolon or colon is the subject of a
+ * heading; what follows is the qualification, and a chip has no room for a
+ * qualification. If that clause is still too long it is cut to six words and then
+ * backed off to the last word that carries meaning — never below three, because
+ * two words of "What it cost, and what is not claimed for it" is "What it", which
+ * is not a label for anything. A clause that was already short enough is left
+ * exactly as the heading wrote it, one word included: "Underneath" is the
+ * heading's own word and cutting nothing is not a truncation.
+ */
+export function changelogChipLabel(heading, count) {
+  const marked = HEADING_MARK.exec(heading);
+  const mark = marked ? marked[1] : '';
+  const body = marked ? heading.slice(marked[0].length) : heading;
+  const clause = body.split(/[,;:]/)[0].trim();
+  let words = clause.split(/\s+/).filter(Boolean);
+  if (words.length > LABEL_MAX_WORDS) {
+    words = words.slice(0, LABEL_MAX_WORDS);
+    while (words.length > 3 && LABEL_STOP.has(words[words.length - 1].toLowerCase().replace(/[^a-z']/g, ''))) words.pop();
+  }
+  const label = mark ? `${mark} ${words.join(' ')}` : words.join(' ');
+  return count === undefined ? label : `${label} (${count})`;
+}
+
+/**
+ * The marks that recur, as chips, biggest first.
+ *
+ * A mark's number is how many *entries* wear it, because that is what clicking
+ * the chip will show — not how many paragraphs, which would count one release
+ * twice for saying the same kind of thing twice. Ties go to the mark that turned
+ * up most recently, which is the only order this list has to offer.
+ *
+ * `limit` defaults to four and is a real bound rather than a suggestion: seven
+ * chips is a row a reader will scan, eleven is a second thing to read before the
+ * notes themselves.
+ *
+ * Ties need no comparator. The marks are held in a Map, which keeps the order they
+ * were first seen in, and a stable sort leaves equal counts in that order — so the
+ * mark that turned up earliest in the list leads, which is the only tie-break this
+ * list has to offer. Written down because it is load-bearing and invisible: an
+ * explicit comparator here would look like the reason and be nothing of the kind.
+ */
+export function changelogGroupChips(records, limit = 4) {
+  const marks = new Map();
+  for (const rec of records) {
+    for (const g of rec.entry.groups) {
+      const m = HEADING_MARK.exec(g.label);
+      if (!m) continue;
+      if (!marks.has(m[1])) marks.set(m[1], { mark: m[1], releases: new Set(), headings: new Map() });
+      const bucket = marks.get(m[1]);
+      bucket.releases.add(rec.i);
+      // Keyed by the whole heading, mark included: changelogChipLabel reads the mark
+      // back off it, and a bucket that stored only the words would hand it a heading
+      // with nothing to wear.
+      bucket.headings.set(g.label, (bucket.headings.get(g.label) || 0) + 1);
+    }
+  }
+  return [...marks.values()]
+    .sort((a, b) => b.releases.size - a.releases.size)
+    .slice(0, Math.max(0, limit))
+    .map(bucket => {
+      const top = [...bucket.headings.entries()].sort((a, b) => b[1] - a[1])[0][0];
+      return {
+        id: `mark:${bucket.mark}`,
+        mark: bucket.mark,
+        n: bucket.releases.size,
+        label: changelogChipLabel(top, bucket.releases.size)
+      };
+    });
+}
+
+/** Every chip the card draws, in the order it draws them. */
+export function changelogChips(records, limit = 4) {
+  return [
+    ...changelogKindChips(records).map(f => ({ id: `kind:${f.id}`, kind: f.id, label: f.label })),
+    ...changelogGroupChips(records, limit)
+  ];
+}
+
+/**
+ * Whether one entry belongs in the list the visitor asked for, and if it does,
+ * which of its paragraphs.
+ *
+ * Returns `null` for an entry that is not wanted and the record for one that is,
+ * with `groups` narrowed to the paragraphs that matched. The narrowing is why
+ * this hands back a record instead of a boolean: a search for `n_batch` should
+ * open the one release that discusses it at the two paragraphs that do, rather
+ * than dump all eleven of its paragraphs on the reader and let them find the
+ * word again.
+ *
+ * Every word typed has to appear, and all of them inside the same paragraph —
+ * a search for two words that a release mentions once each in different places
+ * is a search for something that release does not say.
+ */
+export function releaseMatches(rec, state = {}) {
+  const kind = state.kind || 'all';
+  if (kind === 'release' && rec.entry.tvbr) return null;
+  if (kind === 'test' && !rec.entry.tvbr) return null;
+  if (state.version && rec.entry.version !== state.version) return null;
+
+  const parts = String(state.q || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const mark = state.group || null;
+  if (!parts.length && !mark) return rec;
+
+  const wanted = g => {
+    if (mark && (HEADING_MARK.exec(g.label)?.[1] || null) !== mark) return false;
+    const text = `${g.label}\n${g.items.join('\n')}`.toLowerCase();
+    return parts.every(p => text.includes(p));
+  };
+  const hits = rec.entry.groups.filter(wanted);
+  if (hits.length) return { ...rec, groups: hits };
+
+  /*
+    No paragraph matched. The words may still be the entry's own — its version,
+    its date or its title — and searching for "1.4.1" has to find 1.4.1 even
+    though no paragraph in it says so. A mark gets no such fallback: asking for
+    the ⚠️ paragraphs of an entry that has none is a question with an answer, and
+    the answer is no.
+  */
+  if (mark) return null;
+  const head = `${rec.entry.version} ${rec.entry.date} ${rec.entry.title}`.toLowerCase();
+  return parts.length && parts.every(p => head.includes(p)) ? rec : null;
+}
+
+/**
+ * The rows the card draws, in the order it draws them.
+ *
+ * This function changes nothing and knows nothing about the document. Deciding
+ * that a short list of search hits should come up already open is a decision
+ * about the reader, and it is made where the drawing happens.
+ */
+export function visibleReleases(state = {}, records = changelogRecords()) {
+  const rows = [];
+  for (const rec of records) {
+    const hit = releaseMatches(rec, state);
+    if (hit) rows.push(hit);
+  }
+  // Newest only is applied to what matched rather than instead of it: a search
+  // narrowed to one row should show that row, not the newest entry in the kitchen
+  // with the search quietly ignored.
+  return (state.kind || 'all') === 'only:latest' ? rows.slice(0, 1) : rows;
+}
+
+/** How many lines a set of rows is, once the narrowing has had its say. */
+function rowLines(rows) {
+  return rows.reduce((n, r) => n + r.groups.reduce((m, g) => m + g.items.length, 0), 0);
+}
+
+/**
+ * What the card says about its own size.
+ *
+ * Both numbers, always. "Showing 3 of 48" tells a reader how much they are not
+ * looking at, and the line count says whether those three are three paragraphs or
+ * three hundred — which is the difference between a filter that helped and one
+ * that only hid things.
+ */
+function countSentence(rows, total) {
+  const lines = rowLines(rows);
+  return `Showing ${rows.length} of ${total} ${total === 1 ? 'entry' : 'entries'}, ` +
+    `${lines} ${lines === 1 ? 'line' : 'lines'}.`;
+}
+
+/**
+ * What the card says when the narrowing came up empty.
+ *
+ * Three shapes, because there are three ways to get here and they ask for
+ * different undos: words the visitor typed, a narrowing they clicked, and both at
+ * once. "No results" for all three would leave the reader guessing which of the
+ * two things they did was the one that emptied the card — and when both are on,
+ * the honest sentence is that the *combination* found nothing, since each one on
+ * its own might well have.
+ */
+function emptyMessage(state) {
+  const q = String(state.q || '').trim();
+  const narrowed = [
+    state.version ? `version ${state.version}` : null,
+    state.group ? `paragraphs marked ${state.group}` : null,
+    state.kind === 'release' ? 'releases only' : null,
+    state.kind === 'test' ? 'test builds only' : null,
+    state.kind === 'only:latest' ? 'the newest entry only' : null
+  ].filter(Boolean);
+  if (q && narrowed.length) return `Nothing matches “${q}” among ${narrowed.join(', ')}.`;
+  if (q) return `Nothing in these notes matches “${q}”.`;
+  if (narrowed.length) return `No entry here is ${narrowed.join(', ')}.`;
+  return 'Nothing to show.';
+}
+
+/*
+  One card per kitchen, and each one remembers its own narrowing. A visitor who
+  filters the public notes and then opens this build's should not find the public
+  filter waiting for them, and a test that mounts both kitchens in one document
+  should not find them sharing a state either — which is the bug this shape
+  exists to prevent.
+*/
+const views = new Map();
+const kitchenKey = () => (isBackupBuild() ? 'backup' : 'public');
+
+/**
+ * Escape puts the card away.
+ *
+ * The listener is bound to one card rather than shared by all of them, because a key
+ * arrives at a document and the card that should close is the one that lives in it.
+ * A shared handler that closed "whichever card is open" would close the first one it
+ * came to, which is the right answer exactly once — on a page that only ever has one.
+ */
+function onKeydown(e, view) {
+  if (e.key === 'Escape' && !view.el.hidden) view.hide();
 }
 
 function buildChangelog() {
+  const key = kitchenKey();
+  const records = changelogRecords();
+  const chips = changelogChips(records);
+  const state = { q: '', kind: 'all', group: null, version: null, jump: false, open: new Set([0]), autoFor: null };
+
   const wrap = document.createElement('div');
   wrap.className = 'settings-overlay changelog-overlay';
   wrap.id = 'changelog-overlay';
   wrap.hidden = true;
-
-  const releases = isBackupBuild() ? [...TVBR_LOG, ...CHANGELOG] : CHANGELOG;
-
-  const entries = releases.map((entry, idx) => `
-    <article class="changelog-entry ${idx === 0 ? 'is-latest' : ''}${entry.tvbr ? ' is-tvbr' : ''}">
-      <header class="changelog-entry-head">
-        <span class="changelog-version">${esc(entry.version)}</span>
-        <span class="changelog-date">${esc(entry.date)}</span>
-        ${idx === 0 ? '<span class="gbadge changelog-tag">Newest</span>' : ''}
-      </header>
-      <p class="changelog-entry-title">${esc(entry.title)}</p>
-      ${entry.groups.map(g => `
-        <section class="changelog-group">
-          <h3 class="changelog-group-label">${esc(g.label)}</h3>
-          <ul class="changelog-items">
-            ${g.items.map(item => `<li>${esc(item)}</li>`).join('')}
-          </ul>
-        </section>
-      `).join('')}
-    </article>
-  `).join('');
 
   wrap.innerHTML = `
     <div class="settings-card changelog-card" role="dialog" aria-modal="true" aria-labelledby="changelog-title" data-no-i18n>
@@ -2672,10 +3078,29 @@ function buildChangelog() {
       </div>
       <p class="changelog-intro">
         Every change to the kitchen, newest first. No newsletter, no &ldquo;what&rsquo;s new&rdquo; modal
-        on launch \u2014 come read it when you want to.
+        on launch — come read it when you want to.
         ${isBackupBuild() ? 'This build also lists its test versions: builds made around a release, newest first.' : ''}
       </p>
-      <div class="changelog-list">${entries}</div>
+      <div class="changelog-tools">
+        <div class="changelog-search">
+          <span class="search-svg" aria-hidden="true">${uiIconSVG('search')}</span>
+          <input id="changelog-search" class="gfield-input" type="text" value=""
+            placeholder="Search the notes… try a word, a version, a tool"
+            aria-label="Search the changelog" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="changelog-tool-row">
+          <div class="changelog-chips" role="group" aria-label="Filter the changelog"></div>
+          <div class="changelog-tool-btns">
+            <button type="button" class="gbtn gbtn-mini" data-changelog-jump aria-expanded="false"></button>
+            <button type="button" class="gbtn gbtn-mini" data-changelog-open-all>Open all</button>
+            <button type="button" class="gbtn gbtn-mini" data-changelog-close-all>Close all</button>
+            <button type="button" class="gbtn gbtn-mini" data-changelog-clear>Clear</button>
+          </div>
+        </div>
+        <div class="changelog-vpills" hidden></div>
+        <p class="changelog-count" role="status" aria-live="polite"></p>
+      </div>
+      <div class="changelog-list"></div>
       <footer class="changelog-foot">
         <span class="changelog-foot-note">BiteSized Utilities ${esc(appVersionLabel())}</span>
         <button type="button" class="gbtn gbtn-primary" id="changelog-done">Back to the Kitchen</button>
@@ -2683,31 +3108,179 @@ function buildChangelog() {
     </div>
   `;
 
-  wrap.addEventListener('click', e => {
-    if (e.target === wrap) closeChangelog();
-  });
-  wrap.querySelector('#changelog-close')?.addEventListener('click', closeChangelog);
-  wrap.querySelector('#changelog-done')?.addEventListener('click', closeChangelog);
+  const chipsEl = wrap.querySelector('.changelog-chips');
+  const listEl = wrap.querySelector('.changelog-list');
+  const countEl = wrap.querySelector('.changelog-count');
+  const pillsEl = wrap.querySelector('.changelog-vpills');
+  const jumpEl = wrap.querySelector('[data-changelog-jump]');
+  const searchEl = wrap.querySelector('#changelog-search');
 
-  return wrap;
+  /*
+    Whether a search should come up already open. Three is the bound: one, two or
+    three hits are a handful a reader can take in at once and would otherwise have
+    to click open one at a time, while a search that finds eleven is a browse and
+    opening all eleven is the same wall of text the card exists to prevent. It runs
+    once per set of typed words rather than on every draw, so collapsing a row by
+    hand while the search is still up stays collapsed — the card narrows for the
+    visitor, it does not keep arguing with them.
+  */
+  const AUTO_OPEN_AT = 3;
+
+  function draw() {
+    const rows = visibleReleases(state, records);
+    const q = state.q.trim();
+    if (q && state.autoFor !== q) {
+      state.autoFor = q;
+      if (rows.length && rows.length <= AUTO_OPEN_AT) state.open = new Set(rows.map(r => r.i));
+    } else if (!q && state.autoFor !== null) {
+      state.autoFor = null;
+    }
+
+    chipsEl.innerHTML = chips.map(c => {
+      const on = c.kind ? state.kind === c.kind : state.group === c.mark;
+      return `<button type="button" class="gbtn gbtn-chip changelog-chip${on ? ' is-active' : ''}"` +
+        ` data-changelog-chip="${esc(c.id)}" aria-pressed="${on}">${esc(c.label)}</button>`;
+    }).join('');
+
+    jumpEl.textContent = `Versions (${records.length})`;
+    jumpEl.setAttribute('aria-expanded', String(state.jump));
+    pillsEl.hidden = !state.jump;
+    if (state.jump) {
+      pillsEl.innerHTML = records.map(r => {
+        const on = state.version === r.entry.version;
+        return `<button type="button" class="gbtn gbtn-chip changelog-vpill${on ? ' is-active' : ''}"` +
+          ` data-changelog-vpill="${esc(r.entry.version)}" aria-pressed="${on}">${esc(r.entry.version)}</button>`;
+      }).join('');
+    }
+
+    // The count line counts; the explanation of an empty card is a separate sentence
+    // in the list below it. One job each, so a reader is never looking at "0 of 48"
+    // and wondering whether that is the filter working or the card failing.
+    countEl.textContent = countSentence(rows, records.length);
+
+    listEl.innerHTML = rows.map(row => {
+      const entry = row.entry;
+      const open = state.open.has(row.i);
+      const bodyId = `changelog-body-${key}-${row.i}`;
+      return `
+    <article class="changelog-entry${row.newest ? ' is-latest' : ''}${entry.tvbr ? ' is-tvbr' : ''}${open ? ' is-open' : ''}" data-changelog-row="${row.i}">
+      <button type="button" class="changelog-entry-head" data-changelog-toggle="${row.i}"
+        aria-expanded="${open}" aria-controls="${bodyId}">
+        <span class="changelog-version">${esc(entry.version)}</span>
+        <span class="changelog-date">${esc(entry.date)}</span>
+        ${row.newest ? '<span class="gbadge changelog-tag">Newest</span>' : ''}
+        <span class="changelog-caret" aria-hidden="true">▾</span>
+      </button>
+      <p class="changelog-entry-title">${esc(entry.title)}</p>
+      <div class="changelog-entry-body" id="${bodyId}"${open ? '' : ' hidden'}>
+        ${row.groups.map(g => `
+        <section class="changelog-group">
+          <h3 class="changelog-group-label">${esc(g.label)}</h3>
+          <ul class="changelog-items">
+            ${g.items.map(item => `<li>${esc(item)}</li>`).join('')}
+          </ul>
+        </section>`).join('')}
+      </div>
+    </article>`;
+    }).join('') || `<p class="changelog-empty">${esc(emptyMessage(state))}</p>`;
+  }
+
+  /*
+    Putting the card away, and giving the page its scroll back. Everything here goes
+    through the card's own document rather than the global one, because the card is
+    built once and closed from handlers that fire whenever they like.
+  */
+  function hide() {
+    wrap.hidden = true;
+    const d = wrap.ownerDocument;
+    // Only release the scroll lock if no other modal (Settings, Waffle AI) is open.
+    const stillOpen = d.querySelector('#settings-overlay:not([hidden]), #waffle-ai-overlay:not([hidden])');
+    if (!stillOpen) d.body.classList.remove('waffle-modal-open');
+  }
+
+  wrap.addEventListener('click', e => {
+    if (e.target === wrap) { hide(); return; }
+    const chip = e.target.closest('[data-changelog-chip]');
+    if (chip) {
+      const id = chip.dataset.changelogChip;
+      if (id.startsWith('kind:')) {
+        const kind = id.slice(5);
+        state.kind = state.kind === kind && kind !== 'all' ? 'all' : kind;
+      } else if (id.startsWith('mark:')) {
+        const mark = id.slice(5);
+        state.group = state.group === mark ? null : mark;
+      }
+      draw();
+      return;
+    }
+    const pill = e.target.closest('[data-changelog-vpill]');
+    if (pill) {
+      const v = pill.dataset.changelogVpill;
+      state.version = state.version === v ? null : v;
+      draw();
+      return;
+    }
+    const head = e.target.closest('[data-changelog-toggle]');
+    if (head) {
+      const i = Number(head.dataset.changelogToggle);
+      if (state.open.has(i)) state.open.delete(i); else state.open.add(i);
+      draw();
+      return;
+    }
+    if (e.target.closest('[data-changelog-jump]')) { state.jump = !state.jump; draw(); return; }
+    if (e.target.closest('[data-changelog-open-all]')) {
+      // "All" means all of what is on screen, not all forty-eight: opening rows the
+      // visitor just filtered away would undo the filter they asked for.
+      for (const r of visibleReleases(state, records)) state.open.add(r.i);
+      draw();
+      return;
+    }
+    if (e.target.closest('[data-changelog-close-all]')) { state.open.clear(); draw(); return; }
+    if (e.target.closest('[data-changelog-clear]')) { reset(); return; }
+    // The ✕ and "Back to the Kitchen" are the same act as Escape, and as a click on
+    // the dark around the card: put the card away.
+    if (e.target.closest('#changelog-close') || e.target.closest('#changelog-done')) { hide(); return; }
+  });
+
+  searchEl.addEventListener('input', () => { state.q = searchEl.value; draw(); });
+
+  /** Back to the card as it was before anybody touched it. */
+  function reset() {
+    state.q = '';
+    state.kind = 'all';
+    state.group = null;
+    state.version = null;
+    state.jump = false;
+    state.open = new Set([0]);
+    state.autoFor = null;
+    searchEl.value = '';
+    draw();
+  }
+
+  draw();
+  const view = { el: wrap, state, records, draw, reset, hide };
+  views.set(key, view);
+  return view;
 }
 
 export function openChangelog() {
-  if (!overlayEl) {
-    overlayEl = buildChangelog();
-    document.body.append(overlayEl);
-    document.addEventListener('keydown', onKeydown);
+  const key = kitchenKey();
+  let view = views.get(key);
+  if (!view) {
+    view = buildChangelog();
+    const d = view.el.ownerDocument;
+    d.body.append(view.el);
+    d.addEventListener('keydown', e => onKeydown(e, view));
   }
-  overlayEl.hidden = false;
-  document.body.classList.add('waffle-modal-open');
-  overlayEl.querySelector('.changelog-card')?.scrollTo?.({ top: 0 });
-  setTimeout(() => overlayEl?.querySelector('#changelog-close')?.focus(), 40);
+  // Reopening starts over. A filter left over from last time is a card that opens
+  // showing three of forty-eight entries and no obvious reason why.
+  view.reset();
+  view.el.hidden = false;
+  view.el.ownerDocument.body.classList.add('waffle-modal-open');
+  view.el.querySelector('.changelog-card')?.scrollTo?.({ top: 0 });
+  setTimeout(() => view.el.querySelector('#changelog-close')?.focus(), 40);
 }
 
 export function closeChangelog() {
-  if (!overlayEl) return;
-  overlayEl.hidden = true;
-  // Only release the scroll lock if no other modal (Settings, Waffle AI) is open.
-  const stillOpen = document.querySelector('#settings-overlay:not([hidden]), #waffle-ai-overlay:not([hidden])');
-  if (!stillOpen) document.body.classList.remove('waffle-modal-open');
+  views.get(kitchenKey())?.hide();
 }

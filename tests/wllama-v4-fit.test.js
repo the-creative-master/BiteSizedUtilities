@@ -187,13 +187,34 @@ test('a start from the on-device cache still announces itself, because v4 gives 
 
 /* -------------------------------- the upgrade -------------------------------- */
 
-test('both Wllama packages are on v4, and the caret is what put them there', () => {
-  assert.equal(pkg.dependencies['@wllama/wllama'], '^4.0.0');
-  assert.equal(pkg.dependencies['@wllama/wllama-compat'], '^4.0.0');
+// 4.1.0 is a floor, not an exact pin: the next minor should pass through here
+// without this file being edited. What must not pass through is a lockfile that
+// quietly stayed behind the manifest.
+const minorFloor = v => {
+  const [maj, min] = String(v).split('.').map(Number);
+  assert.ok(maj > 4 || (maj === 4 && min >= 1), `${v} is older than 4.1`);
+  return v;
+};
+
+test('both Wllama packages are on 4.1, and it is the lockfile that ships them', () => {
+  assert.equal(pkg.dependencies['@wllama/wllama'], '^4.1.0');
+  assert.equal(pkg.dependencies['@wllama/wllama-compat'], '^4.1.0');
+  // Pages runs `npm ci`, which resolves every package from package-lock.json and
+  // never re-reads the range in package.json. So a caret bump on its own looks
+  // like an upgrade on the machine that made it and deploys the old build — the
+  // lock is the thing that has to move, and it is asserted separately for that
+  // reason rather than because two files were touched.
+  const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8')).packages;
+  const locked = lock['node_modules/@wllama/wllama'].version;
+  const lockedCompat = lock['node_modules/@wllama/wllama-compat'].version;
+  minorFloor(locked);
+  assert.equal(lockedCompat, locked, 'the locked compat build tracks the locked main one');
   const installed = JSON.parse(fs.readFileSync('node_modules/@wllama/wllama/package.json', 'utf8'));
   const compat = JSON.parse(fs.readFileSync('node_modules/@wllama/wllama-compat/package.json', 'utf8'));
-  assert.ok(Number(installed.version.split('.')[0]) >= 4, `resolved ${installed.version}`);
+  minorFloor(installed.version);
   assert.equal(compat.version, installed.version, 'the compat build tracks the main one');
+  assert.equal(installed.version, locked,
+    'what is on disk is what the lock promised — a stale install hides a stale lock');
 });
 
 test('v4 is really loaded, by a marker v3.13 does not have', async () => {

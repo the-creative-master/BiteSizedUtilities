@@ -1,6 +1,6 @@
 // The games this repository did not write.
 //
-// Twelve games were fetched from their own repositories by `scripts/fetch-games.mjs`
+// Thirteen games were fetched from their own repositories by `scripts/fetch-games.mjs`
 // and three were already vendored. Everything here is asserted against the files as
 // they sit in `games/cabinet/` and the catalog as it ships, because a game that is
 // somebody else's work has two obligations that a test can check without a browser:
@@ -9,6 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { JSDOM } from 'jsdom';
 import path from 'node:path';
 
 const CABINET = 'games/cabinet';
@@ -114,14 +115,14 @@ test('each fetched page carries the back-to-arcade control, at the depth it sits
 test('the arcade credits upstream for what upstream made, and this repo for what it made', () => {
   const upstream = catalog.filter(g => g.repo !== THIS_REPO);
   assert.equal(upstream.length, manifest.length + 3,
-    'twelve fetched here, three vendored before this: Andromeda Invaders, SpacePi and Roper');
+    'thirteen fetched here, three vendored before this: Andromeda Invaders, SpacePi and Roper');
   assert.equal(upstream.length - manifest.length, 3,
     'three were already vendored before this: Andromeda Invaders, SpacePi and Roper');
   /*
     A gap, named rather than papered over. The games that are left claim this
     repository as both their origin and their licence, and for the eight that were
     drawn here that is true. For the rest of the stock cabinet it has never been
-    checked, and this test does not pretend otherwise: it asserts the twelve fetched
+    checked, and this test does not pretend otherwise: it asserts the thirteen fetched
     games and the three already vendored are credited to their authors, and says
     nothing about the others. Recording what a game actually is belongs with the game.
   */
@@ -153,4 +154,100 @@ test('Syrup Reflex and Spice Sequence are gone, and nothing still points at them
   const shelves = new Set(catalog.map(g => g.category));
   assert.ok(!shelves.has('Reflex') && !shelves.has('Sequence'),
     'the two shelves those games were the only thing on went with them');
+});
+
+/*
+  Snowthrow, and the loader no markup sweep could see.
+
+  Its page built a clay.io leaderboard script in JavaScript: a protocol test
+  concatenated with a bare hostname, handed to `document.createElement`. There was no
+  src attribute to strip and no URL for the vetting sweeps to match, and the bundler
+  read the hostname as a *local file it had failed to include* — so the game was
+  refused for a reason nobody could read off the page, with a hostname in the report
+  where an asset should have been. `scripts/fetch-games.mjs` now names that shape in
+  one pattern and uses it twice: to take the block out, and to refuse an artefact that
+  still has one. Both uses are held here, plus the stub that answers the call site the
+  removal leaves behind.
+*/
+const LOADER = /document\.createElement\(\s*["']script["']\s*\)[\s\S]{0,600}?["']((?:[a-z0-9-]+\.)+[a-z]{2,}\/[^"'\s]*)["']/i;
+const controlsSrc = fs.readFileSync('games/arcade-controls.js', 'utf8');
+
+test('Snowthrow ships with the runtime-built loader gone, and the game itself untouched', () => {
+  const html = fs.readFileSync('games/cabinet/snowthrow.html', 'utf8');
+  assert.ok(!LOADER.test(html), 'no script is assembled for another origin at runtime');
+  assert.ok(!/["']clay\.io\//i.test(html), 'and the hostname it was assembled from is not in the page');
+  assert.ok(!/Clay\.gameKey|readyFunctions/.test(html), 'the shim the page installed in front of it went too');
+  // The author's comment naming the service stays. It is a comment inside the game's
+  // own bytes, it requests nothing, and this cabinet does not edit those bytes.
+  assert.match(html, /\/\/ Clay\.io game id must be inserted here/, 'the comment is still the author’s');
+  assert.match(html, /new Clay\.Leaderboard\(\{ id: 0000 \}\)/, 'and so is the call site');
+  assert.ok(html.indexOf('arcade-controls.js') < html.indexOf('new Clay.Leaderboard'),
+    'the stub is loaded before the code that calls it');
+  assert.ok(!/https?:\/\//.test(html.replace(/https?:\/\/www\.w3\.org[^"'\s)]*/g, '')),
+    'the artefact names no origin at all — every sprite is a data URI');
+});
+
+test('the fetch pipeline refuses an artefact that still builds a loader', () => {
+  const script = fs.readFileSync('scripts/fetch-games.mjs', 'utf8');
+  assert.match(script, /^const INLINE_LOADER = /m, 'the shape is defined once, not per game');
+  assert.match(script, /    loader: INLINE_LOADER,\n/, 'and Snowthrow declares it');
+  /*
+    Two uses, and they are different rules. Proven by mutation rather than by reading:
+    with the stripping half deleted the game falls back to a folder and vetting names
+    the loader; with the vetting half deleted as well the pipeline reports the same game
+    as ready and writes a page that still reaches for clay.io. The second is the reason
+    this test exists — "no external tags" was passing on a page that had one.
+  */
+  assert.match(script, /if \(!game\.loader\.test\(body\)\) return m;/, 'stripping removes the block whole');
+  assert.match(script, /const built = INLINE_LOADER\.exec\(html\);/, 'and vetting runs the same pattern over the artefact');
+  assert.match(script, /builds a loader in JavaScript for/, 'in words a report can print');
+  assert.match(script, /sink\.push\(`<script> \$\{loaderHost\(body\)/, 'naming the host it removed');
+});
+
+test('the stub in arcade-controls.js answers the leaderboard the game still calls', () => {
+  /*
+    Which methods the game calls is read out of the game rather than written down here:
+    a stub that answers `show` and `post` today is not a stub that answers whatever a
+    future upstream calls, and this is the assertion that would say so.
+  */
+  const html = fs.readFileSync('games/cabinet/snowthrow.html', 'utf8');
+  const called = [...new Set([...html.matchAll(/leaderboard\.(\w+)\(/g)].map(m => m[1]))].sort();
+  assert.deepEqual(called, ['post', 'show'], 'the end screen posts a score and then shows the board');
+
+  const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>',
+    { url: 'https://example.test/games/cabinet/snowthrow.html', runScripts: 'outside-only' });
+  dom.window.eval(controlsSrc);
+  assert.ok(dom.window.Clay, 'the shim is on the window before any game code runs');
+  // The game writes `{ id: 0000 }`. That is an octal literal, which its own non-strict
+  // bytes allow and this module is not permitted to copy, so the value is written as the
+  // number it evaluates to. The stub ignores its argument either way.
+  const board = new dom.window.Clay.Leaderboard({ id: 0 });
+  for (const m of called) assert.equal(typeof board[m], 'function', `the stub answers .${m}()`);
+
+  // The game's own order: post once and show from inside its callback, then every later
+  // click goes straight to show. Calling the callback is the part that matters — the
+  // game sets `_scoreSubmitted` before it, so a stub that swallowed the callback would
+  // leave the second click doing something the first one did not.
+  const seen = [];
+  const show = board.show.bind(board);
+  const post = board.post.bind(board);
+  board.show = opts => { seen.push('show'); return show(opts); };
+  board.post = (entry, done) => { seen.push('post'); return post(entry, done); };
+  board.post({ score: 7 }, () => board.show({}));
+  assert.deepEqual(seen, ['post', 'show'], 'posting a score calls back, and the board is shown from inside it');
+  board.show({});
+  assert.deepEqual(seen, ['post', 'show', 'show'], 'a second click only shows');
+});
+
+test('the stub steps aside for a Clay that is really there', () => {
+  // Nothing in this cabinet loads clay.io, so this branch is not reachable today. It is
+  // asserted because the alternative is a shared control file that overwrites a global
+  // belonging to whichever game it is injected into — a stub for one game's dead button
+  // must not be able to break another game's live one.
+  const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>',
+    { url: 'https://example.test/games/cabinet/other.html', runScripts: 'outside-only' });
+  dom.window.Clay = { mine: true };
+  dom.window.eval(controlsSrc);
+  assert.equal(dom.window.Clay.mine, true, 'an existing global is left alone');
+  assert.equal(dom.window.Clay.Leaderboard, undefined, 'and not given our stub');
 });

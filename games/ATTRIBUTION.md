@@ -1,6 +1,6 @@
 # Games & Fun — Attribution
 
-Seventy-three games ship inside this repository under `games/cabinet/`, and every one of them plays
+Seventy-four games ship inside this repository under `games/cabinet/`, and every one of them plays
 with no connection at all: no CDN, no analytics, no web font from somebody else's server, no
 request of any kind once the page is open. That is the whole reason the cabinet exists — these are
 games for a filtered school network, where a single blocked request can hang a page until it times
@@ -8,14 +8,14 @@ out. `tests/cabinet-games.test.js` enforces it against every page in the folder,
 
 Three kinds of game are in here, and they are marked in the table at the bottom:
 
-- **†** fifteen games are other people's work, taken from GitHub with their licences beside them.
+- **†** sixteen games are other people's work, taken from GitHub with their licences beside them.
 - **★** eight were written and drawn for this repository.
 - **⚠** fifty have no recorded provenance. That is a problem and it is written up below rather
   than quietly left out of the table.
 
 ## Fetched from their own repositories (†)
 
-Twelve games were fetched by `scripts/fetch-games.mjs`, which downloads each one from the upstream
+Thirteen games were fetched by `scripts/fetch-games.mjs`, which downloads each one from the upstream
 ref named in its manifest, looks for a licence file, and refuses the game outright if there is not
 one — no licence means all rights reserved, however free the game looks. Each of these ships its
 upstream licence beside the artefact: `LICENSE` inside a folder game, or `<game>.LICENSE` next to a
@@ -32,11 +32,12 @@ single-file one.
 | Pong | <https://github.com/jakesgordon/javascript-pong> | `MIT (Jake Gordon and contributors)` | one HTML document, 73 KB |
 | Racer | <https://github.com/jakesgordon/javascript-racer> | `MIT (Jake Gordon and contributors)` | a folder of 54 files, 8709 KB |
 | Snakes | <https://github.com/jakesgordon/javascript-snakes> | `MIT (Jake Gordon and contributors)` | a folder of 136 files, 15615 KB |
+| Snowthrow | <https://github.com/LaurenceScotford/snowthrow> | `MIT (Laurence Scotford)` | one HTML document, 1050 KB |
 | Star Crasher | <https://github.com/deathraygames/star-crasher> | `MIT (Deathray Games)` | a folder of 8 files, 42 KB |
 | Tetris | <https://github.com/jakesgordon/javascript-tetris> | `MIT (Jake Gordon and contributors)` | one HTML document, 80 KB |
 | Zero Distraction | <https://github.com/vaneenige/zero-distraction-js13k> | `MIT (Colin van Eenige)` | a folder of 7 files, 17 KB |
 
-Five of the twelve were compiled into a single HTML document, because that is what the cabinet
+Six of the thirteen were compiled into a single HTML document, because that is what the cabinet
 prefers and because a single file cannot quietly lose an asset: the script inlines the stylesheets,
 scripts, images, sounds and fonts the page refers to as data URIs, then scans the result for
 anything that still looks like a local file and gives up if one is left. Where it gave up — the
@@ -52,6 +53,17 @@ What was changed in them, all of it:
   They are not the game, and on a filtered network each one is a request that hangs.
 - **Floppy Bird** carried one script from `yummy.nebez.dev`. Removed.
 - **Delta** asked Google for a webfont. Removed; the title renders in the system fallback.
+- **Snowthrow** carried an inline block that built a leaderboard script for `clay.io` at runtime:
+  `document.createElement('script')`, then a src concatenated out of a protocol test and a bare
+  hostname. The block was removed whole, together with the two-line shim the page installed in
+  front of it. The upstream readme says that code "has not been tested with recent versions of
+  clay.io and would require an active clay.io game key and ID to function", and nothing the game
+  draws comes from that host — all twelve life sprites and the elf, Santa and snowball art are in
+  `media/` and were inlined. The one call site, `new Clay.Leaderboard({ id: 0000 })` on the end
+  screen, is inside the game's own bytes and was left exactly as it is; `games/arcade-controls.js`
+  answers it with a stub whose `show()` and `post()` do nothing. So the leaderboard button on the
+  end screen is there and dead. The alternative was a `ReferenceError` thrown inside Impact's
+  update loop, which does not cost one button but the whole game.
 - Development furniture that is not part of any game was dropped: readmes, build files, editor
   sources, screenshots for the repository's own front page, a 9 MB zip of **Snakes** wrapped as a
   Chrome app, and the font foundry's demo pages that shipped inside it (each of which pulled jQuery
@@ -64,8 +76,10 @@ Two things worth knowing about the fetch that are recorded here rather than hidd
 
 - Four of these games (**Gauntlet**, **Snakes**, **Delta** and, in part, **Racer**) bundle long music
   tracks in both `.mp3` and `.ogg`, because the upstream code declares `formats: ['mp3', 'ogg']` and
-  picks whichever the browser supports at runtime. Both are kept. That is most of the 57 MB the
-  twelve games add to a cabinet that was already 126 MB.
+  picks whichever the browser supports at runtime. Both are kept. That is most of the 58 MB the
+  thirteen fetched games add. The cabinet on disk is 233 MB in total, and the difference is games
+  this repository did not fetch — including the six that arrived in 1.4.1, which are the largest
+  single pages in the folder.
 - The upstream comments credit the music in **Gauntlet** and **Snakes** to royalty-free libraries
   (Lucky Lion Studios, PremiumBeat). The code is MIT and the music shipped inside it under that MIT
   notice; this repository did not license the music separately and cannot vouch for it beyond
@@ -194,6 +208,7 @@ licence means all rights reserved, so nothing was taken from it.
 | Roper † | Fancade | `games/cabinet/roper/index.html` |
 | Sand Game ⚠ | Casual | `games/cabinet/sand-game.html` |
 | Snakes † | Arcade | `games/cabinet/battle-snakes/index.html` |
+| Snowthrow † | Action | `games/cabinet/snowthrow.html` |
 | Soccer Random ⚠ | Action | `games/cabinet/soccer-random.htm` |
 | SpacePi † | Action | `games/cabinet/spacepi/index.html` |
 | Speed King ⚠ | Fancade | `games/cabinet/speed-king/index.html` |

@@ -1293,5 +1293,24 @@
     "license": "BiteSizedUtilities (the-creative-master)",
     "entrypoint": "games/cabinet/big-neon-tower-tiny-square.html",
     "controls": "Keyboard / Mouse / Touch"
+  },
+  {
+    "id": "snowthrow",
+    "title": "Snowthrow",
+    "category": "Action",
+    "tags": [
+      "Action",
+      "Christmas",
+      "Mouse"
+    ],
+    "description": "A snowball fight with Santa's elves: aim, click to throw, and land the hit before the elf throws one back. Twelve lives, and each of them is a gift from the carol.",
+    "emoji": "❄️",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/LaurenceScotford/snowthrow",
+    "website": "https://laurencescotford.com/a-christmas-game-with-impact/",
+    "license": "MIT (Laurence Scotford)",
+    "entrypoint": "games/cabinet/snowthrow.html",
+    "controls": "Mouse / Touch: aim at an elf, click or tap to throw a snowball"
   }
 ]

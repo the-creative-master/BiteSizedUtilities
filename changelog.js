@@ -49,7 +49,7 @@ import { isBackupBuild } from './build-mode.js';
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.4.2';
+export const APP_VERSION = '1.4.5';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -95,7 +95,7 @@ export const TVBR = 0;
  * the same number today and were not for six releases: the build behind the door is
  * 1.4.2 plus what 1.4.2 does not have.
  */
-export const TVBR_CYCLE = '1.4.2';
+export const TVBR_CYCLE = '1.4.5';
 
 /**
  * `1.4BKB` — the label the backup kitchen reports for itself.
@@ -144,6 +144,69 @@ export function appVersionLabel() {
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: '1.4.5BKB',
+    date: 'December 20, 2026',
+    title: 'Four days of gifts under a drawn tree, release notes you can narrow, and an AI that says what it is doing',
+    tvbr: true,
+    groups: [
+      {
+        label: '💾 What this build carries, and the public kitchen carries all of it',
+        items: [
+          'Everything in the public notes for 1.4.5: the four days of gifts and the drawn tree, the changelog chips, the status line that says what the AI is doing, the two places that named the wrong model while a key answered, the switch that keeps the key, Pollinations as the twentieth provider, the agent routing rule, and the pasted model. None of it is held back for this build.',
+          'What this build has that the public one does not is the early look: all four gifts are visible here from the first of December, stamped as a preview, with the day each one unwraps written across the top of it and the words “nothing is claimed” in the same sentence. A tester can check that a gift works without spending it.',
+          'The preview stamp names the gift, its number out of four, the date it unwraps, and what the main kitchen will do — one a day from the 21st to the 24th, gone on the 26th. It is injected above the footer of the gift itself rather than wrapped around it, so it survives being opened in a tab of its own.',
+          'The test build’s own label moves with the release: APP_VERSION_EXTENDED is derived from the cycle and a kitchen word, so it is 1.4.5BKB now and was never written down by hand.'
+        ]
+      },
+      {
+        label: '🔒 The mechanics, and the failures they were written against',
+        items: [
+          'The gifts are committed as ciphertext and decoded in the browser with a key stretched from the site’s own origin and base path. Decoding works from the canonical origin and from a page served by a dev or preview server for the origin it is actually being read from; it refuses raw.githubusercontent.com, file://, and a null origin. Three requests to three hosts produce three different payloads from one file on disk.',
+          'The build re-wraps on the way out for the origin serving it, in both server hooks, because a preview host is not the canonical origin and a middleware registered in only one of the two leaves a stale build serving a gift that will not open.',
+          'On the 26th of December 2026 the build stops shipping them. That is a date check inside the bundler’s closeBundle, not a scheduled job: any build made after the 25th deletes dist/gifts/ on the way out, so the deployed site stops serving them the first time it is redeployed, with no cron, no bot and no human. It runs before the shell walk for the same reason the disguised door does — the worker precaches what is on disk.',
+          'The date question the build asks is not the question the tree asks, and the two dates that prove it are January and the 26th. In January the tree is hidden and a build still ships the files, because the tree goes up on the 1st with four wrapped boxes and the first gift opens at local midnight on the 21st — a reveal driven by a redeploy would open day one whenever somebody happened to push, and an advent calendar that arrives late is not an advent calendar. On the 26th both go. One function for both would either take the tree down in November or keep serving gifts in January.',
+          'A scheduled workflow sweeps the repository after the event: it deletes the ciphertext and the plaintext sources, refuses before the 26th, refuses with a success exit code because a cron that fires in November has not failed, is idempotent, reports through the step output rather than by exit code so an empty sweep makes no empty commit, and installs no dependencies — the script imports two local modules, so a sweep that could not run because a registry was down would be a poor way to end an event. It is not load-bearing and the file says so at length: GitHub stops scheduling workflows on a repository with no activity for sixty days, and every way that can fail leaves the ciphertext in the repository and no gift on the site.',
+          'The sweep would have broken every deploy after the 26th if the tests had not been made tolerant first, because the deploy workflow runs the suite before it builds. Twenty-seven of the sixty-five gift tests read the committed ciphertext and now skip with the reason recorded when it is gone; the other thirty-eight keep running. A skip is not a pass and shows in the count.',
+          'A key that is switched off is remembered, so switching back on is one press. The pointer is carried by the config parser rather than added at the call sites, because the writer re-parses what it is given and a field the parser drops cannot be saved at all. Deleting a provider deletes the pointer at it, so no button offers a dead end.',
+          'An agent’s turn is routed by asking for the stored pointer and re-checking that it still resolves. It returns that id or nothing: no fallback to “the first usable entry”, because a first usable entry is a model nobody chose.'
+        ]
+      },
+      {
+        label: '🧪 What is checked, and what a check caught',
+        items: [
+          'The suite is 1613 tests across 87 files. Twenty-seven fail, all of them the browser-only failures that were failing before this release and are byte-identical to that list; four more pass than used to, because they compare a built bundle against a built page and only run when a build is present.',
+          'The gifts have 65 tests of their own: the calendar states across eleven dates, the drawn tree’s geometry read out of its path data rather than described, the four decoded utilities executed in a DOM with no errors, the day stamps, the preview stamp, the refusals, the re-wrap across three hosts, the expiry dates, the build deletion, the sweep script, and the workflow’s shape.',
+          'Every new rule here was reversed by mutation and the mutation had to be caught: 33 on the tree and its refusals, 18 on the expiry and the sweep, 13 on the status line and the wrong-name fix, 20 on the pasted model, 21 on the switch and the routing. None survived.',
+          'Three real bugs were found by tests rather than by reading, and all three would have shipped. A constant used 150 lines above its declaration threw on every agent turn. The loader was left with two steps numbered 4, so the ordering a test asserts by index was unreadable. A refusal path called a function that is not in scope in that function, which would have thrown only on the press.',
+          'Four of my own assertions were wrong before the code was: two matched the words “npm ci” and “cancel-in-progress” inside the comments explaining why they are absent, so the workflow was reported as violating its own rule; one asserted that a key is absent from localStorage, where this project has always kept it by design and says so; and one expected a route filter that lives one function up and is deliberately not duplicated.',
+          'A test that can only fail in a month nobody tests in tests nothing. The “new today” badge on a gift could not be checked in January, when no gift shares a day with the clock, so it is checked on all five event dates instead.',
+          'A skip that does not stop the test body produces a test reported as both skipped and failed, which is worse than either alone because the skip count looks right and the suite is red. The guard returns a boolean and the caller stops itself.'
+        ]
+      },
+      {
+        label: '⚠️ Known rough edges',
+        items: [
+          'The token window is counted and never acted on. The ledger accumulates across turns, resets only when a fresh model instance is loaded, and nothing reads it before a request — so a conversation that has filled the window produces a runtime that stops answering rather than a kitchen that says why. Two fixes are written down and neither is in: dispose and reset the ledger before a turn that cannot fit, or abort through the signal that is already passed in.',
+          'The on-device runtime will not forward a nucleus cutoff, a top-k, a min-p or a repeat penalty as named parameters, at either of the two versions measured. The kitchen sends them inside the serialised options object and the code path has no whitelist around them, but that has not been observed working, and this project has no route to a running model.',
+          'The gifts are a door, not a vault, and the code says so where the key is derived. The scrambling buys two things: a copy taken from the repository does not open, and opening one early is something you had to do on purpose, with a sentence waiting for you if you did. It does not buy secrecy from anybody determined.',
+          'The plaintext sources of the four gifts are ignored by git and exist only on a machine that built them. That is the point — the repository holds ciphertext — but it also means the gifts cannot be rebuilt from a fresh clone without writing them again.',
+          'A pasted model has no measured size, so the warning that says a model is too big for this device stays quiet for it. That is honest and it is also less help than the warning is for the twelve models somebody priced.',
+          'The preview server re-wraps a gift for the origin it is served from, which makes a preview host able to open gifts the canonical site would refuse. That is the feature — a tester on a preview has to be able to open them — and it is why the canonical origin is checked from the pages API rather than assumed.'
+        ]
+      },
+      {
+        label: '📏 What it cost, and what is not claimed for it',
+        items: [
+          'The public bundle went from 1,335.02 kB to 1,391.77 kB, and from roughly 451.0 kB gzipped to roughly 470.03, with the stylesheet at 133.12 kB from 125.48. The committed ciphertext for the four gifts is about 342.8 kB, which is not in the bundle at all: it is fetched when a present is opened, and after the 26th it is not fetched because it is not there.',
+          'Nothing here is claimed to be faster. The on-device runtime upgrade that came with this cycle reports up to 2.8 times faster inference and caching in origin-private storage; neither was measured in this project, and the two wasm files it ships came out smaller, by 695.8 kB and 781.9 kB, so the upgrade cost nothing in bytes. What it has not bought is a measured number: the speedup is still only what its own release notes claim.',
+          'The gifts were not tested on a device. Every one of them was run in a DOM with a stubbed canvas, which catches a missing function and cannot catch a frame rate.',
+          'Three things were asked for and are not in this release, deliberately and with their own cycle named for them: the utility studio laid out like a code editor, the experiential on-device runtime work that the caching and the speed claim belong to, and the tutorial for the little language this kitchen has in it. They are 1.5S1.',
+          'The four days of gifts were built to be deleted. Six days of availability, one script that removes them, one date check that stops the build shipping them, and a repository that ends up holding four scrambled files and then none. If nobody notices them going, that is the design working.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.2BKB',
     date: 'December 12, 2026',
@@ -1519,6 +1582,68 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.4.5',
+    date: 'December 20, 2026',
+    title: 'Four days of gifts under a drawn tree, release notes you can narrow, and an AI that says what it is doing',
+    groups: [
+      {
+        label: '🎁 Four days of gifts, and then they are gone',
+        items: [
+          'From the 21st of December to the 24th, one gift unwraps at midnight wherever you are: a little train you can run laps with, a calculator whose keypad sits on the right-hand side, a whole Christmas game somebody else made — fetched, credited and left byte for byte as it was — and a bench that grows snow crystals at the temperature and humidity you set and prices each one by how fast it falls. On the 25th all four are open. On the 26th they go away, and the tree takes itself down with them.',
+          'They are under a drawn tree in the corner of the kitchen, beside the countdown: three tiers of needles, a trunk standing proud of the lowest hem, a drift over its foot, two garlands, six baubles, a star that overlaps the top tier by less than half a unit, and four presents stacked below. A wrapped one shows the day it opens and the cupboard it belongs to, and never its name.',
+          'None of the four is in a cupboard and none of them turns up in a search. The kitchen still has 136 utilities and nine cupboards; the gifts are not among them. The tree is the only way in, and after the 26th there is no way in at all.',
+          'What is committed to the repository is scrambled, and the thing that unscrambles it is stretched from the address of the site — so a copy lifted from GitHub opens as noise, and the same bytes served from here open as a page. It is a door rather than a vault, and the notes for the test build say so plainly: anybody who reads what the site sends them can have the bytes.',
+          'The kitchen asks its own server what day it is before it opens anything, using the date on the reply rather than the clock on the device. Moving your clock forward therefore gets you a sentence — the server said the 21st, your clock says the 25th, turn the date back — rather than a gift. Pressing a wrapped present gets you a shorter one: midnight wherever you are, and pressing it harder does not make midnight come sooner.',
+          'The test kitchen sees all four early, stamped across the top as a preview, with nothing claimed by looking at them. They still unwrap for everybody here, one a day.'
+        ]
+      },
+      {
+        label: '🔎 Release notes you can narrow down',
+        items: [
+          'The changelog tab has chips: everything, releases only, the newest one, and one per subject that turns up often enough to be worth pressing. Each says how many entries it covers, so you can see what you are about to read before you read it.',
+          'It also says what it is showing — this many entries of that many, and which chips are doing the narrowing — because a filter whose only result is an empty page is not a filter, and a page that quietly shows nothing is worse than one that shows everything.'
+        ]
+      },
+      {
+        label: '🤖 The AI says what it is actually doing',
+        items: [
+          'A reply that had not started used to say “Warming up the waffle iron…” whether it was downloading the 882 MB of weights behind Qwen 2.5 1.5B, asking a provider of your own, starting a model from the copy already on your device, or trying a third engine after two had failed. Those are four different waits and only one of them is a joke. The bubble now carries the last sentence the engine reported — the same one the badge above the feed shows — so the two places you look agree.',
+          'A thread you reopen does not inherit that sentence. A saved reply with nothing in it says “Thinking…” and not last week’s download percentage.',
+          'Two places named a model on this device while a key of yours was answering: the line above the reply, which was written when the message was created and only overwritten at the end of a successful turn, so stopping a reply early left it attributed to a model that was never asked; and the status shown when an engine reports nothing specific. Both now name whatever is answering, through one function, so they cannot drift apart.',
+          'An image turn is the exception and says so: a key is text, so /imagine runs on this device whatever else is answering, and naming a provider there would promise it a picture it is never shown.'
+        ]
+      },
+      {
+        label: '🔑 Your key: a switch in both directions, a twentieth provider, and a rule for agents',
+        items: [
+          'Switching between a key of your own and the models on this device no longer costs the key. Turning one off was already a button; turning it back on meant finding the model again in a fetched list or retyping a name you had already typed, so in practice people deleted the key — losing the secret as well as the choice, and then having to visit somebody else’s dashboard to get it back. Both halves now sit in the model list, where the confusion was, and neither deletes anything.',
+          'Pollinations AI joins the providers, taking them from nineteen to twenty. It is an MIT-licensed platform in front of a great many models, open-weight ones among them, and its model names carry the provider inside them, so what you pick is a pair rather than a name.',
+          'Its endpoint and its model list were read from its own current documentation rather than remembered, because the host it used to answer on does not appear in that documentation any more. A preset is the one place a stale address is trusted without question.',
+          'An agent you made can be answered by the model on your key instead of by a model on this device. A persona is up to 1200 characters of your instructions on top of the kitchen’s own identity and house rules, and holding a name, a manner and a list of rules at once is among the first things the 320 MB model this kitchen starts with stops doing — which reads, from the chair of the person who wrote it, as the feature not working. The rule is narrow: there has to be an agent with instructions, the switch has to be on, no key can already be answering, and a model on a key has to have been chosen before and still resolve. It never picks a provider or a model of its own. With no key saved, or one saved and never used, nothing about an agent changes at all.',
+          'The switch is in the agent editor, under the box the instructions go into, because that is where the question occurs to somebody. It is one setting for every agent, it is on by default, and when it routes a turn the status line says so out loud rather than leaving a request to slip off the device unannounced.'
+        ]
+      },
+      {
+        label: '🧩 A model of your own, pasted in',
+        items: [
+          'The on-device picker takes a thirteenth row, and it is yours: a Hugging Face GGUF repository id, or an https link straight to a .gguf file. A repository is read for the quantisations this kitchen prefers, exactly as the twelve shipped ones are; a link is loaded as it is, which is the only way to reach a model nobody published where this kitchen looks — one on a company mirror, a NAS, or a release page.',
+          'It runs in your browser through WLlama and is kept on your device, so a second start needs no network. Nothing here knows its size until it loads, and it does not pretend to: the row carries no measured megabytes and no claim about where its numbers came from.',
+          'What it will not do is accept a guess. Anything that is neither a two-part repository id nor an https link to a .gguf is refused with a sentence naming both shapes, because a typo accepted silently costs a network round trip and an error from somebody else’s server.',
+          'A model you paste is not added to the list a deploy downloads in advance. That list is read by a build job, which cannot see your browser and should not try.'
+        ]
+      },
+      {
+        label: '📏 What it cost, and what is still rough',
+        items: [
+          'This release moved the public bundle from 1,335.02 kB to 1,391.77 kB and from roughly 451.0 kB gzipped to roughly 470.03, with the stylesheet at 133.12 kB from 125.48. The growth is the gifts and their wrapping, the drawn tree, the changelog chips, the routing rule, and the loader branch that fetches a model you pasted.',
+          'A long conversation on this device can still run out of room without saying so. The kitchen counts the tokens it has used against the window it loaded the model with, and nothing yet acts on that count — the request goes in and the runtime stops answering rather than the kitchen noticing first. It is diagnosed, it is written down in the test build’s notes, and it is not fixed.',
+          'The sampling row sends top-p, top-k, min-p and a repeat penalty inside the same options object the on-device runtime already accepts. None of those four names appears in the runtime’s own glue at either version measured here, and the reasoning that they travel through the serialised object anyway has not been checked against a running model, because this project has no way to run one.',
+          'The gifts are four utilities that exist for six days and then do not. Anything learned from them about what people actually open is worth more than the utilities, and none of it is measured yet.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.2',
     date: 'December 12, 2026',

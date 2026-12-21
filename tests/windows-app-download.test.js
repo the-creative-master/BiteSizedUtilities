@@ -20,7 +20,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import {
   WINDOWS_APP_URL, WINDOWS_RELEASES_URL, WINDOWS_APP_WARNINGS,
@@ -34,8 +34,11 @@ const appSrc = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
 const doc = readFileSync(new URL('../windows/README.md', import.meta.url), 'utf8');
 const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-const workflow = readFileSync(new URL('../.github/workflows/windows-app.yml', import.meta.url), 'utf8');
-const fetcher = readFileSync(new URL('../scripts/fetch-windows-app.sh', import.meta.url), 'utf8');
+const buildWorkflow = readFileSync(new URL('../.github/workflows/desktop-release.yml', import.meta.url), 'utf8');
+const launcher = readFileSync(new URL('../desktop/launcher.py', import.meta.url), 'utf8');
+const requirements = readFileSync(new URL('../desktop/requirements-desktop.txt', import.meta.url), 'utf8');
+const bat = readFileSync(new URL('../desktop/build_windows.bat', import.meta.url), 'utf8');
+const desktopDoc = readFileSync(new URL('../desktop/DESKTOP-BUILD.md', import.meta.url), 'utf8');
 
 /* A real dialog, with the sounds collected instead of played. */
 function dialog() {
@@ -171,8 +174,11 @@ test('the three warnings are the three reported facts, in the order they were gi
   assert.match(WINDOWS_APP_WARNINGS[0].body, /falls back to the CPU/);
   assert.match(WINDOWS_APP_WARNINGS[1].head, /^It is not signed\./);
   assert.match(WINDOWS_APP_WARNINGS[2].head, /^Downloading a utility as an HTML file does not work inside it\./);
-  assert.match(WINDOWS_APP_WARNINGS[2].body, /the gift download goes through the same path, so treat it as untried there/,
-    'the gift button is not claimed to work either, because it is the same mechanism and nobody has tried it');
+  assert.match(WINDOWS_APP_WARNINGS[2].body, /the wrapper wires up no download handler at all/,
+    'and now the reason is named from the source rather than guessed at: there is no handler to hand the blob to');
+  assert.match(WINDOWS_APP_WARNINGS[2].body, /desktop\/launcher\.py has none/, 'with the file that was read to find that out');
+  assert.match(WINDOWS_APP_WARNINGS[2].body, /the gift download goes through the same path/,
+    'so the gift button is not offered as an exception, because it is the same mechanism');
 });
 
 test('the unsigned warning carries the way past it, and what that way costs', () => {
@@ -186,13 +192,17 @@ test('the unsigned warning carries the way past it, and what that way costs', ()
   assert.match(d.$('#windows-app-warn-2').innerHTML, /Run anyway/, 'and the emphasis survives into the DOM');
 });
 
-test('the dialog says whose account it is repeating', () => {
-  assert.match(WINDOWS_APP_INTRO, /This repository does not build it, does not hold its bytes, and nobody who works here has run it\./);
-  assert.match(WINDOWS_APP_ATTRIBUTION, /its author’s description of it and not a claim this repository can check/);
-  assert.match(WINDOWS_APP_ATTRIBUTION, /the service worker that ships with it/, 'with the thing this repository does vouch for named beside it');
+test('the dialog separates what the source says from what anybody has run', () => {
+  assert.match(WINDOWS_APP_INTRO, /The source is in this repository at desktop\/, a Windows runner builds the exe and publishes it as a release asset, and nobody who works here has run the result\./,
+    'the build is claimed because it is now true, and the gap in it is named in the same sentence');
+  assert.match(WINDOWS_APP_ATTRIBUTION, /the source is here to read/, 'and the updater is described as a reading rather than as a report');
+  assert.match(WINDOWS_APP_ATTRIBUTION, /checks the sha256 GitHub reports for that asset/, 'with the one check that is worth naming');
+  assert.match(WINDOWS_APP_ATTRIBUTION, /no Windows machine and no built exe exists in this repository/,
+    'so the limit of what was done here is stated, not left to be inferred from a green run');
+  assert.match(WINDOWS_APP_ATTRIBUTION, /the service worker that ships with it/, 'and the thing this repository does vouch for is named beside it');
   const d = dialog();
-  assert.match(d.overlay.textContent, /nobody who works here has run it/, 'both are on screen, not only in the module');
-  assert.match(d.overlay.textContent, /not a claim this repository can check/);
+  assert.match(d.overlay.textContent, /nobody who works here has run the result/, 'both are on screen, not only in the module');
+  assert.match(d.overlay.textContent, /What nobody here can check is whether it works/);
 });
 
 /* ==================== the link ==================== */
@@ -213,8 +223,10 @@ test('the repository still holds only the launcher it built itself', () => {
   assert.equal(statSync(new URL('../windows/BiteSizedUtilities.exe', import.meta.url)).size, 1536,
     'the hand-written launcher, unchanged by a release that only links a file');
   assert.match(doc, /## The app you can download is not this file/, 'and the doc keeps the two files apart by name');
-  assert.match(doc, /\| run by anybody here \| once, and it did not launch \| never \|/,
+  assert.match(doc, /\| run by anybody here \| once, and it did not launch \| never; no Windows machine exists here \|/,
     'the table says which one has been run, and it is not the one being offered');
+  assert.match(doc, /\| source \| none; hand-assembled bytes, described above \| `desktop\/launcher\.py`, 210 lines of Python, in this repository \|/,
+    'and which one has source somebody can read, since that is the whole difference between them now');
 });
 
 test('a download button is not an inventory item', () => {
@@ -234,66 +246,151 @@ test('the dialog is dressed in the kitchen', () => {
 
 /* ==================== how the file gets there ==================== */
 
-test('the file is not in this repository, and the docs say why that is not a choice', () => {
+test('the bytes are not committed, and the thing that makes them is', () => {
   assert.ok(!/windows\/app\/|BiteSizedUtilities-app/.test(appSrc), 'the button does not point at a blob this repository would have to carry forever');
-  assert.match(doc, /cannot be fetched into it from here/, 'the reason is written down: the machine that edits this kitchen can reach GitHub, npm and PyPI and nothing else');
-  assert.match(doc, /a transfer\s+link dies at the boundary/, 'so a link handed over in chat is not a route, and the doc does not pretend otherwise');
-  assert.match(doc, /published on GitHub by whoever holds it/, 'and what the button points at instead');
-  assert.match(doc, /as an attachment\nto the conversation/, 'with the two ways the bytes can actually arrive, named');
-  assert.match(doc, /\.github\/workflows\/windows-app\.yml/, 'and where the fetch happens, since it cannot happen here');
+  assert.match(doc, /Nothing can be fetched into the machine that edits this repository/, 'the reason is written down: that machine can reach GitHub, npm and PyPI and nothing else');
+  assert.match(doc, /a transfer\s+link dies at the TLS handshake rather than being\nrefused/,
+    'which is why the earlier attempt to fetch a binary into a release was the wrong shape for this repository, and the doc keeps saying so');
+  assert.match(doc, /which is why the source is committed and the build runs on a runner/, 'and what was done about it');
+  assert.match(doc, /\.github\/workflows\/desktop-release\.yml/, 'with the workflow named where a reader will look for it');
+  const ignore = readFileSync(new URL('../.gitignore', import.meta.url), 'utf8');
+  assert.match(ignore, /^desktop\/\.venv-desktop\/$/m, 'the venv build_windows.bat makes is not committed');
+  assert.match(ignore, /^desktop\/build\/$/m, 'nor is PyInstaller\'s intermediate folder');
+  assert.match(ignore, /^desktop\/\*\.spec$/m, 'nor the spec file it writes next to the source');
+  assert.ok(!/^desktop\/desktop-assets/m.test(ignore),
+    'while the icon and the png are deliberately not ignored, because a build cannot invent them');
+  assert.match(ignore, /^dist\/$/m, 'which is the line that keeps the exe itself out of the repository');
+  assert.ok(existsSync(new URL('../desktop/desktop-assets/BiteSizedUtilities.ico', import.meta.url)), 'and the icon is here');
+  assert.ok(existsSync(new URL('../desktop/desktop-assets/BiteSizedUtilities.png', import.meta.url)), 'and so is the png the window is built from');
 });
 
-test('the fetch runs on a runner, and only when somebody with write access presses it', () => {
-  assert.match(workflow, /^on:\n  workflow_dispatch:/m, 'dispatch, and dispatch only');
-  assert.ok(!/pull_request/.test(workflow),
-    'never reachable from a pull request: a job that downloads a binary from a URL and publishes it to everybody is a remote code execution hole with a distribution list, and anybody can open one on a public repository');
-  assert.ok(!/^\s+push:/m.test(workflow),
-    'and not on a push either, because a transfer link expires and a workflow that re-fetches an expired link fails on every commit');
-  assert.match(workflow, /contents: write/, 'the one permission publishing a release asset needs, and no more');
-  // The invocation, not a mention: a workflow that only `chmod +x`es the script and then
-  // curls the link itself would satisfy a pin on the filename, and would have put the
-  // validation this feature depends on back into YAML where nobody reads it.
-  assert.match(workflow, /scripts\/fetch-windows-app\.sh "\$APP_URL" "\$APP_TAG" "\$APP_NAME"/,
-    'the logic is in a script that can be read, and the workflow actually calls it with all three inputs');
-  assert.match(workflow, /sendit\.sh/, 'with the link it was handed, as a visible default rather than as a secret');
-  assert.match(workflow, /APP_URL: \$\{\{ github\.event\.inputs\.url \}\}/,
-    'and the input reaches the shell through the environment, because an input pasted into a run block is an injection with a form on it');
+test('the wrapper is a Qt WebEngine window on the hosted kitchen, and nothing else', () => {
+  assert.match(launcher, /^APP_URL = "https:\/\/the-creative-master\.github\.io\/BiteSizedUtilities\/\?desktop-app=1"$/m,
+    'it loads the site the Pages workflow publishes, so the app is not a second kitchen with its own drift');
+  assert.match(launcher, /GITHUB_REPO = "the-creative-master\/BiteSizedUtilities"/, 'and it looks for its updates on this repository, not on a fork of it');
+  assert.match(launcher, /EXE_ASSET_NAME = "BiteSizedUtilities\.exe"/, 'asking for the same asset name the kitchen\'s button asks for');
+  assert.match(launcher, /QTWEBENGINE_CHROMIUM_FLAGS/, 'WebGPU is requested at startup, before Qt is imported');
+  assert.match(launcher, /--enable-unsafe-webgpu/, 'by the only flag QtWebEngine\'s Chromium has for it');
+  assert.match(launcher, /QDesktopServices\.openUrl/, 'and any other host is handed to the browser rather than loaded in the app');
+  assert.match(launcher, /MAX_UPDATE_BYTES = 600_000_000/, 'with a ceiling on what an update is allowed to be');
+  const pins = requirements.split('\n').filter(l => l.trim() && !l.startsWith('#'));
+  assert.equal(pins.length, 2, 'two pinned dependencies and no floating ones');
+  assert.ok(pins.every(l => l.includes('==')), 'both pinned with ==, because a resolved-fresh PySide6 is a different build each month');
+  assert.match(requirements, /^# Python desktop shell: Qt WebEngine inside the app window; no Node\/\.NET\/winget\.$/m,
+    'with what it is and what it does not need, said in the file itself');
+  assert.match(requirements, /^PySide6-WebEngine==6\.12\.1\.140$/m);
+  assert.match(requirements, /^pyinstaller==6\.22\.3$/m);
 });
 
-test('the fetcher refuses to publish anything that is not the app', () => {
-  // Pinned as the guard and not as the word. `MZ` also appears in the diagnostic that
-  // prints what arrived and in a comment, and `MIN_BYTES=` also appears in the line that
-  // sets it to nothing: a pin on either word survives a fetcher that publishes whatever
-  // it downloaded, which is the only failure this test exists to prevent.
-  assert.match(fetcher, /\[ "\$\(head -c2 "\$1"\)" = "MZ" \] \|\| return 1/, 'a PE starts with MZ, and the guard is the guard');
-  assert.match(fetcher, /MIN_BYTES=200000/, 'with a size floor of 200 kB under it, because an error page has a magic number of its own');
-  assert.match(fetcher, /\[ "\$n" -ge "\$MIN_BYTES" \] \|\| return 1/, 'and the floor is enforced, not merely declared');
-  assert.match(fetcher, /sha256sum/, 'and the digest is printed, so what was published can be compared with what arrives');
-  // The name the asset gets is the basename of the file uploaded, so the file is staged
-  // under that name first. `gh release upload path#label` looks like it renames and does
-  // not: the first run of this script published 210 MB as `app.bin` under release notes
-  // that said otherwise, and the button asks for a name rather than a label.
-  assert.match(fetcher, /STAGED="\$WORK\/\$NAME"/, 'staged under the name the button asks for');
-  assert.match(fetcher, /cp "\$FILE" "\$STAGED"/, 'whatever the file was called where it came from');
-  assert.match(fetcher, /gh release upload "\$TAG" "\$STAGED" --clobber/,
-    'uploaded by that path, replacing the asset rather than failing the second time');
-  assert.ok(!/\$FILE#\$\{NAME\}/.test(fetcher), 'and not through the label syntax that caused it');
-  // Asking GitHub what it serves, rather than trusting the upload's exit code: a green run
-  // is not the same thing as a working button.
-  assert.match(fetcher, /PUBLISHED="\$\(gh release view "\$TAG" --json assets --jq '\[\.assets\[\]\.name\] \| join\(" "\)'\)"/,
-    'the published names are read back');
-  assert.match(fetcher, /\*" \$NAME "\*\)/, 'and the one the button asks for is looked for among them');
-  assert.match(fetcher, /so the button would 404/, 'with what a miss means, said out loud');
-  assert.match(fetcher, /exit 1/, 'and failing loudly rather than publishing nothing under a name that looks like something');
-  assert.match(fetcher, /no release was touched/, 'with the state it leaves behind on failure said out loud');
+test('the same build command appears in the batch file, the workflow and the doc', () => {
+  const flags = '--clean --noconfirm --onefile --windowed --name BiteSizedUtilities --icon desktop-assets\\BiteSizedUtilities.ico --add-data "desktop-assets;desktop-assets" --collect-all PySide6.QtWebEngineCore --collect-all PySide6.QtWebEngineWidgets --collect-all shiboken6 launcher.py';
+  assert.ok(buildWorkflow.includes(`pyinstaller ${flags}`), 'a local build and a published one are the same build');
+  assert.ok(bat.includes(flags), 'which the batch file states once rather than three times slightly differently');
+  assert.match(desktopDoc, /builds the exe with the same PyInstaller command as the batch file/, 'and the doc says the runner does not do something else');
+  assert.match(desktopDoc, /Python 3\.15\.2 on `PATH`/, 'with the interpreter named, because 3.15 is not the version a reader would assume');
+  assert.match(desktopDoc, /cp310-abi3/, 'and the reason 3.15 works at all is written down rather than left as luck');
+  assert.match(buildWorkflow, /cp310-abi3/, 'and the reason it works on 3.15 is written down: a stable-ABI wheel, not luck');
 });
-test('the docs tell the publisher the one action only they can do', () => {
-  assert.match(doc, /create a release and attach the file\nnamed exactly `BiteSizedUtilities\.exe`/,
-    'the filename the link is built from, written down where the publisher will read it');
-  assert.match(doc, /answers 404/, 'and what the button does before that happens, rather than leaving it to be discovered');
+
+test('the build runs on a Windows runner, and only on a tag or a press by somebody with write access', () => {
+  assert.match(buildWorkflow, /^  push:\n    tags:\n      - 'desktop-v\*'$/m, 'a desktop tag, which takes write access to push');
+  assert.match(buildWorkflow, /^  workflow_dispatch:/m, 'or the button');
+  assert.ok(!/pull_request/.test(buildWorkflow),
+    'never reachable from a pull request: this job publishes an executable that the kitchen hands to whoever presses a button, and anybody can open a pull request on a public repository');
+  assert.ok(!/branches:/.test(buildWorkflow), 'and not on a branch push either, so a commit cannot publish a release');
+  assert.match(buildWorkflow, /^permissions:\n  contents: write$/m, 'the one permission publishing a release asset needs, and no more');
+  assert.match(buildWorkflow, /^    runs-on: windows-latest$/m, 'on Windows, because that is the only place a Windows exe can be built');
+  assert.match(buildWorkflow, /working-directory: desktop/, 'in the folder the source lives in');
+  assert.match(buildWorkflow, /python-version: '3\.15\.2'/, 'pinned to the interpreter asked for, not to a moving `3.x`');
+  assert.match(buildWorkflow, /python -m pip install -r requirements-desktop\.txt/, 'installing the pinned file rather than resolving fresh');
+  assert.match(buildWorkflow, /EVENT_NAME: \$\{\{ github\.event_name \}\}/, 'and every outside value reaches the shell through env');
+  assert.ok(!/\$\{\{ inputs\.version \}\}'/.test(buildWorkflow), 'with nothing interpolated into a run block, which would be an injection with a form on it');
+});
+
+test('the workflow publishes only what it measured, and proves it published that', () => {
+  // Pinned as the guards and not as the words. `MZ` also appears in the diagnostic that
+  // prints the failure, and a pin on a bare `20000000` would be satisfied by the comment
+  // that explains the floor: what has to survive a mutation is the test that fails.
+  assert.match(buildWorkflow, /\[ "\$\(head -c2 "\$f"\)" = "MZ" \] \|\| \{ echo "the built file does not start with MZ"; exit 1; \}/,
+    'a PE starts with MZ, and the guard is the guard');
+  assert.match(buildWorkflow, /\[ "\$bytes" -ge 20000000 \] \|\| \{ echo "the built exe is \$bytes bytes, which is not a WebEngine bundle"; exit 1; \}/,
+    'with a 20 MB floor under it, because a WebEngine bundle is a couple of hundred MB and a stub is not one');
+  assert.match(buildWorkflow, /\[ -f "\$f" \] \|\| \{ echo "PyInstaller reported success and there is no exe at \$f"; exit 1; \}/,
+    'and it does not take PyInstaller\'s word for having produced anything');
+  // The name the asset gets is the basename of the file uploaded. `gh release upload
+  // path#label` looks like it renames and does not: the first publish from this repository
+  // put 210 MB up as `app.bin` under notes that said otherwise, with a green run.
+  // `--latest` appears twice, and a pin on the word survives dropping either one. These are
+  // the invocations: the edit line is what a re-publish of the same tag takes, and the create
+  // line is what a first publish takes, so a release that is not marked latest is a release the
+  // button does not resolve to — `releases/latest` keeps serving the older tag.
+  assert.match(buildWorkflow, /gh release edit "\$tag" --notes "\$body" --latest/, 'marked latest when the tag already existed');
+  assert.match(buildWorkflow, /--notes "\$body" --latest --target "\$GITHUB_SHA"/, 'and when it was created');
+  assert.equal((buildWorkflow.match(/--latest/g) || []).length, 2, 'on both branches, and on neither of the comments');
+  assert.match(buildWorkflow, /"dist\/BiteSizedUtilities\.exe" --clobber/, 'uploaded by a path whose basename is the name the button asks for');
+  assert.ok(!/#BiteSizedUtilities\.exe/.test(buildWorkflow), 'and not through the label syntax that caused it');
+  assert.match(buildWorkflow, /published="\$\(gh api "repos\/\$GITHUB_REPOSITORY\/releases\/tags\/\$tag" --jq '\[\.assets\[\]\.name\] \| join\(" "\)'\)"/,
+    'the published names are read back from GitHub rather than inferred from an exit code');
+  assert.match(buildWorkflow, /\*" BiteSizedUtilities\.exe "\*\) echo "asset name: BiteSizedUtilities\.exe" ;;/, 'and the one asked for is looked for among them');
+  assert.match(buildWorkflow, /none of which is what the button asks for"; exit 1/, 'with what a miss means, said out loud');
+  assert.match(buildWorkflow, /remote="\$\(gh api "repos\/\$GITHUB_REPOSITORY\/releases\/tags\/\$tag" --jq '\.assets\[\] \| select\(\.name=="BiteSizedUtilities\.exe"\) \| \.digest'\)"/,
+    'and GitHub\'s own digest for the asset is fetched');
+  assert.match(buildWorkflow, /if \[ "\$remote" != "sha256:\$\{EXE_SHA256\}" \]; then/, 'then compared with the sha256 computed on the runner');
+  assert.match(buildWorkflow, /digest mismatch: built sha256:\$\{EXE_SHA256\}, published \$remote/, 'with the mismatch printed');
+  assert.equal((buildWorkflow.match(/exit 1/g) || []).length, 5,
+    'and five ways to fail loudly — no exe, not a PE, too small, the wrong asset name, a digest mismatch — none of them silent');
+});
+
+test('the updater offers nothing that is not newer, and asks before it takes anything', () => {
+  assert.match(launcher, /releases\/latest"/, 'it reads the same release the button resolves through');
+  assert.match(launcher, /if not latest or not current or latest <= current:/, 'and offers nothing unless the tag parses to a version greater than its own');
+  assert.ok(launcher.includes('re.search(r"(\\d+(?:\\.\\d+){1,3})", value or "")'),
+    'by finding the digits in the tag, so a `desktop-v` prefix does not confuse it');
+  assert.match(launcher, /if item\.get\("name"\) == EXE_ASSET_NAME/, 'requiring an asset of exactly the name it will replace itself with');
+  assert.match(launcher, /startswith\("https:\/\/github\.com\/"\)/, 'from GitHub and nowhere else');
+  assert.match(launcher, /QMessageBox\.question/, 'and it asks, rather than downloading first and explaining after');
+  assert.match(launcher, /if size and not 1_000_000 <= size <= MAX_UPDATE_BYTES:/, 'refusing a declared size outside its bounds');
+  assert.match(launcher, /if not 1_000_000 <= len\(payload\) <= MAX_UPDATE_BYTES:/, 'and the size it actually got');
+  assert.match(launcher, /if hashlib\.sha256\(payload\)\.hexdigest\(\) != expected:/, 'checking the digest GitHub reported for the asset');
+  assert.match(launcher, /if not getattr\(sys, "frozen", False\) or os\.name != "nt":/,
+    'and it only replaces itself when it is a frozen exe on Windows, so a dev run cannot overwrite a source tree');
+  assert.match(doc, /## What the updater does, read rather than reported/, 'the doc labels this as a reading of the source, not as an observation');
+  assert.match(doc, /The report from the person who runs it is that it does not/, 'and the one thing reported rather than read — WebGPU — is marked as such');
+});
+
+test('the fetch route is gone, and nothing left points at a link that expires', () => {
+  assert.ok(!existsSync(new URL('../scripts/fetch-windows-app.sh', import.meta.url)), 'the script that downloaded a binary and republished it is deleted');
+  assert.ok(!existsSync(new URL('../.github/workflows/windows-app.yml', import.meta.url)), 'and so is the workflow that ran it');
+  const scripts = readdirSync(new URL('../scripts', import.meta.url)).filter(n => /windows-app|fetch-windows/.test(n));
+  assert.deepEqual(scripts, [], 'with nothing of the same shape left under another name');
+  for (const [name, text] of [['windows-app.js', appSrc], ['changelog.js', readFileSync(new URL('../changelog.js', import.meta.url), 'utf8')], ['README.md', readme], ['windows/README.md', doc], ['desktop/launcher.py', launcher], ['desktop-release.yml', buildWorkflow]]) {
+    assert.ok(!/swisstransfer|sendit\.sh|wetransfer|dropbox|drive\.google|transfer\.sh/i.test(text),
+      `${name} names no transfer host: a link made in chat is dead within days, and a repository that keeps pointing at one keeps a broken button`);
+  }
+  assert.ok(!/does not build it|cannot build|is not built here/.test(appSrc), 'and the words that said this repository could not build it are gone with the reason they were true');
+  assert.match(doc, /That rule has a scar on it/, 'while what went wrong first is still written down, without the link that caused it');
+  assert.match(doc, /Its tag parsed as 1\.4\.6\.5, which is greater than the wrapper\'s own `0\.1\.0`/,
+    'including the failure mode: two version namespaces cannot share one latest release');
+});
+
+test('releases belong to the desktop app, so the button and the updater agree', () => {
+  assert.match(doc, /## Releases on this repository belong to the desktop app/);
+  assert.match(doc, /Kitchen versions\ntherefore live in `changelog\.js` and the README badge, and are not published as releases\./,
+    'because a kitchen release with no exe in it would 404 the button while the updater reported nothing to install');
+  assert.match(buildWorkflow, /Kitchen versions live in `changelog\.js` and the\n# README badge and are deliberately not published as releases\./, 'and the workflow says the same where a publisher will read it');
+  assert.match(desktopDoc, /## Releases belong to the desktop app/, 'the folder doc explains its own tag namespace too');
+  assert.match(desktopDoc, /A release tagged `v1\.4\.6\.5` — a kitchen version,\nholding a binary fetched rather than built — made the app think an update existed/,
+    'with the collision named as the thing to avoid, and the reason it happened');
+  assert.match(desktopDoc, /the workflow refuses a version that is not `\\d\+\\\.\\d\+\\\.\\d\+`/, 'and what stops it happening again');
+});
+
+test('the docs tell the reader what the button cannot check for itself', () => {
   assert.match(doc, /refused by CORS/, 'why the kitchen does not check the link first, which is the first thing a reader asks');
+  assert.match(doc, /answer 404 on an asset that is\s+not there/, 'and what the button does when the release is missing it');
+  assert.match(doc, /the download is not on screen until\s+all three have been/, 'with the stepping stated rather than merely implemented');
   assert.match(readme, /a \*\*Windows app\*\* button in its nav, in both kitchens/, 'the root README says where the button is');
   assert.match(readme, /one click apart/, 'and that the warnings are stepped');
+  assert.match(readme, /built from the Python source\nin \[`desktop\/`\]\(desktop\/\) by a Windows runner/, 'the root README says where the file comes from, and links the source');
 });
 
 /* ==================== the release data ==================== */
@@ -307,6 +404,23 @@ test('the notes describe the button and the stepping, at the version already rel
   assert.match(said, /They come one at a time, a click apart/);
   assert.match(said, /the download is not on screen until all three have been/);
   assert.match(said, /Closing the dialog starts again at warning one/);
+  // What the notes claim about the file, now that this repository builds it. These were
+  // rewritten when the source arrived, and an unpinned rewrite is a rewrite a later edit can
+  // quietly undo — the first mutant run put the old words back and nothing noticed.
+  assert.match(said, /built from the Python source in desktop\/ by a Windows runner and published under a desktop-v tag/,
+    'where the file comes from, with the folder and the tag namespace named');
+  assert.match(said, /nobody who works here has run the result/, 'and the limit of what that gets you');
+  assert.match(said, /the wrapper is 210 lines of Python in this repository rather than a binary from somewhere else/,
+    'why the notes can describe the updater at all now');
+  assert.match(said, /checks the sha256 GitHub reports for the asset/, 'with the one check worth naming');
+  assert.match(said, /waits for its own process to exit before it copies over itself and restarts/,
+    'and the part of a self-update that is easy to get wrong');
+  assert.match(said, /QtWebEngine's Chromium for WebGPU at startup/, 'what the wrapper asks for, as against what the driver answers');
+  assert.match(said, /the wrapper wires up no download handler at all/, 'what makes warning three true');
+  assert.match(said, /the wrapper's Python source with the workflow that builds it on a Windows runner/,
+    'so the group says the source shipped, not only the button');
+  assert.doesNotMatch(said, /does not build it|does not hold its bytes|its author's description|author reports|cannot check/,
+    'and none of the sentences that were true when the bytes came from somewhere else');
   assert.ok(!/Settings (row|has)/.test(said), 'and it no longer describes the settings row it replaced');
   assert.doesNotMatch(said, /\d+\.\d+S\d+/, 'no snapshot label in the public notes');
   assert.doesNotMatch(said, /tvbr|tvar|dontaskme|backup\.html|backupkitchen|passphrase/i, 'and none of the internal names either');

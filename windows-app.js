@@ -17,10 +17,12 @@
  * already does not read them. Nothing here is forced; every step is one click, and
  * the click that reveals the download is the same click that says all three were read.
  *
- * The bytes are not in this repository and never were. The wrapper was built elsewhere
- * and is published as a release asset by the person who built it, so what ships here is
- * a link, the warnings that come with it, and the plain statement that nobody who works
- * on this repository has run it. `releases/latest/download/<name>` is GitHub's stable
+ * The source of the wrapper is in this repository at `desktop/` — 210 lines of Python
+ * that open a Qt WebEngine window on the hosted app — and a Windows runner builds the exe
+ * and publishes it as a release asset. The bytes are not committed, and nobody who works
+ * here has run the result, so what ships in this dialog is a link, the warnings that come
+ * with it, and the difference between what the source says and what anybody has seen.
+ * `releases/latest/download/<name>` is GitHub's stable
  * address for "the newest release's asset with this filename", which is the right thing
  * to point at for a file that replaces itself; the release list sits beside it because
  * the first link is a promise somebody else keeps, and the list says so out loud when
@@ -41,7 +43,7 @@ export const WINDOWS_RELEASES_URL = 'https://github.com/the-creative-master/Bite
 export const WINDOWS_APP_WARNINGS = [
   {
     head: 'WebGPU is not supported in it.',
-    body: 'The on-device AI falls back to the CPU, which is slower and gets warmer. A key of your own still reaches the network, and the utilities that never ask an AI for anything do not care.'
+    body: 'The on-device AI falls back to the CPU, which is slower and gets warmer. The wrapper does ask QtWebEngine\u2019s Chromium for WebGPU at startup — it sets --enable-unsafe-webgpu before Qt is imported — and the driver still has to answer; the report from the person who runs it is that it does not. A key of your own still reaches the network, and the utilities that never ask an AI for anything do not care.'
   },
   {
     head: 'It is not signed.',
@@ -49,13 +51,13 @@ export const WINDOWS_APP_WARNINGS = [
   },
   {
     head: 'Downloading a utility as an HTML file does not work inside it.',
-    body: 'That button builds a blob and clicks a hidden anchor, and this shell does not hand the result to your disk. For a utility as one self-contained HTML file, use the website; the gift download goes through the same path, so treat it as untried there rather than as working.'
+    body: 'That button builds a blob and clicks a hidden anchor, and the wrapper wires up no download handler at all — desktop/launcher.py has none — so the click has nowhere to go. For a utility as one self-contained HTML file, use the website; the gift download goes through the same path.'
   }
 ];
 
-export const WINDOWS_APP_INTRO = 'The whole kitchen as one Windows file, wrapped and published by the person who built the wrapper. This repository does not build it, does not hold its bytes, and nobody who works here has run it.';
+export const WINDOWS_APP_INTRO = 'The whole kitchen as one Windows file: a Qt WebEngine window that loads the hosted app. The source is in this repository at desktop/, a Windows runner builds the exe and publishes it as a release asset, and nobody who works here has run the result.';
 
-export const WINDOWS_APP_ATTRIBUTION = 'The wrapper updates itself, which is its author\u2019s description of it and not a claim this repository can check. The kitchen in a browser has always updated itself another way, through the service worker that ships with it.';
+export const WINDOWS_APP_ATTRIBUTION = 'The wrapper updates itself, and the source is here to read: at startup it asks GitHub for the newest release, offers the download before taking it, checks the sha256 GitHub reports for that asset, and needs a writable folder to replace itself in. What nobody here can check is whether it works, because no Windows machine and no built exe exists in this repository. The kitchen in a browser updates itself another way, through the service worker that ships with it.';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 

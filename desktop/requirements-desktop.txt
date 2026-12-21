@@ -1,0 +1,3 @@
+# Python desktop shell: Qt WebEngine inside the app window; no Node/.NET/winget.
+PySide6-WebEngine==6.12.1.140
+pyinstaller==6.22.3

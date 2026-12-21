@@ -190,7 +190,7 @@ export const TVBR_LOG = [
       {
         label: '🖥 1.4.6.5 shipped and moved nothing here',
         items: [
-          'A public release came after this one: 1.4.6.5, a Windows app button in the kitchen nav linking the wrapper its author publishes as a release asset, with its three warnings handed over one click apart. It carried nothing out of this cycle — no studio layout, no project library, no language functions — so the counter stayed at 2 and this build is still 1.5S2.',
+          'A public release came after this one: 1.4.6.5, a Windows app button in the kitchen nav linking the wrapper this repository builds from source on a Windows runner and publishes as a release asset, with its three warnings handed over one click apart. It carried nothing out of this cycle — no studio layout, no project library, no language functions — so the counter stayed at 2 and this build is still 1.5S2.',
           'That makes it the eighth release to move the public version and leave an open cycle open, and the second to leave one open by carrying nothing out of it at all, after 1.2.12.'
         ]
       },
@@ -1724,31 +1724,31 @@ export const CHANGELOG = [
       {
         label: '🖥 The kitchen as one Windows file',
         items: [
-          'The nav has a Windows app button now, in both kitchens, and it is a link rather than a build. The file it points at is published as a release asset on this project\'s GitHub by the person who wrapped the kitchen; this repository does not build it, does not hold its bytes, and cannot tell you what is inside it.',
+          'The nav has a Windows app button now, in both kitchens, and it is a link rather than a build. What it points at is a release asset on this project\'s GitHub: a Qt WebEngine window that loads the hosted app, built from the Python source in desktop/ by a Windows runner and published under a desktop-v tag. The bytes are not committed, and nobody who works here has run the result.',
           'The link is GitHub\'s address for the newest release\'s asset of that name, so it keeps working when the wrapper is replaced instead of pointing at one version forever. Beside it is a link to every release, because the first link is a promise somebody else keeps and the second one says so out loud when it is not kept yet.',
-          'Nobody who works on this repository has run it. What the row says is what its author reports, and it says that plainly, because a download button with nothing next to it reads as a recommendation and this is not one.'
+          'Nobody who works on this repository has run it, and the dialog says so. What it can say from here is what the source does, because the wrapper is 210 lines of Python in this repository rather than a binary from somewhere else: it asks before it updates, checks the sha256 GitHub reports for the asset before installing it, keeps the app in its own window, and opens any other host in your browser.'
         ]
       },
       {
         label: '⚠ Three warnings, one click apart',
         items: [
-          'WebGPU is not supported in it, so the on-device AI falls back to the CPU: slower, warmer, same answers. A key of your own still reaches the network, and the utilities that never ask an AI for anything are untouched by it.',
+          'WebGPU is not supported in it, so the on-device AI falls back to the CPU: slower, warmer, same answers. The wrapper does ask QtWebEngine\'s Chromium for WebGPU at startup, and the driver still has to answer — the report from the person who runs it is that it does not. A key of your own still reaches the network, and the utilities that never ask an AI for anything are untouched by it.',
           'It is not signed. No certificate authority has vouched for it, so Windows and the browser both object, and the dialog carries the way past those objections — Keep on the held download, More info then Run anyway in SmartScreen, Unblock in the file\'s Properties if it still will not start — next to the sentence saying what those steps mean: you are the one vouching.',
-          'Downloading a utility as an HTML file does not work inside it. That button builds a blob and clicks a hidden anchor, and this shell does not hand the result to your disk. The website still does, and the gift download goes through the same path, so in that shell it is untried rather than known to work.',
+          'Downloading a utility as an HTML file does not work inside it. That button builds a blob and clicks a hidden anchor, and the wrapper wires up no download handler at all, so the click has nowhere to go. The website still does, and the gift download goes through the same path.',
           'They come one at a time, a click apart, and the download is not on screen until all three have been. Beside a button, three warnings get clicked past; a person who already has the file does not read them, and these three change what the file is. Nothing is forced — every step is one click, and the click that reveals the download is the same click that says all three were read. Closing the dialog starts again at warning one, because once is exactly how many times anybody reads a warning.'
         ]
       },
       {
         label: '🔁 It replaces itself',
         items: [
-          'The wrapper updates itself, which is its author\'s description of it and not something this repository can check. What it means is worth saying out loud: it fetches new code and runs it, and with no signature on the file there is no certificate vouching for what arrives. That is a trade rather than a defect, and it is the trade the launcher in the windows folder was written to refuse.',
+          'The wrapper updates itself, and this time that is read rather than reported: at startup it asks GitHub for the newest release, compares the version in its tag with its own, offers the download before taking it, refuses a file outside its size bounds, checks the sha256 GitHub reports for the asset, and then waits for its own process to exit before it copies over itself and restarts. What it means is still worth saying out loud: it fetches new code and runs it, and with no signature on the file there is no certificate vouching for what arrives — the digest check ties the update to the release, not to an identity. That is a trade rather than a defect, and it is the trade the launcher in the windows folder was written to refuse.',
           'The kitchen in a browser has always updated itself another way, through the service worker that ships with it: it versions its cache per build, drops the older ones, and reloads an open tab when a new build takes over. The 1536-byte launcher is a third thing again — it asks Windows to open the site and exits, and it will never fetch anything.'
         ]
       },
       {
         label: '📏 What this release is',
         items: [
-          'One button in the nav, a dialog that hands over its three warnings one click at a time, and the styling that holds them. Nothing was added to the cupboards — 136 utilities and 9 cupboards, both unchanged — nothing was taken away, and no utility behaves differently than it did before this.',
+          'One button in the nav, a dialog that hands over its three warnings one click at a time, the styling that holds them, and the wrapper\'s Python source with the workflow that builds it on a Windows runner. Nothing was added to the cupboards — 136 utilities and 9 cupboards, both unchanged — nothing was taken away, and no utility behaves differently than it did before this.',
           'The version is 1.4.6.5 rather than 1.4.7 because nothing in the kitchen moved. This release is about how you get the kitchen, not about what the kitchen does.'
         ]
       }

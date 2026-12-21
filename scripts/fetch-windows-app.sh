@@ -91,13 +91,30 @@ else
   gh release create "$TAG" --title "$TAG — the kitchen as a Windows file" --notes "$NOTES" --latest
 fi
 
-# `#NAME` is what renames it: the file was called something else where it came from, and
-# the button asks for this one. `--clobber` because the wrapper replaces itself, and a
-# second run should replace the asset rather than fail on the first one's name.
-gh release upload "$TAG" "$FILE#${NAME}" --clobber
+# The asset takes its name from the file's basename, so the file is staged under the name
+# the button asks for before it is uploaded. `gh release upload` does accept a
+# `path#label` argument, and it is a trap: the part after the hash becomes the asset's
+# *label*, not its name, so the first run of this script published 210 MB as `app.bin`
+# while its own release notes said `BiteSizedUtilities.exe`. The button asks for a name,
+# and a label is not a name. `--clobber` because the wrapper replaces itself and a second
+# run should replace the asset rather than fail on the first one's name.
+STAGED="$WORK/$NAME"
+cp "$FILE" "$STAGED"
+gh release upload "$TAG" "$STAGED" --clobber
 
-say "published"
+say "published — and checked, because the first run of this script was wrong"
 gh release view "$TAG" --json tagName,assets \
   --jq '"  \(.tagName): " + ([.assets[] | "\(.name) — \(.size) bytes"] | join(", "))'
+
+# Ask GitHub what it is actually serving rather than trusting the upload's exit code. The
+# kitchen button points at releases/latest/download/$NAME, which resolves by asset name;
+# an asset published under any other name leaves that button handing over a 404, and a
+# green run is not the same thing as a working button.
+PUBLISHED="$(gh release view "$TAG" --json assets --jq '[.assets[].name] | join(" ")')"
+case " $PUBLISHED " in
+  *" $NAME "*) printf '  the asset is named %s, which is what the button asks for\n' "$NAME" ;;
+  *) printf '  the release holds: %s\n  none of which is %s, so the button would 404.\n' "$PUBLISHED" "$NAME"
+     exit 1 ;;
+esac
 printf '\nThe kitchen button points at releases/latest/download/%s and now resolves.\n' "$NAME"
 printf 'Compare the digest above with the file that arrives: %s\n' "$DIGEST"

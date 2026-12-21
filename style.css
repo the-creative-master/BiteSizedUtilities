@@ -6618,3 +6618,47 @@ html[data-potato="1"] .waffle-cold { animation: none; }
    element, an attribute and one class, so `.shelf-object-slot.is-star .object-tile`
    still wins this argument on specificity. */
 html[data-potato="1"] .object-tile { filter: none; }
+
+/* ---------------------------------------------------------------------------
+   Zoom out as the screen gets smaller.
+
+   This kitchen is drawn for a desk: a shelf of 136 utilities, panels with
+   max-widths in the 500s and 900s, type at 13 and 14px, and corners that stack.
+   On a phone none of that is broken — the two dozen media queries below 1020px,
+   899px, 820px, 680px, 640px and 479px already reflow what has to reflow — but
+   it is *large*: one utility fills the screen and there is no sense of the
+   kitchen around it. What a small screen is short of is room, and the honest way
+   to buy room is to make the whole drawing smaller rather than to redesign every
+   one of 136 utilities for a thumb.
+
+   `zoom` rather than `transform: scale()`, and the difference is the reason this
+   is one line instead of a rebuild. A transform scales pixels after layout, so
+   the element still occupies its unscaled box: the page keeps a gap where the
+   unzoomed layout was, `position: fixed` overlays need their origin compensated
+   by hand, and anything that maps a pointer onto a canvas has to divide the
+   scale back out. `zoom` scales the *coordinate system*, so layout, hit-testing
+   and `getBoundingClientRect()` all agree with each other and with the pointer
+   event, and fixed elements stay fixed.
+
+   That agreement is load-bearing here rather than convenient, because this
+   kitchen is full of drag: the music lab, the art studio, the fidgets, the
+   utility studio's canvas, the games shelf. Those map a pointer with
+   `(e.clientX - rect.left) * (canvas.width / rect.width)`, and under zoom both
+   operands are in the same scaled space, so the ratio — and the canvas pixel it
+   names — is exactly what it was. Verified by reading every call site that mixes
+   a pointer coordinate with a rect, not by running it: this sandbox has no
+   browser in it, so nobody has dragged a note at 0.72 on a real phone.
+
+   Continuous rather than stepped, because a jump at a breakpoint is felt as a
+   glitch by the person crossing it and as a bug report by the person who does it
+   on purpose. One calc, no thresholds to argue about.
+
+   The floor is the part that is a judgement. At 360px this is 0.72, which puts
+   14px type at an effective 10px — small, and deliberate, because the
+   alternative at that width is a kitchen you have to scroll sideways through.
+   Below the floor the zoom stops and the media queries take over; a page that
+   keeps shrinking forever stops being readable before it stops being useful.
+   ------------------------------------------------------------------------- */
+@media (max-width: 1200px) {
+  html { zoom: max(0.72, calc(100vw / 1200)); }
+}

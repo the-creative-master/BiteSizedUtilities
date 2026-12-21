@@ -20,8 +20,9 @@
  *
  * WHAT CANNOT BE ASSERTED FROM HERE, in case it is ever assumed otherwise:
  *
- *   This file has never been run on Windows. There is no Windows in this sandbox and no
- *   emulator, and no test in here changes that. What is proved is that the arithmetic is
+ *   This file was run once on a real Windows machine and it did not launch. Three header
+ *   promises it could not keep were found and removed, and nobody has seen the corrected
+ *   file run — so nothing here is confirmed to work, and these tests cannot change that. What is proved is that the arithmetic is
  *   internally consistent and that a broken image is detected — not that the loader agrees
  *   with any of it. An assumption about what the loader wants would survive every test
  *   below.
@@ -93,7 +94,13 @@ test('it is a PE, and every magic number in the first ninety bytes is the right 
   assert.equal(file.readUInt16LE(p.coff + 16), 224, 'the optional header is 224 bytes, which is PE32 and not PE32+');
   assert.equal(file.readUInt16LE(p.opt), 0x10b, 'and its magic agrees');
   assert.equal(p.dirs, 16, 'sixteen data directories are declared, which is what the header reserves space for');
-  assert.equal(p.imageBase, 0x00400000, 'the conventional base for a 32-bit exe, so no relocation is needed at all');
+  assert.equal(p.imageBase, 0x00400000, 'the conventional base for a 32-bit exe, which is where it will load, because nothing here can be relocated');
+  // The DOS stub fields Windows never reads, pinned because the first build had them wrong
+  // in a way nothing would ever have noticed: 0xffff written to e_cs while meaning
+  // e_maxalloc, which is ten bytes earlier.
+  assert.equal(file.readUInt16LE(8), 4, 'e_cparhdr: the header is four 16-byte paragraphs');
+  assert.equal(file.readUInt16LE(12), 0xffff, 'e_maxalloc, at offset 12 and not 22');
+  assert.equal(file.readUInt16LE(22), 0, 'and e_cs is left at zero, which is what it was for');
 });
 
 test('the verifier finds nothing wrong with the image the builder made', () => {
@@ -129,11 +136,22 @@ test('no console window opens behind the browser', () => {
   assert.notEqual(p.subsystem, 3, 'WINDOWS_CUI would flash a console for the lifetime of the process');
 });
 
-test('it asks for NX and a relocatable base, which are the two things a modern loader expects', () => {
-  assert.equal(p.dllChars & 0x0100, 0x0100, 'NX compatible: the data section does not need to be executable');
-  assert.equal(p.dllChars & 0x0040, 0x0040, 'dynamic base, so ASLR can move it');
-  assert.equal(p.dllChars & 0x0020, 0x0020, 'high entropy virtual addresses are offered');
-  assert.equal(p.dllChars & 0x8000, 0x8000, 'and it is terminal-services aware, which is the default for a GUI exe');
+test('the image claims only what it contains, which is the mistake that made the first build not start', () => {
+  // This test used to assert the opposite — that the image asked for NX and a relocatable
+  // base, "the two things a modern loader expects". It was wrong, and the file it described
+  // did not launch. Every bit in DllCharacteristics is a promise the loader is entitled to
+  // enforce, and the first build made four it could not keep. So the assertion is now that
+  // the field claims one thing, and that the one thing is true.
+  assert.equal(p.dllChars, 0x0400, 'NO_SEH and nothing else');
+  assert.equal(p.dllChars & 0x0040, 0, 'no DYNAMIC_BASE: there is no relocation table, and the code addresses its strings and import slots absolutely');
+  assert.equal(p.dllChars & 0x0100, 0, 'no NX_COMPAT: a 32-bit image needs a SafeSEH table or NO_SEH to claim DEP');
+  assert.equal(p.dllChars & 0x0020, 0, 'no HIGH_ENTROPY_VA, which is defined only for 64-bit images');
+  assert.equal(p.dllChars & 0x0400, 0x0400, 'NO_SEH is the one promise here, and it holds: there is no exception handling in 32 bytes');
+  // The tables those claims would have needed, confirmed as absent as the claims are. If
+  // somebody adds a relocation table later, claiming ASLR becomes correct again and the
+  // first assertion above is the one to change — not the verifier.
+  assert.equal(file.readUInt32LE(p.opt + 96 + 5 * 8 + 4), 0, 'data directory 5, the base relocation table, is empty');
+  assert.equal(file.readUInt32LE(p.opt + 96 + 10 * 8 + 4), 0, 'and directory 10, the load configuration, is empty too');
 });
 
 test('it imports exactly two functions, and that is the whole of what it is able to do', () => {
@@ -255,6 +273,10 @@ test('the verifier is not a formality: everything broken about a PE is found', (
     ['.rdata is not writable, so the loader could not fill the address table', patch(rdata.headerAt + 36, u32(0x40000040))],
     ['the entry point is in a section that cannot execute', patch(p.opt + 16, u32(rdata.rva))],
     ['.text lost MEM_EXECUTE, so the entry point would fault on arrival', patch(text.headerAt + 36, u32(0x40000020))],
+    // The three promises the first build made and could not keep, put back one at a time.
+    ['it claims ASLR with no relocation table to honour it', patch(p.opt + 70, u16(0x0440))],
+    ['it claims DEP with neither SafeSEH nor NO_SEH', patch(p.opt + 70, u16(0x0100))],
+    ['it claims high-entropy VA on a 32-bit image', patch(p.opt + 70, u16(0x0420))],
     ['a lookup table entry points at nothing', patch(atRva(p.importRva + 12), u32(0))],
     ['the URL is not a URL any more', patch(urlAt, 'not a url')],
     ['the verb is not "open"', patch(verbAt, 'zzzz')],
@@ -266,7 +288,7 @@ test('the verifier is not a formality: everything broken about a PE is found', (
     const found = verifyLauncher(buf).problems;
     assert.ok(found.length > 0, `${what}, and the verifier still called it fine`);
   }
-  assert.equal(broken.length, 23, 'twenty-three ways to break it, each of them caught');
+  assert.equal(broken.length, 26, 'twenty-six ways to break it, each of them caught');
   // And the control: the same file, unbroken, is still clean. Without this the battery
   // would pass just as well if verifyLauncher reported a problem for everything.
   assert.deepEqual(verifyLauncher(file).problems, [], 'while the untouched image is still clean');
@@ -294,12 +316,21 @@ test('it takes no package, no compiler and no subprocess to build', () => {
     'and no packager is installed to fall back on');
 });
 
-test('the script says plainly that the file has never been run on Windows', () => {
+test('the script records the one run this file has had, and does not claim the fix works', () => {
   const src = fs.readFileSync('scripts/make-launcher.mjs', 'utf8');
-  assert.match(src, /It has never been run/, 'the claim is written where it cannot be missed');
+  // This test used to pin "It has never been run", and that stopped being true the moment
+  // somebody ran it and it did not launch. A caveat that outlives the fact it describes is
+  // worse than no caveat, so what is pinned now is the run and what came out of it.
+  assert.match(src, /it did not launch/, 'the one run this file has had, including how it went');
+  assert.match(src, /claimed DYNAMIC_BASE with no base/, 'and the defect that run found');
+  assert.match(src, /What has not happened is a second run/, 'the corrected file is not claimed to work');
   assert.match(src, /SmartScreen/, 'and so is the reason a person will be stopped by one');
   assert.match(src, /It is unsigned/, 'unsigned, because nothing here can sign it');
   // Pinned so the caveat cannot be quietly deleted by somebody who later finds the file
   // works. It working once on one machine is not the same fact as this one.
-  assert.match(src, /only running it can/, 'and the limit of what the structural check proves');
+  assert.match(src, /only running the file can/, 'and the limit of what the structural check proves');
+  // Pinned so the caveat cannot be quietly deleted by whoever finds the file works. It
+  // working once on one machine is not the same fact as this one, and the first version of
+  // this file was verified just as thoroughly and did not start.
+  assert.match(src, /structural check in here had passed/, 'including that the checks passed it anyway');
 });

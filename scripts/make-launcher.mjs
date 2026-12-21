@@ -18,13 +18,26 @@
  *
  * WHAT IS NOT CLAIMED FOR IT, and this is the part to read before shipping it to anybody:
  *
- *   It has never been run. There is no Windows in the place it was written and no emulator
- *   to try it in, so what exists is a structural proof — `--verify` re-parses the finished
- *   file and checks every header field against the sections, every import descriptor
- *   against the tables it points at, every table entry against the hint/name it names, and
- *   the entry point against the instruction bytes that are supposed to be there. That is a
- *   real check and it catches the arithmetic. It cannot catch a wrong assumption about
- *   what the loader wants, and only running it can.
+ *   It was run once, on a real Windows machine, and it did not launch. That is the most
+ *   useful thing that has ever happened to this file: it found three defects that every
+ *   structural check in here had passed. The image claimed DYNAMIC_BASE with no base
+ *   relocation table — and the code addresses its strings and its import slots absolutely,
+ *   so a loader that moved the image off 0x400000 would have called into whatever happened
+ *   to sit at the old addresses; it claimed NX_COMPAT on a 32-bit image with neither a
+ *   SafeSEH table nor NO_SEH; and it claimed HIGH_ENTROPY_VA, which is defined only for
+ *   64-bit images. All three are gone. DllCharacteristics is now NO_SEH and nothing else,
+ *   and the verifier weighs every promise in that field against the tables the file
+ *   actually contains, so none of the three can be reintroduced silently.
+ *
+ *   What has not happened is a second run. Nobody has seen the corrected file execute, so
+ *   the honest state of this program is: it failed once, three reasons for that failure
+ *   were found and removed, and it is not confirmed to work. `--verify` re-parses the
+ *   finished file and checks every header field against the sections, every import
+ *   descriptor against the tables it points at, every table entry against the hint/name it
+ *   names, and the entry point against the instruction bytes that are supposed to be there.
+ *   That catches arithmetic, and it now catches a header promising a table the file does
+ *   not have. It still cannot catch a wrong assumption about what the loader wants — which
+ *   is precisely what it failed to catch the first time, and only running the file can.
  *
  *   It is unsigned, and it will be treated as suspicious. A one-kilobyte PE with no digital
  *   signature, no version resource, no compiler-generated structure and a habit of
@@ -180,9 +193,18 @@ export function buildLauncher(url) {
 
   const dos = Buffer.alloc(64);
   dos.write('MZ', 0, 'latin1');
-  dos.writeUInt16LE(0x90, 2);          // bytes on the last page
-  dos.writeUInt16LE(3, 4);             // pages
-  dos.writeUInt16LE(0xffff, 22);       // MaxAlloc
+  // Windows reads two fields out of this header — the signature and e_lfanew — and ignores
+  // the rest, because the rest describes a DOS program that does not exist here. They carry
+  // the conventional values anyway. The first build wrote 0xffff to offset 22 meaning
+  // e_maxalloc, which is at offset 12, so it had set e_cs instead and left e_maxalloc and
+  // e_cparhdr at zero for a header that is four paragraphs long. Nothing reads them, and it
+  // was still wrong, and a wrong field nobody reads is the one the next person trusts.
+  dos.writeUInt16LE(0x90, 2);          // e_cblp: bytes on the last 512-byte page
+  dos.writeUInt16LE(3, 4);             // e_cp: pages in the file
+  dos.writeUInt16LE(4, 8);             // e_cparhdr: the header is four 16-byte paragraphs
+  dos.writeUInt16LE(0xffff, 12);       // e_maxalloc
+  dos.writeUInt16LE(0xb8, 16);         // e_sp
+  dos.writeUInt16LE(0x40, 24);         // e_lfarlc
   dos.writeInt32LE(64, 60);            // e_lfanew: the PE signature follows the header
 
   const coff = Buffer.alloc(20);
@@ -211,7 +233,23 @@ export function buildLauncher(url) {
   opt.writeUInt32LE(headersSize, 60);
   opt.writeUInt32LE(0, 64);                     // CheckSum: 0 is legal for a non-driver
   opt.writeUInt16LE(2, 68);                     // IMAGE_SUBSYSTEM_WINDOWS_GUI: no console window
-  opt.writeUInt16LE(0x8160, 70);                // dynamic base, NX compatible, high entropy VA, terminal aware
+  // NO_SEH, and nothing else. Every bit in this field is a promise the loader is entitled
+  // to enforce, and the first build of this file made four it could not keep — which is how
+  // an image that passes every structural check it has ever been given still does not start:
+  //
+  //   DYNAMIC_BASE (ASLR) needs a base relocation table. There is none: data directory 5 is
+  //     empty and there is no .reloc section. The code addresses its strings and its import
+  //     slots absolutely — `push 0x401020`, `call [0x40207f]` — so an image the loader moved
+  //     off 0x400000 would call into whatever happened to be at the old address. Claiming
+  //     relocation without relocations is a crash with no window and no message.
+  //   NX_COMPAT (DEP) on a 32-bit image needs either a SafeSEH handler table or NO_SEH. There
+  //     is no load configuration directory, so DEP is not claimed.
+  //   HIGH_ENTROPY_VA is defined only for 64-bit images, and this is a 32-bit one.
+  //   TERMINAL_SERVER_AWARE was the only honest one of the four, and it is dropped anyway:
+  //     the point of this field is to claim as little as the image can prove.
+  //
+  // NO_SEH is the one true statement left — there is no exception handling in 32 bytes.
+  opt.writeUInt16LE(0x0400, 70);
   opt.writeUInt32LE(0x100000, 72);              // SizeOfStackReserve
   opt.writeUInt32LE(0x1000, 76);                // SizeOfStackCommit
   opt.writeUInt32LE(0x100000, 80);              // SizeOfHeapReserve
@@ -274,6 +312,23 @@ function inspect(buf) {
   want(buf.readUInt32LE(opt + 92) === 16, 'the data directory does not have sixteen entries');
   const importRva = buf.readUInt32LE(opt + 96 + 8);
   const importSize = buf.readUInt32LE(opt + 96 + 12);
+  const dllChars = buf.readUInt16LE(opt + 70);
+  const x64 = buf.readUInt16LE(coff) === 0x8664;
+  const relocSize = buf.readUInt32LE(opt + 96 + 5 * 8 + 4);
+  const loadConfigSize = buf.readUInt32LE(opt + 96 + 10 * 8 + 4);
+
+  // Promises weighed against what the file actually contains. These are the checks that
+  // matter most in the whole function, because a header claiming a table the image does not
+  // have is the failure that verifies clean and does not run — and the first build had three.
+  if (dllChars & 0x0040 && !relocSize) {
+    problems.push('claims DYNAMIC_BASE with no base relocation table, so a relocated image would run its absolute addresses into garbage');
+  }
+  if (dllChars & 0x0020 && !x64) {
+    problems.push('claims HIGH_ENTROPY_VA, which is defined only for 64-bit images');
+  }
+  if (dllChars & 0x0100 && !x64 && !loadConfigSize && !(dllChars & 0x0400)) {
+    problems.push('a 32-bit image claims NX_COMPAT with neither a SafeSEH table nor NO_SEH');
+  }
 
   const secs = [];
   for (let i = 0; i < nsec; i += 1) {

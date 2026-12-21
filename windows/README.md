@@ -34,13 +34,28 @@ removes the toolchain and leaves every property that triggers a heuristic exactl
 was. If the goal is something on the desktop that antivirus leaves alone, the two options
 below ship nothing new to flag at all.
 
-**It has never been run.** There is no Windows machine and no emulator where it was written.
-What has been done to it is a structural proof — `tests/windows-launcher.test.js` parses the
-finished file back and checks every header field against the sections, every import
-descriptor against the tables it points at, and the entry point against the instruction
-bytes, and then breaks the file twenty-three different ways and asserts that each break is
-detected. That catches arithmetic. It cannot catch a wrong assumption about what the loader
-wants, and only running it can.
+**It has been run once, and it did not launch.** That single run found more than every check
+in this repository put together. The image claimed `DYNAMIC_BASE` (ASLR) with no base
+relocation table — and because the code addresses its strings and its import slots
+absolutely, a loader that moved the image off `0x400000` would have called into whatever
+happened to sit at the old addresses. It also claimed `NX_COMPAT` on a 32-bit image with
+neither a SafeSEH table nor `NO_SEH`, and `HIGH_ENTROPY_VA`, which is defined only for
+64-bit images. All three are gone, `DllCharacteristics` is now `NO_SEH` and nothing else,
+and the verifier weighs every promise in that field against the tables the file actually
+contains.
+
+**Nobody has seen the corrected file run.** So the honest state of this program is: it
+failed once, three reasons for that failure were found and removed, and it is not confirmed
+to work. What exists besides that is a structural proof — `tests/windows-launcher.test.js`
+parses the finished file back and checks every header field against the sections, every
+import descriptor against the tables it points at, and the entry point against the
+instruction bytes, then breaks the file twenty-six different ways and asserts that each
+break is detected. That catches arithmetic. It cannot catch a wrong assumption about what
+the loader wants, which is exactly what it missed the first time.
+
+If it still does not launch, the exact wording of whatever Windows says is worth more than
+any amount of reasoning from this side: a SmartScreen page, "is not a valid Win32
+application", an `0xc0000...` code, or nothing at all are four different diagnoses.
 
 ## Two things that are better than this file
 
@@ -54,6 +69,24 @@ wants, and only running it can.
   server and no executable. On-device AI, the lazily loaded CodeHub runtimes and Games & Fun
   do not work in that file, because they fetch siblings a downloaded document has no origin
   to fetch them from, and the note inside it says so.
+
+## Why there is no self-updater
+
+Because there is nothing in it to update. This exe does not contain the kitchen; it asks
+Windows to open the kitchen. The site is the app, so the launcher cannot go stale, and the
+site already updates itself: `dist/sw.js` versions its cache per build, calls `skipWaiting()`,
+drops every older `bite-*` cache on activate, and `app.js` reloads any open tab on
+`controllerchange`. A new deploy reaches every running copy on its own. That is the one
+respect in which a 1.5 kB launcher is genuinely better than a bundle that carries its own
+copy of the app — the bundle is the thing that needs an updater.
+
+Adding one anyway would also be the worst possible choice given why this file exists. "Check
+a server, download a binary, replace myself" is the canonical description of malware
+behaviour and is what heuristic engines are built to catch; it would guarantee the warnings
+this file was written to avoid. And "check GitHub for PRs" specifically would be a remote
+code execution hole with a distribution list: anybody on the internet can open a pull request
+on a public repository, so an exe that installs from PRs lets anybody push an executable to
+every machine running it. A release channel is releases or tags, never pull requests.
 
 ## How it is built
 

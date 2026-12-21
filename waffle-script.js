@@ -83,7 +83,92 @@ export const WFS_FUNCTIONS = {
   Concat: ops => ops.map(o => (o === null || o === undefined ? '' : String(o))).join(''),
   Upper: ops => String(ops[0] ?? '').toUpperCase(),
   Lower: ops => String(ops[0] ?? '').toLowerCase(),
-  Length: ops => String(ops[0] ?? '').length
+  Length: ops => String(ops[0] ?? '').length,
+
+  /* The nine that arrived with the library shelf.
+   *
+   * Each one exists because a utility somebody would actually build needs it and could
+   * not be written without it: a tip calculator needs rounding to money, a unit
+   * converter needs a power and a modulo that behaves, a dice roller needs a random
+   * integer, a text tool needs reversing and counting. None was added to make the table
+   * look complete, and the two that could be spelled out of the others (Average is Add
+   * over Length) were left out for that reason.
+   *
+   * They return strings where a number would print badly. `Round(2.6666, 2)` as a JS
+   * number is 2.67, but `Multiply(0.1, 3)` is 0.30000000000000004, and a box on a
+   * canvas shows exactly what it is given. Formatting here rather than in every script
+   * that displays a result is the difference between a language and a source of bug
+   * reports.
+   */
+  Round: ops => {
+    const n = asNumber(ops[0]);
+    if (n === null) throw new WaffleScriptError(`Function.Round needs a number, and got ${JSON.stringify(ops[0] ?? '')}`);
+    const places = ops.length > 1 ? asNumber(ops[1]) : 0;
+    if (ops.length > 1 && (places === null || !Number.isInteger(places) || places < 0 || places > 12)) {
+      throw new WaffleScriptError('Function.Round wants a whole number of places between 0 and 12 as its second argument');
+    }
+    const digits = ops.length > 1 ? places : 0;
+    return n.toFixed(digits).replace(/(\.[0-9]*[1-9])0+$/, '$1').replace(/\.0+$/, '');
+  },
+  Abs: ops => {
+    const n = asNumber(ops[0]);
+    if (n === null) throw new WaffleScriptError(`Function.Abs needs a number, and got ${JSON.stringify(ops[0] ?? '')}`);
+    return String(Math.abs(n));
+  },
+  Mod: ops => {
+    const a = asNumber(ops[0]);
+    const b = asNumber(ops[1]);
+    if (a === null || b === null) throw new WaffleScriptError('Function.Mod needs two numbers');
+    if (b === 0) throw new WaffleScriptError('Function.Mod was asked what is left over after dividing by zero');
+    // The mathematical remainder, not JS's `%`, which takes the sign of the left operand
+    // and so answers -1 for (-7, 3). Every use of a modulo in this kitchen is a wrap —
+    // a compass, a clock face, a column that starts over — and a wrap that goes
+    // backwards is a bug the builder cannot see coming.
+    return String(((a % b) + b) % b);
+  },
+  Pow: ops => {
+    const a = asNumber(ops[0]);
+    const b = asNumber(ops[1]);
+    if (a === null || b === null) throw new WaffleScriptError('Function.Pow needs two numbers: the base and the power');
+    const out = a ** b;
+    if (!Number.isFinite(out)) throw new WaffleScriptError(`Function.Pow(${a}, ${b}) is not a number this kitchen can show`);
+    return String(out);
+  },
+  Sqrt: ops => {
+    const n = asNumber(ops[0]);
+    if (n === null) throw new WaffleScriptError(`Function.Sqrt needs a number, and got ${JSON.stringify(ops[0] ?? '')}`);
+    if (n < 0) throw new WaffleScriptError(`Function.Sqrt was asked for the root of ${n}, and no real number multiplied by itself gives it`);
+    return String(Math.sqrt(n));
+  },
+  Reverse: ops => {
+    // Spread rather than `.split('')`, because a reversed list of UTF-16 code units puts
+    // every surrogate pair back together the wrong way round, and this kitchen is full of
+    // 🧇. Reversing one has to give one.
+    return [...String(ops[0] ?? '')].reverse().join('');
+  },
+  CountOf: ops => {
+    const hay = String(ops[0] ?? '');
+    const needle = String(ops[1] ?? '');
+    if (!needle) throw new WaffleScriptError('Function.CountOf needs something to count; an empty one is in everything an infinite number of times');
+    let found = 0;
+    let at = hay.indexOf(needle);
+    while (at !== -1) { found += 1; at = hay.indexOf(needle, at + needle.length); }
+    return String(found);
+  },
+  Trim: ops => String(ops[0] ?? '').trim(),
+  Random: ops => {
+    const lo = ops.length ? asNumber(ops[0]) : 1;
+    const hi = ops.length > 1 ? asNumber(ops[1]) : 6;
+    if (lo === null || hi === null) throw new WaffleScriptError('Function.Random needs two whole numbers, or none at all for a die');
+    if (!Number.isInteger(lo) || !Number.isInteger(hi)) throw new WaffleScriptError('Function.Random works on whole numbers, because it answers with one');
+    if (lo > hi) throw new WaffleScriptError(`Function.Random was asked for a number from ${lo} to ${hi}, which is backwards`);
+    // The only function in the language that is not a function of its arguments, and the
+    // reason it is allowed: a dice roller that always rolls the same number is not a
+    // dice roller. Nothing in a saved utility may depend on it — a script that does is a
+    // script that behaves differently every time it is opened, which is what the Stage
+    // globals are for.
+    return String(lo + Math.floor(Math.random() * (hi - lo + 1)));
+  }
 };
 
 /**

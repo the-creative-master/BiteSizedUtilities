@@ -940,6 +940,29 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .gift-box.is-open { background: #e6f2d9; box-shadow: 0 4px 0 #9dbd84; }
 .gift-tree.is-preview .gift-box.is-open { background: #fdf3d7; box-shadow: 0 4px 0 #d8bb72; }
 
+/* Saving a gift is a second, lesser action under the box that opens it, so it is drawn
+   as a smaller thing in the same idiom — same outline, same pressed-down shadow, same
+   corner — rather than as a second button competing with the first. It only exists for a
+   gift that has arrived, in the kitchen that is not previewing, and the markup is what
+   enforces that: there is nothing here to style when it is absent. */
+.gift-save {
+  margin-top: 5px;
+  padding: 5px 11px;
+  font-family: var(--body);
+  font-size: 12px;
+  color: #5b4632;
+  background: #fff6e4;
+  border: var(--outline-thin);
+  border-radius: 11px;
+  box-shadow: 0 3px 0 #dcc6a4;
+  cursor: pointer;
+}
+
+.gift-save:hover { transform: translateY(-1px); box-shadow: 0 4px 0 #dcc6a4; }
+.gift-save:active { transform: translateY(2px); box-shadow: 0 1px 0 #dcc6a4; }
+.gift-save:focus-visible { outline: 3px solid #2f6fb3; outline-offset: 2px; }
+.gift-save[aria-disabled="true"] { opacity: 0.7; cursor: progress; }
+
 .gift-box-name {
   font-family: var(--display);
   font-size: 14px;
@@ -3077,6 +3100,30 @@ body.waffle-modal-open {
   color: var(--ink-soft);
   font-style: italic;
 }
+
+/* The working, under the headline. Drawn as a list rather than as sentences run
+   together because the phases are the information: a visitor who has waited eleven
+   seconds wants to know which of four things is slow, and one string cannot say that.
+   Numbered rather than bulleted, since the order is the point and a list that could be
+   read in any order is not a log. Small and quiet, because it is standing in for a
+   reply that has not arrived yet and should not outshout the one that will. */
+.waffle-thinking-steps {
+  margin: 7px 0 0;
+  padding: 6px 0 2px 20px;
+  border-left: 3px solid rgba(79, 47, 35, 0.22);
+  list-style: decimal;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+  font-style: normal;
+}
+
+.waffle-thinking-step { padding: 1px 0; }
+
+/* The step that is still being waited on is the only one that moves, so it is the only
+   one that says so. Everything above it has a tick and stays still. */
+.waffle-thinking-step:last-child { font-style: italic; }
+.waffle-thinking-step[data-step="error"] { color: #a8341f; }
 
 .waffle-cursor {
   display: inline-block;
@@ -6477,6 +6524,374 @@ html[data-kitchen-theme="sesame"] .waffle-countdown {
 
 .us-example .gbtn { align-self: flex-start; }
 
+/* The `.bsu` library shelf — utilities that are project files and nothing else, each one
+   downloadable as the file it is without opening it first. Its own class rather than a
+   reuse of `.us-example`, and that is not styling pedantry: a test counts `.us-example`
+   rows and asserts they are the four pinned examples, so a shelf that is meant to grow
+   cannot share a class with a list that is not allowed to. */
+.us-library {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 0;
+}
+
+/* Adjacent-sibling rather than `:last-of-type`, which counts element types and so would
+   land on whatever div happens to be last in the panel instead of the last row here. */
+.us-library + .us-library { border-top: var(--outline-thin); }
+
+/* The name is not a button, because there are two things to do with a library utility and
+   neither of them is "the name". Title, then what it is, then the choice. */
+.us-library-name {
+  font-family: var(--display);
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.us-library-teaches {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.us-library .us-row { margin-top: 3px; }
+
+/* ==========================================================================
+   THE WORKBENCH — UTILITY STUDIO LAID OUT LIKE A CODE EDITOR
+   An icon rail instead of a labelled nav, a tab strip over the editor so several
+   scripts can be open with one of them active, a docked bottom panel holding
+   Problems and Output, and a status bar that does not scroll away. The nodes are
+   the studio's own — the same sidebar, panel, canvas and status line, rearranged
+   — so nothing here restyles what a script panel is, only where it sits.
+   ========================================================================== */
+
+/* Title bar, three columns, status bar. The wrap is already a column with a gap. */
+.us-vsc-titlebar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 9px;
+  border-bottom: var(--outline-thin);
+}
+
+/* The file name, where a code editor puts it: always visible, and the same string the
+   Export button would write, so what is on screen and what lands in downloads agree. */
+.us-vsc-file {
+  margin-left: auto;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.us-vsc-workbench {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 292px) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  min-height: 520px;
+}
+
+/* --- the activity rail ----------------------------------------------------
+   The names stay in the markup and are hidden by size, not by `display: none`,
+   because a name a screen reader cannot reach is a name that was deleted, and a
+   rail of five unlabelled icons is a rail only its author can use. */
+.us-vsc-rail { gap: 6px; }
+
+.us-vsc-rail .us-side-btn {
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 0;
+}
+
+.us-vsc-rail .us-side-glyph { font-size: 17px; line-height: 1; }
+
+.us-vsc-rail .us-side-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Modes pinned to the bottom of the rail, which is where a code editor keeps the
+   icons that are not navigation. */
+.us-vsc-rail .us-side-modes { margin-top: auto; }
+
+.us-vsc-rail .us-side-modes .us-mode-btn { justify-content: center; padding: 7px 0; }
+
+/* --- the side panel ------------------------------------------------------- */
+.us-vsc-panel {
+  border-right: var(--outline-thin);
+  padding-right: 10px;
+  max-height: 72vh;
+  overflow-y: auto;
+}
+
+/* --- the editor column: tabs, breadcrumb, canvas, bottom panel ------------ */
+.us-vsc-editorcol {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.us-vsc-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 0;
+  scrollbar-width: thin;
+}
+
+/* Square along the bottom edge, because a tab meets the editor it belongs to and a
+   rounded corner there reads as a gap between them. */
+.us-vsc-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 7px 11px;
+  border-radius: 11px 11px 0 0;
+  background: var(--parchment);
+  border: var(--outline-thin);
+  border-bottom: 0;
+  font-family: var(--display);
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.us-vsc-tab.is-active {
+  background: var(--cream);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: inset 0 3px 0 var(--butter);
+}
+
+.us-vsc-tab-glyph { font-size: 13px; line-height: 1; }
+
+/* A renamed element can be long, and one very wide tab pushes the rest of the strip out of
+   reach — the strip scrolls, but a scroll you have to find is a scroll you do not use.
+   Truncated rather than wrapped, because a tab is one line, and the tab's title still
+   carries the whole name so nothing is lost by it. */
+.us-vsc-tab-name {
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A count rather than a dot: "this one is wrong" and "this one has three things
+   wrong in it" are different amounts of useful, and only one of them tells you
+   whether to look now. */
+.us-vsc-tab-count {
+  min-width: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #a5342a;
+  color: #fff8e8;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 17px;
+}
+
+.us-vsc-breadcrumb {
+  padding: 6px 2px 8px;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.us-vsc-crumb-sep { margin: 0 5px; opacity: 0.6; }
+
+.us-vsc-crumb:last-child { color: var(--ink); font-weight: 700; }
+
+.us-vsc-editor { min-width: 0; }
+
+/* --- the bottom panel ----------------------------------------------------- */
+.us-vsc-bottom {
+  margin-top: 10px;
+  border-top: var(--outline-thin);
+  padding-top: 8px;
+}
+
+.us-vsc-bottombar { display: flex; gap: 14px; flex-wrap: wrap; }
+
+.us-vsc-panebtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  font-family: var(--display);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.us-vsc-panebtn.is-active {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+  font-weight: 700;
+}
+
+.us-vsc-panecount { font-size: 10.5px; opacity: 0.75; }
+
+/* Bounded and scrollable: two hundred log lines and a project with a dozen
+   complaints in it both have to fit under a canvas somebody is still looking at. */
+.us-vsc-bottombody {
+  max-height: 176px;
+  overflow-y: auto;
+  padding: 8px 0 2px;
+}
+
+.us-vsc-empty { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink-soft); }
+
+.us-vsc-problems,
+.us-vsc-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* A whole row is the button, because the point of a problem row is that clicking
+   it takes you to the line it came from. */
+.us-vsc-problem-btn {
+  display: grid;
+  grid-template-columns: minmax(96px, auto) minmax(0, 1fr);
+  gap: 9px;
+  width: 100%;
+  padding: 5px 7px;
+  border-radius: 9px;
+  background: none;
+  border: 0;
+  border-left: 3px solid #a5342a;
+  text-align: left;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.us-vsc-problem-btn:hover { background: var(--parchment); }
+
+.us-vsc-problem-where {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  color: #a5342a;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.us-vsc-problem-what { line-height: 1.45; overflow-wrap: anywhere; }
+
+.us-vsc-log-line {
+  display: flex;
+  gap: 9px;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.us-vsc-log-time { flex: 0 0 auto; color: var(--ink-soft); }
+
+.us-vsc-log-text { overflow-wrap: anywhere; color: var(--ink); }
+
+/* --- the status bar -------------------------------------------------------
+   The same five facts the Project panel reports, always on screen. Not a summary
+   of its own: a status bar that invented one would be a second opinion about the
+   utility, and the two would drift. */
+.us-vsc-statusbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 9px;
+  border-top: var(--outline-thin);
+}
+
+.us-vsc-statusitems { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+
+.us-vsc-statusitem {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+
+.us-vsc-statusitem.is-mode {
+  padding: 2px 8px;
+  border-radius: 9px;
+  background: var(--butter);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.us-vsc-statuslabel { letter-spacing: 0.03em; }
+
+.us-vsc-statusvalue {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.us-vsc-statusitem.has-problems .us-vsc-statuslabel,
+.us-vsc-statusitem.has-problems .us-vsc-statusvalue { color: #a5342a; }
+
+/* Narrow screens: the rail and the panel go full width and stack above the editor,
+   because three columns at 360px is three columns of nothing. The global zoom-out
+   scales this down as well, and stacking is still what makes it reachable. */
+@media (max-width: 900px) {
+  .us-vsc-workbench { grid-template-columns: minmax(0, 1fr); }
+
+  .us-vsc-rail {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .us-vsc-rail .us-side-btn { flex: 1 1 44px; }
+
+  .us-vsc-rail .us-side-modes {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 0;
+    padding-top: 6px;
+    border-top: 3px dashed #d4b483;
+  }
+
+  .us-vsc-panel {
+    border-right: 0;
+    padding-right: 0;
+    border-bottom: var(--outline-thin);
+    padding-bottom: 10px;
+    max-height: none;
+  }
+
+  .us-vsc-problem-btn { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+}
+
+/* Eight reduced-motion blocks are pinned in this file by two test suites, and this
+   is deliberately not a ninth: nothing above animates, so there is nothing here to
+   still. A block that turns off a transition that was never written would change
+   that count and buy nothing. */
+
 /* ==========================================================================
    1.4.1 — THE KITCHEN IS DRESSED FOR THE SEASON
    Snow falls over everything, the corners of the waffle world frost over, the
@@ -6595,3 +7010,47 @@ html[data-potato="1"] .waffle-cold { animation: none; }
    element, an attribute and one class, so `.shelf-object-slot.is-star .object-tile`
    still wins this argument on specificity. */
 html[data-potato="1"] .object-tile { filter: none; }
+
+/* ---------------------------------------------------------------------------
+   Zoom out as the screen gets smaller.
+
+   This kitchen is drawn for a desk: a shelf of 136 utilities, panels with
+   max-widths in the 500s and 900s, type at 13 and 14px, and corners that stack.
+   On a phone none of that is broken — the two dozen media queries below 1020px,
+   899px, 820px, 680px, 640px and 479px already reflow what has to reflow — but
+   it is *large*: one utility fills the screen and there is no sense of the
+   kitchen around it. What a small screen is short of is room, and the honest way
+   to buy room is to make the whole drawing smaller rather than to redesign every
+   one of 136 utilities for a thumb.
+
+   `zoom` rather than `transform: scale()`, and the difference is the reason this
+   is one line instead of a rebuild. A transform scales pixels after layout, so
+   the element still occupies its unscaled box: the page keeps a gap where the
+   unzoomed layout was, `position: fixed` overlays need their origin compensated
+   by hand, and anything that maps a pointer onto a canvas has to divide the
+   scale back out. `zoom` scales the *coordinate system*, so layout, hit-testing
+   and `getBoundingClientRect()` all agree with each other and with the pointer
+   event, and fixed elements stay fixed.
+
+   That agreement is load-bearing here rather than convenient, because this
+   kitchen is full of drag: the music lab, the art studio, the fidgets, the
+   utility studio's canvas, the games shelf. Those map a pointer with
+   `(e.clientX - rect.left) * (canvas.width / rect.width)`, and under zoom both
+   operands are in the same scaled space, so the ratio — and the canvas pixel it
+   names — is exactly what it was. Verified by reading every call site that mixes
+   a pointer coordinate with a rect, not by running it: this sandbox has no
+   browser in it, so nobody has dragged a note at 0.72 on a real phone.
+
+   Continuous rather than stepped, because a jump at a breakpoint is felt as a
+   glitch by the person crossing it and as a bug report by the person who does it
+   on purpose. One calc, no thresholds to argue about.
+
+   The floor is the part that is a judgement. At 360px this is 0.72, which puts
+   14px type at an effective 10px — small, and deliberate, because the
+   alternative at that width is a kitchen you have to scroll sideways through.
+   Below the floor the zoom stops and the media queries take over; a page that
+   keeps shrinking forever stops being readable before it stops being useful.
+   ------------------------------------------------------------------------- */
+@media (max-width: 1200px) {
+  html { zoom: max(0.72, calc(100vw / 1200)); }
+}

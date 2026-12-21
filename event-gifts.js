@@ -37,6 +37,7 @@
  */
 import { encodePayload, decodePayload } from './backup-cipher.js';
 import { isBackupBuild } from './build-mode.js';
+import { saveStandaloneFile, formatBytes } from './standalone.js';
 
 /** Zero-based, like every month JavaScript has ever used. */
 export const DECEMBER = 11;
@@ -67,7 +68,7 @@ export const GIFTS = Object.freeze([
   }),
   Object.freeze({
     id: 'snowy-calc-1900-rightside', day: 22, kind: 'calculator',
-    name: 'SNOWY-CALC-1900-RIGHTSIDE', file: 'gifts/day-2.txt',
+    name: 'Snowy Calc 1900', file: 'gifts/day-2.txt',
     blurb: 'The 1900 chassis with the keypad on the right, where the display used to be.'
   }),
   Object.freeze({
@@ -355,6 +356,19 @@ export function ordinal(n) {
 }
 
 /**
+ * What a saved gift is called on the way down.
+ *
+ * Named for the event and the day rather than for the gift, because a file that
+ * outlives the six days it was made for should still say where it came from and
+ * when it arrived. The name is what a visitor sees in their downloads folder in
+ * January, long after the tree has taken itself down.
+ */
+export function giftFilename(gift, year = GIFT_YEAR) {
+  const day = String(gift?.day ?? 0).padStart(2, '0');
+  return `waffle-gift-${year}-day-${day}.html`;
+}
+
+/**
  * The tree, drawn rather than typed.
  *
  * A 🎄 emoji in a rounded square is a button that happens to be festive, and it is
@@ -546,11 +560,18 @@ export function mountGiftTree(host, opts = {}) {
       + `and pressing it harder does not make midnight come sooner.`);
   }
 
-  /** Opens one gift, or says why it could not. Never leaves the visitor with silence. */
-  async function unwrap(gift) {
-    const now = read();
+  /**
+   * Fetches one gift, checks the clock, decodes it, and hands back either the page or
+   * the sentence that explains why there is not one.
+   *
+   * One path rather than two, because opening a gift and saving a gift have to agree
+   * about what arrived: the same fetch, the same clock check, the same decode and the
+   * same three refusals. Two copies of that logic would drift, and the failure would be
+   * a gift that opens and refuses to save for a reason the visitor was never told.
+   */
+  async function arrive(gift, now, { busy }) {
     try {
-      say(preview ? `Fetching ${gift.name} to preview\u2026` : 'Unwrapping\u2026');
+      say(busy);
       const got = await fetchBody(`${siteRoot(origin, basePath)}${gift.file}`);
       const body = typeof got === 'string' ? got : got?.text;
       takeDate(typeof got === 'string' ? null : got?.date);
@@ -568,14 +589,10 @@ export function mountGiftTree(host, opts = {}) {
           + `and the server said the ${ordinal(serverDate.getDate())} of December; your clock says `
           + `the ${ordinal(now.getDate())}. One gift a day is the entire present \u2014 turn the date `
           + `back and what has really arrived is under the tree, waiting for you.`);
-        return;
+        return { ok: false, said: 'not yet' };
       }
-      let html = decodeGift(body, { origin, basePath, file: gift.file });
-      if (preview) html = previewStamp(html, gift);
-      openGift(html, { window: doc.defaultView, origin, basePath, ...(opts.openGift || {}) });
-      say(preview
-        ? `${gift.name} is open in a new tab, stamped as a preview. It is not yours yet.`
-        : `${gift.name} is open in a new tab.`);
+      const html = decodeGift(body, { origin, basePath, file: gift.file });
+      return { ok: true, html };
     } catch (err) {
       // A wrong key does not throw a network error, it produces noise — decodePayload
       // is what notices, and it says so in two distinct ways. The honest sentence names
@@ -589,7 +606,72 @@ export function mountGiftTree(host, opts = {}) {
         : said.includes('holds no payload')
           ? 'That gift is not here any more. The event ended on the 25th, and the files went with it.'
           : `That gift could not be opened: ${said}`);
+      return { ok: false, said };
     }
+  }
+
+  /** Opens one gift, or says why it could not. Never leaves the visitor with silence. */
+  async function unwrap(gift) {
+    const now = read();
+    const got = await arrive(gift, now, {
+      busy: preview ? `Fetching ${gift.name} to preview\u2026` : 'Unwrapping\u2026'
+    });
+    if (!got.ok) return;
+    const html = preview ? previewStamp(got.html, gift) : got.html;
+    openGift(html, { window: doc.defaultView, origin, basePath, ...(opts.openGift || {}) });
+    say(preview
+      ? `${gift.name} is open in a new tab, stamped as a preview. It is not yours yet.`
+      : `${gift.name} is open in a new tab.`);
+  }
+
+  /**
+   * Saves one gift as the HTML file it is.
+   *
+   * The scrambling was never meant to make a gift impossible to keep — it makes a copy
+   * taken from the *repository* useless, so that the site is where the event happens.
+   * What the site itself hands over is a plain, complete page: the same bytes that just
+   * opened in a tab, written to a file with the day on it. After the 26th the site stops
+   * serving them and a visitor who saved one still has it, which is the point of letting
+   * them.
+   *
+   * Never available in the backup kitchen. What is there is a preview — stamped across
+   * the top as one, with the day it unwraps written on it and "nothing is claimed" in the
+   * same sentence — and a preview that could be saved would be a gift handed out early to
+   * the one kitchen that was only ever supposed to look. So the button is not drawn, and
+   * this refuses if it is called anyway: one gate in the markup and one in the code,
+   * because a gate only in the markup is a gate one console command away.
+   */
+  async function keep(gift, button) {
+    if (preview) {
+      say('This kitchen is previewing the gifts, and a preview is not yours to keep. '
+        + 'They save from the main kitchen, one a day, from the 21st.');
+      return;
+    }
+    const now = read();
+    if (!gift?.open) { refuse(gift); return; }
+    const was = button
+      ? { label: button.textContent, disabled: button.getAttribute('aria-disabled') }
+      : null;
+    if (button) { button.textContent = '\u2026'; button.setAttribute('aria-disabled', 'true'); }
+    const got = await arrive(gift, now, { busy: `Gathering ${gift.name} into one file\u2026` });
+    if (button && was) {
+      button.textContent = was.label;
+      button.setAttribute('aria-disabled', was.disabled ?? 'false');
+    }
+    if (!got.ok) return;
+    const bytes = new TextEncoder().encode(got.html).length;
+    const save = opts.saveFile || (build => saveStandaloneFile(build, { doc }));
+    const saved = save({
+      ok: true,
+      html: got.html,
+      filename: giftFilename(gift),
+      bytes,
+      sizeLabel: formatBytes(bytes)
+    });
+    say(saved?.ok
+      ? `${gift.name} is saved as ${saved.filename} \u2014 ${saved.sizeLabel ?? formatBytes(bytes)} of plain HTML. `
+        + 'It opens on its own, with no kitchen and no network, and it stays yours after the 26th.'
+      : saved?.note || `That gift could not be saved: ${got.said}`);
   }
 
   /** One present in the snow, and one row in the panel, from the same gift. */
@@ -667,6 +749,22 @@ export function mountGiftTree(host, opts = {}) {
           }
           box.addEventListener('click', () => { if (gift.open) unwrap(gift); else refuse(gift); });
           li.append(box);
+          // Saved from here, and only from here: a gift that is still wrapped has nothing
+          // to save, and a preview is not the visitor's to keep. Not drawn at all rather
+          // than drawn and refused, because a button that is always there and never works
+          // teaches people that buttons here do not work.
+          if (gift.open && !preview) {
+            const save = doc.createElement('button');
+            save.type = 'button';
+            save.className = 'gift-save';
+            save.dataset.giftSave = gift.id;
+            save.textContent = 'Save the HTML';
+            save.title = `Download ${gift.name} as one HTML file that opens with no kitchen and no network`;
+            save.setAttribute('aria-label',
+              `Save ${gift.name}, the ${ordinal(gift.day)} of December, as one HTML file.`);
+            save.addEventListener('click', () => { keep(gift, save); });
+            li.append(save);
+          }
           list.append(li);
         }
         panel.replaceChildren(title, note, list);
@@ -679,5 +777,11 @@ export function mountGiftTree(host, opts = {}) {
   }
 
   tick();
-  return { tick, stop() { if (timer !== null) { cancel(timer); timer = null; } }, unwrap, preview };
+  return {
+    tick,
+    stop() { if (timer !== null) { cancel(timer); timer = null; } },
+    unwrap,
+    keep,
+    preview
+  };
 }

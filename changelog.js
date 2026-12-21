@@ -20,12 +20,12 @@ import { isBackupBuild } from './build-mode.js';
  *                     the public kitchen is still on 1.2.12, because 1.3 does
  *                     not exist yet and this is what it is being tried on.
  *
- *                S    means "Snapshot", and from the 1.4 cycle it is the only
- *                     one in use: a test build named for what it is — work in
- *                     progress that a person can open — rather than for where it
- *                     sits relative to a release. 1.4S1, then 1.4S2, then 1.4S3, then 1.4S4, then 1.4S5. The two
- *                     labels above still say something the snapshot spelling
- *                     does not, so every entry keeps the one it was written with.
+ *                S    means "Snapshot": a test build named for what it is — work
+ *                     in progress that a person can open — rather than for where
+ *                     it sits relative to a release. Six of the 1.4 cycle, then
+ *                     the 1.5 cycle opening with 1.5S1. The two labels above still
+ *                     say something the snapshot spelling does not, so every entry
+ *                     keeps the one it was written with.
  *
  *                KC   means "Kitchen Candidate": a body of work put forward for
  *                     the release it sits in the cycle of, which may or may not
@@ -33,9 +33,11 @@ import { isBackupBuild } from './build-mode.js';
  *                BKB  means "Backup Kitchen Build", and it is the one label that
  *                     answers a different question: which kitchen this is, rather
  *                     than where it sits relative to a release. It carries no
- *                     counter, because builds of this kind do not come in numbered
- *                     instances — when the work in one ships, the label moves to
- *                     the next release rather than incrementing.
+ *                     counter, because a build sitting on a release that has
+ *                     shipped has no cycle to be numbered in. Five entries read it
+ *                     and keep it. The choice between the two is not taste: on a
+ *                     shipped release, BKB; working toward one that does not exist
+ *                     yet, S with the number it is in that cycle.
  *
  *              The counter resets when the release it belongs to ships, and
  *              nothing about it is mentioned on the public page — there it is
@@ -56,22 +58,27 @@ export const APP_VERSION = '1.4.5';
  * cycle's release ships — and once 1.3 has, a build made on top of it is a test
  * version *after* a release, so it reads 1.3 TVAR 1 rather than TVBR.
  */
-// 0 means no test build is open, which is the state right after a release. It is 0
-// because 1.4 shipped, and every release since has shipped with it closed: the counter
-// counted six snapshots and two candidates of the 1.4 cycle, and the rule it has always followed is that it resets when the release
-// it belongs to arrives. 1.2.10, 1.2.11, 1.2.12, 1.3.5, 1.3.10 and 1.3.11 all
-// shipped *part* of an open cycle and correctly left it counting. This one is not
-// that case: 1.4 is the release the cycle was open for, so the cycle is closed.
+// 1 means one test build of the open cycle exists, and this is it. The rule the counter
+// has always followed is unchanged: it resets when the release it belongs to arrives, and
+// a new cycle restarts it at 1 rather than counting on. It counted six snapshots and two
+// candidates of the 1.4 cycle, and it sat at 0 through 1.4, 1.4.1, 1.4.1.1, 1.4.2 and
+// 1.4.5, because each of those was a build sitting *on* a release that had shipped rather
+// than one working toward a release that had not. Six earlier releases — 1.2.10, 1.2.11,
+// 1.2.12, 1.3.5, 1.3.10 and 1.3.11 — shipped *part* of an open cycle and correctly left
+// it counting, and 1.5 is now open in the same way 1.4 was: it does not exist yet, and
+// this is the build it is being tried on.
 //
-// What is new is that a closed counter no longer makes the two kitchens report the
-// same string. Until 1.4 they did, and that was true — between releases the backup
-// build was the public build, byte for byte, so printing the release number in both
-// described both accurately. It does not describe this build. The backup kitchen
-// carries a language rewrite and a header the public one does not have, so printing
-// plain `1.4` there would be a false statement about what is running, and the person
-// who reports a bug from behind the door would be quoting a version that does not
-// contain the bug. `appVersionLabel()` below therefore no longer asks the counter.
-export const TVBR = 0;
+// What changed at 1.4 and stays changed is that the counter no longer decides whether the
+// two kitchens report the same string. Until then a closed counter made them agree, and
+// that was true — between releases the backup build was the public build, byte for byte.
+// It is not true now, and would not be true at 0 either: this kitchen carries a studio
+// layout, a project library and a language with nine more functions in it than the public
+// one has, so printing the release number here would be a false statement about what is
+// running, and the person who reports a bug from behind the door would be quoting a
+// version that does not contain the bug. `appVersionLabel()` below therefore does not ask
+// the counter, and the counter is free to mean only what it has always meant: how many
+// builds of the open cycle there have been.
+export const TVBR = 1;
 
 /**
  * The release line this kitchen's build belongs to.
@@ -90,43 +97,51 @@ export const TVBR = 0;
  * runtime upgrade and a fit check are not test-only content; 1.3.5, 1.3.10 and 1.3.11
  * each moved the public version and left the cycle where it was.
  *
- * 1.4 is the first release to close one. The constant stays, and it now names the
- * release this build sits *on* rather than the one it comes before, because those are
- * the same number today and were not for six releases: the build behind the door is
- * 1.4.2 plus what 1.4.2 does not have.
+ * 1.4 was the first release to close one, and 1.4.5 closed it again: through five
+ * releases the constant named the release this build sat *on*, because there was nothing
+ * it came before. It names a release that does not exist again, which is the older meaning
+ * and the one the constant was written for. The two meanings were the same number for
+ * five releases and are not now: the build behind the door is 1.4.5 plus a studio layout,
+ * a library of project files and nine language functions that 1.4.5 does not have, and
+ * those are what 1.5 is being tried on.
  */
-export const TVBR_CYCLE = '1.4.5';
+export const TVBR_CYCLE = '1.5';
 
 /**
- * `1.4BKB` — the label the backup kitchen reports for itself.
+ * `1.5S1` — the label the backup kitchen reports for itself.
  *
- * A fourth spelling, and the first that makes no claim about where the build sits
- * relative to a release. The three before it each answered a question: TVBR said
- * "before the release it is testing toward", TVAR said "after one that has shipped",
- * S said "this is unfinished work somebody can open" and declined to answer about
- * releases at all, and KC said "put forward for the release it sits in the cycle of".
- * Twenty-one entries carry those spellings and keep them, because relabelling an
- * entry would rewrite the history of a build a person can still open.
+ * Five spellings exist, and each answers a different question rather than being a
+ * different way to write one answer: TVBR says "before the release it is testing
+ * toward", TVAR says "after one that has shipped", S says "this is unfinished work
+ * somebody can open" and declines to answer about releases at all, KC says "put
+ * forward for the release it sits in the cycle of", and BKB says only which kitchen
+ * this is. Twenty-six entries carry those spellings and keep them, because relabelling
+ * an entry would rewrite the history of a build a person can still open.
  *
- * BKB says only which kitchen it is — Backup Kitchen Build — and the release beside
- * it says what that kitchen is carrying. That is the honest description of this
- * build and it is not any of the other four: 1.4 has shipped, so it is not before
- * anything; the work in it is not put forward for 1.4, which already exists; and
- * calling it a test version *after* 1.4 would imply the next release is 1.4's
- * follow-up when no such release is planned. What is true is narrower and enough:
- * this is the backup kitchen, it is 1.4, and it has more in it than 1.4.
+ * BKB was the right label for 1.4, 1.4.1, 1.4.1.1, 1.4.2 and 1.4.5, and it is worth
+ * being precise about why, because the reason is what makes it the wrong one now. Those
+ * builds sat *on* a release that had shipped. There was no open cycle for a build to be
+ * a snapshot of, so a counter would have been counting nothing, and "the backup kitchen's
+ * build of 1.4.5" was the whole truth about where they sat.
  *
- * There is no counter in the spelling, and that is deliberate. KC2 meant "the second
- * candidate"; BKB means "the backup kitchen's build of this release", which does not
- * come in numbered instances — the day the work in it ships, the label moves to the
- * next release rather than to BKB2.
+ * That situation has ended rather than been reinterpreted. 1.5 does not exist, this build
+ * is work in progress toward it, and that is what S has always meant. An open cycle also
+ * comes in numbered instances, which is the property BKB deliberately gave up: the next
+ * build in this cycle is 1.5S2 whether or not anything ships in between, and a label that
+ * could not say that would leave two builds of the same open cycle calling themselves the
+ * same thing. So the spelling goes back to the snapshot one, with its counter, and the
+ * five BKB entries keep theirs.
+ *
+ * The rule for choosing between them is therefore not a matter of taste or of which is
+ * newer: a build sitting on a release that has shipped reads BKB, and a build working
+ * toward one that has not reads S with the number it is in that cycle.
  *
  * The constants are still called TVBR, TVBR_CYCLE and TVBR_LOG. Renaming them would
- * touch every one of those twenty-one entries and every test that reads them by name,
+ * touch every one of those twenty-six entries and every test that reads them by name,
  * to no effect on a single visitor: the only place a spelling reaches the screen is
  * this template.
  */
-export const APP_VERSION_EXTENDED = `${TVBR_CYCLE}BKB`;
+export const APP_VERSION_EXTENDED = `${TVBR_CYCLE}S${TVBR}`;
 
 /** What the footer of the changelog should call this build. */
 export function appVersionLabel() {
@@ -144,6 +159,69 @@ export function appVersionLabel() {
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: '1.5S1',
+    date: 'December 21, 2026',
+    title: 'The 1.5 cycle opens: Utility Studio laid out like a code editor, a shelf of utilities that are files, and nine more words in the language',
+    tvbr: true,
+    groups: [
+      {
+        label: '💾 What this build carries, and which of it the public kitchen gets when 1.5 ships',
+        items: [
+          'Three of the four things here are public-kitchen work sitting in a test build, and none of it is held back: a gift can be kept, the kitchen zooms out as the screen gets smaller, and the AI bubble lists what the turn has done instead of repeating the badge in the corner.',
+          'An open gift now downloads as a single HTML file, with no kitchen and no network in it, and it stays yours after the 26th when the gifts are swept out of this repository. The previews in this kitchen are stamped and cannot be kept — a preview is not yours to keep — and that is gated in the markup as well as in the code, so the two cannot disagree.',
+          'The zoom is one rule on the root element rather than a redesign of every component: it is continuous, it is exactly 1 at the 1200px breakpoint, and it stops shrinking at 0.72, which it reaches at 864px. It was never rendered, so the drag arithmetic was argued from source instead — 22 places read a bounding rectangle and every expression that mixes one with a pointer coordinate was checked to be mixing two values from the same space.',
+          'The AI bubble accumulates one line per phase, ticks the finished ones, and replaces a line when the same phase reports twice, because a download reports its progress once per percentage point and appending would put a hundred near-identical lines between a visitor and the answer. The ceiling is twelve. The badge is untouched and still shows the newest sentence.',
+          'This kitchen gets four lines the public one does not: which model, kind and size; which engine, with the reason rather than a label; whether the system prompt was built here or left to the one engine that has its own persona; and whether an agent moved the turn onto a key of your own. Not because any of it is secret — because a visitor in the public kitchen cannot act on any of it and somebody debugging a persona that stopped holding its name can.'
+        ]
+      },
+      {
+        label: '🖥️ Utility Studio is laid out like a code editor',
+        items: [
+          'An icon rail in place of the labelled nav, a tab strip over the editor, a docked bottom panel holding Problems and Output, and a status bar that does not scroll away. The nodes are the studio\u2019s own — the same sidebar, panel, canvas and status line, rearranged — so every draw function and all eighty-nine studio tests pass against the new arrangement untouched.',
+          'The elements are the documents, which is the one idea the layout hangs off. A tab is an element whose script is open, the active tab is the selected element, and selecting something in Drag mode opens nothing, because dragging three things around should not leave three tabs behind. Deleting an element drops its tab in one place rather than at each of the six sites that delete one.',
+          'Problems lists one row per error rather than one per element that has them, each saying whose it is and which line, and clicking a row opens the script it came from — a complaint you have to hunt for the source of is a complaint nobody reads.',
+          'Output is the history of everything the studio has said, oldest first and bounded at two hundred lines, while the status line stays one sentence and stays the newest one. Two surfaces because each is bad at the other\u2019s job: a status line that accumulated would be unreadable by the third click, and a log that showed one line would not be a log.',
+          'The status bar reports the same five facts the Project panel does, read off the same project, and a test compares them against the panel\u2019s own sentences rather than against a second opinion. A bar that invented its own summary would drift from the panel it summarises and the drift would be invisible until somebody trusted one of them.',
+          'There is no gate on which kitchen this is, and that is not an oversight: the studio\u2019s only door is the header button the app renders under the backup flag and binds under the same flag. A gate inside the studio would be a branch nothing can take, and a reader would spend their time working out what the public layout looks like.',
+          'It has never been rendered, and the module says so where a reader has to pass it. There is no browser where it was written, so what was checked is structural: the four nodes are the four nodes, every class drawn has a rule in the stylesheet and every rule is drawn by something, which is pinned as a test because both directions fail silently. Whether the rail is wide enough, or the bottom panel crowds the canvas at 700px, is a question for whoever opens this first.'
+        ]
+      },
+      {
+        label: '📚 A shelf of utilities that are files, and the nine words it needed',
+        items: [
+          'Thirteen utilities that are project files and nothing else, with no JavaScript behind them. Each one downloads as the file it is without opening it first, so taking one does not cost you what is on the canvas.',
+          'Separate on purpose rather than a conversion. The kitchen\u2019s own utilities are hand-written JavaScript and already download as a single HTML file: a music lab with MIDI, a sixteen-layer art studio and seventy-four games are not things a small canvas language should pretend to hold, and the shelf says so rather than implying otherwise.',
+          'Nine functions arrived with it — Round, Abs, Mod, Pow, Sqrt, Reverse, CountOf, Trim and Random — and each one is a gap a project on the shelf hit rather than a row added to a table.',
+          'Mod is the mathematical remainder and not the one JavaScript\u2019s percent sign gives: minus seven mod three is two, and a compass built on the other answer turns backwards through zero instead of wrapping round it.',
+          'Reverse counts an emoji as one character, because a reversed list of UTF-16 code units splits a surrogate pair in half and hands back two characters that are not anything. CountOf does not overlap, so there are two instances of a double letter in five of them and not four.',
+          'Random is the only function in the language that is not a function of its arguments, and it is documented as the reason nothing saved may depend on it: a script that did would behave differently every time it was opened.',
+          'A test fails if a function is in the language and nothing on the shelf uses it, and it caught three on the way. Pow and Sqrt earned a project, because the distance between two points is the only geometry four arithmetic verbs cannot reach. Trim first earned a place it did not deserve — it sat in an AI prompt changing nothing at all, since the pill picker trims its own options when it reads them — and only got a real job in the character counter, where a paste arrives with a newline on it and the count is one too long without it.',
+          'Every project on the shelf is loaded into the real interpreter, driven with real values and asserted on what it actually displays. A project that parses and shows nothing is the failure worth catching, because it looks fine in the panel and is broken the moment somebody presses Preview.'
+        ]
+      },
+      {
+        label: '🐞 What was broken, and how it got found',
+        items: [
+          'Exporting a utility and opening it again lost every element\u2019s name. Serialising writes every property; reading back copied only the ones an element type declares, and no type declares a name, because a name is not a setting — it is what a script calls the thing.',
+          'So an exported calculator came back with its three named elements renamed to their types. The file opened, every script parsed, nothing reported an error, and the line that displayed the total had stopped resolving: the answer went to whatever element now answered to the type name instead.',
+          'That was in 1.4.5 and no test caught it, because no test put a named element through a round trip. The new shelf is full of them and its first one did. It is pinned on the four shipped examples as well, since the bug was theirs before it was the shelf\u2019s.',
+          'A second one was quieter still: handing a variable to a verb that takes the words after it literally parses, runs and reports nothing, and prints the characters of the reference instead of asking anything. That is now a rule across the whole shelf rather than a case in one test — nothing may hand a reference to such a verb, checked in the source and in what each project actually displays.',
+          'A function that throws is reported and the script carries on, so the boxes still get written with whatever the failed call left behind. That is asserted rather than assumed now, because it is the behaviour a builder meets the first time they get an argument wrong, and "it refused" is not the same claim as "it stopped".'
+        ]
+      },
+      {
+        label: '⚠️ Known rough edges',
+        items: [
+          'The studio layout has never been seen. Everything above it is argued from source and from tests that read the stylesheet, which is not the same as looking at it, and the module carries that admission rather than leaving it implied.',
+          'The shelf holds thirteen utilities and the kitchen holds a hundred and thirty-six. The gap is not a promise: the built-ins are not going to be rewritten as projects, because the rewrite would be a worse version of working software.',
+          'The Output pane re-renders on every report, and a preview run reports once per trigger, so a long utility with a chatty script redraws that list often. Bounded at two hundred lines, which makes it survivable rather than free.',
+          'Random makes any project that uses it non-deterministic, and there is no seed. A dice roller that always rolled the same number would not be a dice roller, so the function is allowed — but a test that drives one has to read the values it produced rather than expect particular ones.',
+          'The label went back to the snapshot spelling with a counter, and the five builds labelled for the kitchen keep theirs. Two spellings now describe builds that are both open behind the same door, and the rule for choosing between them is written down where the constants are: on a release that has shipped, the kitchen label; working toward one that does not exist yet, a snapshot with its number.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.5BKB',
     date: 'December 20, 2026',

@@ -1946,6 +1946,29 @@ html[data-kitchen-theme="sesame"] .gift-tree-panel {
   color: var(--ink); opacity: 0.76;
 }
 
+/* 1.4.6.5: the Windows app row. `a.gbtn` because the download is a link and not a
+   button — it leaves the page — and a link dressed as a button that underlines itself
+   on hover would be the only one in the kitchen that does. The warning lines get the
+   ink at three quarters and a tape-yellow left edge, which is how this kitchen already
+   says "read this" without shouting it in red. */
+a.gbtn { text-decoration: none; color: var(--ink); }
+.windows-app-warn {
+  display: grid; gap: 7px;
+  padding: 10px 12px;
+  background: var(--parchment);
+  border: var(--outline-thin);
+  border-left: 5px solid var(--butter);
+  border-radius: 14px;
+  max-width: 62ch;
+}
+.windows-app-warn-line {
+  margin: 0;
+  font-size: 12.5px; line-height: 1.5;
+  color: var(--ink); opacity: 0.86;
+}
+.windows-app-warn-line em { font-style: normal; font-weight: 700; }
+.windows-app-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 2px; }
+
 .gfield { display: flex; flex-direction: column; gap: 6px; }
 .gfield-label { font-family: var(--display); font-size: 14px; }
 .gfield-tray { background: #fffbf2; border: var(--outline-thin); border-radius: 15px; padding: 4px 10px; box-shadow: inset 0 4px 0 #eddab8; }

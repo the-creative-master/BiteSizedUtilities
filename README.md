@@ -4,7 +4,7 @@
 
 **BiteSizedUtilities** is a cozy, browser-first collection of calculators, coding tools, text utilities, art tools, science experiments, music tools, video editors, and offline arcade games. It is presented as a 2.5D kitchen: open a cupboard, pick a toy, and get started.
 
-[![Version](https://img.shields.io/badge/Version-1.4.6-red)](#)
+[![Version](https://img.shields.io/badge/Version-1.4.6.5-red)](#)
 [![Built for the web](https://img.shields.io/badge/Built%20for-the%20web-orange)](#)
 [![Utilities](https://img.shields.io/badge/Utilities-136-green)](#)
 [![Games](https://img.shields.io/badge/Games-74-purple)](#)
@@ -220,6 +220,30 @@ It says so before it opens, your project stays in that browser and nowhere else,
 Four utilities that work come with it: an Addition Calculator, a Name Greeter, one that asks Sir Waffle, and a quiz whose flags show what running at once is for. A whole saved utility is a `.bsu` file and a script on its own is a `.wfs` one. A script asks the kitchen's AI with `DefineVariable-Model-CurrentModel` and `AskSirWaffle_Var.Question`, where `CurrentModel` means whichever model is selected in Settings right now — so the same utility answers from a model running in your browser tab, or from a key of your own if you have saved one, without being edited. It works on a touchscreen as well as with a mouse, and the canvas scales down to a narrow screen rather than sitting cut off inside one.
 
 The second thing behind the door is **Experimental WLlama Optimizations**, a row in Settings under the AI section. It is off, and off is what the loader was handed before the row existed: with nothing stored, the numbers are the ones 1.4 shipped. On, it asks llama.cpp for four times the prompt batch (`n_batch`) on both the WebGPU and the CPU path, so a long prompt is walked in fewer passes and the first generated token arrives sooner. What that costs is working set inside the same WebAssembly heap, which is why it is a switch rather than a default and why the row says so instead of leaving it to be discovered. It does not touch the context window or the thread count: the window is what every fit check budgets a prompt and its reply against, and the threads are fixed by the cross-origin isolation rules. It changes on the next model load rather than the moment it is flipped, it hides with the other local-model rows once a key of your own is answering, and no timing for it was measured on a device — what is claimed is what `n_batch` does, not a speedup in numbers.
+
+## 🖥 Windows
+
+The kitchen runs in a browser, and the browser build is the one this repository makes. There
+is also a Windows file: the whole kitchen wrapped as an app, built and published by the person
+who wrapped it rather than by this repository, which holds none of its bytes. Since 1.4.6.5 the
+kitchen links it from **Settings → Windows App**, and the link is GitHub's address for the
+newest release's asset of that name (`releases/latest/download/BiteSizedUtilities.exe`), so it
+keeps working when the wrapper is replaced instead of pointing at one version forever.
+
+Three warnings are printed beside that button, and they are the short form of what
+[`windows/README.md`](windows/README.md) says at length:
+
+- **WebGPU is not supported in it**, so the on-device AI falls back to the CPU: slower, warmer,
+  the same answers. A key of your own still reaches the network.
+- **It is not signed.** The way past SmartScreen is written out in both places, next to what
+  those steps actually mean — you are the one vouching for the file.
+- **Downloading a utility as an HTML file does not work inside it.** Use the website for that.
+
+The wrapper replaces itself, which is its author's description of it and not something anybody
+here can check. The other file in that folder, the 1536-byte `BiteSizedUtilities.exe`, is a
+launcher this repository wrote by hand: it asks Windows to open the site and exits, and it will
+never fetch anything. The two share a filename and nothing else, which is why that file keeps
+them apart by name.
 
 ## 🔒 Backup kitchen
 

@@ -219,6 +219,21 @@ const ALL_CUPBOARDS = [
 setConsoleLogShipped(BACKUP_BUILD);
 const TOOLS = resolveTools(BACKUP_BUILD);
 
+// 1.4.6.5: the kitchen can also be had as one Windows file. Its bytes are not in this
+// repository and never were — the wrapper was built elsewhere and is published as a
+// release asset by the person who built it — so what ships here is a link, the warnings
+// that come with it, and the plain statement that nobody who works on this repository has
+// run it. `releases/latest/download/<name>` is GitHub's stable address for "the newest
+// release's asset with this filename", which is the right thing to point at for a file
+// that replaces itself, and the second link exists because the first one is a promise
+// somebody else keeps: if no release is published, it answers 404.
+//
+// Declared down here rather than beside BACKUP_BUILD on purpose: a pin in the fidgets
+// suite measures the distance from that line to the wall being assembled, and 900
+// characters of comment about a download link is not what that pin is for.
+const WINDOWS_APP_URL = 'https://github.com/the-creative-master/BiteSizedUtilities/releases/latest/download/BiteSizedUtilities.exe';
+const WINDOWS_RELEASES_URL = 'https://github.com/the-creative-master/BiteSizedUtilities/releases';
+
 /**
  * A downloaded file carries this meta, and the kitchen boots differently when it
  * is there: one utility, no navigation, no service worker, no model pre-cache and
@@ -368,6 +383,26 @@ app.innerHTML = `
                is not what answers once a key is. -->
           <div class="settings-sub-label" data-local-only>Experimental WLlama Optimizations</div>
           <div class="settings-exp-wrap" id="settings-wllama-exp" data-local-only></div>` : ''}
+
+          <!-- 1.4.6.5. A settings row rather than a tool or a cupboard: those two counts
+               are the kitchen's inventory of things that do work, and a file that runs the
+               kitchen is not one of them. The warnings live in the row and not in a popup,
+               because a warning you have to tap to see arrives after the download. Nothing
+               here probes the link first: a browser cannot ask GitHub whether an asset
+               exists without being refused by CORS, so a row that hid itself on a failed
+               check would hide on the check, not on the answer. -->
+          <div class="settings-sub-label">Windows App</div>
+          <p class="settings-sub-note">The whole kitchen as one Windows file, wrapped and published by the person who built the wrapper. This repository does not build it, does not hold its bytes, and nobody who works here has run it.</p>
+          <div class="windows-app-warn" id="windows-app-warnings">
+            <p class="windows-app-warn-line"><strong>⚠ WebGPU is not supported in it.</strong> The on-device AI falls back to the CPU, which is slower and gets warmer. A key of your own still answers over the network, and the utilities that do not ask an AI for anything do not care.</p>
+            <p class="windows-app-warn-line"><strong>⚠ It is not signed.</strong> No certificate authority has vouched for it, so Windows and your browser will both say so. To run it anyway: if the download is held, choose <em>Keep</em>; then in SmartScreen, when it says Windows protected your PC, choose <em>More info</em> and then <em>Run anyway</em>; and if the file still will not start, right-click it, open <em>Properties</em>, tick <em>Unblock</em>, and press OK. None of those steps make the file safe — they say you are the one vouching for it.</p>
+            <p class="windows-app-warn-line"><strong>⚠ Downloading a utility as an HTML file does not work inside it.</strong> The button on a utility row writes nothing to your disk in that shell. For a utility as one self-contained HTML file, use the website; the gift download goes through the same path, so treat it as untried there rather than as working.</p>
+          </div>
+          <div class="windows-app-actions">
+            <a class="gbtn gbtn-primary" id="windows-app-download" href="${WINDOWS_APP_URL}" rel="noopener">⬇️ Download the Windows app</a>
+            <a class="gbtn" id="windows-app-releases" href="${WINDOWS_RELEASES_URL}" rel="noopener">Every release</a>
+          </div>
+          <p class="settings-sub-note">The wrapper updates itself, which is its author's description of it and not a claim this repository can check. The kitchen in a browser has always updated itself another way, through the service worker that ships with it.</p>
         </div>
       </div>
     </div>

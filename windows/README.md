@@ -80,6 +80,15 @@ drops every older `bite-*` cache on activate, and `app.js` reloads any open tab 
 respect in which a 1.5 kB launcher is genuinely better than a bundle that carries its own
 copy of the app — the bundle is the thing that needs an updater.
 
+Since 1.4.6.5 there is a second file with this kitchen's name on it, and this section is not
+about it. The Settings row in the kitchen links a Windows wrapper its author publishes as a
+release asset; that one does replace itself, by its author's account. Everything argued here
+still holds for this file, and still applies to that one: an updater is a channel, and the
+only safe channel is releases or tags, never pull requests, because anybody can open a pull
+request on a public repository. Nobody working on this repository can say which channel the
+wrapper uses, which is one more reason the row links it with its warnings attached rather
+than recommending it.
+
 Adding one anyway would also be the worst possible choice given why this file exists. "Check
 a server, download a binary, replace myself" is the canonical description of malware
 behaviour and is what heuristic engines are built to catch; it would guarantee the warnings
@@ -125,3 +134,41 @@ There is no telemetry in this file and none will be added — it imports two fun
 neither of them phones home. The report is you, typing. Beta testers for the kitchen itself
 are in the root README, behind the door it describes; this section is only about the exe,
 because the exe is the part that has never been seen working.
+
+## The app you can download is not this file
+
+Since 1.4.6.5 the kitchen has a Settings row called **Windows App** that links a wrapper its
+author publishes as a release asset on this project's GitHub, at
+`releases/latest/download/BiteSizedUtilities.exe`. That file is not this file, and the
+difference is the whole point:
+
+| | this folder's `BiteSizedUtilities.exe` | the wrapper the row links |
+| --- | --- | --- |
+| size | 1536 bytes | not measured here |
+| contains the kitchen | no — it asks Windows to open the site | yes |
+| built by this repository | yes, by hand, byte by byte | no |
+| held by this repository | yes, committed | no, a release asset |
+| updates itself | never | yes, per its author |
+| run by anybody here | once, and it did not launch | never |
+
+The row prints three warnings, beside the button rather than behind a tap, because a warning
+you have to open arrives after the download:
+
+1. **WebGPU is not supported in it.** The on-device AI falls back to the CPU: slower, warmer,
+   the same answers. A key of your own still reaches the network, and the utilities that never
+   ask an AI for anything do not care.
+2. **It is not signed.** To run it anyway: choose *Keep* if the browser holds the download;
+   then in SmartScreen, when it says Windows protected your PC, choose *More info* and then
+   *Run anyway*; and if the file still will not start, right-click it, open *Properties*, tick
+   *Unblock* and press OK. None of those steps make a file safe. They record that you are the
+   one vouching for it.
+3. **Downloading a utility as an HTML file does not work inside it.** That button builds a
+   blob and clicks a hidden anchor (`standalone.js`), and that shell does not hand the result
+   to your disk. Use the website for it. The gift download goes through the same path, so
+   treat it as untried in the wrapper rather than as working.
+
+Publishing the wrapper is one action, done on GitHub: create a release and attach the file
+named exactly `BiteSizedUtilities.exe`. Until a release carries that name the download link
+answers 404, which is why the row also links the release list. The kitchen cannot check first
+whether the asset exists — a browser asking GitHub that question is refused by CORS — so a row
+that hid itself on a failed check would be hiding on the check and not on the answer.

@@ -51,7 +51,7 @@ import { isBackupBuild } from './build-mode.js';
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.4.6';
+export const APP_VERSION = '1.4.6.5';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -95,18 +95,19 @@ export const TVBR = 2;
  * cheaper chat out of 1.3 TVBR 4 while leaving four new models in the kitchen they
  * were being tried in; 1.2.12 carried nothing out of a test build at all, because a
  * runtime upgrade and a fit check are not test-only content; 1.3.5, 1.3.10 and 1.3.11
- * each moved the public version and left the cycle where it was, and 1.4.6 does the same
- * again: it ships three of the things this build was carrying, and the cycle stays open at
- * 1.5 with its counter where it was, because the counter counts test builds and a release is
- * not one. The label the backup kitchen reports is therefore still 1.5S1 after 1.4.6, which
- * is the property the extended-label note below calls out — the next build in this cycle is
- * 1.5S2 whether or not anything ships in between, and something just did.
+ * each moved the public version and left the cycle where it was. 1.4.6 did the same again:
+ * it shipped three of the things this build was carrying and the counter moved to 2 rather
+ * than resetting, because a release that ships *part* of an open cycle leaves the cycle
+ * counting, and the label became 1.5S2. 1.4.6.5 is the eighth case and the plainest one —
+ * it ships a download row for a Windows file, which is nothing out of this cycle at all,
+ * and the counter stays where 1.4.6 put it, because the counter counts test builds and a
+ * release is not one.
  *
  * 1.4 was the first release to close one, and 1.4.5 closed it again: through five
  * releases the constant named the release this build sat *on*, because there was nothing
  * it came before. It names a release that does not exist again, which is the older meaning
  * and the one the constant was written for. The two meanings were the same number for
- * five releases and are not now: the build behind the door is 1.4.6 plus a studio layout,
+ * five releases and are not now: the build behind the door is 1.4.6.5 plus a studio layout,
  * a library of project files and nine language functions that 1.4.6 does not have, and
  * those are what 1.5 is being tried on.
  */
@@ -120,7 +121,7 @@ export const TVBR_CYCLE = '1.5';
  * toward", TVAR says "after one that has shipped", S says "this is unfinished work
  * somebody can open" and declines to answer about releases at all, KC says "put
  * forward for the release it sits in the cycle of", and BKB says only which kitchen
- * this is. Twenty-seven entries carry those spellings and keep them, because relabelling
+ * this is. Twenty-eight entries carry those spellings and keep them, because relabelling
  * an entry would rewrite the history of a build a person can still open.
  *
  * BKB was the right label for 1.4, 1.4.1, 1.4.1.1, 1.4.2 and 1.4.5, and it is worth
@@ -184,6 +185,13 @@ export const TVBR_LOG = [
         items: [
           'The three public items this build was carrying shipped as 1.4.6: a gift you can keep as one HTML file, a kitchen that zooms out below 1200px, and an AI bubble that lists what the turn did. The label therefore moves, because 1.5S1 is now a build that shipped rather than one that is coming.',
           'The counter went to 2 rather than resetting, which is the rule as written: a release that ships part of an open cycle leaves the cycle counting, and 1.3.5, 1.3.10, 1.3.11 and now 1.4.6 are the four cases that prove it.'
+        ]
+      },
+      {
+        label: '🖥 1.4.6.5 shipped and moved nothing here',
+        items: [
+          'A public release came after this one: 1.4.6.5, a Settings row linking the Windows wrapper its author publishes as a release asset, with the three warnings that come with it. It carried nothing out of this cycle — no studio layout, no project library, no language functions — so the counter stayed at 2 and this build is still 1.5S2.',
+          'That makes it the eighth release to move the public version and leave an open cycle open, and the second to leave one open by carrying nothing out of it at all, after 1.2.12.'
         ]
       },
       {
@@ -1708,6 +1716,43 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.4.6.5',
+    date: 'December 21, 2026',
+    title: 'The kitchen can be had as a Windows file, with the three warnings that come with it',
+    groups: [
+      {
+        label: '🖥 The kitchen as one Windows file',
+        items: [
+          'Settings has a Windows App row now, and it is a link rather than a build. The file it points at is published as a release asset on this project\'s GitHub by the person who wrapped the kitchen; this repository does not build it, does not hold its bytes, and cannot tell you what is inside it.',
+          'The link is GitHub\'s address for the newest release\'s asset of that name, so it keeps working when the wrapper is replaced instead of pointing at one version forever. Beside it is a link to every release, because the first link is a promise somebody else keeps and the second one says so out loud when it is not kept yet.',
+          'Nobody who works on this repository has run it. What the row says is what its author reports, and it says that plainly, because a download button with nothing next to it reads as a recommendation and this is not one.'
+        ]
+      },
+      {
+        label: '⚠ Three warnings, printed beside the button',
+        items: [
+          'WebGPU is not supported in it, so the on-device AI falls back to the CPU: slower, warmer, same answers. A key of your own still reaches the network, and the utilities that never ask an AI for anything are untouched by it.',
+          'It is not signed. No certificate authority has vouched for it, so Windows and the browser both object, and the row carries the way past those objections — Keep on the held download, More info then Run anyway in SmartScreen, Unblock in the file\'s Properties if it still will not start — next to the sentence saying what those steps mean: you are the one vouching.',
+          'Downloading a utility as an HTML file does not work inside it. That button builds a blob and clicks a hidden anchor, and this shell does not hand the result to your disk. The website still does, and the gift download goes through the same path, so in that shell it is untried rather than known to work.'
+        ]
+      },
+      {
+        label: '🔁 It replaces itself',
+        items: [
+          'The wrapper updates itself, which is its author\'s description of it and not something this repository can check. What it means is worth saying out loud: it fetches new code and runs it, and with no signature on the file there is no certificate vouching for what arrives. That is a trade rather than a defect, and it is the trade the launcher in the windows folder was written to refuse.',
+          'The kitchen in a browser has always updated itself another way, through the service worker that ships with it: it versions its cache per build, drops the older ones, and reloads an open tab when a new build takes over. The 1536-byte launcher is a third thing again — it asks Windows to open the site and exits, and it will never fetch anything.'
+        ]
+      },
+      {
+        label: '📏 What this release is',
+        items: [
+          'One settings row, its three warnings, and the styling that holds them. Nothing was added to the cupboards — 136 utilities and 9 cupboards, both unchanged — nothing was taken away, and no utility behaves differently than it did before this.',
+          'The version is 1.4.6.5 rather than 1.4.7 because nothing in the kitchen moved. This release is about how you get the kitchen, not about what the kitchen does.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.6',
     date: 'December 21, 2026',

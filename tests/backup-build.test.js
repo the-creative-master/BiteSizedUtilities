@@ -27,8 +27,8 @@ function pageWith(dataset) {
 
 test('the public kitchen reports a plain release version and knows nothing about TVBR', () => {
   pageWith({});
-  assert.equal(APP_VERSION, '1.4.6');
-  assert.equal(appVersionLabel(), '1.4.6', 'a public build reports the release and nothing else with it');
+  assert.equal(APP_VERSION, '1.4.6.5');
+  assert.equal(appVersionLabel(), '1.4.6.5', 'a public build reports the release and nothing else with it');
   assert.equal(isBackupBuild(), false);
   assert.equal(isPublicBuild(), true);
   // Both spellings: the label is TVBR now, but six shipped builds read TVAR, and
@@ -57,17 +57,17 @@ test('the public kitchen reports a plain release version and knows nothing about
 
 test('with a snapshot open, the backup kitchen reports it and the public kitchen does not', () => {
   pageWith({ backup: '1' });
-  // 1.4.6 is what the public kitchen says. This build is the first snapshot of
-  // the open 1.5 cycle, so it says so — and the two labels are allowed to disagree,
+  // 1.4.6.5 is what the public kitchen says. This build is the second snapshot of the
+  // open 1.5 cycle and says 1.5S2, and the two labels are allowed to disagree, which is
+  // the whole reason the cycle is its own constant instead of APP_VERSION. A new cycle
+  // restarts the counter at 1 rather than counting on from the last cycle's 3, and the
+  // entries below keep the numbers they had.
   //
-  // 1.4.6 is also the case that proves a release does not move a snapshot: it shipped
-  // three of the things this build carries and the label stayed 1.5S1, because the
-  // counter counts test builds and a release is not one. 1.3.5, 1.3.10 and 1.3.11 did
-  // the same, and the note on TVBR_CYCLE keeps the list so the next release does not
-  // have to be reasoned about from scratch.
-  // which is the whole reason the cycle is its own constant instead of
-  // APP_VERSION. A new cycle restarts the counter at 1 rather than counting on
-  // from the last cycle's 3, and the entries below keep the numbers they had.
+  // 1.4.6 is the case that proves a release does not close a cycle: it shipped three of
+  // the things this build carries and the counter went to 2 instead of resetting, so the
+  // label became 1.5S2. 1.4.6.5 is the plainer one — it carries nothing out of this cycle
+  // at all and moves nothing here. 1.3.5, 1.3.10 and 1.3.11 did the same, and the note on
+  // TVBR_CYCLE keeps the list so the next release is not reasoned out from scratch.
   //
   // 1.2.10, 1.2.11 and 1.2.12 are the cases that prove the cycle has to be its
   // own constant. The first two each shipped part of an open cycle — the star
@@ -107,7 +107,7 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   // decides whether the two kitchens print the same string.
   assert.equal(TVBR, 2, 'two builds of the open cycle exist now, and this is the second');
   assert.equal(TVBR_CYCLE, '1.5', 'and the cycle names a release that does not exist yet, which is what a cycle is for');
-  assert.equal(APP_VERSION, '1.4.6', 'while the public kitchen reports the release that just shipped, and the two labels are allowed to disagree');
+  assert.equal(APP_VERSION, '1.4.6.5', 'while the public kitchen reports the release that just shipped, and the two labels are allowed to disagree');
   assert.equal(appVersionLabel(), '1.5S2', 'and this kitchen reports the snapshot, because it is not the same build');
   // The template still owns the spelling, and the spelling is the snapshot one again:
   // BKB was the right label for a build sitting on a release that had shipped, and there

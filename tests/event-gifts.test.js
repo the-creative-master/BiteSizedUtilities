@@ -26,7 +26,7 @@ import {
   GIFTS, SITE_ORIGIN, TICK_GIFT_TREE, CHEAT_MARGIN_MS, TREE_SVG,
   giftState, giftsRevealed, giftView, giftHeading, ordinal,
   giftKey, giftHeader, encodeGift, decodeGift, siteRoot, openGift, previewStamp, mountGiftTree,
-  giftsStillShip
+  giftsStillShip, giftFilename
 } from '../event-gifts.js';
 import { resolveTools, resolveCupboards, allTools } from '../catalog.js';
 
@@ -1499,7 +1499,13 @@ test('the sweep refuses before the 26th, deletes when told to, and says nothing 
     fs.mkdirSync(path.join(scratch, 'scripts'), { recursive: true });
     fs.mkdirSync(path.join(scratch, 'public/gifts'), { recursive: true });
     fs.mkdirSync(path.join(scratch, 'gift-src'), { recursive: true });
-    for (const f of ['event-gifts.js', 'backup-cipher.js', 'build-mode.js']) {
+    // standalone.js is here because event-gifts.js imports it: saving a gift as a file
+    // reuses the download plumbing the utilities already have rather than inventing a
+    // second one, and a script that imports the module has to be able to resolve it. It
+    // imports nothing itself and touches no DOM at load, so it copies as cleanly as the
+    // other three — but a fixture that lists an import graph by hand is a fixture that
+    // breaks every time the graph grows, which is exactly what just happened.
+    for (const f of ['event-gifts.js', 'backup-cipher.js', 'build-mode.js', 'standalone.js']) {
       fs.copyFileSync(f, path.join(scratch, f));
     }
     fs.copyFileSync('scripts/sweep-gifts.mjs', path.join(scratch, 'scripts/sweep-gifts.mjs'));
@@ -1580,4 +1586,121 @@ test('the sweep workflow exists, can be run by hand, and stops on its own', () =
   // workflow that looks load-bearing and is not will be trusted by the wrong person.
   assert.match(wf, /giftsStillShip/, 'it says that the build stops shipping the gifts anyway');
   assert.match(wf, /no activity for sixty days/, 'and that scheduled workflows are the unreliable part');
+});
+
+/* --------------------------- saving a gift as a file --------------------------- */
+
+/**
+ * What a saved gift has to be, and what it must never be.
+ *
+ * The scrambling was never there to stop somebody keeping a gift — it stops a copy taken
+ * from the *repository* from opening, so the site stays the place the event happens. What
+ * the site hands over is the plain page: the same bytes that just opened in a tab. These
+ * tests hold both halves, because the failure that matters is not "the button is missing"
+ * but "the saved file is the scrambled one", which would download fine and open as noise.
+ */
+const savesOf = host => [...host.querySelectorAll('.gift-save')];
+const saveOf = (host, id) => host.querySelector(`.gift-save[data-gift-save="${id}"]`);
+
+test('a gift saves as the plain HTML it just opened as, and only once it has arrived', async t => {
+  if (needsGifts(t)) return;
+  const saved = [];
+  // Christmas day: all four have arrived, so all four can be kept.
+  const { host, opened } = mount(dec(GIFT_CHRISTMAS_DAY), {
+    extra: { saveFile: build => { saved.push(build); return { ok: true, filename: build.filename, sizeLabel: build.sizeLabel }; } }
+  });
+  btnOf(host).click();
+
+  assert.equal(savesOf(host).length, 4, 'one save button under each arrived gift');
+  assert.equal(boxesOf(host).length, 4, 'and it is a sibling of the box, not inside it — a name span inside the box is read by the tests above as the gift’s name');
+
+  saveOf(host, 'train-track').click();
+  await new Promise(r => setTimeout(r, 0));
+  await new Promise(r => setTimeout(r, 0));
+
+  assert.equal(saved.length, 1, 'one file handed over');
+  assert.equal(saved[0].filename, `waffle-gift-${GIFT_YEAR}-day-21.html`, 'named for the event and the day');
+  // Not PLAIN['train-track']: that table is decoded against a basePath of '/', while a
+  // mount uses the real one, and {{SITE}} is substituted with that root. Decoding here
+  // against the same basePath the mount used is what makes this a byte-for-byte claim
+  // about the page rather than an accident about two different roots.
+  const expected = decodeGift(CIPHER['train-track'], { origin: SITE_ORIGIN, basePath: '/BiteSizedUtilities/' });
+  assert.equal(saved[0].html, expected, 'and it is the decoded page, byte for byte — not the ciphertext, which would download and open as noise');
+  assert.ok(!saved[0].html.includes(CIPHER['train-track'].slice(0, 64)), 'the committed payload is nowhere in it');
+  // The public kitchen stamps nothing. A preview stamp on a file somebody has genuinely
+  // earned and saved would be a claim about them — "seen early in the backup kitchen" —
+  // printed on a page they got on the day, in the right kitchen.
+  assert.ok(!saved[0].html.includes('gift-preview-stamp'), 'and it carries no preview stamp, because this is the kitchen where the gift is real');
+  assert.equal(saved[0].html, expected, 'the same bytes the tab got');
+  // Exactly the byte count, not merely a big number. These four gifts are full of 🧇 and
+  // — and ‘, so bytes and characters disagree by between 20 and 378 depending on which
+  // gift it is, and an assertion as loose as "over a thousand" cannot tell a byte count
+  // from a character count at all. This kitchen reports bytes, and says so by being exact.
+  assert.equal(saved[0].bytes, Buffer.byteLength(expected), 'with a byte count on it rather than a character count, which for these four files would be between 20 and 378 short');
+  assert.deepEqual(opened, [], 'saving does not also open a tab');
+  assert.match(saidOf(host), /saved as waffle-gift/, 'and it says what happened, with the name of the file in it');
+  assert.match(saidOf(host), /no kitchen and no network/, 'which is the promise being made: the file stands alone');
+  assert.match(saidOf(host), /stays yours after the 26th/, 'and the reason anybody would press it — the event ends, the file does not');
+});
+
+test('the backup kitchen previews the gifts and cannot keep them', async t => {
+  if (needsGifts(t)) return;
+  const saved = [];
+  const { host, tree, opened } = mount(dec(GIFT_CHRISTMAS_DAY), {
+    extra: { preview: true, saveFile: build => { saved.push(build); return { ok: true }; } }
+  });
+  btnOf(host).click();
+
+  assert.equal(tree.preview, true, 'this is the preview kitchen');
+  assert.equal(boxesOf(host).length, 4, 'all four are visible early, which is the whole privilege');
+  assert.equal(savesOf(host).length, 0, 'and not one of them can be saved — the button is not drawn');
+
+  // The markup is one gate. A gate only in the markup is a gate one console command away,
+  // so the function refuses too, and says why rather than failing quietly.
+  await tree.keep({ id: 'train-track', day: GIFT_FIRST_DAY, open: true, name: 'Train Track' });
+  assert.deepEqual(saved, [], 'calling it directly saves nothing either');
+  assert.deepEqual(opened, [], 'and opens nothing');
+  assert.match(saidOf(host), /previewing the gifts/, 'it says what this kitchen is doing');
+  assert.match(saidOf(host), /not yours to keep/, 'and what that means for the file');
+  assert.match(saidOf(host), /from the main kitchen/, 'with the way to actually get one, because a refusal that ends the matter is a dead end');
+});
+
+test('a wrapped gift offers nothing to save, and says the same thing it says when pressed', async t => {
+  if (needsGifts(t)) return;
+  const saved = [];
+  const { host, tree } = mount(dec(GIFT_FIRST_DAY), {
+    extra: { saveFile: build => { saved.push(build); return { ok: true }; } }
+  });
+  btnOf(host).click();
+
+  assert.equal(savesOf(host).length, 1, 'day one has arrived, so day one can be kept');
+  assert.equal(saveOf(host, 'snowthrow'), null, 'day three has not, so there is no button for it — nothing to save is not a disabled button');
+
+  // And the function behind it refuses a gift that has not arrived, rather than fetching
+  // a file the visitor is not entitled to and handing it over.
+  const wrapped = { id: 'snowthrow', day: 23, open: false, name: 'Snowthrow' };
+  await tree.keep(wrapped);
+  assert.deepEqual(saved, [], 'nothing was saved');
+  assert.match(saidOf(host), /Day 23 is still wrapped/, 'and the refusal is the advent-calendar one, not a download error');
+});
+
+test('the file a gift is saved as is named for the day it arrived, not the gift', () => {
+  const names = GIFTS.map(g => giftFilename(g));
+  assert.deepEqual(names, [
+    `waffle-gift-${GIFT_YEAR}-day-21.html`,
+    `waffle-gift-${GIFT_YEAR}-day-22.html`,
+    `waffle-gift-${GIFT_YEAR}-day-23.html`,
+    `waffle-gift-${GIFT_YEAR}-day-24.html`
+  ], 'all four, in order');
+  assert.equal(new Set(names).size, 4, 'and no two gifts share a name, which is what a day number buys over a gift name somebody might rename');
+  // A day under ten has to pad, or the downloads folder sorts day-1 after day-10 and the
+  // four files come out in the wrong order for the one person who looks at them in January.
+  assert.equal(giftFilename({ day: 4 }), `waffle-gift-${GIFT_YEAR}-day-04.html`, 'a single-digit day is padded');
+});
+
+test('the save button is styled in the same idiom as the box it sits under', () => {
+  const css = fs.readFileSync('style.css', 'utf8');
+  assert.match(css, /^\.gift-save \{$/m, 'it has a rule of its own');
+  assert.match(css, /\.gift-save:focus-visible \{ outline: 3px solid #2f6fb3/, 'and it is focusable and visible when focused, like every other control here');
+  assert.match(css, /\.gift-save\[aria-disabled="true"\]/, 'with a look for the moment it is busy, since it is set while the file is fetched');
 });

@@ -940,6 +940,29 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .gift-box.is-open { background: #e6f2d9; box-shadow: 0 4px 0 #9dbd84; }
 .gift-tree.is-preview .gift-box.is-open { background: #fdf3d7; box-shadow: 0 4px 0 #d8bb72; }
 
+/* Saving a gift is a second, lesser action under the box that opens it, so it is drawn
+   as a smaller thing in the same idiom — same outline, same pressed-down shadow, same
+   corner — rather than as a second button competing with the first. It only exists for a
+   gift that has arrived, in the kitchen that is not previewing, and the markup is what
+   enforces that: there is nothing here to style when it is absent. */
+.gift-save {
+  margin-top: 5px;
+  padding: 5px 11px;
+  font-family: var(--body);
+  font-size: 12px;
+  color: #5b4632;
+  background: #fff6e4;
+  border: var(--outline-thin);
+  border-radius: 11px;
+  box-shadow: 0 3px 0 #dcc6a4;
+  cursor: pointer;
+}
+
+.gift-save:hover { transform: translateY(-1px); box-shadow: 0 4px 0 #dcc6a4; }
+.gift-save:active { transform: translateY(2px); box-shadow: 0 1px 0 #dcc6a4; }
+.gift-save:focus-visible { outline: 3px solid #2f6fb3; outline-offset: 2px; }
+.gift-save[aria-disabled="true"] { opacity: 0.7; cursor: progress; }
+
 .gift-box-name {
   font-family: var(--display);
   font-size: 14px;

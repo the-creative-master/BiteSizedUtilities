@@ -269,8 +269,21 @@ test('the fetcher refuses to publish anything that is not the app', () => {
   assert.match(fetcher, /MIN_BYTES=200000/, 'with a size floor of 200 kB under it, because an error page has a magic number of its own');
   assert.match(fetcher, /\[ "\$n" -ge "\$MIN_BYTES" \] \|\| return 1/, 'and the floor is enforced, not merely declared');
   assert.match(fetcher, /sha256sum/, 'and the digest is printed, so what was published can be compared with what arrives');
-  assert.match(fetcher, /gh release upload "\$TAG" "\$FILE#\$\{NAME\}" --clobber/,
-    'uploaded under the name the button asks for, whatever the file was called where it came from, replacing the asset rather than failing the second time');
+  // The name the asset gets is the basename of the file uploaded, so the file is staged
+  // under that name first. `gh release upload path#label` looks like it renames and does
+  // not: the first run of this script published 210 MB as `app.bin` under release notes
+  // that said otherwise, and the button asks for a name rather than a label.
+  assert.match(fetcher, /STAGED="\$WORK\/\$NAME"/, 'staged under the name the button asks for');
+  assert.match(fetcher, /cp "\$FILE" "\$STAGED"/, 'whatever the file was called where it came from');
+  assert.match(fetcher, /gh release upload "\$TAG" "\$STAGED" --clobber/,
+    'uploaded by that path, replacing the asset rather than failing the second time');
+  assert.ok(!/\$FILE#\$\{NAME\}/.test(fetcher), 'and not through the label syntax that caused it');
+  // Asking GitHub what it serves, rather than trusting the upload's exit code: a green run
+  // is not the same thing as a working button.
+  assert.match(fetcher, /PUBLISHED="\$\(gh release view "\$TAG" --json assets --jq '\[\.assets\[\]\.name\] \| join\(" "\)'\)"/,
+    'the published names are read back');
+  assert.match(fetcher, /\*" \$NAME "\*\)/, 'and the one the button asks for is looked for among them');
+  assert.match(fetcher, /so the button would 404/, 'with what a miss means, said out loud');
   assert.match(fetcher, /exit 1/, 'and failing loudly rather than publishing nothing under a name that looks like something');
   assert.match(fetcher, /no release was touched/, 'with the state it leaves behind on failure said out loud');
 });

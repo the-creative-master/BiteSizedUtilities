@@ -181,6 +181,55 @@ let imageMode = false;
  * generation, so it can never be read as the state of a turn that is over.
  */
 let liveThinking = '';
+
+/**
+ * What the current turn has actually done so far, one entry per phase, newest last.
+ *
+ * `liveThinking` is a headline and this is the working under it. They used to be the
+ * same string, which is what made the bubble a second copy of the badge in the corner:
+ * two places saying one thing, and neither of them able to say anything a single
+ * sentence can hold. Waiting for a model on this device is not one event — it is
+ * choosing an engine, fetching weights, starting a runtime, and then a reply — and a
+ * visitor who is told only the newest of those cannot tell a slow download from a
+ * stalled one.
+ *
+ * Module scope for the same reason `liveThinking` is: a thread is persisted, and a list
+ * of steps from last Tuesday read out of somebody's saved conversation would be a claim
+ * about a turn that is long over. Cleared in the same `finally`.
+ */
+let liveSteps = [];
+
+/**
+ * How many steps one bubble will list before the oldest start dropping off.
+ *
+ * Generous enough that three engines failing in a row and a fourth answering still fits
+ * — that is the case where the working matters most, because "it answered" is not an
+ * explanation of a twenty-second wait — and short enough that the bubble cannot grow
+ * past the reply it is standing in for.
+ */
+const LIVE_STEPS_MAX = 12;
+
+/**
+ * Records one thing the engine just said it is doing.
+ *
+ * Consecutive reports of the *same state* replace the last step rather than adding one,
+ * and that is not tidiness: a download reports its progress once per percentage point,
+ * so appending would put a hundred near-identical lines between the visitor and the
+ * answer. What they get instead is one line that counts up, which is the same thing the
+ * badge does — the list is for the phases, not for the percentages.
+ */
+function recordStep(state, detail) {
+  const text = String(detail ?? '').trim();
+  if (!text) return;
+  const last = liveSteps[liveSteps.length - 1];
+  if (last && last.state === state && !last.done) {
+    last.detail = text;
+    return;
+  }
+  liveSteps.push({ state: String(state || 'working'), detail: text, done: false });
+  if (liveSteps.length > LIVE_STEPS_MAX) liveSteps.splice(0, liveSteps.length - LIVE_STEPS_MAX);
+}
+
 let webSearchMode = false;
 let imageCaps = { hasWebGPU: false, hasF16: false, mode: '', threads: 1, quotaOK: null };
 let deviceDiag = { hasWebGPU: false, isOldIOS: false, hasRisk: true, summaryLabel: 'Checking device…' };
@@ -2299,6 +2348,8 @@ async function sendMessage(rawText) {
     content: ''
   });
   liveThinking = `Asking ${answering}\u2026`;
+  liveSteps = [];
+  recordStep('asking', `Asking ${answering}`);
   isGenerating = true;
   renderMessages();
   syncComposerState();
@@ -2380,6 +2431,33 @@ async function sendMessage(rawText) {
   // built here: the browser engines, a conversation that belongs to an agent, an
   // image turn, and a provider of your own, which has never heard of this kitchen.
   const goesSomewhereElse = usesBrowserEngine || Boolean(speakingAs) || imageUrls.length > 0 || byokIsSelected();
+
+  // The routing, written down where it can be read while the turn is still running.
+  //
+  // Test kitchen only, and the reason is not that it is secret: it is that these are
+  // claims about *this project's* wiring — which engine was picked, whether the prompt
+  // was built here or left to a server that has its own persona, whether an agent moved
+  // the turn onto a key — and a visitor in the public kitchen has no way to act on any
+  // of it. Somebody debugging why a persona stopped holding its name has every reason to
+  // see it. Listed as steps rather than dumped into one string so each can be read
+  // against the phases the engine reports underneath it.
+  if (isBackupBuild()) {
+    recordStep('route', `Model ${tCfg.id} \u00b7 ${tCfg.kind}${tCfg.ggufMB ? ` \u00b7 ~${tCfg.ggufMB} MB` : ''}`);
+    recordStep('route', usesBrowserEngine
+      ? 'Engine: in this browser \u2014 '
+        + (tCfg.kind === 'browser' ? 'this model only has a browser engine'
+          : modelState.serverReachable === false ? 'no server was reachable'
+            : 'the weights are not pre-cached on this host')
+      : 'Engine: the llama.cpp server on this host, which builds its own persona');
+    recordStep('route', goesSomewhereElse
+      ? 'The system prompt is built here, because this path has no persona of its own to inherit'
+      : 'The system prompt is left to the server, which is the one engine that has its own');
+    if (speakingAs) {
+      recordStep('route', agentKey
+        ? `An agent is speaking (${speakingAs.name}), and the switch is on, so this turn goes to your key`
+        : `An agent is speaking (${speakingAs.name}), and it is being answered on this device`);
+    }
+  }
   const effectiveSystemPrompt = goesSomewhereElse
     ? buildWaffleSystemPrompt({
       vision: imageUrls.length > 0,
@@ -2400,10 +2478,13 @@ async function sendMessage(rawText) {
       signal: activeAbort.signal,
       onStatus(payload) {
         if (payload.detail) {
+          // The badge stays one line: it is in the corner of the overlay, it has room
+          // for a sentence and no more, and a visitor glancing at it wants to know what
+          // is happening *now*. The bubble is where the working goes, and it accumulates
+          // rather than replaces — so the two deliberately stopped saying the same thing.
           updateStatusBadge(payload.detail);
-          // The bubble and the badge say the same thing, because they are the same
-          // claim in two places and a visitor reads whichever one they are looking at.
           liveThinking = payload.detail;
+          recordStep(payload.state, payload.detail);
           if (!messages[assistantIdx].content) scheduleFeedRender(assistantIdx);
         } else if (payload.state === 'loading') updateStatusBadge(`Loading ${answering}…`);
         else if (payload.state === 'generating') {
@@ -2413,6 +2494,14 @@ async function sendMessage(rawText) {
         }
       },
       onToken(chunk, acc) {
+        // The reply has started, so nothing in the list is still being waited on. Marked
+        // here rather than in the render because the render runs once per frame and this
+        // runs once per turn, and a step that is only "done" while a frame happens to be
+        // painting is a step that flickers.
+        if (!messages[assistantIdx].content) {
+          const last = liveSteps[liveSteps.length - 1];
+          if (last) last.done = true;
+        }
         messages[assistantIdx].content = typeof acc === 'string' ? acc : (messages[assistantIdx].content + chunk);
         // One paint per frame, not one per token, and that paint covers this
         // bubble rather than the thread: the text is already in place, so
@@ -2456,6 +2545,7 @@ async function sendMessage(rawText) {
     isGenerating = false;
     activeAbort = null;
     liveThinking = '';
+    liveSteps = [];
     // A frame may still be holding the last few tokens, and the reply is
     // finished now, so this paints rather than queues.
     renderMessagesNow();
@@ -2755,9 +2845,23 @@ function answeringLabel(hasImages = false, preferKey = '') {
  * saved thread can hold an assistant message with no content, and showing it this
  * turn's status would be showing it a lie about the past.
  */
+/**
+ * The steps, as markup, or an empty string when there is nothing to show.
+ *
+ * Split out from `thinkingHtml` because the two have different jobs and different
+ * callers: the headline is what a bubble with no working under it falls back to, and
+ * the list only exists while a turn is actually in flight.
+ */
+function stepsHtml(live) {
+  if (!live || !liveSteps.length) return '';
+  const rows = liveSteps.map(step => `<li class="waffle-thinking-step" data-step="${esc(step.state)}">`
+    + `${step.done ? '\u2713 ' : ''}${esc(step.detail)}</li>`).join('');
+  return `<ol class="waffle-thinking-steps">${rows}</ol>`;
+}
+
 function thinkingHtml(live) {
   const said = live && liveThinking ? liveThinking : 'Thinking\u2026';
-  return `<span class="waffle-thinking">${esc(said)}</span>`;
+  return `<span class="waffle-thinking">${esc(said)}</span>${stepsHtml(live)}`;
 }
 
 /**

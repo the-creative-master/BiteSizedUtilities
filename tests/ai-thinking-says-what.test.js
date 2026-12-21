@@ -78,6 +78,18 @@ function liftFn(name) {
   return src.slice(at + 1, end);
 }
 
+/**
+ * Lifts a module-scope constant by name, so the rig runs against the shipped number
+ * rather than a copy of it. A ceiling restated in a test is a ceiling that can be
+ * changed in the code without the test noticing, which is the one failure a lifter
+ * exists to prevent.
+ */
+function liftConst(name) {
+  const m = src.match(new RegExp(`^const ${name} = ([^;]+);`, 'm'));
+  assert.ok(m, `${name} is still a top-level const in waffle-ai.js`);
+  return `const ${name} = ${m[1]};`;
+}
+
 const byokMod = await import('../waffle-byok.js');
 
 /**
@@ -92,9 +104,18 @@ const rig = (() => {
   const fn = new Function(
     'resolveByokSelection', 'loadByok', 'activeTextCfg', 'esc',
     `let liveThinking = '';
+let liveSteps = [];
+${liftConst('LIVE_STEPS_MAX')}
 ${liftFn('answeringLabel')}
+${liftFn('stepsHtml')}
 ${liftFn('thinkingHtml')}
-return { answeringLabel, thinkingHtml, setThinking: v => { liveThinking = v; } };`
+${liftFn('recordStep')}
+return {
+  answeringLabel, thinkingHtml, stepsHtml, recordStep,
+  setThinking: v => { liveThinking = v; },
+  setSteps: v => { liveSteps = v; },
+  steps: () => liveSteps.map(x => ({ ...x }))
+};`
   );
   return {
     ...fn(byokMod.resolveByokSelection, byokMod.loadByok, () => localCfg,
@@ -185,11 +206,81 @@ test('both paints read the helper, and neither holds the joke any more', () => {
   assert.ok(!/class="waffle-thinking">Warming up/.test(src), 'and none of them is in a bubble');
 });
 
-test('the status handler carries the detail into the bubble, not just onto the badge', () => {
-  assert.match(src, /if \(payload\.detail\) \{\n\s*updateStatusBadge\(payload\.detail\);[\s\S]{0,400}?liveThinking = payload\.detail;/,
-    'the same sentence the badge shows is the one the bubble shows');
+test('the badge gets the newest sentence and the bubble gets the whole list, and they are not the same claim', () => {
+  // This assertion used to demand the opposite: that the bubble showed exactly what the
+  // badge showed, on the reasoning that they were one claim in two places. They are not.
+  // The badge has room for a sentence and answers "what is happening now"; the bubble has
+  // room for the working and answers "what has this turn done, and which part is slow".
+  // A second copy of a one-line status is a wasted surface, and the thing a visitor
+  // actually cannot tell from one line — a long download versus a stalled engine — needs
+  // the list.
+  assert.match(src, /updateStatusBadge\(payload\.detail\);\n\s*liveThinking = payload\.detail;\n\s*recordStep\(payload\.state, payload\.detail\);/,
+    'the badge is told the newest detail, and the list is told the phase it belongs to');
+  assert.match(src, /function recordStep\(state, detail\) \{/, 'as a function of its own, so the rule for what a step is can be asked about');
+  assert.match(src, /if \(last && last\.state === state && !last\.done\) \{\n\s*last\.detail = text;\n\s*return;\n\s*\}/,
+    'a second report of the same phase replaces the line instead of adding one — a download reports once per percentage point');
   assert.match(src, /if \(!messages\[assistantIdx\]\.content\) scheduleFeedRender\(assistantIdx\);/,
     'repainted only while there is nothing to say yet — once tokens arrive, the token paint owns the bubble');
+});
+
+test('the bubble lists the phases, and the badge never has to', () => {
+  rig.setThinking('Asking Qwen 2.5 0.5B\u2026');
+  rig.setSteps([]);
+  assert.equal(rig.thinkingHtml(true), '<span class="waffle-thinking">Asking Qwen 2.5 0.5B\u2026</span>',
+    'with no steps yet it is only the headline, exactly as it was');
+  assert.equal(rig.stepsHtml(true), '', 'and no empty list is drawn around nothing');
+
+  rig.recordStep('resolving', 'Choosing an engine that can run this model');
+  rig.recordStep('downloading', 'Downloading Qwen 2.5 0.5B: 12%');
+  const html = rig.thinkingHtml(true);
+  assert.match(html, /^<span class="waffle-thinking">/, 'the headline is still first');
+  assert.match(html, /<ol class="waffle-thinking-steps">.*<\/ol>$/, 'and the working follows it as a numbered list, because the order is the information');
+  assert.equal((html.match(/<li class="waffle-thinking-step"/g) || []).length, 2, 'one line per phase');
+  assert.match(html, /data-step="resolving"/, 'each labelled with the phase it came from');
+  assert.match(html, /Choosing an engine that can run this model/, 'in its own words');
+
+  // A download reports its progress once per percentage point. Appending would put a
+  // hundred near-identical lines between the visitor and the answer.
+  rig.recordStep('downloading', 'Downloading Qwen 2.5 0.5B: 13%');
+  rig.recordStep('downloading', 'Downloading Qwen 2.5 0.5B: 87%');
+  assert.equal(rig.steps().length, 2, 'a hundred percentages of one download are still one step');
+  assert.match(rig.steps()[1].detail, /87%/, 'and the line shows the newest of them');
+
+  // A different phase is a different thing happening, so it gets its own line even when
+  // it follows the same engine.
+  rig.recordStep('loading', 'Starting the runtime on this device');
+  assert.equal(rig.steps().length, 3, 'a new phase is a new line');
+});
+
+test('the list has a ceiling, keeps the newest end, and stops claiming once the reply starts', () => {
+  rig.setSteps([]);
+  for (let i = 1; i <= 40; i += 1) rig.recordStep(`phase-${i}`, `step ${i}`);
+  const steps = rig.steps();
+  assert.equal(steps.length, 12, 'twelve at most, which is three engines failing and a fourth answering with room to spare');
+  assert.equal(steps[steps.length - 1].detail, 'step 40', 'the newest survive, because they are the ones still relevant');
+  assert.equal(steps[0].detail, 'step 29', 'and the oldest are what drops off');
+
+  // The first token marks the wait over. Otherwise the last line reads as something
+  // still in flight underneath a reply that has already started arriving.
+  rig.setSteps([{ state: 'generating', detail: 'Writing the reply', done: false }]);
+  const before = rig.thinkingHtml(true);
+  assert.ok(!before.includes('\u2713'), 'a step in flight has no tick');
+  rig.setSteps([{ state: 'generating', detail: 'Writing the reply', done: true }]);
+  assert.match(rig.thinkingHtml(true), /\u2713 Writing the reply/, 'and a finished one does');
+
+  // Nothing about a finished turn survives into the next one.
+  assert.match(src, /liveThinking = '';\n\s*liveSteps = \[\];/, 'both are cleared in the same finally that stops the generation');
+  assert.match(src, /liveSteps = \[\];\n\s*recordStep\('asking'/, 'and a new turn starts its list again with the one thing it already knows');
+});
+
+test('a step is escaped, because it is engine text printed into markup', () => {
+  rig.setThinking('Asking\u2026');
+  rig.setSteps([{ state: 'a"b', detail: '<img src=x onerror=alert(1)> & \'quoted\'', done: false }]);
+  const html = rig.thinkingHtml(true);
+  assert.ok(!html.includes('<img'), 'the detail cannot open a tag of its own');
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/, 'it is printed as text');
+  assert.ok(!html.includes('data-step="a"b"'), 'and neither can the phase, which goes into an attribute');
+  assert.match(html, /data-step="a&quot;b"/, 'so it is escaped as an attribute value');
 });
 
 test('the fallback that names a model no longer names the wrong one', () => {
@@ -233,4 +324,121 @@ test('the turn’s progress is not written into the saved thread', () => {
   assert.ok(!/liveThinking:/m.test(src) && !/\.liveThinking/m.test(src), 'never a property of anything');
   assert.match(src, /\} finally \{\n\s*isGenerating = false;\n\s*activeAbort = null;\n\s*liveThinking = '';/,
     'and cleared in the same finally that ends the turn, so it cannot be read afterwards');
+});
+
+test('a step with nothing in it is not a step', () => {
+  rig.setSteps([]);
+  rig.recordStep('loading', '');
+  rig.recordStep('loading', '   ');
+  rig.recordStep('loading', null);
+  rig.recordStep('loading', undefined);
+  assert.deepEqual(rig.steps(), [],
+    'an engine that reports an empty detail adds no line, because a blank row in a list of phases reads as a phase that was not named');
+  rig.recordStep('loading', 'Starting the runtime');
+  assert.equal(rig.steps().length, 1, 'and a real one still does');
+});
+
+test('a thread that is not live shows no working, whatever is left in the list', () => {
+  // The whole reason the list is module state rather than a field on the message: a
+  // thread is persisted, and steps are not. Rendering them for a bubble that is not the
+  // live one would print last Tuesday's download percentage under a saved reply.
+  rig.setThinking('Asking Qwen 2.5 0.5B\u2026');
+  rig.setSteps([{ state: 'downloading', detail: 'Downloading Qwen 2.5 0.5B: 40%', done: false }]);
+  assert.equal(rig.stepsHtml(false), '', 'not live, no list');
+  assert.equal(rig.thinkingHtml(false), '<span class="waffle-thinking">Thinking\u2026</span>',
+    'and a saved bubble reads exactly as it did before the list existed');
+  assert.ok(!rig.thinkingHtml(false).includes('40%'), 'with no trace of the turn that produced it');
+});
+
+test('the reply starting is what marks the wait over, not the render noticing', () => {
+  // Asserted against the source rather than the helper. Setting `done` by hand and
+  // reading the tick back proves the tick renders; it says nothing about whether anything
+  // ever sets it, and a mutation that deletes the marking passes a test written that way.
+  assert.match(src, /onToken\(chunk, acc\) \{\n[\s\S]{0,700}?const last = liveSteps\[liveSteps\.length - 1\];\n\s*if \(last\) last\.done = true;/,
+    'the first token closes the last step');
+  assert.match(src, /if \(!messages\[assistantIdx\]\.content\) \{\n\s*const last = liveSteps/,
+    'and only the first one: a step marked done on every token would be marked done before it finished');
+});
+
+test('the list is drawn by a rule that exists, and a failure is a different colour', () => {
+  // A class invented in a template renders unstyled and no test notices, which is the
+  // failure this is here for: the markup was right, the list was invisible as a list.
+  const css = fs.readFileSync('style.css', 'utf8');
+  assert.match(css, /^\.waffle-thinking-steps \{$/m, 'the list has a rule of its own');
+  assert.match(css, /^\.waffle-thinking-step \{ padding: 1px 0; \}$/m,
+    'and so does one row of it, on one line because one declaration does not need three');
+  assert.match(css, /\.waffle-thinking-step:last-child \{ font-style: italic; \}/,
+    'the step still being waited on is the only one that says so');
+  assert.match(css, /\.waffle-thinking-step\[data-step="error"\]/,
+    'a phase that failed is not the same colour as a phase that is merely slow — the attribute the template writes is the one the rule reads');
+  assert.match(css, /border-left: 3px solid/, 'drawn as working under a headline, not as a second paragraph');
+});
+
+/**
+ * The routing detail the test kitchen gets and the public one does not.
+ *
+ * Sliced out of `sendMessage` rather than lifted, because it is not a function: it is a
+ * block inside the send path that reads four locals. What is asserted is therefore what
+ * can be asserted about a block — that it is entirely inside the gate, that it records
+ * the facts it claims to, and that the facts are explanations rather than labels.
+ */
+const routeBlock = (() => {
+  const at = src.indexOf('  if (isBackupBuild()) {\n    recordStep(\'route\'');
+  assert.ok(at > -1, 'the routing steps are still recorded inside an isBackupBuild() gate');
+  let depth = 0;
+  let end = -1;
+  for (let i = src.indexOf('{', at); i < src.length; i += 1) {
+    if (src[i] === '{') depth += 1;
+    else if (src[i] === '}') { depth -= 1; if (depth === 0) { end = i + 1; break; } }
+  }
+  assert.ok(end > at, 'the gate closes');
+  return src.slice(at, end);
+})();
+
+test('the routing detail is inside the gate, and all of it is', () => {
+  // The failure this guards is the common one: a gate added around the first line and
+  // the rest left outside it, so the public kitchen gets three of the four.
+  assert.equal((routeBlock.match(/recordStep\('route'/g) || []).length, 4,
+    'four routing steps, every one of them inside the gate');
+  const outside = src.slice(src.indexOf('const goesSomewhereElse ='), src.indexOf('  if (isBackupBuild()) {\n    recordStep(\'route\''));
+  assert.ok(!/recordStep\('route'/.test(outside), 'and none of them recorded before it opens');
+  assert.match(routeBlock, /^ {2}if \(isBackupBuild\(\)\) \{\n/, 'the gate is the first thing in the block');
+});
+
+test('the routing steps name the model, the engine and the reason, the prompt, and the agent', () => {
+  assert.match(routeBlock, /Model \$\{tCfg\.id\} \\u00b7 \$\{tCfg\.kind\}/,
+    'which model, and what kind of engine it is — the two things a wrong answer is usually blamed on');
+  assert.match(routeBlock, /tCfg\.ggufMB \? ` \\u00b7 ~\$\{tCfg\.ggufMB\} MB` : ''/,
+    'with the size when the table knows it, and nothing invented when it does not');
+
+  // An engine choice with no reason is a label. All three reasons are named, because
+  // "in this browser" is three different situations and only one of them is a choice.
+  assert.match(routeBlock, /this model only has a browser engine/, 'the model has no other engine');
+  assert.match(routeBlock, /no server was reachable/, 'the server was tried and was not there');
+  assert.match(routeBlock, /the weights are not pre-cached on this host/, 'or the host does not carry them');
+  assert.match(routeBlock, /the llama\.cpp server on this host, which builds its own persona/,
+    'and the one case where it is not the browser says what that server does differently');
+
+  assert.match(routeBlock, /The system prompt is built here, because this path has no persona of its own to inherit/,
+    'the prompt decision is stated with its reason');
+  assert.match(routeBlock, /left to the server, which is the one engine that has its own/,
+    'and so is the other branch of it');
+
+  assert.match(routeBlock, /if \(speakingAs\) \{/, 'an agent is only mentioned when one is actually speaking');
+  assert.match(routeBlock, /the switch is on, so this turn goes to your key/,
+    'when it routes, it says that it routes and why');
+  assert.match(routeBlock, /and it is being answered on this device/,
+    'and when it does not, it says that too — silence there would read as the feature not working');
+});
+
+test('the routing steps are steps, not a second status line', () => {
+  // They go through the same recordStep as everything else, so they inherit the same
+  // rules: consecutive same-state reports replace rather than append, and the ceiling
+  // applies. Four of them under one state is four lines because they are recorded once
+  // each per turn, not a hundred times like a download percentage.
+  assert.ok(!/liveSteps\.push/.test(routeBlock), 'the block does not reach past recordStep into the list itself');
+  assert.ok(!/updateStatusBadge/.test(routeBlock),
+    'and it does not touch the badge: the corner shows what is happening now, which is not a wiring fact');
+  assert.equal((routeBlock.match(/liveThinking/g) || []).length, 0,
+    'nor the headline, which stays the one sentence a glance can read');
 });

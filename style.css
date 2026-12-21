@@ -3101,6 +3101,30 @@ body.waffle-modal-open {
   font-style: italic;
 }
 
+/* The working, under the headline. Drawn as a list rather than as sentences run
+   together because the phases are the information: a visitor who has waited eleven
+   seconds wants to know which of four things is slow, and one string cannot say that.
+   Numbered rather than bulleted, since the order is the point and a list that could be
+   read in any order is not a log. Small and quiet, because it is standing in for a
+   reply that has not arrived yet and should not outshout the one that will. */
+.waffle-thinking-steps {
+  margin: 7px 0 0;
+  padding: 6px 0 2px 20px;
+  border-left: 3px solid rgba(79, 47, 35, 0.22);
+  list-style: decimal;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+  font-style: normal;
+}
+
+.waffle-thinking-step { padding: 1px 0; }
+
+/* The step that is still being waited on is the only one that moves, so it is the only
+   one that says so. Everything above it has a tick and stays still. */
+.waffle-thinking-step:last-child { font-style: italic; }
+.waffle-thinking-step[data-step="error"] { color: #a8341f; }
+
 .waffle-cursor {
   display: inline-block;
   margin-left: 2px;

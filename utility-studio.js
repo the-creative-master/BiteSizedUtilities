@@ -41,6 +41,10 @@ import { gEl, gameBtn, gameField, gameTabs, gameColorPicker, gameFilePill } from
 import { triggerFileDownload } from './file-tools-client.js';
 import { STUDIO_LIBRARY } from './utility-studio-library.js';
 import {
+  buildWorkbench, renderTabs, renderBreadcrumb, renderBottom, renderStatusBar,
+  problemRows, stampTime, OUTPUT_LOG_MAX, WORKBENCH_PANES
+} from './utility-studio-workbench.js';
+import {
   STUDIO_ELEMENT_TYPES, STUDIO_TYPE_COUNT, elementType, elementsByGroup, elementStartValue,
   defaultProps, canDisplay, propOf
 } from './utility-studio-elements.js';
@@ -480,6 +484,22 @@ export function mountUtilityStudio(id, root, deps = {}) {
   let mode = 'drag';
   let selectedId = null;
   let panel = 'elements';
+  /* The workbench's own state.
+   *
+   * `openTabs` is the element ids whose scripts are open, in the order they were opened,
+   * and `activeTab` is `'stage'` or one of them. Neither is the same question as
+   * `selectedId`: an element can be selected on the canvas with no script open, because
+   * dragging it is not editing it, and a tab stays open while something else is selected,
+   * which is what makes it a tab and not a highlight.
+   *
+   * `outputLog` is every line the studio has said, oldest first and bounded. The status
+   * line is still one sentence and still the newest one; the log is the history of them,
+   * which is the one thing a status line cannot be and the reason there is a pane for it.
+   */
+  let openTabs = [];
+  let activeTab = 'stage';
+  let bottomPane = 'problems';
+  const outputLog = [];
   let live = null;           // the running runtime, in preview mode only
   // A `SirWaffle` line starts a model, and a model can take a while. This is what
   // stops one that is still running when the preview ends or the tool is closed —
@@ -574,17 +594,23 @@ export function mountUtilityStudio(id, root, deps = {}) {
     save(); redrawCanvas(); drawPanel();
     say(`${elementType(el.type).name} deleted. There is no undo.`);
   });
-  wrap.append(
-    gEl('header', { class: 'us-head' },
-      gEl('h2', { class: 'us-title' }, 'Utility Studio'),
-      gEl('span', { class: 'us-alpha' }, 'ALPHA'),
-      status
-    ),
-    gEl('div', { class: 'us-body' }, sidebar, canvas, sidePanel)
-  );
+  const title = gEl('h2', { class: 'us-title' }, 'Utility Studio');
+  const alpha = gEl('span', { class: 'us-alpha' }, 'ALPHA');
+  // Around the nodes the studio already owns rather than new ones: every draw function and
+  // every existing selector addresses those four by reference, so rearranging them is the
+  // restructure and replacing them would be a rewrite of what a script panel *is*.
+  const bench = buildWorkbench({ sidebar, panel: sidePanel, canvas, status, title, alpha });
+  wrap.append(...bench.children);
   root.append(wrap);
 
-  function say(text) { status.textContent = text; }
+  function say(text) {
+    status.textContent = text;
+    outputLog.push({ at: stampTime(), text: String(text) });
+    // Oldest goes first, which is the end nobody is reading: the reason to open an output
+    // pane is the newest line, and a preview run says something per trigger.
+    if (outputLog.length > OUTPUT_LOG_MAX) outputLog.splice(0, outputLog.length - OUTPUT_LOG_MAX);
+    drawWorkbench();
+  }
 
   /* ------------------------------------------------------------- the warning */
 
@@ -820,7 +846,13 @@ export function mountUtilityStudio(id, root, deps = {}) {
       say(`${spec.name} deleted. There is no undo.`);
       return;
     }
-    if (mode === 'script') { panel = 'script'; }
+    if (mode === 'script') {
+      panel = 'script';
+      // Clicking an element while the script editor is what you are doing opens it as a
+      // document. The tab is the element, so this is the same act as clicking its tab.
+      if (!openTabs.includes(el.id)) openTabs.push(el.id);
+      activeTab = el.id;
+    }
     if (mode === 'inspect') { panel = 'inspect'; }
     drawSidebar();
     redrawCanvas();
@@ -1057,14 +1089,104 @@ export function mountUtilityStudio(id, root, deps = {}) {
   /* ------------------------------------------------------------------- panels */
 
   function drawPanel() {
-    if (panel === 'elements') return drawElementsPanel();
-    if (panel === 'mode') return drawModePanel();
-    if (panel === 'stage') return drawStagePanel();
-    if (panel === 'words') return drawWordsPanel();
-    if (panel === 'project') return drawProjectPanel();
-    if (panel === 'script') return drawScriptPanel();
-    if (panel === 'inspect') return drawInspectPanel();
-    sidePanel.replaceChildren();
+    if (panel === 'elements') drawElementsPanel();
+    else if (panel === 'mode') drawModePanel();
+    else if (panel === 'stage') drawStagePanel();
+    else if (panel === 'words') drawWordsPanel();
+    else if (panel === 'project') drawProjectPanel();
+    else if (panel === 'script') drawScriptPanel();
+    else if (panel === 'inspect') drawInspectPanel();
+    else sidePanel.replaceChildren();
+    // Here rather than at the forty-odd call sites that already say `drawPanel()`: one
+    // place a redraw happens is one place that cannot be forgotten by the next change.
+    drawWorkbench();
+  }
+
+  /* ------------------------------------------------------------- the workbench */
+
+  /** What a script calls an element, or null when the id is not in this project any more. */
+  function nameOfId(id) {
+    const el = project.elements.find(e => e.id === id);
+    return el ? nameOfElement(el) : null;
+  }
+
+  /**
+   * Re-renders the four surfaces that show state: tabs, breadcrumb, bottom pane, status bar.
+   */
+  function drawWorkbench() {
+    if (disposed || !bench) return;
+    // Tabs pointing at elements that are gone are dropped here rather than at each of the
+    // six places that delete one. A list kept true in one place is a list that is true;
+    // six places that each try to remember is a list with a stale tab in it eventually.
+    openTabs = openTabs.filter(id => project.elements.some(e => e.id === id));
+    if (activeTab !== 'stage' && !openTabs.includes(activeTab)) activeTab = 'stage';
+
+    const problems = projectScriptProblems(project);
+    const countFor = id => (problems.find(p => p.id === id) || { errors: [] }).errors.length;
+    const modeName = (STUDIO_MODES.find(m => m.id === mode) || { name: mode }).name;
+    const fileLabel = `${projectSlug(project.name)}${PROJECT_EXT}`;
+
+    renderTabs(bench.tabs, {
+      items: [
+        { id: 'stage', name: fileLabel, glyph: '\u25a6', problems: 0 },
+        ...openTabs.map(id => {
+          const el = project.elements.find(e => e.id === id);
+          return { id, name: nameOfElement(el), glyph: elementType(el.type).glyph, problems: countFor(id) };
+        })
+      ],
+      activeId: activeTab,
+      onPick: pickTab
+    });
+
+    const activeEl = activeTab === 'stage' ? null : project.elements.find(e => e.id === activeTab) || null;
+    renderBreadcrumb(bench.breadcrumb, {
+      projectName: fileLabel,
+      elementName: activeEl ? nameOfElement(activeEl) : null,
+      modeName
+    });
+
+    renderBottom({
+      bar: bench.bottomBar, body: bench.bottomBody, pane: bottomPane,
+      problems: problemRows(problems, nameOfId), log: outputLog,
+      onPickPane: id => { bottomPane = id; drawWorkbench(); },
+      // A complaint you have to go and find the source of is a complaint nobody reads, so
+      // the row opens the script it came from.
+      onPickProblem: id => pickTab(id)
+    });
+
+    renderStatusBar(bench.statusItems, {
+      modeName,
+      elements: project.elements.length,
+      scripts: project.elements.filter(e => String(e.script || '').trim()).length,
+      problems: problems.length,
+      bytes: serializeProject(project).length
+    });
+    bench.fileLabel.textContent = fileLabel;
+  }
+
+  /**
+   * Makes a tab the active document.
+   *
+   * The stage tab is the canvas with nothing selected; an element tab selects that element
+   * and puts the studio in WaffleScript mode, because that is what opening a document means
+   * here — the editor for it is the script editor. Selecting an element in any other mode
+   * does not open a tab, so dragging three things around does not leave three tabs behind.
+   */
+  function pickTab(id) {
+    if (mode === 'preview') return say('Preview is running. Stop it to edit a script.');
+    if (id === 'stage') {
+      activeTab = 'stage';
+      selectedId = null;
+      if (mode === 'script' || mode === 'inspect') setMode('drag');
+      else { redrawCanvas(); drawPanel(); }
+      return;
+    }
+    if (!project.elements.some(e => e.id === id)) return;
+    if (!openTabs.includes(id)) openTabs.push(id);
+    activeTab = id;
+    selectedId = id;
+    if (mode !== 'script') setMode('script');
+    else { redrawCanvas(); drawPanel(); }
   }
 
   function drawElementsPanel() {

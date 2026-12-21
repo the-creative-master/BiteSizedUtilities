@@ -52,6 +52,7 @@ const { createWaffleRuntime } = await import('../waffle-script.js');
 const { AI_MODELS, resolveAiModel } = await import('../utility-studio-ai.js');
 const { STUDIO_LIBRARY, buildLibraryProject } = await import('../utility-studio-library.js');
 const { projectSlug, PROJECT_VERSION } = await import('../utility-studio.js');
+const { OUTPUT_LOG_MAX, WORKBENCH_PANES } = await import('../utility-studio-workbench.js');
 const {
   WFS_TRIGGERS, WFS_PREDICATES, WFS_FUNCTIONS, WFS_STATEMENTS, WFS_COLORS, parseWaffleScript
 } = await import('../waffle-script.js');
@@ -1772,4 +1773,365 @@ test('the shelf and the examples do not share a row count, because one may grow'
   assert.equal($$('.us-example').length, STUDIO_EXAMPLES.length, 'the examples count themselves');
   assert.equal($$('.us-library').length, STUDIO_LIBRARY.length, 'and the shelf counts itself');
   assert.equal($$('.us-example .us-library').length, 0, 'with neither nested inside the other');
+});
+
+/* ---------------------------------------------------------------- the workbench */
+
+const vscTabs = () => $$('.us-vsc-tab');
+const tabNamed = t => vscTabs().find(n => n.querySelector('.us-vsc-tab-name').textContent.trim() === t) || null;
+const activeTab = () => { const n = $('.us-vsc-tab.is-active'); return n ? n.querySelector('.us-vsc-tab-name').textContent.trim() : null; };
+const paneBtn = id => $$('.us-vsc-panebtn').find(n => n.dataset.pane === id) || null;
+const openPane = id => click(paneBtn(id));
+const statusItems = () => $$('.us-vsc-statusitem').map(n => [
+  n.querySelector('.us-vsc-statuslabel').textContent.trim(),
+  n.querySelector('.us-vsc-statusvalue').textContent.trim()
+]);
+const logLines = () => $$('.us-vsc-log-line').map(n => n.querySelector('.us-vsc-log-text').textContent);
+const problemRows = () => $$('.us-vsc-problem-btn');
+const crumbs = () => $$('.us-vsc-crumb').map(n => n.textContent.trim());
+
+test('the studio is laid out as a workbench, around the four nodes it already had', () => {
+  const b = bench();
+  assert.ok($('.us-vsc-titlebar'), 'a title bar');
+  assert.ok($('.us-vsc-workbench'), 'three columns under it');
+  assert.ok($('.us-vsc-statusbar'), 'and a status bar under those');
+  assert.equal($$('.us-body').length, 0, 'the old body region is gone rather than left behind unstyled');
+  assert.equal($$('.us-head').length, 0, 'and so is the old header');
+  // Moved, not replaced. Every draw function in the studio and every other test in this
+  // file addresses these four nodes, so a rewrite of them would change what a script panel
+  // is and not only where it sits.
+  assert.ok($('.us-vsc-rail.us-sidebar'), 'the sidebar became the activity rail');
+  assert.ok($('.us-vsc-workbench > .us-panel'), 'the panel is a column of the workbench');
+  assert.ok($('.us-vsc-editor > .us-canvas > .us-stage-fit > .us-stage'),
+    'and the canvas is still the stage inside its fitting wrapper, now in an editor region');
+  assert.ok($('.us-vsc-statusbar > .us-status'), 'with the status line in the status bar');
+  // The title bar names the file, and names it the way Export would write it.
+  const file = $('.us-vsc-file').textContent;
+  assert.match(file, /\.bsu$/, 'with the extension the studio writes');
+  assert.equal(file, `${projectSlug(JSON.parse(b.stored()).name)}.bsu`,
+    'the same string the export button would put on the file, so what is on screen and what lands in downloads agree');
+  assert.equal($('.us-vsc-file').textContent, crumbs()[0], 'and the breadcrumb starts with it');
+});
+
+test('the rail hides section names by size, and does not delete them', () => {
+  const b = bench();
+  const btns = $$('.us-vsc-rail .us-side-btn');
+  assert.ok(btns.length >= 5, `every section is on the rail, and there are ${btns.length}`);
+  for (const btn of btns) {
+    const name = btn.querySelector('.us-side-name');
+    assert.ok(name, 'the name node is still in the markup');
+    assert.ok(name.textContent.trim().length > 1, 'and still says something');
+    assert.equal(btn.getAttribute('aria-label'), name.textContent.trim(),
+      'the same words the icon hides, on the button that is actually pressed');
+    assert.ok(btn.getAttribute('title'), 'and a tooltip, because five unlabelled icons are a rail only its author can use');
+  }
+  assert.ok($('.us-vsc-rail .us-side-modes'), 'the modes are pinned into the rail too');
+  assert.equal($$('.us-vsc-rail .us-mode-btn').length, STUDIO_MODES.length, 'all five of them');
+
+  // Hidden by size and not by `display: none`, which is a deletion a screen reader cannot
+  // see past. Read out of the stylesheet rather than asserted from the markup, because the
+  // markup is the same either way and the difference is entirely in the CSS.
+  const css = fs.readFileSync('style.css', 'utf8');
+  const rule = /\.us-vsc-rail \.us-side-name \{([^}]*)\}/.exec(css);
+  assert.ok(rule, 'there is a rule that hides the rail\'s section names');
+  assert.match(rule[1], /clip-path/, 'and it hides them by clipping');
+  assert.ok(!/display:\s*none/.test(rule[1]), 'never by removing them from the tree');
+});
+
+test('a tab is an element whose script is open, and opening one is what selecting it in script mode does', () => {
+  const b = bench();
+  assert.equal(vscTabs().length, 1, 'one tab to start with: the file itself');
+  assert.equal(activeTab(), `${projectSlug(JSON.parse(b.stored()).name)}.bsu`, 'and it is the active one');
+
+  add(b, 'Button');
+  add(b, 'White Box');
+  assert.equal(vscTabs().length, 1, 'adding elements opens no tabs, because adding is not editing');
+
+  // Dragging things around is not opening documents, and a tab per drag would be a tab
+  // strip full of things nobody asked to have open.
+  click(b.el('button'));
+  assert.equal(vscTabs().length, 1, 'selecting in Drag mode opens nothing either');
+
+  click(b.mode('WaffleScript'));
+  click(b.el('button'));
+  assert.equal(vscTabs().length, 2, 'selecting in WaffleScript mode opens the script as a document');
+  assert.equal(activeTab(), 'Button', 'and makes it the active one');
+  assert.match($('.us-panel-h').textContent, /WaffleScript · Button/, 'with the script editor showing it');
+  assert.deepEqual(crumbs().slice(-2), ['Button', 'WaffleScript'], 'and the breadcrumb says which Button, in which mode');
+
+  click(b.el('box'));
+  assert.equal(vscTabs().length, 3, 'a second document opens beside the first');
+  assert.equal(activeTab(), 'White Box', 'and the newest is the active one');
+
+  // Clicking a tab is selecting that element: same act, two places to do it from.
+  click(tabNamed('Button'));
+  assert.equal(activeTab(), 'Button', 'the tab is now the active document');
+  assert.ok(b.el('button').classList.contains('is-selected'), 'and its element is the selected one on the canvas');
+  assert.match($('.us-panel-h').textContent, /WaffleScript · Button/, 'with its script in the editor');
+
+  // The file tab is the canvas with nothing selected.
+  click(vscTabs()[0]);
+  assert.equal(activeTab(), `${projectSlug(JSON.parse(b.stored()).name)}.bsu`, 'back to the file');
+  assert.equal($$('.us-el.is-selected').length, 0, 'and nothing is selected');
+  assert.equal($('.us-stage').dataset.mode, 'drag', 'in Drag mode, because there is no document open to edit');
+  assert.equal(vscTabs().length, 3, 'with both scripts still open, which is what makes them tabs');
+});
+
+test('deleting an element closes its tab, and no stale tab survives it', () => {
+  const b = bench();
+  add(b, 'Button');
+  add(b, 'White Box');
+  click(b.mode('WaffleScript'));
+  click(b.el('button'));
+  click(b.el('box'));
+  assert.equal(vscTabs().length, 3, 'two scripts open plus the file');
+
+  click(b.mode('Erase'));
+  click(b.el('box'));
+  assert.equal(vscTabs().length, 2, 'and the deleted one\'s tab went with it');
+  assert.equal(tabNamed('White Box'), null, 'not left pointing at an element that is gone');
+  // What was active is gone, so the file is what is left active. Falling back to the next
+  // open document instead would be a guess about which one somebody meant, and the guess
+  // would be wrong often enough to be a surprise; the file tab is always there and always
+  // means the canvas.
+  assert.equal(activeTab(), `${projectSlug(JSON.parse(b.stored()).name)}.bsu`, 'back to the file');
+  assert.ok(tabNamed('Button'), 'with the other script still open, because deleting one element is not closing everything');
+
+  // The keyboard delete is a second route to the same act, and a tab list kept true in one
+  // place is a list that is true; kept at each delete site it is a list with a stale tab in
+  // it eventually. Erase mode leaves nothing selected — clicking in it deletes and then
+  // clears the selection — so the Button has to be selected again first, in a mode where
+  // clicking does not delete.
+  click(b.mode('Drag'));
+  click(b.el('button'));
+  assert.ok(b.el('button').classList.contains('is-selected'), 'selected, without a script being opened for it');
+  assert.equal(vscTabs().length, 2, 'and selecting in Drag mode still opens no tab');
+  // On the canvas region, which is where the studio listens: the stage inside it is the
+  // fixed pixel surface, and a key pressed over the padding around it still has to work.
+  const canvasRegion = $('.us-canvas');
+  canvasRegion.focus();
+  canvasRegion.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+  assert.equal(vscTabs().length, 1, 'so deleting it closes the tab that was open for it');
+  assert.equal(activeTab(), `${projectSlug(JSON.parse(b.stored()).name)}.bsu`, 'and the file is what is left');
+  assert.match(b.status.textContent, /deleted/, 'with the deletion reported, as it always was');
+});
+
+test('the bottom panel lists every problem in the project, and clicking one opens the script it came from', () => {
+  const b = bench();
+  assert.deepEqual(WORKBENCH_PANES.map(p => p.id), ['problems', 'output'], 'two panes, and they are these two');
+  assert.ok(paneBtn('problems').classList.contains('is-active'), 'Problems is the one that is open');
+  assert.match($('.us-vsc-empty').textContent, /No problems/, 'and an empty project says so in words');
+
+  add(b, 'Button');
+  add(b, 'White Box');
+  writeScript(b, 'button', 'OnButtonClick\nFunction.NotAWord(1)\nAlsoNotALine');
+  const rows = problemRows();
+  assert.equal(rows.length, 2, 'one row per error, not one per element that has them');
+  assert.match(rows[0].querySelector('.us-vsc-problem-where').textContent, /Button · line 2/,
+    'each saying whose it is and which line, which is the two things needed to go and fix it');
+  assert.match(rows[1].querySelector('.us-vsc-problem-where').textContent, /line 3/);
+  assert.match(rows[0].querySelector('.us-vsc-problem-what').textContent, /not in the library/,
+    'and what is wrong with it, in the language\'s own words');
+  assert.equal(paneBtn('problems').querySelector('.us-vsc-panecount').textContent, '2', 'with the count on the pane');
+
+  // The tab carries the count rather than a dot: "this one is wrong" and "this one has two
+  // things wrong in it" are different amounts of useful.
+  const tab = tabNamed('Button');
+  assert.ok(tab, 'the broken script is open as a document');
+  assert.equal(tab.querySelector('.us-vsc-tab-count').textContent, '2', 'and its tab says how many');
+  assert.match(tab.getAttribute('aria-label'), /2 problems/, 'which a screen reader is told as well');
+
+  // Clicking a complaint goes to the line it came from. A list you have to hunt for the
+  // source of is a list nobody reads.
+  click(b.mode('Drag'));
+  click(vscTabs()[0]);
+  assert.equal(activeTab(), `${projectSlug(JSON.parse(b.stored()).name)}.bsu`, 'somewhere else first');
+  click(rows[0]);
+  assert.equal(activeTab(), 'Button', 'and the row opened its script');
+  assert.ok(b.el('button').classList.contains('is-selected'), 'selected on the canvas');
+  assert.match($('.us-panel-h').textContent, /WaffleScript · Button/, 'with the editor on it');
+
+  // Fixing it clears the pane, which is the only proof the pane is reading the project
+  // rather than a list it made once.
+  writeScript(b, 'button', 'OnButtonClick\nDisplay_String.Fixed');
+  assert.equal(problemRows().length, 0, 'and when the script parses the pane is empty again');
+  assert.equal(paneBtn('problems').querySelector('.us-vsc-panecount').textContent, '0', 'with the count following it down');
+  assert.equal(tabNamed('Button').querySelector('.us-vsc-tab-count'), null, 'and the tab\'s count going away entirely');
+});
+
+test('the Output pane is the history of what the studio has said, and the status line is still one sentence', () => {
+  const b = bench();
+  openPane('output');
+  assert.ok(paneBtn('output').classList.contains('is-active'), 'and switching panes switches the body');
+
+  add(b, 'Button');
+  add(b, 'White Box');
+  add(b, 'Text Label');
+  const lines = logLines();
+  assert.ok(lines.length >= 3, `every report is in the log, and there are ${lines.length}`);
+  assert.match(lines[lines.length - 1], /Text Label added/, 'newest last, which is the end somebody reads');
+  // The log starts when the studio opens, so the oldest line is its first report rather
+  // than the first click — which is the useful end of it, because "what did this do when
+  // it started" is a question the status line has long since stopped answering.
+  assert.match(lines[0], /elements/, 'and the oldest line is the report the studio made when it opened');
+  const added = lines.filter(l => /added/.test(l));
+  assert.equal(added.length, 3, 'with all three additions in it');
+  assert.deepEqual(added.map(l => /Button|White Box|Text Label/.exec(l)[0]), ['Button', 'White Box', 'Text Label'],
+    'in the order they happened, which is the only thing a log is for');
+  assert.ok($$('.us-vsc-log-time').every(n => /^\d\d:\d\d:\d\d$/.test(n.textContent)),
+    'each with a clock on it, because a log without times cannot say which of two things happened first');
+
+  // The point of there being two surfaces: the status line is the newest sentence and
+  // nothing else, and the log is all of them. A status line that accumulated would be
+  // unreadable by the third click, and a log that showed one line would not be a log.
+  assert.match(b.status.textContent, /Text Label added/, 'the status line holds the newest one');
+  assert.ok(!b.status.textContent.includes('Button added'), 'and only the newest one');
+  assert.ok(lines.some(l => l.includes('Button added')), 'while the log still has the older ones');
+});
+
+test('the Output pane is bounded, and the end it drops is the one nobody reads', () => {
+  const b = bench();
+  openPane('output');
+  const initial = logLines();
+  assert.ok(initial.length >= 1, `the log starts when the studio opens, and it has ${initial.length} lines`);
+
+  // The markers are the lines that name an element count, because those can never recur:
+  // the count only grows, so "0 elements" is said once and by nothing else ever. Every
+  // other line in the log repeats — adding a Button says the same sentence each time — and
+  // a repeated sentence cannot tell you which end of a list was dropped. That is how a
+  // mutant that kept the newest and threw away the oldest survived the first version of
+  // this test: 212 clicks on one palette item produced 212 identical lines.
+  const markers = initial.filter(l => /\u00b7 \d+ elements/.test(l));
+  assert.ok(markers.length >= 1, `the opening report names the canvas, and ${markers.length} lines do`);
+  assert.ok(markers.some(l => l.includes('0 elements')), 'starting from an empty one');
+
+  // Three different additions, cycled, so the newest lines are distinguishable from each
+  // other and the last one can be identified rather than merely counted.
+  const names = ['Button', 'White Box', 'Text Label'];
+  for (let i = 0; i < OUTPUT_LOG_MAX + 12; i += 1) click(b.palette(names[i % names.length]));
+  const newest = b.status.textContent;
+  assert.match(newest, /added/, 'the newest thing said is one of the additions');
+
+  const lines = logLines();
+  assert.equal(lines.length, OUTPUT_LOG_MAX,
+    `it stops at the ceiling rather than growing for the life of the page: ${lines.length}`);
+  assert.equal(paneBtn('output').querySelector('.us-vsc-panecount').textContent, String(OUTPUT_LOG_MAX),
+    "and the pane's count is the log's length, not the number of things that were ever said");
+  assert.equal(lines[lines.length - 1], newest, 'with the newest sentence last, which is the end somebody reads');
+  for (const m of markers) {
+    assert.ok(!lines.includes(m), `and the opening report is gone rather than kept: "${m.slice(0, 46)}"`);
+  }
+  // The survivors are recent, and this is the claim that a log keeping the wrong end
+  // fails hardest: every element count still in the window is a large one, because the
+  // small counts were said early and the early end is the end that went.
+  const counts = lines.map(l => /\u00b7 (\d+) elements/.exec(l)).filter(Boolean).map(m => Number(m[1]));
+  assert.ok(counts.length > 50, `the window is full of recent reports, and ${counts.length} of them are`);
+  assert.ok(Math.min(...counts) >= 100,
+    `and the oldest count still in it is ${Math.min(...counts)}, not one of the small early ones`);
+});
+test('the status bar reports the same five facts the Project panel does', () => {
+  const b = bench();
+  add(b, 'Button');
+  add(b, 'White Box');
+  writeScript(b, 'button', 'OnButtonClick\nDisplay_String.Hello');
+  click(b.mode('Drag'));
+
+  const items = Object.fromEntries(statusItems());
+  click(b.side('Project'));
+  const panelText = $('.us-panel-scroll').textContent;
+
+  assert.equal(items.elements, '2', 'how many elements there are');
+  assert.match(panelText, new RegExp(`${items.elements} elements`), 'which is what the Project panel says too');
+  assert.equal(items.scripts, '1', 'how many of them have a script');
+  assert.match(panelText, new RegExp(`${items.scripts} of them have a script`), 'and the panel agrees');
+  assert.equal(items.problems, '0', 'how many scripts do not parse');
+  assert.match(panelText, /Every script parses/, 'with the panel saying the same thing in words');
+  const bytes = Number(items['as a file'].replace(/[^0-9]/g, ''));
+  assert.ok(bytes > 200, `and the file size, which is ${bytes} bytes`);
+  assert.match(panelText, new RegExp(`${bytes.toLocaleString('en')} bytes as a file`), 'to the byte');
+
+  // A status bar that invented its own summary would be a second opinion about the utility
+  // and the two would drift, so the numbers are the panel's numbers read off the project.
+  const project = JSON.parse(b.stored());
+  assert.equal(Number(items.elements), project.elements.length, 'counted from the project itself');
+  assert.equal(items['as a file'], `${serializeProject(project).length.toLocaleString('en')} B`,
+    'and the size is what serialising it actually gives');
+  assert.equal($('.us-vsc-statusitem.is-mode .us-vsc-statuslabel').textContent.trim(), 'Drag',
+    'with the mode named, because a canvas where clicking sometimes moves a thing is a canvas nobody trusts');
+});
+
+test('a script that does not parse puts the count in the status bar and colours it', () => {
+  const b = bench();
+  add(b, 'Button');
+  writeScript(b, 'button', 'OnButtonClick\nNope');
+  const item = $$('.us-vsc-statusitem').find(n => n.querySelector('.us-vsc-statuslabel').textContent.trim() === 'problems');
+  assert.equal(item.querySelector('.us-vsc-statusvalue').textContent, '1', 'one script is broken');
+  assert.ok(item.classList.contains('has-problems'), 'and it is marked as the thing worth looking at');
+  const css = fs.readFileSync('style.css', 'utf8');
+  assert.match(css, /\.us-vsc-statusitem\.has-problems/, 'with a rule that does the marking, not only a class nothing draws');
+});
+
+test('picking a tab while the utility is running is refused, and says why', async () => {
+  const b = bench();
+  add(b, 'Button');
+  add(b, 'White Box');
+  click(b.mode('WaffleScript'));
+  click(b.el('button'));
+  assert.equal(vscTabs().length, 2, 'a script is open');
+  click(b.mode('Preview'));
+  await tick();
+  const before = activeTab();
+  click(tabNamed('White Box') || vscTabs()[0]);
+  assert.equal(activeTab(), before, 'and the document did not change under a running utility');
+  assert.match(b.status.textContent, /Preview is running/, 'which is said out loud rather than being a click that does nothing');
+  click(b.mode('Drag'));
+  await tick();
+});
+
+test('the workbench is not gated on the backup build, because there is no other build it could appear in', () => {
+  // The studio's only door is the header button app.js renders under BACKUP_BUILD and binds
+  // under the same flag, and another test in this file pins both halves of that. So a gate
+  // inside the studio would be a branch nothing can take, and a reader would spend their
+  // time working out what the public layout looks like. Asserted rather than left as a
+  // comment, because "we decided not to gate this" is exactly the decision a later change
+  // would quietly reverse by adding one.
+  // What is asserted is that neither module asks the question, not that neither may spell
+  // the flag: the workbench's own header names BACKUP_BUILD while explaining why there is
+  // no gate on it, and a rule that forbade the explanation would be a rule against writing
+  // the reason down. So: no import of build-mode.js, and no call.
+  const asks = file => {
+    const src = fs.readFileSync(file, 'utf8');
+    return /from '\.\/build-mode\.js'/.test(src) || /\b(isBackupBuild|isPublicBuild)\s*\(/.test(src);
+  };
+  assert.ok(!asks('utility-studio.js'), 'the studio never asks which build it is in, so it has one layout and not two');
+  assert.ok(!asks('utility-studio-workbench.js'), 'and neither does the workbench');
+  assert.match(fs.readFileSync('utility-studio-workbench.js', 'utf8'),
+    /there is no public kitchen this could appear in/,
+    'with the reason written where somebody adding a gate would have to read past it');
+
+  // Which is also why the layout is the layout: mount it and the workbench is there, with
+  // no flag set on the document by this test.
+  const b = bench();
+  assert.ok($('.us-vsc-workbench'), 'the workbench is what the studio is');
+  assert.equal(window.document.documentElement.dataset.backup, undefined,
+    'and this test did not put the kitchen into the backup build to get it');
+});
+
+test('every workbench class is drawn by something and ruled by something', () => {
+  // Both directions are silent failures. A class in a template with no rule renders
+  // unstyled and every test still passes, because a test can find a node by a class that
+  // nothing draws. A rule with no class is CSS nobody can delete, because nothing appears
+  // to use it and removing it looks safe. Neither reports an error anywhere.
+  const drawn = new Set([...fs.readFileSync('utility-studio-workbench.js', 'utf8')
+    .matchAll(/us-vsc-[a-z-]+/g)].map(m => m[0]));
+  const ruled = new Set([...fs.readFileSync('style.css', 'utf8')
+    .matchAll(/\.(us-vsc-[a-z-]+)/g)].map(m => m[1]));
+  assert.ok(drawn.size >= 30, `the workbench is a layout and draws ${drawn.size} classes`);
+  assert.deepEqual([...drawn].filter(c => !ruled.has(c)), [],
+    'nothing is drawn that has no rule, so nothing in it renders unstyled');
+  assert.deepEqual([...ruled].filter(c => !drawn.has(c)), [],
+    'and no rule is written for a class nothing draws');
+  // And the one rule a screen reader depends on is there in the shape it has to be.
+  assert.match(fs.readFileSync('style.css', 'utf8'), /\.us-vsc-rail \.us-side-name \{[^}]*clip-path/,
+    'the rail hides names by clipping them, which is a hiding that still reads out');
 });

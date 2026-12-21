@@ -6560,6 +6560,339 @@ html[data-kitchen-theme="sesame"] .waffle-countdown {
 .us-library .us-row { margin-top: 3px; }
 
 /* ==========================================================================
+   THE WORKBENCH — UTILITY STUDIO LAID OUT LIKE A CODE EDITOR
+   An icon rail instead of a labelled nav, a tab strip over the editor so several
+   scripts can be open with one of them active, a docked bottom panel holding
+   Problems and Output, and a status bar that does not scroll away. The nodes are
+   the studio's own — the same sidebar, panel, canvas and status line, rearranged
+   — so nothing here restyles what a script panel is, only where it sits.
+   ========================================================================== */
+
+/* Title bar, three columns, status bar. The wrap is already a column with a gap. */
+.us-vsc-titlebar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 9px;
+  border-bottom: var(--outline-thin);
+}
+
+/* The file name, where a code editor puts it: always visible, and the same string the
+   Export button would write, so what is on screen and what lands in downloads agree. */
+.us-vsc-file {
+  margin-left: auto;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.us-vsc-workbench {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 292px) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  min-height: 520px;
+}
+
+/* --- the activity rail ----------------------------------------------------
+   The names stay in the markup and are hidden by size, not by `display: none`,
+   because a name a screen reader cannot reach is a name that was deleted, and a
+   rail of five unlabelled icons is a rail only its author can use. */
+.us-vsc-rail { gap: 6px; }
+
+.us-vsc-rail .us-side-btn {
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 0;
+}
+
+.us-vsc-rail .us-side-glyph { font-size: 17px; line-height: 1; }
+
+.us-vsc-rail .us-side-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Modes pinned to the bottom of the rail, which is where a code editor keeps the
+   icons that are not navigation. */
+.us-vsc-rail .us-side-modes { margin-top: auto; }
+
+.us-vsc-rail .us-side-modes .us-mode-btn { justify-content: center; padding: 7px 0; }
+
+/* --- the side panel ------------------------------------------------------- */
+.us-vsc-panel {
+  border-right: var(--outline-thin);
+  padding-right: 10px;
+  max-height: 72vh;
+  overflow-y: auto;
+}
+
+/* --- the editor column: tabs, breadcrumb, canvas, bottom panel ------------ */
+.us-vsc-editorcol {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.us-vsc-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 0;
+  scrollbar-width: thin;
+}
+
+/* Square along the bottom edge, because a tab meets the editor it belongs to and a
+   rounded corner there reads as a gap between them. */
+.us-vsc-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 7px 11px;
+  border-radius: 11px 11px 0 0;
+  background: var(--parchment);
+  border: var(--outline-thin);
+  border-bottom: 0;
+  font-family: var(--display);
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.us-vsc-tab.is-active {
+  background: var(--cream);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: inset 0 3px 0 var(--butter);
+}
+
+.us-vsc-tab-glyph { font-size: 13px; line-height: 1; }
+
+/* A renamed element can be long, and one very wide tab pushes the rest of the strip out of
+   reach — the strip scrolls, but a scroll you have to find is a scroll you do not use.
+   Truncated rather than wrapped, because a tab is one line, and the tab's title still
+   carries the whole name so nothing is lost by it. */
+.us-vsc-tab-name {
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A count rather than a dot: "this one is wrong" and "this one has three things
+   wrong in it" are different amounts of useful, and only one of them tells you
+   whether to look now. */
+.us-vsc-tab-count {
+  min-width: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #a5342a;
+  color: #fff8e8;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 17px;
+}
+
+.us-vsc-breadcrumb {
+  padding: 6px 2px 8px;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.us-vsc-crumb-sep { margin: 0 5px; opacity: 0.6; }
+
+.us-vsc-crumb:last-child { color: var(--ink); font-weight: 700; }
+
+.us-vsc-editor { min-width: 0; }
+
+/* --- the bottom panel ----------------------------------------------------- */
+.us-vsc-bottom {
+  margin-top: 10px;
+  border-top: var(--outline-thin);
+  padding-top: 8px;
+}
+
+.us-vsc-bottombar { display: flex; gap: 14px; flex-wrap: wrap; }
+
+.us-vsc-panebtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  font-family: var(--display);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.us-vsc-panebtn.is-active {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+  font-weight: 700;
+}
+
+.us-vsc-panecount { font-size: 10.5px; opacity: 0.75; }
+
+/* Bounded and scrollable: two hundred log lines and a project with a dozen
+   complaints in it both have to fit under a canvas somebody is still looking at. */
+.us-vsc-bottombody {
+  max-height: 176px;
+  overflow-y: auto;
+  padding: 8px 0 2px;
+}
+
+.us-vsc-empty { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink-soft); }
+
+.us-vsc-problems,
+.us-vsc-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* A whole row is the button, because the point of a problem row is that clicking
+   it takes you to the line it came from. */
+.us-vsc-problem-btn {
+  display: grid;
+  grid-template-columns: minmax(96px, auto) minmax(0, 1fr);
+  gap: 9px;
+  width: 100%;
+  padding: 5px 7px;
+  border-radius: 9px;
+  background: none;
+  border: 0;
+  border-left: 3px solid #a5342a;
+  text-align: left;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.us-vsc-problem-btn:hover { background: var(--parchment); }
+
+.us-vsc-problem-where {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  color: #a5342a;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.us-vsc-problem-what { line-height: 1.45; overflow-wrap: anywhere; }
+
+.us-vsc-log-line {
+  display: flex;
+  gap: 9px;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.us-vsc-log-time { flex: 0 0 auto; color: var(--ink-soft); }
+
+.us-vsc-log-text { overflow-wrap: anywhere; color: var(--ink); }
+
+/* --- the status bar -------------------------------------------------------
+   The same five facts the Project panel reports, always on screen. Not a summary
+   of its own: a status bar that invented one would be a second opinion about the
+   utility, and the two would drift. */
+.us-vsc-statusbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 9px;
+  border-top: var(--outline-thin);
+}
+
+.us-vsc-statusitems { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+
+.us-vsc-statusitem {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+
+.us-vsc-statusitem.is-mode {
+  padding: 2px 8px;
+  border-radius: 9px;
+  background: var(--butter);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.us-vsc-statuslabel { letter-spacing: 0.03em; }
+
+.us-vsc-statusvalue {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.us-vsc-statusitem.has-problems .us-vsc-statuslabel,
+.us-vsc-statusitem.has-problems .us-vsc-statusvalue { color: #a5342a; }
+
+/* Narrow screens: the rail and the panel go full width and stack above the editor,
+   because three columns at 360px is three columns of nothing. The global zoom-out
+   scales this down as well, and stacking is still what makes it reachable. */
+@media (max-width: 900px) {
+  .us-vsc-workbench { grid-template-columns: minmax(0, 1fr); }
+
+  .us-vsc-rail {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .us-vsc-rail .us-side-btn { flex: 1 1 44px; }
+
+  .us-vsc-rail .us-side-modes {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 0;
+    padding-top: 6px;
+    border-top: 3px dashed #d4b483;
+  }
+
+  .us-vsc-panel {
+    border-right: 0;
+    padding-right: 0;
+    border-bottom: var(--outline-thin);
+    padding-bottom: 10px;
+    max-height: none;
+  }
+
+  .us-vsc-problem-btn { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+}
+
+/* Eight reduced-motion blocks are pinned in this file by two test suites, and this
+   is deliberately not a ninth: nothing above animates, so there is nothing here to
+   still. A block that turns off a transition that was never written would change
+   that count and buy nothing. */
+
+/* ==========================================================================
    1.4.1 — THE KITCHEN IS DRESSED FOR THE SEASON
    Snow falls over everything, the corners of the waffle world frost over, the
    selected nav pill goes holly-green, and Sir Waffle wears a beanie (drawn in

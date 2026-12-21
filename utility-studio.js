@@ -39,6 +39,7 @@
  */
 import { gEl, gameBtn, gameField, gameTabs, gameColorPicker, gameFilePill } from './ui-kit.js';
 import { triggerFileDownload } from './file-tools-client.js';
+import { STUDIO_LIBRARY } from './utility-studio-library.js';
 import {
   STUDIO_ELEMENT_TYPES, STUDIO_TYPE_COUNT, elementType, elementsByGroup, elementStartValue,
   defaultProps, canDisplay, propOf
@@ -69,6 +70,21 @@ export const PROJECT_VERSION = 1;
  */
 export const PROJECT_EXT = '.bsu';
 export const SCRIPT_EXT = '.wfs';
+
+/**
+ * A filename out of a utility's name.
+ *
+ * Exported because three places now write a file — the canvas export, the script export
+ * and every row of the library shelf — and a utility called "Split It Evenly" has to come
+ * out as `split-it-evenly.bsu` from all of them. Separated from the callers so that a
+ * change to the rule is one change and not three that disagree.
+ */
+export function projectSlug(name, fallback = 'utility') {
+  return String(name || '').trim()
+    .replace(/[^a-z0-9._-]+/gi, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase() || fallback;
+}
 
 /** The five things a click on the canvas can mean. */
 export const STUDIO_MODES = [
@@ -124,7 +140,7 @@ function exampleElement(type, x, y, props, script, z = 1) {
 }
 
 /**
- * Three utilities that work, so a blank canvas is never the first thing anybody meets.
+ * Four utilities that work, so a blank canvas is never the first thing anybody meets.
  *
  * They are projects and not pictures of projects: each one is built out of the same
  * element table and the same language the person using it will be writing, so opening
@@ -346,6 +362,17 @@ export function parseProject(text) {
       for (const spec of elementType(raw.type).props) {
         if (raw.props[spec.k] !== undefined) el.props[spec.k] = raw.props[spec.k];
       }
+      // And the name, which no element type declares as one of its props but which every
+      // script in the project may address the element by. Copying only the declared list
+      // dropped it, and `serializeProject` writes props wholesale, so the file held the
+      // name and the parse threw it away: an exported utility came back with its elements
+      // renamed to their types, a box called Total became "White Box", and
+      // `DisplayInElement_Total` stopped resolving. That is the worst shape a bug comes
+      // in — the file opens, every script parses, nothing reports an error, and the
+      // utility quietly displays somewhere else. It went unnoticed because no test put a
+      // named element through a round trip; the library shelf is full of them and its
+      // first one did.
+      if (typeof raw.props.name === 'string' && raw.props.name.trim()) el.props.name = raw.props.name;
     }
     el.script = typeof raw.script === 'string' ? raw.script : '';
     project.elements.push(el);
@@ -1199,7 +1226,16 @@ export function mountUtilityStudio(id, root, deps = {}) {
     Concat: 'Joins them end to end as text, however many there are. A piece of text with a comma in it has to arrive as a variable, because a comma is what separates arguments.',
     Upper: 'IN CAPITALS.',
     Lower: 'in lower case.',
-    Length: 'How many characters are in it.'
+    Length: 'How many characters are in it.',
+    Round: 'Rounds it. One argument rounds to a whole number; a second says how many places to keep, up to 12. Answers as text, so 0.1 times 3 reads as 0.3 and not as 0.30000000000000004.',
+    Abs: 'The size of it without the sign. -4 and 4 both give 4.',
+    Mod: 'What is left over after dividing. The mathematical remainder, so -7 around 3 gives 2 rather than -1: a wrap that goes backwards is a compass pointing the wrong way.',
+    Pow: 'The first raised to the second. Pow(2, 10) is 1024.',
+    Sqrt: 'The number that multiplied by itself gives it. Refuses a negative one rather than answering with something that is not a number.',
+    Reverse: 'Backwards. Counts emoji as one character each, so reversing 🧇abc gives cba🧇 and not a broken pair of halves.',
+    CountOf: 'How many times the second appears in the first, without overlapping. CountOf(aabaa, aa) is 2.',
+    Trim: 'The spaces off both ends.',
+    Random: 'A whole number between the two, including both. With no arguments it rolls a die: 1 to 6. The only function here that is not a function of what it is given, which is the whole point of it — and the reason nothing saved may depend on it.'
   };
 
   function wordRow(word, note) {
@@ -1223,6 +1259,38 @@ export function mountUtilityStudio(id, root, deps = {}) {
     if (mode === 'preview') setMode('drag');
     save(); paintBackground(); redrawCanvas(); drawPanel();
     say(`Opened the ${example.name} example — ${project.elements.length} elements, every script parsing. Press Preview to run it.`);
+  }
+
+  /**
+   * Puts a library utility on the canvas, replacing whatever was there.
+   *
+   * Separate from `openExample` on purpose even though the two bodies look alike: the
+   * examples are four teaching objects with a pinned list and a pinned order, and the
+   * library is a shelf that is meant to grow. Folding one into the other would make the
+   * shelf's length part of an assertion about the examples.
+   */
+  function openLibraryProject(entry) {
+    project = entry.build();
+    selectedId = null;
+    if (mode === 'preview') setMode('drag');
+    save(); paintBackground(); redrawCanvas(); drawPanel();
+    say(`Opened ${entry.name} — ${project.elements.length} elements, every script parsing. Press Preview to run it.`);
+  }
+
+  /**
+   * Writes a library utility to downloads as the `.bsu` file it is.
+   *
+   * It does not go via the canvas, and that is the whole point: downloading a utility
+   * should not cost you the one you were building. So it builds the project, serialises
+   * that, and leaves `project` alone — no `save()`, no redraw, nothing on the canvas
+   * changes. The bytes written are the same bytes `Export .bsu` would write for that
+   * project, because they come from the same `serializeProject`.
+   */
+  function downloadLibraryProject(entry) {
+    const built = entry.build();
+    const slug = projectSlug(built.name);
+    triggerFileDownload(serializeProject(built), `${slug}${PROJECT_EXT}`, 'application/json;charset=utf-8');
+    say(`Wrote ${slug}${PROJECT_EXT} to your downloads. What is on the canvas did not change.`);
   }
 
   function drawProjectPanel() {
@@ -1259,6 +1327,17 @@ export function mountUtilityStudio(id, root, deps = {}) {
       ...STUDIO_EXAMPLES.map(ex => gEl('div', { class: 'us-example' },
         gameBtn(ex.name, '', () => openExample(ex)),
         gEl('p', { class: 'us-fine' }, ex.says)
+      )),
+      gEl('h4', { class: 'us-group-h' }, `The ${PROJECT_EXT} library \u00b7 ${STUDIO_LIBRARY.length}`),
+      gEl('p', { class: 'us-fine' }, `Utilities that are ${PROJECT_EXT} files and nothing else, with no JavaScript behind them. Each one downloads as the file it is without opening it, so taking one does not cost you what is on the canvas. The kitchen's own utilities are not on this shelf and are not going to be: they are hand-written and already download as a single HTML file, which is a different thing from a project in this language.`),
+      ...STUDIO_LIBRARY.map(entry => gEl('div', { class: 'us-library' },
+        gEl('div', { class: 'us-library-name' }, entry.name),
+        gEl('p', { class: 'us-fine' }, entry.says),
+        gEl('p', { class: 'us-library-teaches' }, entry.teaches),
+        gEl('div', { class: 'us-row' },
+          gameBtn(`Download ${PROJECT_EXT}`, '', () => downloadLibraryProject(entry)),
+          gameBtn('Open it', '', () => openLibraryProject(entry))
+        )
       )),
       gEl('h4', { class: 'us-group-h' }, 'Move it somewhere'),
       gEl('p', { class: 'us-fine' }, `A utility is one ${PROJECT_EXT} file. Exporting writes it to your downloads; opening one replaces what is on the canvas.`),

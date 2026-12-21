@@ -50,6 +50,8 @@ const {
 const { STUDIO_ELEMENT_TYPES, STUDIO_TYPE_COUNT, tableProblems, elementStartValue } = await import('../utility-studio-elements.js');
 const { createWaffleRuntime } = await import('../waffle-script.js');
 const { AI_MODELS, resolveAiModel } = await import('../utility-studio-ai.js');
+const { STUDIO_LIBRARY, buildLibraryProject } = await import('../utility-studio-library.js');
+const { projectSlug, PROJECT_VERSION } = await import('../utility-studio.js');
 const {
   WFS_TRIGGERS, WFS_PREDICATES, WFS_FUNCTIONS, WFS_STATEMENTS, WFS_COLORS, parseWaffleScript
 } = await import('../waffle-script.js');
@@ -1588,4 +1590,186 @@ test('leaving preview aborts it too, because the preview is what was running', a
   assert.equal(seen.signal.aborted, true, 'and going back to Drag stops it');
   release('too late');
   await tick();
+});
+
+
+/* ------------------------------------------------------------- the .bsu shelf */
+
+/**
+ * Captures what the kitchen's download was handed, the way the export test does: the blob
+ * kept so the bytes can be read, and the anchor's `download` so the filename can be.
+ */
+async function captureDownloads(fn) {
+  const made = [];
+  const offered = [];
+  const realCreate = globalThis.URL.createObjectURL;
+  const realRevoke = globalThis.URL.revokeObjectURL;
+  const originalCreate = window.document.createElement.bind(window.document);
+  globalThis.URL.createObjectURL = blob => { made.push(blob); return `blob:studio/${made.length}`; };
+  globalThis.URL.revokeObjectURL = () => {};
+  window.document.createElement = tag => {
+    const node = originalCreate(tag);
+    if (String(tag).toLowerCase() === 'a') {
+      node.click = () => offered.push({ name: node.download, blob: made[made.length - 1] });
+    }
+    return node;
+  };
+  try { await fn(); } finally {
+    window.document.createElement = originalCreate;
+    globalThis.URL.createObjectURL = realCreate;
+    globalThis.URL.revokeObjectURL = realRevoke;
+  }
+  return offered;
+}
+
+/** Everything about a project except the element ids, which are random per build. */
+const shape = p => ({
+  name: p.name,
+  version: p.version,
+  stage: { ...p.stage },
+  background: { ...p.background },
+  elements: p.elements.map(e => ({ type: e.type, x: e.x, y: e.y, z: e.z, props: { ...e.props }, script: e.script }))
+});
+
+const shelfRow = title => $$('.us-library').find(
+  r => r.querySelector('.us-library-name').textContent.trim() === title) || null;
+const rowBtns = row => [...row.querySelectorAll('.gbtn')];
+
+test('the .bsu library is a shelf in the Project panel, beside the four examples', () => {
+  const b = bench();
+  click(b.side('Project'));
+  assert.equal($$('.us-example').length, STUDIO_EXAMPLES.length,
+    'the examples are still their own list, with their own class, and their pinned length');
+  const rows = $$('.us-library');
+  assert.equal(rows.length, STUDIO_LIBRARY.length, 'and one row per utility on the shelf');
+  const heading = $$('.us-panel .us-group-h').map(n => n.textContent).find(t => t.includes(`${PROJECT_EXT} library`));
+  assert.ok(heading, 'there is a heading that calls it a library');
+  assert.ok(heading.includes(String(STUDIO_LIBRARY.length)),
+    `and it says how many are on it, read off the list rather than typed in: "${heading}"`);
+  for (const row of rows) {
+    const title = row.querySelector('.us-library-name').textContent.trim();
+    const btns = rowBtns(row).map(n => n.textContent.trim());
+    assert.equal(btns.length, 2, `${title}: download it, or open it — and those are two acts`);
+    assert.ok(btns[0].includes(PROJECT_EXT), `${title}: the button that writes a file says which file it writes`);
+    assert.equal(btns[1], 'Open it', `${title}: and the other one says it opens`);
+    assert.ok(row.querySelector('.us-library-teaches').textContent.trim().length > 10,
+      `${title}: says what it is on the shelf to teach, not only what it does`);
+  }
+});
+
+test('downloading a library utility writes the .bsu and leaves the canvas alone', async () => {
+  const b = bench();
+  // Something of the visitor's own is on the canvas first, so "nothing changed" is a claim
+  // about their work rather than about an empty stage.
+  add(b, 'Button');
+  add(b, 'White Box');
+  click(b.side('Project'));
+  const field = byLabel('.us-panel input', 'What this utility is called');
+  field.value = 'Half Finished Thing';
+  click(byBtn('.us-panel .gbtn', 'Rename'));
+  const before = { els: b.els().length, stored: b.stored(), status: b.status.textContent };
+  assert.ok(before.els >= 2, 'two of their own elements are on the canvas');
+  assert.match(before.stored, /Half Finished Thing/, 'and it is theirs, by that name');
+
+  const row = shelfRow('Split It Evenly');
+  assert.ok(row, 'the row for Split It Evenly is on the shelf');
+  const offered = await captureDownloads(() => click(rowBtns(row)[0]));
+
+  assert.equal(offered.length, 1, 'one file was offered');
+  assert.equal(offered[0].name, `split-it-evenly${PROJECT_EXT}`,
+    'named for the utility, with nothing a filename cannot hold');
+  assert.equal(offered[0].name, `${projectSlug('Split It Evenly')}${PROJECT_EXT}`,
+    'and by the same rule the canvas export uses');
+
+  const text = await offered[0].blob.text();
+  const parsed = parseProject(text);
+  assert.ok(parsed.ok, `the bytes are a project this studio can open again: ${parsed.message || ''}`);
+  assert.deepEqual(shape(parsed.project), shape(buildLibraryProject('split-bill-evenly')),
+    'and it is the same utility, element for element, script for script');
+  assert.equal(parsed.project.version, PROJECT_VERSION, 'written at the version this studio writes');
+
+  // The point of downloading without opening: taking a utility must not cost you yours.
+  assert.equal(b.els().length, before.els, 'nothing was added to the canvas or taken off it');
+  assert.equal(b.stored(), before.stored, 'and what this browser holds did not change either');
+  assert.notEqual(b.status.textContent, before.status, 'the status did move, so the click was not silent');
+  assert.match(b.status.textContent, /did not change/, 'and it says the canvas was left alone');
+});
+
+test('every utility on the shelf downloads as a .bsu that opens again', async () => {
+  const b = bench();
+  click(b.side('Project'));
+  for (const entry of STUDIO_LIBRARY) {
+    const row = shelfRow(entry.name);
+    assert.ok(row, `${entry.id} has a row`);
+    const offered = await captureDownloads(() => click(rowBtns(row)[0]));
+    assert.equal(offered.length, 1, `${entry.id}: one file`);
+    assert.equal(offered[0].name, `${projectSlug(entry.name)}${PROJECT_EXT}`, `${entry.id}: named for itself`);
+    assert.ok(!/[^\x20-\x7e]/.test(offered[0].name), `${entry.id}: and the filename is plain ASCII, so no filesystem objects to it`);
+    const parsed = parseProject(await offered[0].blob.text());
+    assert.ok(parsed.ok, `${entry.id}: opens again — ${parsed.message || ''}`);
+    assert.deepEqual(shape(parsed.project), shape(buildLibraryProject(entry.id)), `${entry.id}: and is the same utility`);
+    assert.deepEqual(projectScriptProblems(parsed.project), [], `${entry.id}: with every script still parsing after the round trip`);
+  }
+});
+
+test('opening a library utility puts it on the canvas', () => {
+  const b = bench();
+  click(b.side('Project'));
+  click(rowBtns(shelfRow('Tip Calculator'))[1]);
+  assert.equal(b.els().length, 7, 'and draws every element the utility has');
+  assert.deepEqual(b.els().map(n => n.dataset.type), buildLibraryProject('tip-calculator').elements.map(e => e.type),
+    'in the order the project puts them down — read off the project, not typed in here');
+  assert.match(b.status.textContent, /every script parsing/, 'the status says so rather than leaving it implied');
+  assert.match(b.stored(), /Tip Calculator/, 'and it is what this browser now holds');
+  // Which is the difference between the two buttons on the row: this one did replace the
+  // canvas, and the test above asserts the other one did not.
+  assert.ok(!b.stored().includes('Half Finished Thing'), 'whatever was there before is gone, as opening always does');
+});
+
+test('an exported utility comes back with its elements still called what they were called', () => {
+  // A bug in the shipped studio, found by the library shelf and pinned here on the four
+  // examples because it was theirs before it was the shelf's.
+  //
+  // `serializeProject` writes every prop, and `parseProject` copied back only the ones a
+  // type declares — and no type declares `name`, because a name is not a setting, it is
+  // what a script calls the thing. So an exported Addition Calculator came back with
+  // First, Second and Total renamed to Number Box, Number Box and White Box. The file
+  // opened, every script parsed, nothing reported an error, and `DisplayInElement_Total`
+  // had stopped resolving: the answer went to whatever element now answered to "White
+  // Box". This is the assertion that makes that impossible to reintroduce quietly.
+  for (const ex of STUDIO_EXAMPLES) {
+    const before = ex.build();
+    const round = parseProject(serializeProject(before));
+    assert.ok(round.ok, `${ex.name} round-trips`);
+    round.project.elements.forEach((el, i) => {
+      assert.equal(el.props?.name ?? null, before.elements[i].props?.name ?? null,
+        `${ex.name}: element ${i + 1} is still called what it was called`);
+      assert.equal(nameOfElement(el), nameOfElement(before.elements[i]),
+        `${ex.name}: and a script addresses it by the same name it did`);
+    });
+    const named = before.elements.filter(e => e.props?.name);
+    assert.ok(named.length >= 1, `${ex.name} has at least one named element, so this is not vacuous`);
+    // And the name a script uses is one a script can still find: every DisplayInElement_
+    // in the project must address something that exists after the round trip.
+    const addresses = new Set(
+      before.elements.flatMap(e => [...String(e.script || '').matchAll(/DisplayInElement_([A-Za-z0-9_]+)/g)].map(m => m[1])));
+    const available = new Set(round.project.elements.map(nameOfElement));
+    for (const want of addresses) {
+      assert.ok(available.has(want), `${ex.name}: the script addresses "${want}" and after a round trip something still answers to it`);
+    }
+  }
+});
+
+test('the shelf and the examples do not share a row count, because one may grow', () => {
+  // Pinned separately from the shelf test above, because the reason is structural: the
+  // examples have a length asserted elsewhere in this file and a list that is allowed to
+  // grow cannot be counted by the same selector. Sharing a class would make that assertion
+  // fail the first time a utility is added to the shelf, and the fix would look like
+  // loosening a test rather than like a markup mistake.
+  const b = bench();
+  click(b.side('Project'));
+  assert.ok(STUDIO_LIBRARY.length > STUDIO_EXAMPLES.length, 'the shelf is longer than the examples');
+  assert.equal($$('.us-example').length, STUDIO_EXAMPLES.length, 'the examples count themselves');
+  assert.equal($$('.us-library').length, STUDIO_LIBRARY.length, 'and the shelf counts itself');
+  assert.equal($$('.us-example .us-library').length, 0, 'with neither nested inside the other');
 });

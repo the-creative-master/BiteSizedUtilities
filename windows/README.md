@@ -81,13 +81,13 @@ respect in which a 1.5 kB launcher is genuinely better than a bundle that carrie
 copy of the app — the bundle is the thing that needs an updater.
 
 Since 1.4.6.5 there is a second file with this kitchen's name on it, and this section is not
-about it. The Settings row in the kitchen links a Windows wrapper its author publishes as a
-release asset; that one does replace itself, by its author's account. Everything argued here
+about it. The Windows app button in the kitchen's nav links a wrapper its author publishes as
+a release asset; that one does replace itself, by its author's account. Everything argued here
 still holds for this file, and still applies to that one: an updater is a channel, and the
 only safe channel is releases or tags, never pull requests, because anybody can open a pull
 request on a public repository. Nobody working on this repository can say which channel the
-wrapper uses, which is one more reason the row links it with its warnings attached rather
-than recommending it.
+wrapper uses, which is one more reason the dialog hands over its warnings before the download
+rather than recommending it.
 
 Adding one anyway would also be the worst possible choice given why this file exists. "Check
 a server, download a binary, replace myself" is the canonical description of malware
@@ -137,8 +137,9 @@ because the exe is the part that has never been seen working.
 
 ## The app you can download is not this file
 
-Since 1.4.6.5 the kitchen has a Settings row called **Windows App** that links a wrapper its
-author publishes as a release asset on this project's GitHub, at
+Since 1.4.6.5 the kitchen has a **Windows app** button in its nav, in both kitchens, which
+opens a dialog linking a wrapper its author publishes as a release asset on this project's
+GitHub, at
 `releases/latest/download/BiteSizedUtilities.exe`. That file is not this file, and the
 difference is the whole point:
 
@@ -151,8 +152,9 @@ difference is the whole point:
 | updates itself | never | yes, per its author |
 | run by anybody here | once, and it did not launch | never |
 
-The row prints three warnings, beside the button rather than behind a tap, because a warning
-you have to open arrives after the download:
+The dialog hands over three warnings one click apart, and the download is not on screen until
+all three have been. A warning beside a button gets clicked past; a warning that is the only
+thing on screen gets read. Closing the dialog starts again at warning one:
 
 1. **WebGPU is not supported in it.** The on-device AI falls back to the CPU: slower, warmer,
    the same answers. A key of your own still reaches the network, and the utilities that never
@@ -169,6 +171,28 @@ you have to open arrives after the download:
 
 Publishing the wrapper is one action, done on GitHub: create a release and attach the file
 named exactly `BiteSizedUtilities.exe`. Until a release carries that name the download link
-answers 404, which is why the row also links the release list. The kitchen cannot check first
-whether the asset exists — a browser asking GitHub that question is refused by CORS — so a row
-that hid itself on a failed check would be hiding on the check and not on the answer.
+answers 404, which is why the dialog also links the release list. The kitchen cannot check
+first whether the asset exists — a browser asking GitHub that question is refused by CORS — so
+a button that hid itself on a failed check would be hiding on the check and not on the answer.
+
+The file cannot be fetched into it from here, and that is a limit rather than a choice: the
+machine that edits this kitchen can reach GitHub, npm and PyPI and nothing else, so a transfer
+link dies at the boundary before it is ever refused — the TLS handshake is dropped, which is
+what it looks like from the inside. The bytes arrive one of two ways instead: as an attachment
+to the conversation, which lands in the workspace directly, or as a commit pushed to this
+repository, which `git fetch` can bring in because GitHub is the one host that is reachable.
+Either way the file is published on GitHub by whoever holds it, and the button points at the
+release asset rather than at a blob this repository would have to carry in its history forever.
+
+The third route is the one that needs nobody to hold the file at all: a runner has the whole
+internet, so a runner can do the fetch. `.github/workflows/windows-app.yml` takes the transfer
+link as a visible input and calls `scripts/fetch-windows-app.sh`, which follows the link,
+refuses to publish anything that is not a PE of at least 200 kB, prints the size and SHA-256
+into the run log, and attaches the file to the release under the name the button asks for. It
+runs on dispatch and nothing else. Not on a push, because a transfer link expires and a
+workflow that re-fetches an expired link fails on every commit — and a red tick on every
+commit is how a real failure gets ignored. And never reachable from a pull request, for the
+reason argued two sections up: this job downloads a binary from a URL and publishes it to
+everybody who presses a button in the kitchen, so the only thing between that and a stranger
+is who is allowed to press it. The run log is the audit trail, which is why the inputs are
+visible rather than baked in.

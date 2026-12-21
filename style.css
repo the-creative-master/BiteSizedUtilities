@@ -1968,6 +1968,14 @@ a.gbtn { text-decoration: none; color: var(--ink); }
 }
 .windows-app-warn-line em { font-style: normal; font-weight: 700; }
 .windows-app-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 2px; }
+.windows-app-intro { margin: 0 0 9px; font-size: 13px; line-height: 1.5; color: var(--ink); }
+.windows-app-step {
+  margin: 0 0 8px;
+  font-family: var(--display);
+  font-size: 12.5px; font-weight: 700; letter-spacing: 0.03em;
+  color: var(--ink); opacity: 0.72;
+}
+.windows-app-note { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: var(--ink); opacity: 0.72; }
 
 .gfield { display: flex; flex-direction: column; gap: 6px; }
 .gfield-label { font-family: var(--display); font-size: 14px; }

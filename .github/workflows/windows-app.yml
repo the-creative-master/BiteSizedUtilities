@@ -1,0 +1,61 @@
+name: Fetch the Windows app and publish it
+
+# The kitchen's Windows app button points at
+# `releases/latest/download/BiteSizedUtilities.exe`, and nothing in this repository can
+# put a file there by itself. The wrapper is built elsewhere; it arrives on a transfer
+# link; and the machine that edits this kitchen can reach github.com, api.github.com,
+# codeload, npm and PyPI and nothing else. From in here the link is not refused so much
+# as never connected — DNS answers, then the TLS handshake is dropped. A runner has the
+# whole internet, so the runner does the fetch. `scripts/fetch-windows-app.sh` carries
+# the logic and the reasoning, including the part that refuses to publish anything that
+# is not a PE with a plausible size; this file is only the trigger and the permissions.
+#
+# Dispatch, and nothing else. Not on a push, because a transfer link expires and a
+# workflow that re-fetches an expired link on every commit is a workflow that fails on
+# every commit — and a red tick on every commit is how a real failure gets ignored.
+#
+# And never reachable from a pull request, which is the argument `windows/README.md`
+# makes at length: a job that downloads a binary from a URL and publishes it to everyone
+# who presses a button in the kitchen is a remote code execution hole with a
+# distribution list, and anybody on the internet can open a pull request on a public
+# repository. Only someone with write access can press this button, and the run log —
+# which records the URL, the size and the SHA-256 of what it published — is the audit
+# trail. That is the whole reason the inputs are visible rather than baked in.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'Where to fetch the exe from'
+        required: true
+        default: 'https://sendit.sh/m8W2u/hFYLa.exe'
+      tag:
+        description: 'Release tag to publish it under'
+        required: true
+        default: 'v1.4.6.5'
+      name:
+        description: 'Asset name, which is what the kitchen button asks for'
+        required: true
+        default: 'BiteSizedUtilities.exe'
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch it, check it is the app, and publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Through the environment rather than interpolated into the run block. An
+          # input pasted into a shell line is a shell injection with a form on it, and
+          # the only thing standing between that and a stranger is who is allowed to
+          # press this button.
+          APP_URL: ${{ github.event.inputs.url }}
+          APP_TAG: ${{ github.event.inputs.tag }}
+          APP_NAME: ${{ github.event.inputs.name }}
+        run: |
+          chmod +x scripts/fetch-windows-app.sh
+          scripts/fetch-windows-app.sh "$APP_URL" "$APP_TAG" "$APP_NAME"

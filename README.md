@@ -226,11 +226,13 @@ The second thing behind the door is **Experimental WLlama Optimizations**, a row
 The kitchen runs in a browser, and the browser build is the one this repository makes. There
 is also a Windows file: the whole kitchen wrapped as an app, built and published by the person
 who wrapped it rather than by this repository, which holds none of its bytes. Since 1.4.6.5 the
-kitchen links it from **Settings → Windows App**, and the link is GitHub's address for the
+kitchen links it from a **Windows app** button in its nav, in both kitchens, and the link is
+GitHub's address for the
 newest release's asset of that name (`releases/latest/download/BiteSizedUtilities.exe`), so it
 keeps working when the wrapper is replaced instead of pointing at one version forever.
 
-Three warnings are printed beside that button, and they are the short form of what
+The three warnings come one click apart, and the download only appears once all three have
+been on screen. They are the short form of what
 [`windows/README.md`](windows/README.md) says at length:
 
 - **WebGPU is not supported in it**, so the on-device AI falls back to the CPU: slower, warmer,

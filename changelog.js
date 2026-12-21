@@ -51,7 +51,7 @@ import { isBackupBuild } from './build-mode.js';
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.4.5';
+export const APP_VERSION = '1.4.6';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -78,7 +78,7 @@ export const APP_VERSION = '1.4.5';
 // version that does not contain the bug. `appVersionLabel()` below therefore does not ask
 // the counter, and the counter is free to mean only what it has always meant: how many
 // builds of the open cycle there have been.
-export const TVBR = 1;
+export const TVBR = 2;
 
 /**
  * The release line this kitchen's build belongs to.
@@ -95,14 +95,19 @@ export const TVBR = 1;
  * cheaper chat out of 1.3 TVBR 4 while leaving four new models in the kitchen they
  * were being tried in; 1.2.12 carried nothing out of a test build at all, because a
  * runtime upgrade and a fit check are not test-only content; 1.3.5, 1.3.10 and 1.3.11
- * each moved the public version and left the cycle where it was.
+ * each moved the public version and left the cycle where it was, and 1.4.6 does the same
+ * again: it ships three of the things this build was carrying, and the cycle stays open at
+ * 1.5 with its counter where it was, because the counter counts test builds and a release is
+ * not one. The label the backup kitchen reports is therefore still 1.5S1 after 1.4.6, which
+ * is the property the extended-label note below calls out — the next build in this cycle is
+ * 1.5S2 whether or not anything ships in between, and something just did.
  *
  * 1.4 was the first release to close one, and 1.4.5 closed it again: through five
  * releases the constant named the release this build sat *on*, because there was nothing
  * it came before. It names a release that does not exist again, which is the older meaning
  * and the one the constant was written for. The two meanings were the same number for
- * five releases and are not now: the build behind the door is 1.4.5 plus a studio layout,
- * a library of project files and nine language functions that 1.4.5 does not have, and
+ * five releases and are not now: the build behind the door is 1.4.6 plus a studio layout,
+ * a library of project files and nine language functions that 1.4.6 does not have, and
  * those are what 1.5 is being tried on.
  */
 export const TVBR_CYCLE = '1.5';
@@ -115,7 +120,7 @@ export const TVBR_CYCLE = '1.5';
  * toward", TVAR says "after one that has shipped", S says "this is unfinished work
  * somebody can open" and declines to answer about releases at all, KC says "put
  * forward for the release it sits in the cycle of", and BKB says only which kitchen
- * this is. Twenty-six entries carry those spellings and keep them, because relabelling
+ * this is. Twenty-seven entries carry those spellings and keep them, because relabelling
  * an entry would rewrite the history of a build a person can still open.
  *
  * BKB was the right label for 1.4, 1.4.1, 1.4.1.1, 1.4.2 and 1.4.5, and it is worth
@@ -160,15 +165,46 @@ export function appVersionLabel() {
  */
 export const TVBR_LOG = [
   {
+    version: '1.5S2',
+    date: 'December 21, 2026',
+    title: 'The gifts behave like utilities now, and the label moves because 1.5S1 shipped',
+    tvbr: true,
+    groups: [
+      {
+        label: '🎁 The gifts behave like utilities now',
+        items: [
+          'The day-two gift is called Snowy Calc 1900 everywhere a person reads it — the page title, the heading, the model plate on the case — instead of the internal slug in shouty kebab-case that the other three gifts never had to wear.',
+          'Its keypad keeps every key it prints. The root, pi and factorial keys used to hand the parser shapes it rejected, and the case then told the visitor to press a character it does not have a key for; implicit multiplication and a bracket that closes itself are what the keys now mean.',
+          'The 1900 chassis stacks below 640px instead of holding two columns at every width. The old rule said a calculator that stacks is a different calculator; a phone answered by clipping the keypad off the right edge of its own case.',
+          'A test drives the keypad for the first time in this repository. Nothing pressed a gift before, which is the entire reason a calculator that could not multiply shipped, got wrapped, and reached a tester before it reached a test.'
+        ]
+      },
+      {
+        label: '📦 What 1.4.6 took with it',
+        items: [
+          'The three public items this build was carrying shipped as 1.4.6: a gift you can keep as one HTML file, a kitchen that zooms out below 1200px, and an AI bubble that lists what the turn did. The label therefore moves, because 1.5S1 is now a build that shipped rather than one that is coming.',
+          'The counter went to 2 rather than resetting, which is the rule as written: a release that ships part of an open cycle leaves the cycle counting, and 1.3.5, 1.3.10, 1.3.11 and now 1.4.6 are the four cases that prove it.'
+        ]
+      },
+      {
+        label: '⚠️ Still rough',
+        items: [
+          'The art pass on the other three gifts is a palette remap, done by mapping their cold blues onto the cream and tan the kitchen uses, and it was done unseen. It is a change of clothes, not a redesign, and a screenshot is the only thing that can judge it.',
+          'The tester previews are still here. They were half-removed when the gifts turned out to be broken, and the removal was put back rather than shipped half-done; the deletion is a decision that still owes an answer.'
+        ]
+      }
+    ]
+  },
+  {
     version: '1.5S1',
     date: 'December 21, 2026',
     title: 'The 1.5 cycle opens: Utility Studio laid out like a code editor, a shelf of utilities that are files, and nine more words in the language',
     tvbr: true,
     groups: [
       {
-        label: '💾 What this build carries, and which of it the public kitchen gets when 1.5 ships',
+        label: '💾 What this build carries, and what 1.4.6 took out of it',
         items: [
-          'Three of the four things here are public-kitchen work sitting in a test build, and none of it is held back: a gift can be kept, the kitchen zooms out as the screen gets smaller, and the AI bubble lists what the turn has done instead of repeating the badge in the corner.',
+          'Three of the four things here were public-kitchen work sitting in a test build, and 1.4.6 shipped all three instead of holding them back: a gift can be kept, the kitchen zooms out as the screen gets smaller, and the AI bubble lists what the turn has done instead of repeating the badge in the corner. What is still only here is the fourth — the studio workbench, its shelf of utilities that are files, and the nine language functions that shelf needed — and that is the work 1.5 is being tried on.',
           'An open gift now downloads as a single HTML file, with no kitchen and no network in it, and it stays yours after the 26th when the gifts are swept out of this repository. The previews in this kitchen are stamped and cannot be kept — a preview is not yours to keep — and that is gated in the markup as well as in the code, so the two cannot disagree.',
           'The zoom is one rule on the root element rather than a redesign of every component: it is continuous, it is exactly 1 at the 1200px breakpoint, and it stops shrinking at 0.72, which it reaches at 864px. It was never rendered, so the drag arithmetic was argued from source instead — 22 places read a bounding rectangle and every expression that mixes one with a pointer coordinate was checked to be mixing two values from the same space.',
           'The AI bubble accumulates one line per phase, ticks the finished ones, and replaces a line when the same phase reports twice, because a download reports its progress once per percentage point and appending would put a hundred near-identical lines between a visitor and the answer. The ceiling is twelve. The badge is untouched and still shows the newest sentence.',
@@ -1672,6 +1708,58 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.4.6',
+    date: 'December 21, 2026',
+    title: 'A gift you can keep, a kitchen that fits a narrow window, and a bubble that explains itself',
+    groups: [
+      {
+        label: '🎁 A gift you can keep',
+        items: [
+          'An open gift can now be kept. One button on its row writes the whole thing out as a single HTML file, and what lands in your downloads opens on its own — no kitchen, no server, no network. The kitchen says the name and the size out loud when it hands one over, so you know what you got.',
+          'It is named for the event and the day rather than for the gift — waffle-gift-2026-day-01.html — because a file that outlives the six days it was made for should still say where it came from and when it arrived. In January, long after the tree has taken itself down, the name is the only thing left that tells you what it was.',
+          'It stays yours after the 26th, which is the reason the button exists. The tree comes down, the gifts stop being reachable from the kitchen, and a file on your disk does not care: it never asks what day it is, because the day was only ever a rule about opening one.',
+          'A wrapped gift has no save button, and that is not an oversight. A wrapped gift cannot be opened either, so there is nothing to write out; the same day gate decides both, and saving does not reach around it.',
+        'The four gifts wear the kitchen\'s colours now. Three of them were painted in the cold blues of a winter scene, which looked like a different app had been stapled onto the tree; those blues have been mapped onto the same cream, ink and tan the rest of the kitchen runs on, and the one gift that stayed pale was repainted with them.'
+      ]
+    },
+    {
+      label: '🧮 A calculator that answers its own keys',
+      items: [
+        'The gift behind the 22nd is called Snowy Calc 1900, and that is what the page, the heading and the plate on the case say. Until this release it wore an internal slug in shouty kebab-case, which is a name a person was never meant to read.',
+        'Every key on it works. The root, pi and factorial keys used to hand the parser shapes it refused, and the case then asked you to press a multiplication sign that is not on the keypad — 8 √ 2 came back with an error instead of 11.31. Multiplying without a sign, and a bracket that closes itself when you press equals, are what those keys mean now.',
+        'It fits a phone. The 1900 chassis held two columns at every width, which on a handset pushed the keypad off the right edge of its own case; below 640px it stacks, screen above keys, and the case fits the screen it is drawn around.',
+        'A test presses the keys for the first time in this repository. Nothing drove a gift before, and that is the whole reason a calculator that could not multiply reached a tester before it reached a test.'
+        ]
+      },
+      {
+        label: '📐 The kitchen fits a smaller screen',
+        items: [
+          'Below 1200px the kitchen zooms out instead of asking you to scroll sideways: one rule on the root element, max(0.72, calc(100vw / 1200)). It is continuous, so there is no width at which the page jumps, and it reaches exactly 1 at the breakpoint — nothing is ever made larger than it was designed to be.',
+          'The floor is 0.72, and that is where the curve stops following the screen: from 864px down, a narrower window does not shrink the kitchen any further, because past that point it stops being legible and a smaller version of unreadable is no favour to anybody. A phone gets the floor. A desk gets nothing at all, and cannot tell the rule is there.',
+          'It is zoom rather than a scaled transform, which is the difference between working and looking like it works. A scaled element keeps the layout size it was measured at, so the page is left with dead space and hit targets sitting away from what is drawn; a zoomed one reflows, and what you see is what you can click.',
+          'Nothing was redesigned for it and no component was touched. Three lines at the end of the stylesheet, the same kitchen at every width, and the answer to a small screen is not a second layout that has to be kept in step with the first.'
+        ]
+      },
+      {
+        label: '🤖 The bubble says more than the badge',
+        items: [
+          'The badge in the corner says one line about what the AI is doing, and the bubble used to say that same line back at you. It does not now. While a turn is in flight the bubble keeps a numbered list of what it has actually done, one line per phase, in the order it happened — a different job from the badge, and the reason both exist.',
+          'A finished line gets a tick and holds still; the line still being waited on is the only one in italics, because it is the only one that is moving. An error is a line like any other and is coloured like one, so a turn that failed says what failed instead of leaving a spinner that stopped for no visible reason.',
+          'A phase that reports again replaces its own unfinished line rather than adding a second copy of itself. A step that took three attempts is therefore one line that became more specific, not three lines saying nearly the same thing — which is what made the old status text read like a stutter.',
+          'The list is bounded at twelve lines and the oldest goes first. A long turn cannot push the bubble off the screen, and what falls off the top is the part you already read.'
+        ]
+      },
+      {
+        label: '📏 What this release is',
+        items: [
+          'Three things, and all three are about the kitchen you were already using rather than a new part of it: a gift you can keep, a page that fits a narrow window, and a bubble that explains itself. Nothing was added to the cupboards, and the count is unchanged at 136 utilities in nine of them.',
+          'Nothing here costs a download. The zoom is three lines of CSS, the step list is markup a turn was already producing and throwing away, and a saved gift is built out of bytes the page already had in hand — which is the only reason a gift can be one file with no server behind it.',
+          'What is not in this release is the studio, still being tried in the test kitchen: a workbench laid out like an editor, a shelf of utilities that are files you can download and open, and the nine extra words in the scripting language that shelf needed. A release is what ships to everybody, and that is not finished.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.5',
     date: 'December 20, 2026',

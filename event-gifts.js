@@ -68,7 +68,7 @@ export const GIFTS = Object.freeze([
   }),
   Object.freeze({
     id: 'snowy-calc-1900-rightside', day: 22, kind: 'calculator',
-    name: 'SNOWY-CALC-1900-RIGHTSIDE', file: 'gifts/day-2.txt',
+    name: 'Snowy Calc 1900', file: 'gifts/day-2.txt',
     blurb: 'The 1900 chassis with the keypad on the right, where the display used to be.'
   }),
   Object.freeze({

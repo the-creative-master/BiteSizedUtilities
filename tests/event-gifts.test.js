@@ -243,7 +243,7 @@ test('one gift is unwrapped per day, and never more than there are', () => {
 test('the four gifts are the four that were asked for, on the days they were asked for', () => {
   const want = [
     ['train-track', GIFT_FIRST_DAY, 'fidget', 'Train Track', 'day-1.txt'],
-    ['snowy-calc-1900-rightside', 22, 'calculator', 'SNOWY-CALC-1900-RIGHTSIDE', 'day-2.txt'],
+    ['snowy-calc-1900-rightside', 22, 'calculator', 'Snowy Calc 1900', 'day-2.txt'],
     ['snowthrow', 23, 'game', 'Snowthrow', 'day-3.txt'],
     ['snow-physics', GIFT_LAST_DAY, 'science toy', 'Snow Physics', 'day-4.txt']
   ];
@@ -617,7 +617,7 @@ test('day 2 is the 1900 chassis key for key, with the keypad moved to the right'
     'and the face comes first in the document, so the keys are on the right and not merely after');
   assert.ok(!/grid-template-columns: minmax\(0, 1fr\);\s*\}/.test(html.match(/@media \(max-width: 720px\)[\s\S]*?\.calc-shell \{[^}]*\}/)?.[0] ?? ''),
     'it stays two columns on a narrow screen: a calculator that stacks is a different calculator');
-  assert.match(html, /SNOWY-CALC-1900-RIGHTSIDE<\/span>/, 'and the model plate says so');
+  assert.match(html, /Snowy Calc 1900<\/span>/, 'and the model plate says so');
 });
 
 /* ------------------------- day 3: the fetched game ------------------------ */
@@ -840,9 +840,9 @@ test('on the first day one box is open, three are wrapped, and only the open one
 test('each day opens the next box and moves the badge, without a remount', () => {
   const { host, clock } = mount(dec(GIFT_FIRST_DAY));
   const days = [
-    [22, ['Train Track', 'SNOWY-CALC-1900-RIGHTSIDE', 'Day 23', 'Day 24'], 1],
-    [23, ['Train Track', 'SNOWY-CALC-1900-RIGHTSIDE', 'Snowthrow', 'Day 24'], 2],
-    [24, ['Train Track', 'SNOWY-CALC-1900-RIGHTSIDE', 'Snowthrow', 'Snow Physics'], 3]
+    [22, ['Train Track', 'Snowy Calc 1900', 'Day 23', 'Day 24'], 1],
+    [23, ['Train Track', 'Snowy Calc 1900', 'Snowthrow', 'Day 24'], 2],
+    [24, ['Train Track', 'Snowy Calc 1900', 'Snowthrow', 'Snow Physics'], 3]
   ];
   for (const [day, names, badgeIndex] of days) {
     clock.set(dec(day, 0, 0, 1));
@@ -1208,7 +1208,7 @@ test('in the backup kitchen all four can be previewed, and nothing is claimed', 
   assert.match(noteOf(host), /main kitchen/, 'pointing at where the real event is');
   assert.deepEqual(wrappedOf(host), [false, false, false, false], 'all four are openable');
   assert.deepEqual(boxesOf(host).map(nameOf),
-    ['Train Track', 'SNOWY-CALC-1900-RIGHTSIDE', 'Snowthrow', 'Snow Physics'],
+    ['Train Track', 'Snowy Calc 1900', 'Snowthrow', 'Snow Physics'],
     'and all four are named, because a tester cannot test a mystery');
   assert.deepEqual(boxesOf(host).map(badgeOf), [null, null, null, null],
     'with no "New today" badge: nothing arrived, the tester is merely early');
@@ -1703,4 +1703,31 @@ test('the save button is styled in the same idiom as the box it sits under', () 
   assert.match(css, /^\.gift-save \{$/m, 'it has a rule of its own');
   assert.match(css, /\.gift-save:focus-visible \{ outline: 3px solid #2f6fb3/, 'and it is focusable and visible when focused, like every other control here');
   assert.match(css, /\.gift-save\[aria-disabled="true"\]/, 'with a look for the moment it is busy, since it is set while the file is fetched');
+});
+
+/* -------------------------------------- the gifts behave like utilities */
+
+test('the snowy calc answers every key it prints, because a keypad is a promise', async t => {
+  if (needsGifts(t)) return;
+  // The rest of this repository presses its own buttons: 1,600 tests drive the kitchen's
+  // controls and not one of them drove a gift until now, which is exactly how a calculator
+  // whose multiplication key printed an error message shipped, was wrapped, and was opened
+  // by a tester on a phone before anybody here had touched it.
+  const dom = new JSDOM(PLAIN['snowy-calc-1900-rightside'], {
+    runScripts: 'dangerously', pretendToBeVisual: true,
+    beforeParse(w) { w.matchMedia = q => ({ matches: false, media: q, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }); }
+  });
+  const d = dom.window.document;
+  const keys = [...d.querySelectorAll('button')];
+  const screen = d.querySelector('.calc-screen');
+  const clean = s2 => (s2 || '').replace(/\s+/g, ' ').trim();
+  const press = label => keys.find(k => clean(k.textContent) === label).click();
+  const run = seq => { press('C'); seq.forEach(press); return clean(screen.textContent); };
+  assert.equal(run(['8', '√', '2', '=']), '11.313708499', 'the root key roots, and closes its own bracket');
+  assert.equal(run(['8', 'π', '2', '=']), '50.265482457', 'and pi beside a number multiplies instead of lecturing');
+  assert.equal(run(['5', '(', '3', '=']), '15', 'a bracket against a number is multiplication');
+  assert.equal(run(['8', '!', '=']), '40320', 'the factorial stands alone');
+  assert.equal(run(['7', '+', '8', '=']), '15', 'and the first thing a visitor ever types is not an error');
+  assert.match(PLAIN['snowy-calc-1900-rightside'], /max-width: 640px[\s\S]{0,200}grid-template-columns: minmax\(0, 1fr\)/,
+    'below 640px the chassis stacks instead of clipping its own keypad');
 });

@@ -212,7 +212,6 @@ Conversations and agents are stored in this browser and can be exported as JSON.
 
 See the project UI and source for the specific model, provider, and data-storage behavior before using AI features.
 
-BiteSizedUtilities Beta Testers, go to waffleAI and type BACKUPKITCHEN(#C29($S@\*M30%NC15N807880%9211\*CN3 to access the backup kitchen
 
 The backup kitchen holds two things the public kitchen does not, and neither is a utility on a shelf. **Utility Studio** is a button in the header, beside What's New and Settings, that opens a bench for building a utility out of twenty elements and saying what they do in WaffleScript. It was a tool on a cupboard first and then a cupboard of its own, and both were the same mistake in different shapes: a cupboard answers "what kind of utility is this?", and the studio is not a utility — it is the place you make one. Both kitchens therefore hold the same 136 utilities across the same nine cupboards, and the difference behind the door is one more button and one more row in Settings.
 
@@ -221,3 +220,7 @@ It says so before it opens, your project stays in that browser and nowhere else,
 Four utilities that work come with it: an Addition Calculator, a Name Greeter, one that asks Sir Waffle, and a quiz whose flags show what running at once is for. A whole saved utility is a `.bsu` file and a script on its own is a `.wfs` one. A script asks the kitchen's AI with `DefineVariable-Model-CurrentModel` and `AskSirWaffle_Var.Question`, where `CurrentModel` means whichever model is selected in Settings right now — so the same utility answers from a model running in your browser tab, or from a key of your own if you have saved one, without being edited. It works on a touchscreen as well as with a mouse, and the canvas scales down to a narrow screen rather than sitting cut off inside one.
 
 The second thing behind the door is **Experimental WLlama Optimizations**, a row in Settings under the AI section. It is off, and off is what the loader was handed before the row existed: with nothing stored, the numbers are the ones 1.4 shipped. On, it asks llama.cpp for four times the prompt batch (`n_batch`) on both the WebGPU and the CPU path, so a long prompt is walked in fewer passes and the first generated token arrives sooner. What that costs is working set inside the same WebAssembly heap, which is why it is a switch rather than a default and why the row says so instead of leaving it to be discovered. It does not touch the context window or the thread count: the window is what every fit check budgets a prompt and its reply against, and the threads are fixed by the cross-origin isolation rules. It changes on the next model load rather than the moment it is flipped, it hides with the other local-model rows once a key of your own is answering, and no timing for it was measured on a device — what is claimed is what `n_batch` does, not a speedup in numbers.
+
+## 🔒 Backup kitchen
+
+BiteSizedUtilities Beta Testers, go to waffleAI and type BACKUPKITCHEN(#C29($S@\*M30%NC15N807880%9211\*CN3 to access the backup kitchen

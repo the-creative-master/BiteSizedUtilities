@@ -106,3 +106,22 @@ icon — the cheapest thing that makes a PE look less hand-rolled. It was not ad
 because a resource directory is a nested tree of RVA-linked tables that cannot be verified
 by running anything in this environment, and getting it wrong can stop the image loading at
 all, which is a worse failure than a missing product name.
+
+## If you run this file, you are a beta tester
+
+This exe has been run once, by the person it was built for, and it did not launch. Three
+header promises it could not keep were found and removed; nobody has seen the corrected
+file run. So the most useful thing anybody can do with it is run it and say what happened.
+
+What to send back, in order of usefulness:
+
+1. The exact wording of anything Windows shows. A SmartScreen page, "is not a valid Win32
+   application", an `0xc0000...` code, and a silent nothing are four different diagnoses,
+   and only the first three leave a trace.
+2. Whether the browser opened at all, and which one.
+3. The Windows build, if you know it: `winver` says.
+
+There is no telemetry in this file and none will be added — it imports two functions and
+neither of them phones home. The report is you, typing. Beta testers for the kitchen itself
+are in the root README, behind the door it describes; this section is only about the exe,
+because the exe is the part that has never been seen working.

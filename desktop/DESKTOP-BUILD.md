@@ -1,0 +1,66 @@
+# Windows desktop app (Python + PyInstaller)
+
+This folder is `desktop/` in the repository. `.github/workflows/desktop-release.yml` builds and
+publishes the same exe on a Windows runner, pinned to Python 3.15.2 and to the versions in
+`requirements-desktop.txt`, and it compares the sha256 it computed on the runner with the digest
+GitHub reports for the published asset before it calls the run a success. `windows/README.md`
+keeps this app apart from the 1536-byte launcher in that folder, which is a different file with
+the same name.
+
+This is a small native Qt window that displays the existing BiteSized Utilities app using
+PySide6-WebEngine. It does not open a separate browser window or iframe the public site, and it
+requires no Node.js, .NET, winget, or PowerShell on your PC. It loads the published site inside
+its own window, so an internet connection is required. The launcher opts QtWebEngine Chromium
+into WebGPU at startup; the GPU driver must still support it.
+
+## Build it here
+
+1. Put Python 3.15.2 on `PATH`, and check with `python --version`.
+2. Run `build_windows.bat` from this folder. It makes `.venv-desktop`, installs
+   `requirements-desktop.txt` into it, and runs PyInstaller from it.
+3. The exe lands at `desktop\dist\BiteSizedUtilities.exe`.
+
+Nothing in `dist\`, `build\`, `.venv-desktop\` or the generated `*.spec` is committed;
+`desktop-assets\` is, because a build cannot invent the icon. The first build downloads a couple
+of hundred megabytes of Qt, which is why the result is large and why `--onefile` still finishes
+in a few minutes. On Python 3.15 specifically, what makes this work is the wheel rather than
+luck: PySide6-WebEngine 6.12.1.140 ships `cp310-abi3` wheels with `requires_python <3.16,>=3.10`,
+and a stable-ABI wheel is built once for 3.10 and loaded by every interpreter up to 3.15.
+
+## Build it on a runner
+
+Push a tag matching `desktop-v*`, or press *Run workflow* on **Build and publish the Windows
+desktop app** and give it a version such as `0.1.1`. Either way the workflow writes
+`desktop_version.py`, builds the exe with the same PyInstaller command as the batch file, checks
+that the result starts with `MZ` and is at least 20 MB, publishes it as the newest release, and
+then reads the asset's name and digest back from GitHub before it lets the run go green.
+
+Actions has to be enabled on the repository and allowed to create releases for any of that to
+happen; until a release carrying the exe exists, there is nothing for the updater to install and
+nothing for the button to serve. And there is no local Windows machine in this repository and
+nobody here has run a built exe, so a green run says the file was built, measured and published
+— not that it launches.
+
+## Updates
+
+At startup, the app checks the repository's latest GitHub Release. If it contains a newer
+`BiteSizedUtilities.exe`, the app asks before downloading, checks GitHub's SHA-256 asset digest
+when available, then replaces and restarts the exe. It will only replace itself when it is
+running as a frozen exe on Windows, in a folder it can write to.
+
+## Releases belong to the desktop app
+
+Both consumers read the same endpoint. The kitchen's **Windows app** button resolves
+`releases/latest/download/BiteSizedUtilities.exe`, and `UpdateChecker` in `launcher.py` reads
+`releases/latest` and parses a version out of its tag. So the newest release on this repository
+has to be a desktop release carrying that asset, and kitchen versions stay in `changelog.js` and
+the README badge rather than becoming releases.
+
+That rule exists because breaking it was tried. A release tagged `v1.4.6.5` — a kitchen version,
+holding a binary fetched rather than built — made the app think an update existed, because
+`version_tuple` finds the digits in a tag and `(1, 4, 6, 5)` is greater than this app's own
+`(0, 1, 0)`. Every launch would have offered to download a couple of hundred megabytes the user
+already had, and any later kitchen release without the exe would have 404'd the button while the
+updater reported that there was nothing to install. `desktop-v*` is a separate namespace so that
+cannot happen again: the workflow refuses a version that is not `\d+\.\d+\.\d+`, and the updater
+ignores everything around the digits.

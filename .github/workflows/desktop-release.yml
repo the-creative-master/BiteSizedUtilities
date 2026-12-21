@@ -1,0 +1,158 @@
+name: Build and publish the Windows desktop app
+
+# The kitchen's Windows app button points at
+# `releases/latest/download/BiteSizedUtilities.exe`, and the wrapper's own updater reads
+# `releases/latest` as well (`desktop/launcher.py`, `UpdateChecker.run`). So on this
+# repository GitHub Releases belong to the desktop app: the newest release is the one both
+# of them resolve through, and it has to carry the exe.
+#
+# That is a rule with a scar on it. The first release this repository ever published was
+# v1.4.6.5, holding a binary fetched from a transfer link rather than built. Its tag
+# compared greater than the wrapper's own `0.1.0` — the updater parses a version out of the
+# tag and offers anything newer — so every launch of the app offered to download 210 MB it
+# already had, and a kitchen release with no exe in it would have 404'd the button while
+# the updater reported nothing to install. Kitchen versions live in `changelog.js` and the
+# README badge and are deliberately not published as releases.
+#
+# Triggers: a `desktop-v*` tag, or somebody pressing the button with a version. Not a pull
+# request and not a branch push. This job publishes an executable that the kitchen hands to
+# anybody who presses a button, so the only thing between that and a stranger is who is
+# allowed to start the run — the same argument `windows/README.md` makes about the
+# launcher, and the reason the inputs are visible rather than baked in.
+on:
+  push:
+    tags:
+      - 'desktop-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version, for example 0.1.1'
+        required: true
+        default: '0.1.0'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      # 3.15.2, because that is the interpreter the wrapper was written against and the one
+      # `build_windows.bat` asks for on a local build. What makes it work rather than luck
+      # is the wheel: PySide6-WebEngine 6.12.1.140 ships `cp310-abi3` wheels with
+      # `requires_python <3.16,>=3.10`, and a stable-ABI wheel is built once for 3.10 and
+      # loaded by everything up to 3.15.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.15.2'
+
+      # Every value that came from outside the workflow arrives through `env:`. A dispatch
+      # input pasted straight into a `run:` block is an injection with a form on it, and the
+      # only reason to be relaxed about that here is that pressing the button takes write
+      # access — which is a reason to keep it cheap, not to leave the hole.
+      - name: Set the desktop version
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if ($env:EVENT_NAME -eq 'workflow_dispatch') {
+            $version = $env:INPUT_VERSION
+          } else {
+            $version = $env:REF_NAME -replace '^desktop-v', ''
+          }
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid version: $version" }
+          "APP_VERSION=$version" >> $env:GITHUB_ENV
+          Set-Content desktop_version.py "VERSION = `"$version`"" -Encoding utf8
+
+      - name: Install the pinned dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-desktop.txt
+          python -c "import sys, PySide6; print('python', sys.version.split()[0]); print('PySide6', PySide6.__version__)"
+
+      # The same command `build_windows.bat` runs, so a local build and a published one are
+      # the same build. WebEngine is why the result is a couple of hundred megabytes.
+      - name: Build the single-file exe
+        run: pyinstaller --clean --noconfirm --onefile --windowed --name BiteSizedUtilities --icon desktop-assets\BiteSizedUtilities.ico --add-data "desktop-assets;desktop-assets" --collect-all PySide6.QtWebEngineCore --collect-all PySide6.QtWebEngineWidgets --collect-all shiboken6 launcher.py
+
+      - name: Measure what was built
+        shell: bash
+        run: |
+          set -euo pipefail
+          f='dist/BiteSizedUtilities.exe'
+          [ -f "$f" ] || { echo "PyInstaller reported success and there is no exe at $f"; exit 1; }
+          bytes="$(stat -c%s "$f")"
+          sha="$(sha256sum "$f" | cut -d' ' -f1)"
+          # A PE starts with MZ, and a WebEngine bundle is not small. Publishing either
+          # failure would be worse than failing here: the kitchen hands this file to
+          # whoever presses the button, and the wrapper trusts GitHub's digest of it.
+          [ "$(head -c2 "$f")" = "MZ" ] || { echo "the built file does not start with MZ"; exit 1; }
+          [ "$bytes" -ge 20000000 ] || { echo "the built exe is $bytes bytes, which is not a WebEngine bundle"; exit 1; }
+          echo "built $bytes bytes, sha256 $sha"
+          {
+            echo "EXE_BYTES=$bytes"
+            echo "EXE_SHA256=$sha"
+          } >> "$GITHUB_ENV"
+
+      - name: Publish the release, then ask GitHub what it is serving
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="desktop-v${APP_VERSION}"
+          body="The kitchen as one Windows file: a Qt WebEngine window that loads the hosted
+          app, built from \`desktop/launcher.py\` on a Windows runner by this workflow.
+
+          - bytes: ${EXE_BYTES}
+          - sha256: \`${EXE_SHA256}\`
+          - python 3.15.2 · PySide6-WebEngine 6.12.1.140 · PyInstaller 6.22.3
+
+          Three warnings travel with it, and the kitchen's Windows app button hands them over
+          one click at a time before it offers this download: WebGPU is not supported, so the
+          on-device AI falls back to the CPU; the file is not signed, so SmartScreen objects
+          and the way past that is written out in \`windows/README.md\`; and downloading a
+          utility as an HTML file does not work inside it.
+
+          The wrapper asks before it updates, checks the sha256 GitHub reports for this asset
+          before it installs, and needs a writable folder to replace itself in. Built by a
+          runner; nobody who works on this repository has run it."
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "release $tag exists; replacing its asset"
+            gh release upload "$tag" "dist/BiteSizedUtilities.exe" --clobber
+            gh release edit "$tag" --notes "$body" --latest
+          else
+            gh release create "$tag" \
+              --title "BiteSized Utilities Desktop v${APP_VERSION}" \
+              --notes "$body" --latest --target "$GITHUB_SHA" \
+              "dist/BiteSizedUtilities.exe"
+          fi
+
+          # Read it back. The asset takes its name from the file's basename, the button and
+          # the updater both ask for that name, and a previous publish under any other name
+          # is a green run with a dead button — so ask GitHub rather than trust the upload.
+          published="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '[.assets[].name] | join(" ")')"
+          case " $published " in
+            *" BiteSizedUtilities.exe "*) echo "asset name: BiteSizedUtilities.exe" ;;
+            *) echo "the release holds: $published — none of which is what the button asks for"; exit 1 ;;
+          esac
+
+          # And compare digests, because this one is checkable end to end: the sha256 of the
+          # file on the runner against the sha256 GitHub reports for the asset it now serves.
+          # The wrapper's updater trusts that second number when it replaces itself, so a
+          # mismatch here is the one failure that must not reach a release.
+          remote="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.assets[] | select(.name=="BiteSizedUtilities.exe") | .digest')"
+          if [ "$remote" != "sha256:${EXE_SHA256}" ]; then
+            echo "digest mismatch: built sha256:${EXE_SHA256}, published $remote"
+            exit 1
+          fi
+          echo "published $tag with the bytes that were built: $remote"

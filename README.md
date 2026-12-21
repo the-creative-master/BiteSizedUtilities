@@ -224,8 +224,9 @@ The second thing behind the door is **Experimental WLlama Optimizations**, a row
 ## 🖥 Windows
 
 The kitchen runs in a browser, and the browser build is the one this repository makes. There
-is also a Windows file: the whole kitchen wrapped as an app, built and published by the person
-who wrapped it rather than by this repository, which holds none of its bytes. Since 1.4.6.5 the
+is also a Windows file: a Qt WebEngine window on the hosted app, built from the Python source
+in [`desktop/`](desktop/) by a Windows runner and published as a release asset, so the bytes
+are not committed but the thing that produces them is. Since 1.4.6.5 the
 kitchen links it from a **Windows app** button in its nav, in both kitchens, and the link is
 GitHub's address for the
 newest release's asset of that name (`releases/latest/download/BiteSizedUtilities.exe`), so it
@@ -241,8 +242,10 @@ been on screen. They are the short form of what
   those steps actually mean — you are the one vouching for the file.
 - **Downloading a utility as an HTML file does not work inside it.** Use the website for that.
 
-The wrapper replaces itself, which is its author's description of it and not something anybody
-here can check. The other file in that folder, the 1536-byte `BiteSizedUtilities.exe`, is a
+The wrapper replaces itself, and the code that does it is in `desktop/launcher.py`: it asks
+first, checks the sha256 GitHub reports for the asset before installing, and needs a writable
+folder to replace itself in. What nobody here can check is whether it works, because no Windows
+machine exists in this repository. The other file in that folder, the 1536-byte `BiteSizedUtilities.exe`, is a
 launcher this repository wrote by hand: it asks Windows to open the site and exits, and it will
 never fetch anything. The two share a filename and nothing else, which is why that file keeps
 them apart by name.

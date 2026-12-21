@@ -17,3 +17,10 @@ server/data/
 # and says whether it has gone stale, which is what you use when the sources are
 # here; without them the ciphertext is all there is, by design.
 gift-src/
+
+# The desktop wrapper's build output. `dist/` above already catches desktop/dist/ at any
+# depth; these are the three it does not — the venv build_windows.bat makes, PyInstaller's
+# intermediate folder, and the spec file it writes next to the source.
+desktop/.venv-desktop/
+desktop/build/
+desktop/*.spec

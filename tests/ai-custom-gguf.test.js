@@ -188,6 +188,61 @@ test('the active model is read from the menu, not from the table', () => {
     'and the table is not consulted for the model that is answering');
 });
 
+test('the lookup that RUNS honours a pasted model, in the order table, pasted, row zero', () => {
+  // `activeTextCfg()` was pinned to the menu above and this call site was not, and
+  // this is the one that builds the attempt chain. A model chosen from the search in
+  // Waffle AI is stored by `setCustomTextModel()` and selected by
+  // `setSelectedTextModel()`, both correctly, and is not in `TEXT_MODELS` — so
+  // `TEXT_MODELS.find(...) || TEXT_MODELS[0]` resolved it to row zero. Row zero is
+  // Qwen 2.5 1.5B and its `kind` is `server`, which put the server rung first in the
+  // automatic chain: every searched model downloaded the same 882 MiB of weights
+  // while the badge named the model that had just been picked. Nothing threw, so
+  // only an assertion catches it.
+  const at = aiSrc.indexOf('export async function streamWaffleChat(');
+  assert.ok(at > 0, 'the generation entry point is found in waffle-ai.js');
+  // A window, not the whole file: `TEXT_MODELS[0]` appears in other lookups that are
+  // allowed to keep it, and a whole-file indexOf would happily match one of those.
+  const head = aiSrc.slice(at, at + 3000);
+
+  const chosenAt = head.indexOf('const chosenId = modelId || getSelectedTextModel();');
+  assert.ok(chosenAt > -1, 'an explicit modelId still wins, because CodeHub and the English tools pass one');
+
+  const pastedReadAt = head.indexOf('const pasted = getCustomTextModel();');
+  assert.ok(pastedReadAt > -1, 'the pasted model is read inside the entry point, before the lookup that could fall through without it');
+
+  const tableAt = head.indexOf('TEXT_MODELS.find(m => m.id === chosenId)');
+  const pastedAt = head.indexOf('(pasted && pasted.id === chosenId ? pasted : null)');
+  const zeroAt = head.indexOf('|| TEXT_MODELS[0];');
+  assert.ok(tableAt > -1, 'the table is still searched first, so every id it has keeps resolving exactly as it did');
+  assert.ok(pastedAt > -1, 'and the pasted model is the second place the chosen id is looked up');
+  assert.ok(zeroAt > -1, 'with row zero last, as the resort for an id nothing else recognises');
+
+  // The order *is* the fix, so it is asserted as an order rather than as one big
+  // literal: a pasted model that reaches row zero is the bug, whatever the spacing
+  // or the comments around it look like.
+  assert.ok(chosenAt < pastedReadAt, 'the pasted model is read after the id is chosen');
+  assert.ok(pastedReadAt < tableAt, 'and before the lookup uses it');
+  assert.ok(tableAt < pastedAt && pastedAt < zeroAt,
+    'table, then pasted, then row zero — a model somebody searched for must never reach row zero');
+
+  // Why the menu is not the list searched here, asserted rather than commented: an
+  // explicit `modelId` can name a row that is off the menu on purpose, and resolving
+  // through `menuTextModels()` would trade it for row zero — the same bug again.
+  const offMenu = TEXT_MODELS.filter(m => !menuTextModels().some(x => x.id === m.id));
+  assert.ok(offMenu.length > 0,
+    'some rows are in the table and not on the menu, which is why this lookup searches the table');
+  assert.ok(offMenu.some(m => m.id === 'qwen2.5-coder-1.5b'),
+    'CodeHub’s AI Error Helper is one of them: it passes CODE_DIAGNOSTIC_MODEL_ID as an explicit modelId');
+  assert.ok(offMenu.some(m => m.id === 'granite-4.0-h-350m'),
+    'and so is the row whose own badge says "Off the menu"');
+  assert.notEqual(TEXT_MODELS[0].id, DEFAULT_TEXT_MODEL_ID,
+    'row zero is not the default either, so a fall-through is not a harmless no-op');
+  assert.equal(TEXT_MODELS[0].id, 'qwen2.5-1.5b',
+    'row zero is Qwen 2.5 1.5B, which is the model every searched one used to download');
+  assert.equal(TEXT_MODELS[0].kind, 'server',
+    'and it is a server row, which is what made the fall-through download weights instead of failing loudly');
+});
+
 test('a pasted model reaches the WLlama loader, and only it', () => {
   assert.match(aiSrc, /if \(!m\.hfGgufRepo && !m\.ggufFile && !m\.ggufUrl\) return;/,
     'a URL is a third way to have something to load, so it is not skipped');

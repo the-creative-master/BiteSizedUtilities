@@ -27,8 +27,8 @@ function pageWith(dataset) {
 
 test('the public kitchen reports a plain release version and knows nothing about TVBR', () => {
   pageWith({});
-  assert.equal(APP_VERSION, '1.4.7');
-  assert.equal(appVersionLabel(), '1.4.7', 'a public build reports the release and nothing else with it');
+  assert.equal(APP_VERSION, '1.4.7.1');
+  assert.equal(appVersionLabel(), '1.4.7.1', 'a public build reports the release and nothing else with it');
   assert.equal(isBackupBuild(), false);
   assert.equal(isPublicBuild(), true);
   // Both spellings: the label is TVBR now, but six shipped builds read TVAR, and
@@ -57,7 +57,7 @@ test('the public kitchen reports a plain release version and knows nothing about
 
 test('with a snapshot open, the backup kitchen reports it and the public kitchen does not', () => {
   pageWith({ backup: '1' });
-  // 1.4.7 is what the public kitchen says. This build is the third snapshot of the
+  // 1.4.7.1 is what the public kitchen says. This build is the third snapshot of the
   // open 1.5 cycle and says 1.5S3, and the two labels are allowed to disagree, which is
   // the whole reason the cycle is its own constant instead of APP_VERSION. A new cycle
   // restarts the counter at 1 rather than counting on from the last cycle's 3, and the
@@ -65,9 +65,12 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   //
   // 1.4.6 is the case that proves a release does not close a cycle: it shipped three of
   // the things this build carries and the counter went to 2 instead of resetting, so the
-  // label became 1.5S2. 1.4.6.5 and 1.4.7 are the plain ones — neither carries anything
-  // out of this cycle at all, and 1.4.7 moved the counter only because this build changed
-  // underneath it. 1.3.5, 1.3.10 and 1.3.11 did the same, and the note on
+  // label became 1.5S2. 1.4.6.5, 1.4.7 and 1.4.7.1 are the plain ones — none of the
+  // three carries anything out of this cycle at all. 1.4.7 moved the counter only
+  // because this build changed underneath it, and 1.4.7.1 did not move it because this
+  // build did not: one lookup in the public kitchen was resolving a searched model to
+  // the first row of the table, and nothing behind the door gained or lost a thing.
+  // 1.3.5, 1.3.10 and 1.3.11 did the same, and the note on
   // TVBR_CYCLE keeps the list so the next release is not reasoned out from scratch.
   //
   // 1.2.10, 1.2.11 and 1.2.12 are the cases that prove the cycle has to be its
@@ -108,7 +111,7 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   // decides whether the two kitchens print the same string.
   assert.equal(TVBR, 3, 'three builds of the open cycle exist now, and this is the third');
   assert.equal(TVBR_CYCLE, '1.5', 'and the cycle names a release that does not exist yet, which is what a cycle is for');
-  assert.equal(APP_VERSION, '1.4.7', 'while the public kitchen reports the release that just shipped, and the two labels are allowed to disagree');
+  assert.equal(APP_VERSION, '1.4.7.1', 'while the public kitchen reports the release that just shipped, and the two labels are allowed to disagree');
   assert.equal(appVersionLabel(), '1.5S3', 'and this kitchen reports the snapshot, because it is not the same build');
   // The template still owns the spelling, and the spelling is the snapshot one again:
   // BKB was the right label for a build sitting on a release that had shipped, and there

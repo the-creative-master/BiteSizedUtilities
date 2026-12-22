@@ -402,7 +402,16 @@ test('the notes describe the button and the stepping, at the version already rel
   // button went out in, which is a fact about that entry and not about today.
   const rel = CHANGELOG.find(e => e.version === '1.4.6.5');
   assert.ok(rel, 'the Windows app is documented in the release it shipped in, and that entry is still in the list');
-  assert.equal(APP_VERSION, '1.4.7', 'folded into the release that was out rather than getting one of its own');
+  // The claim is that the Windows work was folded into the release that was already
+  // out rather than getting a version of its own, so it is pinned as a fact about the
+  // list. This assertion used to read `APP_VERSION === '1.4.7'`, which is the
+  // position-dependency the comment above says this test was rewritten to remove: it
+  // broke the moment 1.4.7.1 shipped, without anything about the Windows app having
+  // moved. What is true and stays true is that exactly one release documents the
+  // button, and no release was cut for it alone.
+  assert.deepEqual(
+    CHANGELOG.filter(e => /Windows app button/.test(e.groups.flatMap(g => g.items).join(' '))).map(e => e.version),
+    ['1.4.6.5'], 'one release documents the button, and no release was cut for it alone');
   assert.equal(CHANGELOG[CHANGELOG.indexOf(rel) + 1].version, '1.4.6', 'with the release before it below it');
   const said = rel.groups.flatMap(g => g.items).join(' ');
   assert.match(said, /The nav has a Windows app button now, in both kitchens/);

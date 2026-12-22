@@ -1,204 +1,141 @@
-// Experimental WLlama Optimizations, 1.4.1: one switch, in one build, moving one
-// number in the loader.
+// The prompt batch the WLlama loader is asked for. It used to be a switch in the Backup
+// Kitchen's settings — "Experimental WLlama Optimizations", off by default, one row of
+// markup, one preference, one number — and in 1.4.7 the switch went away and the bigger
+// batch became what everybody gets.
 //
-// The interesting failures here are all silent. A knob that is on by default
-// changes what every visitor gets without anybody asking for it. A knob that
-// touches `n_ctx` quietly invalidates every fit check in waffle-browser-ai.js,
-// because those checks budget prompt+reply against the window. And a switch
-// drawn into the public kitchen's settings would advertise a control that build
-// does not have, in a section a test already pins as unconditional.
-//
-// So: what the number is when nobody has touched anything, what it becomes when
-// somebody has, what it is not allowed to reach, and where the switch may appear.
+// The interesting failures here are all silent, and they changed shape with the switch.
+// A knob that is on by default changes what every visitor gets without anybody asking
+// for it, so the number itself has to be pinned rather than trusted. A knob that touches
+// `n_ctx` quietly invalidates every fit check in waffle-browser-ai.js, because those
+// checks budget prompt+reply against the window. And a batch that is four times the
+// loader's own working set is a batch that a small heap can fail to load at all — which
+// is why the retry is pinned as hard as the number: with no button left to turn it down,
+// a device that cannot hold it has to be retried instead of failed, and a retry that
+// quietly never fires is indistinguishable from a kitchen that stopped loading models.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  getWllamaTurbo,
-  setWllamaTurbo,
-  wllamaBatch
+  wllamaBatch,
+  WLLAMA_SHIPPED_BATCH,
+  WLLAMA_BATCH_TIMES
 } from '../waffle-browser-ai.js';
 
 const appSrc = fs.readFileSync('app.js', 'utf8');
 const aiSrc = fs.readFileSync('waffle-browser-ai.js', 'utf8');
 const css = fs.readFileSync('style.css', 'utf8');
 
-/** The batch sizes 1.4 shipped, per path. Off must reproduce these exactly. */
-const SHIPPED = { gpu: 256, cpu: 128 };
+/* ------------------------- what the number is now ------------------------- */
 
-/**
- * Run `fn` against a fresh in-memory localStorage, then put back whatever was
- * there. Node's `localStorage` is a getter-only global when it exists at all, so
- * it is replaced rather than assigned to, and restored in `finally` because a
- * later test in this file reads the real (absent) one on purpose.
- */
-function withStore(fn) {
-  const real = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  const store = new Map();
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    value: {
-      getItem: k => (store.has(String(k)) ? store.get(String(k)) : null),
-      setItem: (k, v) => store.set(String(k), String(v)),
-      removeItem: k => store.delete(String(k)),
-      clear: () => store.clear(),
-      key: i => [...store.keys()][i] ?? null,
-      get length() { return store.size; }
-    }
-  });
-  try {
-    return fn(store);
-  } finally {
-    if (real) Object.defineProperty(globalThis, 'localStorage', real);
-    else delete globalThis.localStorage;
+test('the bigger batch is what everybody gets, and it is four times the loader own', () => {
+  assert.deepEqual(WLLAMA_SHIPPED_BATCH, { gpu: 256, cpu: 128 },
+    'what llama.cpp ships with, written down once rather than repeated at each call');
+  assert.equal(WLLAMA_BATCH_TIMES, 4, 'and the multiple this kitchen asks for');
+  assert.equal(wllamaBatch(true), 1024, 'four times 256 on the WebGPU path');
+  assert.equal(wllamaBatch(false), 512, 'four times 128 on the single-threaded CPU path');
+  assert.equal(wllamaBatch(true), WLLAMA_SHIPPED_BATCH.gpu * WLLAMA_BATCH_TIMES,
+    'both read out of the same two numbers, so neither can drift from the other');
+});
+
+test('the shipped numbers are reachable, because that is what the retry falls back to', () => {
+  assert.equal(wllamaBatch(true, false), WLLAMA_SHIPPED_BATCH.gpu, 'the GPU path, unboosted');
+  assert.equal(wllamaBatch(false, false), WLLAMA_SHIPPED_BATCH.cpu, 'and the CPU path');
+  assert.ok(wllamaBatch(true, false) < wllamaBatch(true), 'so unboosted really is smaller');
+  // Pinned as a default rather than as two call shapes, because the loader passes one
+  // argument in the ordinary case and a default that was `false` would silently put the
+  // switch back the other way up.
+  assert.equal(wllamaBatch.length, 1, 'the second argument has a default, so the loader can ask without it');
+});
+
+test('the context window is not part of this, and never was', () => {
+  // `n_ctx` is the number every fit check in the module budgets against, and the
+  // reliability tests prove prompt+reply still fit inside it. Enlarging it here would
+  // quietly invalidate both, so the two numbers are separate constants with separate
+  // meanings and this one has no business moving.
+  assert.match(aiSrc, /n_ctx: gpu \? WLAMA_CTX_GPU : WLAMA_CTX_CPU,/, 'the context window comes from its own constants');
+  assert.match(aiSrc, /n_batch: wllamaBatch\(gpu, batchBoost\),/, 'and the batch comes from this function');
+  assert.ok(!/wllamaBatch\([^)]*WLAMA_CTX/.test(aiSrc), 'with neither fed into the other');
+  const ctxGpu = Number(/const WLAMA_CTX_GPU = (\d+);/.exec(aiSrc)[1]);
+  const ctxCpu = Number(/const WLAMA_CTX_CPU = (\d+);/.exec(aiSrc)[1]);
+  assert.ok(ctxGpu > wllamaBatch(true), 'a batch is still smaller than the window it is processed inside');
+  assert.ok(ctxCpu > wllamaBatch(false), 'on the CPU path too, where both numbers are smallest');
+});
+
+/* --------------------- what keeps an always-on batch safe --------------------- */
+
+test('a load the bigger batch broke is retried with the shipped one, in the same turn', () => {
+  const loopAt = aiSrc.indexOf('  let loadOutcome = null;');
+  assert.ok(loopAt > 0, 'the load loop is where this lives');
+  const loop = aiSrc.slice(loopAt, aiSrc.indexOf('if (!loadedHere) throw lastErr', loopAt));
+
+  assert.match(loop, /let batchBoost = true;/, 'every turn starts with the bigger batch');
+  assert.match(loop, /for \(let attempt = 0; attempt < 3 && !loadedHere; attempt\+\+\)/,
+    'and the loop has room for three attempts: the GPU backend, then the batch');
+  assert.match(loop, /if \(batchBoost && looksLikeHeapPressure\(err\)\) \{\n        batchBoost = false;/,
+    'a failure that reads as the heap gives the batch up rather than giving up');
+  assert.match(loop, /The bigger prompt batch did not fit/, 'and says so, because a slower first token is a thing somebody will notice');
+  // The order matters: a GPU backend that died mid-load says "abort", which wants the CPU
+  // build and not a smaller batch, and taking the batch branch first would spend the
+  // retry on the wrong thing.
+  assert.ok(loop.indexOf('looksLikeGpuAbort(err)') < loop.indexOf('looksLikeHeapPressure(err)'),
+    'the GPU check comes first');
+  assert.match(loop, /throw lastErr;/, 'and a failure that is neither still ends the turn');
+});
+
+test('the classifier that decides is broad on purpose, and says why', () => {
+  const fn = aiSrc.slice(aiSrc.indexOf('function looksLikeHeapPressure(err) {'));
+  const body = fn.slice(0, fn.indexOf('\n}'));
+  assert.match(body, /wllamaNativeLog\.slice\(-6\)/,
+    'it reads the loader own last lines and not only the thrown message, because the useful words are usually in the log');
+  for (const word of ['out of memory', 'bad_alloc', 'heap', 'mmap', 'not enough']) {
+    assert.ok(body.includes(word), `and it recognises "${word}", which is one of the shapes this arrives in`);
   }
-}
-
-/* ------------------------- what the knob actually is ------------------------- */
-
-test('off is the default, and off is exactly what 1.4 shipped', () => {
-  withStore(store => {
-    assert.equal(getWllamaTurbo(), false, 'nothing stored means off');
-    assert.equal(store.size, 0, 'reading the preference writes nothing');
-    assert.equal(wllamaBatch(true), SHIPPED.gpu, 'the WebGPU path keeps its 256');
-    assert.equal(wllamaBatch(false), SHIPPED.cpu, 'and the CPU path its 128');
-  });
+  const doc = aiSrc.slice(aiSrc.lastIndexOf('/**', aiSrc.indexOf('function looksLikeHeapPressure(err) {')),
+    aiSrc.indexOf('function looksLikeHeapPressure(err) {'));
+  assert.match(doc, /false positive costs/, 'the trade is written down where the next reader will see it');
+  assert.match(doc, /errs towards retrying/, 'and so is which way it errs');
 });
 
-test('with no localStorage at all, the answer is still off', () => {
-  // A browser in private mode, or a document whose storage throws: `readPref`
-  // swallows it and falls back. The fallback has to be the shipped behaviour, not
-  // the aggressive one — this is the difference between "off unless asked" and
-  // "on unless asked", and only one of those is safe to ship by default.
-  const real = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    value: { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } }
-  });
-  try {
-    assert.equal(getWllamaTurbo(), false, 'a storage that throws is not a yes');
-    assert.equal(wllamaBatch(true), SHIPPED.gpu);
-    assert.equal(wllamaBatch(false), SHIPPED.cpu);
-  } finally {
-    if (real) Object.defineProperty(globalThis, 'localStorage', real);
-    else delete globalThis.localStorage;
+test('what actually loaded is recorded, so a slower turn can be explained afterwards', () => {
+  assert.match(aiSrc, /wllamaLoadedFile = `\$\{targetKey\}:\$\{useGpu\}\$\{batchBoost \? '' : ':shipped-batch'\}`;/,
+    'the slot key says whether the shipped batch was what ran');
+});
+
+/* ---------------------- what went away with the switch ---------------------- */
+
+test('the switch is gone from every file that used to carry it', () => {
+  for (const name of ['getWllamaTurbo', 'setWllamaTurbo', 'KEY_WLLAMA_TURBO', 'bite-ai-wllama-turbo']) {
+    assert.ok(!aiSrc.includes(name), `${name} is not in the module that stored it`);
+    assert.ok(!appSrc.includes(name), `and not in the file that drew the button for it`);
   }
+  for (const name of ['settings-wllama-turbo', 'settings-wllama-exp', 'Bigger prompt batches']) {
+    assert.ok(!appSrc.includes(name), `${name} is not in the settings markup or its drawing code`);
+  }
+  assert.ok(!css.includes('.settings-exp-wrap'), 'and the class that only ever wrapped it has no rule left');
+  // The heading is gone from the markup, and the one surviving mention is a comment
+  // saying why the row is not there — which is worth more than silence, because the
+  // alternative is somebody re-adding a switch for a number that no longer moves.
+  assert.ok(!appSrc.includes('>Experimental WLlama Optimizations</div>'),
+    'with no heading drawn for a control that does not exist');
+  assert.equal(appSrc.split('Experimental WLlama Optimizations').length - 1, 1,
+    'and the only mention left is the comment where the row used to be');
+  assert.match(appSrc, /<!-- There was an "Experimental WLlama Optimizations" row here/,
+    'which says what went and why');
 });
 
-test('on multiplies the batch on both paths, and off puts it back', () => {
-  withStore(store => {
-    setWllamaTurbo(true);
-    assert.equal(getWllamaTurbo(), true, 'the switch reports what was set');
-    assert.equal(store.get('bite-ai-wllama-turbo'), 'true', 'and it is the switch that stored it');
-    assert.equal(wllamaBatch(true), SHIPPED.gpu * 4, 'WebGPU asks for four times the batch');
-    assert.equal(wllamaBatch(false), SHIPPED.cpu * 4, 'and so does the CPU path');
-
-    setWllamaTurbo(false);
-    assert.equal(getWllamaTurbo(), false);
-    assert.equal(wllamaBatch(true), SHIPPED.gpu, 'switching back is the whole point of a switch');
-    assert.equal(wllamaBatch(false), SHIPPED.cpu);
-  });
-});
-
-test('the loader asks the switch, not a literal', () => {
-  assert.match(aiSrc, /n_batch: wllamaBatch\(gpu\),/, 'the load parameters read the preference');
-  assert.ok(!/n_batch: gpu \? 256 : 128/.test(aiSrc),
-    'the hard-coded pair is gone from the loader, so it cannot disagree with the switch');
-  assert.match(aiSrc, /export function wllamaBatch\(gpu\) \{/, 'the function is exported for this file to check');
-});
-
-test('it moves the batch and nothing else in the load parameters', () => {
-  // `n_ctx` is the window every fit check budgets against; `n_threads` is pinned
-  // by the isolation rules. The switch is allowed to reach neither.
-  assert.match(aiSrc, /n_ctx: gpu \? WLAMA_CTX_GPU : WLAMA_CTX_CPU,/,
-    'the context window still comes from the constants, unchanged');
-  assert.ok(!/n_ctx:[^\n]*wllamaBatch/.test(aiSrc), 'and the switch is nowhere near it');
-  assert.match(aiSrc, /n_gpu_layers: gpu \? 99 : 0,/, 'the GPU offload is untouched');
-  assert.match(aiSrc, /Math\.min\(4, Math\.floor\(\(diag\.cores \|\| 2\) \/ 2\)\)/,
-    'so is the thread count');
-
-  const body = aiSrc.slice(aiSrc.indexOf('export function wllamaBatch(gpu) {'));
-  const fn = body.slice(0, body.indexOf('\n}'));
-  assert.match(fn, /gpu \? 256 : 128/, 'the shipped pair lives here now, as the base');
-  assert.match(fn, /shipped \* 4/, 'and on multiplies that base');
-  assert.ok(!/WLAMA_CTX|n_ctx|n_threads/.test(fn), 'the function itself only knows about the batch');
-});
-
-/* ------------------------------ where it appears ------------------------------ */
-
-test('the switch is Backup Kitchen markup, and the public kitchen gets nothing', () => {
-  // The negated class is what makes this mean something: without it a lazy span
-  // would happily start at the studio button's gate three hundred lines earlier and
-  // the assertion would pass while proving nothing about this row.
-  assert.match(appSrc, /\$\{BACKUP_BUILD \? `(?:(?!\$\{BACKUP_BUILD)[\s\S])*?id="settings-wllama-exp"(?:(?!` : ''\})[\s\S])*?` : ''\}/,
-    'the row is inside its own backup-build branch, with an empty else');
-  const i = appSrc.indexOf('id="settings-wllama-exp"');
-  assert.ok(i > 0, 'the container is there at all');
-  assert.ok(appSrc.lastIndexOf('${BACKUP_BUILD ? `', i) > appSrc.lastIndexOf('` : \'\'}', i),
-    'and the nearest gate before it opened rather than closed');
-
-  // The AI settings section is pinned elsewhere as unconditional — the model menu,
-  // the device pill and the pre-cache panel all have to survive the build split.
-  // `${BACKUP_BUILD ? ` is the gate the studio button already uses; the one this
-  // counts is the other spelling, which must stay at exactly one.
-  const section = appSrc.slice(
-    appSrc.indexOf('<div class="gfield settings-ai-section"'),
-    appSrc.indexOf('<div class="settings-overlay" id="english-warning-overlay"')
-  );
-  assert.ok(section.includes('settings-wllama-exp'), 'the row lives inside the AI section');
-  assert.ok(!section.includes('${isBackupBuild()'), 'and that section still names no build check');
-  assert.equal(appSrc.split('${isBackupBuild() ? `').length - 1, 1,
-    'the banner is still the only markup gated on the function call');
-});
-
-test('it hides with the rest of the local-model settings', () => {
-  // It is a WLlama knob. WLlama is not what answers once a key is, so the row goes
-  // behind the same flag as the runtime, quantisation and pre-cache rows instead of
-  // staying visible to describe an engine that is no longer in use.
-  assert.match(appSrc, /<div class="settings-sub-label" data-local-only>Experimental WLlama Optimizations<\/div>/,
-    'the heading is marked as being about local models');
-  assert.match(appSrc, /id="settings-wllama-exp" data-local-only/, 'and so is the row under it');
-  assert.match(appSrc, /for \(const n of document\.querySelectorAll\('#settings-ai-section \[data-local-only\]'\)\) n\.hidden = hideLocal;/,
-    'which the existing pass hides along with the others');
-});
-
-test('the row is drawn by renderSettingsModal, so a build without it no-ops', () => {
-  assert.match(appSrc, /const expWrap = \$\('#settings-wllama-exp'\);\n\s*if \(expWrap\) \{/,
-    'the container is looked up and guarded, because in the public build it does not exist');
-  const block = appSrc.slice(appSrc.indexOf('const expWrap = $(\'#settings-wllama-exp\');'));
-  const drawn = block.slice(0, block.indexOf('const themeList = $(\'#settings-theme-list\');'));
-  assert.match(drawn, /const turboOn = getWllamaTurbo\(\);/, 'it reads the preference it is drawing');
-  assert.match(drawn, /class="gtoggle \$\{turboOn \? 'is-on' : ''\}"/, 'using the kitchen switch, not a new control');
-  assert.match(drawn, /aria-pressed="\$\{turboOn\}"/, 'which says which way it is set');
-  assert.match(drawn, /setWllamaTurbo\(!turboOn\);/, 'and flips it on click');
-  assert.match(drawn, /renderSettingsModal\(\);/, 'then redraws, so the label cannot go stale');
-  assert.match(drawn, /playPop\(600\);/, 'with the sound the other switches make');
-});
-
-test('the pinned Fallback Order pair is still adjacent, with the new row after it', () => {
-  assert.match(appSrc, /<div class="settings-sub-label">Fallback Order \(Experienced Users Only\)<\/div>\s*<div id="settings-fallback-wrap"><\/div>/,
-    'the label and the wrap nothing is allowed to come between');
-  assert.ok(appSrc.indexOf('id="settings-fallback-wrap"') < appSrc.indexOf('Experimental WLlama Optimizations'),
-    'so the experimental row went after the pair rather than into it');
-});
-
-test('what it costs is written down where the switch is', () => {
-  // An experimental switch that does not say what it risks is a switch that gets
-  // flipped to see what happens. The cost and the delay are both part of the answer.
-  const block = appSrc.slice(appSrc.indexOf('const expWrap = $(\'#settings-wllama-exp\');'));
-  const drawn = block.slice(0, block.indexOf('const themeList = $(\'#settings-theme-list\');'));
-  assert.match(drawn, /settings-sub-note/, 'there is a note under the switch');
-  assert.match(drawn, /WASM heap/, 'and it names the cost');
-  assert.match(drawn, /ships off/, 'and that off is the default');
-  assert.match(drawn, /next time a model loads/, 'and when the change takes hold');
-  assert.match(drawn, /Bigger prompt batches: ON/, 'the label says what the switch is, not just that it is on');
-  assert.match(drawn, /Bigger prompt batches: OFF/);
-});
-
-test('both new classes have rules, so the row is laid out rather than assumed', () => {
-  assert.match(css, /\.settings-exp-wrap \{/, 'the wrapper is styled');
-  assert.match(css, /\.settings-sub-note \{/, 'and so is the note');
+test('the note class stays, because something else still uses it', () => {
+  // Deleting a class because its first user went away is how a second user loses its
+  // layout. The potato-mode row still says what its switch costs underneath it.
+  assert.match(css, /\.settings-sub-note \{/, 'the note is still styled');
+  assert.match(appSrc, /class="settings-sub-note"/, 'and still drawn');
   const note = css.slice(css.indexOf('.settings-sub-note {'));
-  assert.match(note.slice(0, note.indexOf('}')), /max-width/, 'the note wraps instead of running off the card');
-  assert.match(css, /\.gtoggle \{/, 'the switch itself reuses the kitchen control');
+  assert.match(note.slice(0, note.indexOf('}')), /max-width: 46ch/, 'still a reading measure rather than a full-width line');
+});
+
+test('nothing else in the kitchen reads a batch preference', () => {
+  // The whole point of removing the switch is that there is one number and no way to
+  // disagree with it. A second reader of a stored preference would be a second switch.
+  assert.equal(aiSrc.split('wllamaBatch(').length - 1, 2, 'the function and its one call in the loader');
+  assert.equal(appSrc.split('wllamaBatch').length - 1, 0, 'and the settings file does not touch it at all');
+  assert.ok(!/readPref\([^)]*turbo/i.test(aiSrc), 'no preference is read for it');
 });

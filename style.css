@@ -1974,10 +1974,10 @@ html[data-kitchen-theme="sesame"] .gift-tree-panel {
   background: #fff8dc; border-radius: 8px;
 }
 
-/* The Experimental WLlama Optimizations row, Backup Kitchen only: the switch on
-   its own line, with what it costs said underneath it rather than tucked into a
-   tooltip, because the cost is the reason it ships off. */
-.settings-exp-wrap { display: flex; flex-direction: column; gap: 7px; align-items: flex-start; }
+/* A note under a settings control, saying what it costs rather than leaving that to a
+   tooltip. Its only reader left is the potato-mode row: the Experimental WLlama
+   Optimizations row this was written for went away in 1.4.7, when the bigger prompt
+   batch stopped being a switch and became what everybody gets. */
 .settings-sub-note {
   margin: 0; max-width: 46ch;
   font-size: 12.5px; line-height: 1.45;

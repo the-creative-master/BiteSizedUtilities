@@ -49,8 +49,6 @@ import {
   setSelectedQuantPreset,
   getSmartPromptEnabled,
   setSmartPromptEnabled,
-  getWllamaTurbo,
-  setWllamaTurbo,
   getAiTemperature,
   setAiTemperature,
   isTempUnlocked,
@@ -349,15 +347,11 @@ app.innerHTML = `
           <div id="settings-power-wrap"></div>
           <div class="settings-sub-label">Fallback Order (Experienced Users Only)</div>
           <div id="settings-fallback-wrap"></div>
-          ${BACKUP_BUILD ? `<!-- The loader takes knobs the shipped numbers already answer conservatively, so
-               this one is behind the backup door, off by default, and drawn by
-               renderSettingsModal() below — an empty box here would still be a box
-               in the public kitchen telling visitors about a switch they do not
-               have. Marked data-local-only because it is about WLlama, and WLlama
-               is not what answers once a key is. -->
-          <div class="settings-sub-label" data-local-only>Experimental WLlama Optimizations</div>
-          <div class="settings-exp-wrap" id="settings-wllama-exp" data-local-only></div>` : ''}
-        </div>
+          <!-- There was an "Experimental WLlama Optimizations" row here, holding one
+               switch for a bigger prompt batch. The batch is what everybody gets now and
+               the switch is gone, so the row went with it: a heading with nothing under
+               it advertises a control that does not exist. -->
+         </div>
       </div>
     </div>
 
@@ -1612,25 +1606,6 @@ function renderSettingsModal() {
     fbWrap.hidden = hideLocal;
     const fbLabel = fbWrap.previousElementSibling;
     if (fbLabel?.classList.contains('settings-sub-label')) fbLabel.hidden = hideLocal;
-  }
-  // Experimental WLlama optimizations. Backup Kitchen markup only, so in the
-  // public build the container is absent and this whole block no-ops rather than
-  // drawing a switch that would control nothing.
-  const expWrap = $('#settings-wllama-exp');
-  if (expWrap) {
-    const turboOn = getWllamaTurbo();
-    expWrap.innerHTML = `
-      <button type="button" class="gtoggle ${turboOn ? 'is-on' : ''}" id="settings-wllama-turbo" aria-pressed="${turboOn}">
-        <span class="gtoggle-knob" aria-hidden="true"></span>
-        <span id="settings-wllama-turbo-label">${turboOn ? 'Bigger prompt batches: ON' : 'Bigger prompt batches: OFF'}</span>
-      </button>
-      <p class="settings-sub-note">Asks the loader for four times the prompt batch, so the first token of a long prompt arrives sooner. It costs more of the same WASM heap, which is why it ships off, and it takes effect the next time a model loads.</p>
-    `;
-    expWrap.querySelector('#settings-wllama-turbo')?.addEventListener('click', () => {
-      setWllamaTurbo(!turboOn);
-      playPop(600);
-      renderSettingsModal();
-    });
   }
   const themeList = $('#settings-theme-list');
   if (themeList) {

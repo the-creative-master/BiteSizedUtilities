@@ -697,16 +697,18 @@ test('both browser engines get the switch, because the log came from the second 
   // applied only to the ONNX path would have fixed the engine that was never seen
   // failing and left the one that was.
   //
-  // What this test checks, and why it checks it this way: the first version of this fix
-  // added a second `messages:` key to the WLlama call. Duplicate keys in an object
-  // literal are legal, `node --check` passes, the last one wins, and a pin counting
-  // occurrences of the switched expression still counted two. So the assertion is about
-  // the call as an object — one key, and which list it hands over — rather than about
+  // What this checks, and why it checks it this way: the first version of this fix added
+  // a second `messages:` key to the WLlama call. Duplicate keys in an object literal are
+  // legal, `node --check` passes, the last one wins, and a pin counting occurrences of
+  // the switched expression still counted two. So the assertions read each call as an
+  // object — how many message lists it hands over, and which one — rather than counting
   // how often a string appears in the file.
-  const { promptListForModel, DEFAULT_TEXT_MODEL_ID: def } = await import('../waffle-browser-ai.js');
+  const {
+    promptListForModel, repoIsReasoning, DEFAULT_TEXT_MODEL_ID: def
+  } = await import('../waffle-browser-ai.js');
   const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
 
-  /** The argument list of one inline engine call, as keys and as raw text. */
+  /** One inline engine call, as its raw text and as the list of keys it passes. */
   const callTo = fn => {
     const at = aiSrc.indexOf(`return ${fn}({`);
     assert.ok(at > 0, `${fn} is called from the fallback chain`);
@@ -717,41 +719,46 @@ test('both browser engines get the switch, because the log came from the second 
 
   for (const fn of ['streamWllamaChat', 'streamBrowserChat', 'streamServerChat', 'streamByokChat']) {
     const { keys } = callTo(fn);
-    assert.deepEqual(keys.filter(k => k === 'messages').length, 1,
-      `${fn} is handed one message list: a second key would be legal, would parse, and would quietly win`);
+    assert.equal(keys.filter(k => k === 'messages').length, 1,
+      `${fn} is handed one message list: a second key parses cleanly and quietly wins`);
     assert.deepEqual(keys, [...new Set(keys)], `and no other key is duplicated in the ${fn} call either`);
   }
 
   // The two engines that run in this browser get the switched list. The two that do not
-  // get it as typed: the server appends the switch itself for this model, and a key of
-  // your own is a model belonging to somebody else, whose prompt is not ours to edit.
-  for (const fn of ['streamWllamaChat', 'streamBrowserChat']) {
-    assert.match(callTo(fn).body, /messages: promptListForModel\(step\.id, msgList\)/,
-      `${fn} is handed the list with the soft switch applied`);
-  }
+  // get the text as typed: the server appends the switch itself for this model, and a key
+  // of your own belongs to somebody else's model, whose prompt is not ours to edit.
+  assert.match(callTo('streamWllamaChat').body, /messages: promptListForModel\(step\.id, msgList, step\.hfRepo\)/,
+    'the GGUF engine is handed the switched list, with the repository beside it');
+  assert.match(callTo('streamBrowserChat').body, /messages: promptListForModel\(step\.id, msgList\)/,
+    'and so is the ONNX one, which only ever runs a model from the table');
   for (const fn of ['streamServerChat', 'streamByokChat']) {
-    assert.match(callTo(fn).body, /messages: msgList/, `${fn} is handed the text as it was typed`);
+    assert.match(callTo(fn).body, /messages: msgList[,\s]/, `${fn} is handed the text as it was typed`);
   }
   assert.match(aiSrc, /attempts\.push\(\{ kind: 'wllama', id: m\.id \|\| null,/,
-    'and a WLlama attempt carries the id of the model it is for, which is what the switch is keyed on');
-  assert.match(aiSrc, /messages: promptListForModel\(step\.id, msgList, step\.hfRepo\)/,
-    'with the repository beside it, because a model picked in the search has neither the default id nor a row in the table');
+    'a WLlama attempt carries the id of the model it is for, which is one of the two things the switch is keyed on');
 
-  // The case that would otherwise ship broken: Qwen 3 0.6B is the default *and* a row
-  // the search returns, and picked by hand it becomes `custom-gguf`, which is not on the
-  // list of ids. Same model, same reader, and the answer would be in the same field
-  // nobody shows.
-  const picked = setCustomTextModel('unsloth/Qwen3-0.6B-GGUF');
-  assert.equal(picked.ok, true, 'a Qwen 3 repository can be picked');
-  assert.notEqual(picked.model.id, def, 'and it is not stored under the default id');
-  assert.deepEqual(promptListForModel(picked.model.id, asked, picked.model.hfGgufRepo).at(-1).content,
-    'Say hello /no_think', 'so it is asked not to think by the repository it came from');
+  // The other thing it is keyed on, and the reason there is a second one: a Qwen 3
+  // repository picked in the search or pasted into the box becomes a row whose id is
+  // `custom-gguf`, so keying on the id alone would switch the default model and not the
+  // same model chosen by hand — which is now the main way to choose.
+  const asked = [{ role: 'user', content: 'Say hello' }];
+  assert.equal(repoIsReasoning('unsloth/Qwen3-0.6B-GGUF'), true, 'the repository the search returns is recognised');
+  assert.equal(repoIsReasoning('Qwen/Qwen3-8B'), true, 'and so is the rest of the family');
+  assert.equal(repoIsReasoning('bartowski/Llama-3.2-1B-Instruct-GGUF'), false, 'while another family is not');
+  assert.equal(repoIsReasoning(''), false);
+  assert.equal(repoIsReasoning(null), false);
+  assert.deepEqual(promptListForModel('custom-gguf', asked, 'unsloth/Qwen3-0.6B-GGUF').at(-1).content,
+    'Say hello /no_think', 'so a picked Qwen 3 is asked not to think by the repository it came from');
   assert.deepEqual(promptListForModel('custom-gguf', asked, 'bartowski/Llama-3.2-1B-Instruct-GGUF'), asked,
     'while a picked repository that is not a reasoner is left alone');
   assert.deepEqual(promptListForModel('custom-gguf', asked, ''), asked, 'and so is a pick with no repository at all');
+  assert.deepEqual(promptListForModel(def, asked).at(-1).content, 'Say hello /no_think',
+    'the default needs no repository, because its id is on the list');
 
   // A turn with a picture can hand an engine a content that is not a string, and
-  // flattening it would send "[object Object]" as the prompt.
+  // flattening it with String() would send "[object Object]" as the prompt.
   const pictured = [{ role: 'user', content: [{ type: 'text', text: 'What is this' }, { type: 'image_url' }] }];
   assert.deepEqual(promptListForModel(def, pictured), pictured, 'a message that is not plain text is passed through');
+  assert.deepEqual(promptListForModel('custom-gguf', pictured, 'Qwen/Qwen3-8B'), pictured,
+    'for a reasoning model too, which is the case where guessing would have been worst');
 });

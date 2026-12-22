@@ -745,7 +745,6 @@ const KEY_IMAGE = 'bite-ai-image-model';
 const KEY_EXEC = 'bite-ai-exec-mode';
 const KEY_QUANT = 'bite-ai-quant-preset';
 const KEY_SMART = 'bite-ai-smart-prompt';
-const KEY_WLLAMA_TURBO = 'bite-ai-wllama-turbo';
 const KEY_CUSTOM_GGUF = 'bite-ai-custom-gguf';
 const KEY_AGENTS_USE_KEY = 'bite-ai-agents-use-key';
 
@@ -992,42 +991,39 @@ export function setSmartPromptEnabled(v) {
   writePref(KEY_SMART, v ? 'true' : 'false');
 }
 
-/* -------- Experimental WLlama optimizations (Backup Kitchen only) -------- */
+/** What llama.cpp ships with, per path: 256 tokens a pass on WebGPU, 128 on the CPU. */
+export const WLLAMA_SHIPPED_BATCH = { gpu: 256, cpu: 128 };
 
-/**
- * Whether the experimental WLlama knobs are switched on.
- *
- * Off is the shipped behaviour, and off is what every visitor starts on: this
- * is a preference with no stored value until somebody flips it in the Backup
- * Kitchen's settings, and `readPref` falls back to `'false'` rather than to the
- * `'true'` the smart-prompt flag uses.
- */
-export function getWllamaTurbo() {
-  return readPref(KEY_WLLAMA_TURBO, 'false') === 'true';
-}
-export function setWllamaTurbo(v) {
-  writePref(KEY_WLLAMA_TURBO, v ? 'true' : 'false');
-}
+/** How much bigger this kitchen asks for, and has since the switch was removed. */
+export const WLLAMA_BATCH_TIMES = 4;
 
 /**
  * The prompt-processing batch size handed to llama.cpp as `n_batch`.
  *
- * `n_batch` is how many prompt tokens the loader evaluates in one pass. Bigger
- * batches mean fewer passes over a long prompt, so the first generated token
- * arrives sooner; they also mean a bigger working set inside the same WASM
- * heap, which is why this sits behind a switch labelled experimental instead of
- * being the default. Off returns the numbers 1.4 shipped — 256 on the WebGPU
- * path, 128 on the single-threaded CPU path — so a visitor who never opens the
- * Backup Kitchen's settings gets bit-identical load parameters.
+ * `n_batch` is how many prompt tokens the loader evaluates in one pass. Bigger batches
+ * mean fewer passes over a long prompt, so the first generated token arrives sooner;
+ * they also mean a bigger working set inside the same WASM heap.
  *
- * `n_ctx` is deliberately not part of this. The context window is the number
- * every fit check in this file budgets against, and the reliability tests prove
- * prompt+reply still fit inside it; enlarging it here would quietly invalidate
- * both.
+ * It used to sit behind a switch labelled experimental, in a settings panel only the
+ * Backup Kitchen drew, and it shipped off. That made it a setting almost nobody knew
+ * existed, holding back every device that could have taken it, and the reason given for
+ * holding it back — battery — is not a reason this kitchen gets to assume: a phone that
+ * is plugged in, a laptop, a desktop and a tablet with good thermal headroom are most of
+ * the people here, and none of them asked to be throttled. So the bigger batch is what
+ * everybody gets and there is no button.
+ *
+ * What keeps that safe is not the number, it is the retry: a load that the bigger batch
+ * broke is attempted again with the shipped one, in the same turn, with no decision asked
+ * of anybody. `boosted` is that second attempt, and it is a parameter rather than a
+ * preference so that nothing outside the loader can leave it down.
+ *
+ * `n_ctx` is deliberately not part of this. The context window is the number every fit
+ * check in this file budgets against, and the reliability tests prove prompt+reply still
+ * fit inside it; enlarging it here would quietly invalidate both.
  */
-export function wllamaBatch(gpu) {
-  const shipped = gpu ? 256 : 128;
-  return getWllamaTurbo() ? shipped * 4 : shipped;
+export function wllamaBatch(gpu, boosted = true) {
+  const shipped = gpu ? WLLAMA_SHIPPED_BATCH.gpu : WLLAMA_SHIPPED_BATCH.cpu;
+  return boosted ? shipped * WLLAMA_BATCH_TIMES : shipped;
 }
 
 export function getAiTemperature() {
@@ -4190,6 +4186,23 @@ function looksLikeGpuAbort(err) {
   return /shaderf16|webgpu|wgpu|ggml_assert|abort/.test(text);
 }
 
+/**
+ * Whether a load failure reads as the working set not fitting.
+ *
+ * This is the classifier an always-on batch needs, and it is deliberately broad: a heap
+ * that is too small is reported in whatever words llama.cpp, the WASM runtime or the
+ * browser happened to use, and none of them are guaranteed. A false positive costs one
+ * more load attempt at a smaller batch, which is a slower turn. A false negative costs
+ * the turn, which is why this errs towards retrying.
+ *
+ * Checked after `looksLikeGpuAbort`, because a GPU backend that died mid-load says
+ * "abort" and wants the CPU build rather than a smaller batch.
+ */
+function looksLikeHeapPressure(err) {
+  const text = `${err?.message || ''} ${wllamaNativeLog.slice(-6).join(' ')}`.toLowerCase();
+  return /out of memory|oom|cannot allocate|failed to alloc|alloc[^.]{0,20}fail|bad_alloc|heap|mmap|not enough/.test(text);
+}
+
 // The compat build is only needed without JSPI/memory64, but when it *is*
 // needed the assets must really be there — some static hosts drop them.
 function compatAssetsAvailable() {
@@ -4352,7 +4365,7 @@ export async function streamWllamaChat({
       // A smaller context keeps the KV cache affordable when everything has
       // to live in one single-threaded WASM heap.
       n_ctx: gpu ? WLAMA_CTX_GPU : WLAMA_CTX_CPU,
-      n_batch: wllamaBatch(gpu),
+      n_batch: wllamaBatch(gpu, batchBoost),
       n_threads: threads,
       n_gpu_layers: gpu ? 99 : 0,
       log_level: 3,
@@ -4528,11 +4541,19 @@ export async function streamWllamaChat({
   // `resolveBestHFGguf` walks a list — and a log that cannot say which file
   // actually loaded cannot explain a load that failed.
   let loadOutcome = null;
-  for (let attempt = 0; attempt < 2 && !loadedHere; attempt++) {
+  // Three attempts, and each one gives something up rather than repeating the last:
+  // first the GPU backend, then the bigger prompt batch. The batch is the one number
+  // this kitchen raises above what the loader ships with and, since the switch went
+  // away, raises for everybody — which is only fair if a device that cannot hold it is
+  // retried instead of failed. `batchBoost` is read by `loadOnce` through `wllamaBatch`,
+  // so turning it down here is what the next attempt really loads with, and there is no
+  // stored preference anywhere that could put it back up.
+  let batchBoost = true;
+  for (let attempt = 0; attempt < 3 && !loadedHere; attempt++) {
     const inst = await createFreshWllama();
     try {
       loadOutcome = await loadOnce(inst, useGpu);
-      wllamaLoadedFile = `${targetKey}:${useGpu}`;
+      wllamaLoadedFile = `${targetKey}:${useGpu}${batchBoost ? '' : ':shipped-batch'}`;
       loadedHere = true;
     } catch (err) {
       if (err?.name === 'AbortError' || signal?.aborted) throw err;
@@ -4544,6 +4565,13 @@ export async function streamWllamaChat({
         wllamaGpuPoisoned = true;
         useGpu = false;
         onStatus?.({ state: 'loading', detail: 'WebGPU offload crashed — retrying on CPU WASM…' });
+        continue;
+      }
+      if (batchBoost && looksLikeHeapPressure(err)) {
+        batchBoost = false;
+        // Said out loud: a slower first token on this turn is a thing somebody will
+        // notice, and a notice is cheaper than a mystery.
+        onStatus?.({ state: 'loading', detail: 'The bigger prompt batch did not fit — loading with the one the loader ships with…' });
         continue;
       }
       throw lastErr;

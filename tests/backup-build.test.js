@@ -466,9 +466,9 @@ test('the public kitchen holds the shipped 136, and the test kitchen holds those
   assert.equal(resolveTools(false).length, 136);
   assert.ok(!resolveTools(false).some(t => t.backup), 'nothing on the public page is gated');
   assert.equal(backupToolAdditions.length, 0,
-    'nothing is spliced beside a shipped tool. 1.1.1 folded the layered studio into Art Studio and emptied this list; 1.4KC1 put Utility Studio in it for one build and 1.4KC2 gave the studio a shelf of its own, which is where it belongs');
+    'nothing is spliced beside a shipped tool. 1.1.1 folded the layered studio into Art Studio and emptied this list; 1.4KC1 put Utility Studio in it for one build, 1.4KC2 gave the studio a shelf of its own, and 1.4.7 deleted it');
   assert.equal(backupCupboards.length, 0,
-    'and no shelf is staged behind the door either. The mechanism 1.4S2 grew, 1.3.5 emptied, and 1.4KC2 used for the Utility Workshop — which 1.4 took off the shelf altogether, because a cupboard classifies utilities and the studio is not one. It is a button in the header of the build that has it.');
+    'and no shelf is staged behind the door either. The mechanism 1.4S2 grew, 1.3.5 emptied, and 1.4KC2 used for the Utility Workshop — which 1.4 took off the shelf altogether, because a cupboard classifies utilities and the studio was not one. 1.4 made it a header button and 1.4.7 deleted that too.');
 
   // The seam is easier to see with something staged on one side of it than with
   // nothing. `resolveTools(true)` rebuilds the list from the cupboards instead of
@@ -716,11 +716,11 @@ test('the tap gesture is gone, and nothing explains the door that replaced it', 
 
 test('the paused-AI notice quotes the current cabinet and keeps its promise', () => {
   const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
-  assert.match(aiSrc, /all 136 utilities and all 74 games/, 'the notice counts what the kitchen actually has');
+  assert.match(aiSrc, /all 136 utilities and all 75 games/, 'the notice counts what the kitchen actually has');
   assert.ok(!aiSrc.includes('all 45 games'), 'and not the number from launch day');
 
   const games = JSON.parse(fs.readFileSync('games/catalog.json', 'utf8'));
-  assert.equal(games.length, 74, 'which is the real cabinet size');
+  assert.equal(games.length, 75, 'which is the real cabinet size');
   // The notice is the one place a visitor reads a count of the whole kitchen, and
   // 1.3.5 moved it: fifteen fidgets stopped being an experiment and became a door.
   // A notice that says 120 while the shelves hold 136 is a small lie in the one

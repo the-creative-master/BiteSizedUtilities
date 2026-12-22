@@ -209,8 +209,9 @@ test('Art Studio is the layered studio on the public page too, and the old id st
   const { FakeElement } = makeDOMShim();
   // 1.1.1 folded the extra studio into Art Studio, and the list stayed empty until
   // 1.4KC1 staged Utility Studio in it for one build; 1.4KC2 gave the studio a
-  // cupboard of its own and emptied this list again; 1.4 emptied that too, because
-  // the studio is a button in the header rather than a utility anywhere. The
+  // cupboard of its own and emptied this list again; 1.4 emptied that too, because the
+  // studio became a button in the header rather than a utility anywhere; 1.4.7 deleted
+  // it. The
   // assertion was about Art Studio all along, so it asks the question it was always
   // asking: nothing staged is an art tool, and no art tool is one this suite sweeps.
   assert.ok(!backupToolAdditions.some(b => b.cupboard === 'art'),
@@ -218,7 +219,7 @@ test('Art Studio is the layered studio on the public page too, and the old id st
   assert.ok(!backupCupboards.some(c => c.id === 'art'),
     'and no whole art cupboard is staged behind the door either');
   assert.equal(resolveTools(true).filter(t => t.id === 'utility-studio').length, 0,
-    'while the thing that used to be staged \u2014 Utility Studio \u2014 is in no catalogue at all, on either page');
+    'while the thing that used to be staged \u2014 Utility Studio \u2014 is in no catalogue at all, and as of 1.4.7 is in no file either');
   assert.deepEqual(backupCupboards, [], 'and nothing is staged on a shelf of its own either');
 
   document.documentElement.dataset.backup = '0';

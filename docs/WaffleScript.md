@@ -1,5 +1,13 @@
 # WaffleScript
 
+> **Nothing in the kitchen runs this as of 1.4.7.** The Utility Studio was the only host
+> WaffleScript ever had, and the studio has been deleted — the bench, its elements, its
+> panels and its library of example utilities. `waffle-script.js` stays in the repository:
+> DOM-free, still under test, imported by nothing. A parser with no UI is a small thing to
+> revive and a language nobody wrote down is not, which is why this document stays too.
+> What follows describes the language as it is in that file, not a feature you can reach
+> from the kitchen.
+
 WaffleScript is a small scripting language for building utilities in BiteSizedUtilities.
 
 You don't write a traditional program. You give Elements things to do, one line at a time, and they all run at the same time.

@@ -463,8 +463,8 @@ test('one hook covers every utility, and it is the one that already covers every
 });
 
 test('leaving a utility keeps it before the DOM that holds it is replaced', () => {
-  assert.equal((appSrc.match(/closeActiveTool\(\);/g) || []).length, 5,
-    'the five places that used to tear a tool down all go through one function now');
+  assert.equal((appSrc.match(/closeActiveTool\(\);/g) || []).length, 4,
+    'the four places that tear a tool down \u2014 home, a collection, the next utility and a route \u2014 all go through one function. There were five while the Utility Studio had an opener of its own, and the studio went in 1.4.7.');
   assert.ok(!/^\s*toolCleanup\?\.\(\);$/m.test(appSrc.replace(/function closeActiveTool\(\) \{[\s\S]*?\n\}/, '')),
     'and no site is left calling the cleanup directly, which would save nothing');
 

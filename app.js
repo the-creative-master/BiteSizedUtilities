@@ -4,10 +4,6 @@ import { waffleMascotSVG, cupboardIconSVG, toolPropSVG, uiIconSVG } from './icon
 import { isMuted, toggleMute, playPop, playBoing, playCupboardOpen, playSquish, playSparkle } from './sfx.js';
 import { mountMathScience } from './tools-math-science.js';
 import { mountCode } from './tools-code.js';
-// The studio is not a utility on a shelf and never was one: it is the place you make
-// one. So it is a button in the header, opened by `openUtilityStudio()` below, and it
-// is not in the catalogue at all.
-import { mountUtilityStudio, STUDIO_TOOL_ID } from './utility-studio.js';
 import { mountTextArt } from './tools-text-art.js';
 import { mountEnglish } from './tools-english.js';
 import { mountMusic } from './tools-music.js';
@@ -189,10 +185,7 @@ const CUPBOARD_THEME = {
   music:   { color: '#f3b07c', trim: '#ba6e3a', doodles: ['♪', '♫'], tagline: 'COMPOSE. PLAY. GROOVE.' },
   video:   { color: '#84b4eb', trim: '#4b78b3', doodles: ['🎬', '✦'], tagline: 'EDIT. GRADE. RENDER.' },
   fidgets: { color: '#e79a6e', trim: '#b5643c', doodles: ['◉', '✧'], tagline: 'FIFTEEN THINGS FOR YOUR HANDS.' },
-  games:   { color: '#d7b5eb', trim: '#9875b4', doodles: ['★', '♧'], tagline: '74 GAMES + ROPER FANCADE' }
-  // No entry for the Utility Studio, and that is not an omission. It has no cupboard,
-  // so there is no door to theme: `openUtilityStudio()` carries its own two colours
-  // (`--cup` and `--trim` below) because they belong to the tool rather than to a shelf.
+  games:   { color: '#d7b5eb', trim: '#9875b4', doodles: ['★', '♧'], tagline: '75 GAMES + ROPER FANCADE' }
 };
 
 // Backup-only surface (see `backupToolAdditions` and `backupCupboards` in
@@ -273,14 +266,6 @@ app.innerHTML = `
         <button type="button" class="gbtn gnav-btn sound-btn" id="sound-toggle" aria-label="Toggle sound effects" aria-pressed="${!isMuted()}">
           <span class="gnav-icon" id="sound-icon">${uiIconSVG(isMuted() ? 'soundOff' : 'soundOn')}</span>
         </button>
-        <!-- Not a utility and not a cupboard: the place you make one, which is a
-             different question from "what kind of utility is this" and reads as one
-             more thing to browse when it is filed under an answer to it. Behind the
-             backup door only, because that is the only build that has it. -->
-        ${BACKUP_BUILD ? `<button type="button" class="gbtn gnav-btn studio-nav-btn" id="studio-toggle" aria-label="Open Utility Studio" title="Build a utility of your own">
-          <span class="gnav-icon">${toolPropSVG(STUDIO_TOOL_ID)}</span>
-          <span class="gnav-label">Build your own</span>
-        </button>` : ''}
         <button type="button" class="gbtn gnav-btn changelog-nav-btn" id="changelog-toggle" aria-label="Open the changelog" title="What's New">
           <span class="gnav-icon">${uiIconSVG('scroll')}</span>
           <span class="gnav-label">What&rsquo;s New</span>
@@ -655,7 +640,7 @@ function cupboardCard(c) {
   // "1 UTILITIES" on its door is the kind of small wrong that makes a whole shelf
   // look unmade.
   const nTools = cupboardToolCount(c.id, BACKUP_BUILD);
-  const countText = c.id === 'games' ? '74 GAMES' : `${nTools} ${nTools === 1 ? 'UTILITY' : 'UTILITIES'}`;
+  const countText = c.id === 'games' ? '75 GAMES' : `${nTools} ${nTools === 1 ? 'UTILITY' : 'UTILITIES'}`;
   return `
     <article class="cupboard-card" style="--cup:${theme.color};--trim:${theme.trim}" data-cupboard="${c.id}">
       <div class="cupboard-crown" aria-hidden="true"></div>
@@ -848,7 +833,7 @@ async function collection(id) {
         <div class="cabinet-bookcase arcade-bookcase">
           <div class="cabinet-crown" aria-hidden="true"></div>
           <div class="cabinet-interior" id="game-root">
-            <p class="empty-msg">Loading 74 Arcade & Fancade games…</p>
+            <p class="empty-msg">Loading 75 Arcade & Fancade games…</p>
           </div>
         </div>
       </section>
@@ -912,71 +897,6 @@ async function collection(id) {
   window.scrollTo({ top: 0, behavior: 'auto' });
   if (id === 'english' && prevActive !== 'english') {
     showEnglishEntryWarning();
-  }
-}
-
-/**
- * Open Utility Studio.
- *
- * Its own function rather than `openTool('utility-studio')`, because `openTool` starts
- * by looking the id up in the catalogue and the studio is not in the catalogue: it is
- * not a utility, and putting it there to reuse a function is exactly the filing that
- * made it unfindable in the first place.
- *
- * What it does reuse is the shell — the same window card, the same close button, the
- * same root element the mounts are handed — so a builder who has opened a utility and
- * then opened this is looking at the same kind of thing twice. What it does not have
- * is a cupboard: the kicker says what it is instead, the close goes home, and there is
- * nothing to favourite, because favourites are a list of utilities.
- */
-function openUtilityStudio() {
-  closeActiveTool();
-  view++;
-  active = 'all';
-  updateNav();
-
-  $('#main').innerHTML = `
-    <section class="tool-window-stage" style="--cup:#d9c6eb;--trim:#a48bc9">
-      <div class="tool-window-card">
-        <div class="tool-window-header">
-          <div class="window-grab-pill" aria-hidden="true"></div>
-          <div class="window-head-row">
-            <div class="window-title-group">
-              <span class="window-tool-icon">${toolPropSVG(STUDIO_TOOL_ID)}</span>
-              <div>
-                <span class="window-kicker">${esc('MAKE SOMETHING')}</span>
-                <h1>${esc('Utility Studio')}</h1>
-              </div>
-            </div>
-            <div class="window-head-actions">
-              ${consoleLogShipped() ? `<button type="button" class="gbtn console-log-btn" data-open-console-log aria-label="Show the console log" title="Console log">\u{1F4DF}</button>` : ''}
-              ${STANDALONE_TOOL ? '' : `<button type="button" class="window-close-x" data-nav="all" aria-label="Close and return to the home kitchen">&times;</button>`}
-            </div>
-          </div>
-        </div>
-        <div class="tool-window-body">
-          <div class="tool-workspace" id="tool-root"></div>
-        </div>
-      </div>
-    </section>
-  `;
-  bindActions();
-  window.scrollTo({ top: 0, behavior: 'auto' });
-
-  try {
-    const result = traceToolMount({
-      id: STUDIO_TOOL_ID,
-      name: 'Utility Studio',
-      // Not a cupboard, and reported as what it is rather than borrowed from one: the
-      // log is the place somebody looks when the studio does not open.
-      cupboard: 'studio-button',
-      mount: () => mountUtilityStudio(STUDIO_TOOL_ID, $('#tool-root'))
-    });
-    if (typeof result === 'function') toolCleanup = result;
-    if (!result) $('#tool-root').textContent = 'The studio could not be opened.';
-  } catch (e) {
-    console.error(e);
-    $('#tool-root').textContent = 'Something went wrong opening the studio.';
   }
 }
 
@@ -2440,8 +2360,6 @@ function openSettingsModal(scrollToSection = '') {
   }
 }
 
-// Present only in the build that has the studio, so the listener has to be conditional
-// too: a null here would be a null on every public page load.
 $('#settings-toggle').addEventListener('click', () => openSettingsModal());
 
 /* The Windows app dialog, in both kitchens. Mounted once here because the markup it
@@ -2451,7 +2369,6 @@ $('#settings-toggle').addEventListener('click', () => openSettingsModal());
  * once is exactly how many times anybody reads a warning. */
 const windowsApp = mountWindowsApp($('#windows-app-overlay'), { sound: playPop });
 $('#windows-app-toggle')?.addEventListener('click', () => { playPop(600); windowsApp?.open(); });
-if (BACKUP_BUILD) $('#studio-toggle')?.addEventListener('click', () => { playSparkle(); openUtilityStudio(); });
 $('#changelog-toggle')?.addEventListener('click', () => {
   playPop(600);
   openChangelog();

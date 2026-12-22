@@ -30,9 +30,17 @@
  * always present in a program: globals can be declared from anywhere with `SaveTo_`.
  *
  * This module is DOM-free on purpose. The parser and the scheduler are pure, so they
- * run in node under test; `utility-studio.js` owns the DOM and hands this file
- * callbacks for the three things only it can do — ask the visitor something, display
- * onto an element, and ask Sir Waffle.
+ * run in node under test, and the DOM comes in as callbacks for the three things only a
+ * host can do — ask the visitor something, display onto an element, and ask Sir Waffle.
+ *
+ * As of 1.4.7 nothing in the kitchen calls it. The host was the Utility Studio, and the
+ * studio is gone: it was an experiment that needed more building than it was worth, so
+ * the bench, its elements, its panels and its library were deleted rather than left to
+ * rot somewhere nobody looks. This file was kept on purpose and is not an oversight. The
+ * language is written down in `docs/WaffleScript.md`, its tests still run, and a parser
+ * with no UI is a smaller thing to revive than a language nobody wrote down. What it is
+ * not is shipped: no button reaches it and nothing imports it, so it should not be
+ * described to a visitor as a feature.
  */
 
 /* ============================== the word lists ============================== *

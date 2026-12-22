@@ -74,8 +74,8 @@ test('a backup extra is never a star, however good it is', () => {
   //
   // 1.4KC2 was the first build to actually use it: Utility Workshop was a cupboard of
   // its own with Utility Studio as its plinth. 1.4 emptied the list again, because the
-  // studio is a button in the header now rather than a utility on any shelf — but the
-  // exception stays, for the same reason the mechanism stays.
+  // studio became a button in the header rather than a utility on any shelf, and 1.4.7
+  // deleted it — but the exception stays, for the same reason the mechanism stays.
   //
   // What mattered then and matters now is that the exception below used to name Fidgets
   // & Gimmicks outright, which was already stale once the fidgets shipped and would

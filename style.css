@@ -1936,6 +1936,30 @@ html[data-kitchen-theme="sesame"] .gift-tree-panel {
 .gtoggle-knob { width: 26px; height: 26px; border-radius: 50%; background: var(--cream); border: 2.5px solid var(--ink); }
 .gtoggle.is-on .gtoggle-knob { transform: translateX(4px); background: var(--butter); }
 
+/* 1.4.7: the AI model shop. A search over Hugging Face in place of a menu written
+   here, drawn as a column of rows rather than as pills, because a row has room for the
+   two things a pill has not — where its size came from, and the warning that goes with
+   a model too big for a browser heap. That warning gets the tape-yellow edge the
+   Windows warnings use, which is how this kitchen says "read this" without shouting it
+   in red, and the repository id is allowed to break mid-word because an id that cannot
+   break is a row that cannot fit a phone. */
+.ai-shop { width: 100%; }
+.ai-shop-results { display: grid; gap: 6px; margin-top: 8px; width: 100%; }
+.ai-shop-row {
+  display: grid; gap: 2px; text-align: left; width: 100%;
+  padding: 8px 11px; border-radius: 12px;
+  background: var(--parchment); border: var(--outline-thin);
+  box-shadow: 0 3px 0 #c9a775;
+}
+.ai-shop-row strong { font-family: var(--display); font-size: 12.5px; word-break: break-all; }
+.ai-shop-row small { font-size: 11.5px; color: var(--ink); opacity: 0.74; }
+.ai-shop-warn {
+  font-style: normal; font-size: 11.5px; line-height: 1.4;
+  margin-top: 4px; padding: 5px 8px;
+  border-left: 4px solid var(--butter);
+  background: #fff8dc; border-radius: 8px;
+}
+
 /* The Experimental WLlama Optimizations row, Backup Kitchen only: the switch on
    its own line, with what it costs said underneath it rather than tucked into a
    tooltip, because the cost is the reason it ships off. */

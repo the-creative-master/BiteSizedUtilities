@@ -201,6 +201,14 @@ export const TVBR_LOG = [
         ]
       },
       {
+        label: '🔎 The model shop, and the menu it is replacing',
+        items: [
+          'The picker searches Hugging Face now: a card in Settings with a box, a button, and a column of rows carrying the repository id, its downloads, the size read off its name, and a warning when that size is past anything this kitchen has loaded. A pick goes to the same two calls a pasted id goes to, so the shop is a way of finding an id and not a second loader.',
+          'The twelve verified models are still drawn as pills underneath it, and that is the part not finished. They are the table of what this repository has measured and what a deploy can serve from its own origin, which is the offline path rather than a default menu, but as long as they are drawn as a standing list the picker still opens on a menu somebody wrote down. What replaces them is the shop plus an inventory of this device — what is pre-cached here, what this origin serves — and nothing else.',
+          'The module behind it has no DOM, no storage and no imports, and every request it makes in a test is made against a fetch handed to it. That is the only way any of it can be checked from a repository with no route to that host, and it is why the failure wording is pinned as text: an unreachable host and an empty answer have to be two different sentences, and nothing here can prove which one the real host would send.'
+        ]
+      },
+      {
         label: '📦 What 1.4.7 took with it, and why the counter moved anyway',
         items: [
           'A public release came after this build: 1.4.7, carrying the fifth tower game and nothing out of this cycle — no studio, no project library, no language functions, because the studio this cycle was carrying is now deleted rather than shipped. That makes it the ninth release to move the public version and leave an open cycle open, and the third to leave one open by carrying nothing out of it at all, after 1.2.12 and 1.4.6.5.',
@@ -211,7 +219,7 @@ export const TVBR_LOG = [
         label: '⚠️ Still rough',
         items: [
           'None of it has been rendered. The stylesheet deletion was done by line range with assertions on the text at both boundaries and on the comment that had to survive next door, and the eight reduced-motion blocks still count eight, but there is no browser here and the only judge of a layout is a screenshot somebody else takes.',
-          'The rest of the 1.4.7 list is still open, and this entry documents what shipped rather than what was asked for: the loader batch numbers, a model picker that searches instead of offering a menu, runtimes that should keep working offline, a download button on Waffle AI, a handmade filter in the games cupboard, and image generation, which is still paused by a function that returns true.'
+          'The rest of the 1.4.7 list is still open, and this entry documents what shipped rather than what was asked for: the twelve verified pills the shop has not replaced yet, the loader batch numbers, runtimes that should keep working offline, a download button on Waffle AI, a handmade filter in the games cupboard, and image generation, which is still paused by a function that returns true.'
         ]
       }
     ]
@@ -1770,7 +1778,7 @@ export const CHANGELOG = [
   {
     version: '1.4.7',
     date: 'December 22, 2026',
-    title: 'The fifth tower game is in the cabinet, as one file that needs no network to run',
+    title: 'The fifth tower game is in the cabinet, and the model picker searches Hugging Face instead of offering a menu',
     groups: [
       {
         label: '🪶 Big Flappy Tower VS Tiny Square',
@@ -1778,6 +1786,16 @@ export const CHANGELOG = [
           'The cabinet had four of the five tower games and this one could not be found anywhere: the page for the free game in that series is a different title and asks for a purchase before it hands over a key, no repository had this one with a licence attached, and three archives that matched its filename turned out to be advertising pages wearing the name of a game. It is here now, as the seventy-fifth.',
           'It is one HTML file of 20.88 MB. The whole Construct 3 export — 160 assets across media, images, scripts, fonts and icons, 21 MB before packing — is deflated, base64-encoded into a single literal, and unpacked in memory by a compression library when the game boots. That is the harness the other tower games already use, so this one runs from a file on disk with no server, no network, and nothing fetched from another origin while it plays.',
           'The new mechanic is the one the title names: a triple air-hop, flapping through puzzles the earlier games asked you to jump, in one continuous level, to rescue a pineapple. Keyboard, mouse and touch, listed in that order because the arcade controls are the ones the game was built for.'
+        ]
+      },
+      {
+        label: '🔎 AI models: a search in place of a menu',
+        items: [
+          'Settings has a card that searches Hugging Face rather than a list of models written down in this repository. It asks the host for its GGUF repositories, most-downloaded first, and an empty box lists what the host has most — so a model published last week is reachable without anybody here editing a table first, which is the whole difference between a shop and a menu.',
+          'Picking a result saves its repository id in this browser and loads it through the path a pasted id already used: the quants this kitchen prefers, chosen from the files that repository actually has, and nothing downloaded until a turn asks for it. The shop adds a way to find an id and not a second way to load one, which is why a model found by searching and a model pasted in by hand cannot disagree about what choosing it means.',
+          'A model too big for a browser is warned about before it is picked, and the warning names what it is being compared with. Four billion parameters and up is heavier than anything this repository has verified in a browser. Nine and up is told that the weights alone are gigabytes, that one WebAssembly heap has to hold them, and that the usual outcomes are a refusal or a load that never finishes — pick it to find out, not to chat.',
+          'Those sizes are read off the name a repository was published under, and every row says so: Llama-3.2-1B reads 1, and a name with no scale in it reads nothing at all and is labelled "size unknown until it loads" rather than being given a number. The host list endpoint does not return bytes, and pricing twenty-four repositories before anybody has read one is twenty-four requests in exchange for a guess. The measured size arrives when the loader picks a file, which is where the refusal lives anyway.',
+          'A search from inside a page can also be refused before any code sees a status: CORS, a privacy extension, a firewall, a network that blocks the host, and no network at all arrive as the same thrown fetch and cannot be told apart from here. The card prints that sentence rather than an empty list, because "nothing matched" and "the host could not be reached" send a person looking in two different directions, and only one of them is a reason to try another word.'
         ]
       },
       {

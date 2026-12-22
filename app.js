@@ -31,6 +31,7 @@ import {
 import { windowsAppOverlay, mountWindowsApp } from './windows-app.js';
 import { APP_LANGUAGES, getAppLanguage, setAppLanguage, initAppI18n } from './i18n.js';
 import { gameSlider, copyToClipboard } from './ui-kit.js';
+import { searchHfModels, shopRowDetail } from './ai-model-shop.js';
 import {
   TEXT_MODELS,
   offeredTextModels,
@@ -1181,6 +1182,114 @@ async function refreshPrecacheState() {
  * when it is opened again, so the answer to "what is answering" is the first thing
  * on the page every time rather than something a previous visit left unfolded.
  */
+/**
+ * The model shop, kept alive across redraws of the settings window.
+ *
+ * Four variables rather than one object because each has a different lifetime: the
+ * query is what the box says, the rows are what the host sent, the note is what
+ * happened to the request, and `shopBusy` is the only one that changes while nothing
+ * is on screen. A redraw of this modal rebuilds the markup around them, and a search
+ * that vanished every time a switch was pressed somewhere else in Settings would be a
+ * search nobody could finish reading.
+ */
+let shopQuery = '';
+let shopRows = [];
+let shopNote = '';
+let shopBusy = false;
+
+/**
+ * The rows, as markup.
+ *
+ * A column of buttons rather than the pill grid the verified models use, because a row
+ * has room for the two things a pill has not: where its size came from, and the warning
+ * that goes with a model too big for a browser heap. With nothing searched yet it draws
+ * one button, and that button is the whole of what this repository offers by default —
+ * the list behind it is the host's, fetched when it is pressed.
+ */
+function shopRowsHtml() {
+  if (shopBusy) return '<p class="waffle-device-detail" style="display:block">Searching Hugging Face…</p>';
+  if (!shopRows.length) {
+    return '<button type="button" class="gbtn gbtn-mini" id="settings-shop-top">List what Hugging Face has most</button>';
+  }
+  return shopRows.map(r => `
+    <button type="button" class="gbtn ai-shop-row" data-shop-pick="${esc(r.repo)}" title="Saves this repository id in this browser and loads it through WLlama, using the quants this kitchen prefers and the files that repository actually has.">
+      <strong>${esc(r.repo)}</strong>
+      <small>${esc(shopRowDetail(r))}</small>
+      ${r.warning ? `<em class="ai-shop-warn">${esc(r.warning)}</em>` : ''}
+    </button>`).join('');
+}
+
+/**
+ * Bind the rows that are on screen.
+ *
+ * Bound after every draw rather than once, because the list is replaced wholesale and a
+ * handler on a node that is no longer in the document is a handler on nothing. A pick
+ * leaves through the same door a pasted repository id uses — stored, then selected — so
+ * the two cannot disagree about what choosing a model means, and the refusal the store
+ * can return is printed rather than assumed away.
+ */
+function bindModelShopPicks(host) {
+  host.querySelectorAll('[data-shop-pick]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const result = setCustomTextModel(btn.dataset.shopPick);
+      if (!result.ok) { shopNote = result.reason; shopBusy = false; paintModelShop(); playPop(300); return; }
+      setSelectedTextModel(result.model.id);
+      playSparkle();
+      renderSettingsModal();
+    });
+  });
+  host.querySelector('#settings-shop-top')?.addEventListener('click', () => {
+    const box = document.querySelector('#settings-shop-q');
+    if (box) box.value = '';
+    runModelShopSearch('');
+  });
+}
+
+/**
+ * Put the note and the rows where they belong, if the card is still on screen.
+ *
+ * Guarded on both nodes because a search outlives the thing that started it: the
+ * settings window can be closed while a request is in flight, and drawing an answer
+ * into a document that no longer has the card would be drawing into whatever else is
+ * there. The answer is simply kept, and the next time the card is built it shows it.
+ */
+function paintModelShop() {
+  const note = document.querySelector('#settings-shop-note');
+  const results = document.querySelector('#settings-shop-results');
+  if (!note || !results) return;
+  note.textContent = shopNote;
+  note.hidden = !shopNote;
+  results.innerHTML = shopRowsHtml();
+  bindModelShopPicks(results);
+}
+
+/**
+ * One search, from the box to the screen.
+ *
+ * The answer is painted into the card rather than by redrawing the settings window,
+ * because a redraw rebuilds the box being typed into and drops the caret: a search that
+ * costs the visitor their place in a text field is a search they press once and then
+ * stop pressing. What the failure paths say is the module's business and not this one —
+ * an unreachable host and an empty answer are different sentences there, and both are
+ * printed here exactly as they arrive.
+ */
+async function runModelShopSearch(q) {
+  shopQuery = String(q ?? '').trim();
+  shopBusy = true;
+  shopNote = '';
+  shopRows = [];
+  paintModelShop();
+  const out = await searchHfModels(shopQuery, {});
+  shopBusy = false;
+  shopRows = out.ok ? out.rows : [];
+  shopNote = out.ok
+    ? (out.rows.length
+      ? `${out.rows.length} model${out.rows.length === 1 ? '' : 's'} Hugging Face listed, most-downloaded first. A size here is read off the name the repository was published under; the real number arrives when a model loads, and a model that does not fit this browser is refused then rather than downloaded first.`
+      : 'Hugging Face listed nothing for that word. Try part of a name — qwen, llama, phi, smollm — or clear the box and list what the host has most.')
+    : out.why;
+  paintModelShop();
+}
+
 let showLocalModelsAnyway = false;
 function localModelsHidden() {
   return Boolean(byokSnapshot().selected) && !showLocalModelsAnyway;
@@ -1718,6 +1827,22 @@ function renderSettingsModal() {
           <small>${esc(m.badge)}</small>
         </button>
       `).join('');
+      // The shop: a search over Hugging Face in place of one more menu written down
+      // here. It sits above the paste box rather than replacing it, because the two
+      // answer different questions — this one finds a repository id, that one takes an
+      // id you already have — and both leave through the same door.
+      const shopBox = `
+        <div class="waffle-device-detail ai-shop" style="display:block;margin-top:10px">
+          <strong>AI models — search Hugging Face</strong>
+          <p style="margin:4px 0 6px">Every GGUF model Hugging Face lists, most-downloaded first, instead of a menu written in this repository. Picking one saves its id in this browser and loads it through WLlama, using the quants this kitchen prefers and the files that repository actually has; nothing is downloaded until a turn asks for it. A size here is read off the name the repository was published under, and one that looks too big for a browser heap says so before you pick it.</p>
+          <div class="waffle-byok-models waffle-byok-models-manual">
+            <input class="gfield-input" type="text" id="settings-shop-q" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" maxlength="120"
+              placeholder="part of a model name, or leave it empty for the most-downloaded" value="${esc(shopQuery)}" aria-label="Search Hugging Face for a GGUF model">
+            <button type="button" class="gbtn gbtn-mini" id="settings-shop-go">${shopBusy ? 'Searching…' : 'Search'}</button>
+          </div>
+          <p class="waffle-device-detail" id="settings-shop-note" style="display:block;margin:4px 0 0"${shopNote ? '' : ' hidden'}>${esc(shopNote)}</p>
+          <div class="ai-shop-results" id="settings-shop-results"></div>
+        </div>`;
       const pasted = getCustomTextModel();
       // The box says what it accepts and what happens to it, because "paste a model
       // id" is not an instruction anybody can follow from a label alone: there are two
@@ -1742,15 +1867,29 @@ function renderSettingsModal() {
         ? `<button type="button" class="gbtn gbtn-mini" id="settings-use-key-again" title="Nothing was deleted. This puts the saved key back in charge.">Answer with <strong>${esc(keyReturnable)}</strong> again</button>`
         : '';
       textList.innerHTML = keyAnswering
-        ? `<p class="waffle-device-detail" style="display:block">\u{1F511} <strong>${esc(keyAnswering.label)}</strong> is answering on your key. These are the models on this device: they run behind it, and take over if the key does not answer.</p>${pills}${pasteBox}
+        ? `<p class="waffle-device-detail" style="display:block">\u{1F511} <strong>${esc(keyAnswering.label)}</strong> is answering on your key. These are the models on this device: they run behind it, and take over if the key does not answer.</p>${pills}${shopBox}${pasteBox}
            <button type="button" class="gbtn gbtn-mini" id="settings-hide-local-models">Hide them again</button>`
-        : `${returnBox}${pills}${pasteBox}`;
+        : `${returnBox}${pills}${shopBox}${pasteBox}`;
       textList.querySelectorAll('[data-set-text]').forEach(btn => {
         btn.addEventListener('click', () => {
           setSelectedTextModel(btn.dataset.setText);
           playPop(640);
           renderSettingsModal();
         });
+      });
+      // The rows are drawn here and bound here, and from then on the search paints its
+      // own answers without a redraw — see `runModelShopSearch` for why a redraw is the
+      // one thing it must not do.
+      const shopField = textList.querySelector('#settings-shop-q');
+      const shopResults = textList.querySelector('#settings-shop-results');
+      if (shopResults) {
+        shopResults.innerHTML = shopRowsHtml();
+        bindModelShopPicks(shopResults);
+      }
+      const doShopSearch = () => { runModelShopSearch(shopField?.value ?? ''); };
+      textList.querySelector('#settings-shop-go')?.addEventListener('click', doShopSearch);
+      shopField?.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); doShopSearch(); }
       });
       textList.querySelector('#settings-hide-local-models')?.addEventListener('click', () => {
         showLocalModelsAnyway = false;

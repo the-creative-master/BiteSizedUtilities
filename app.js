@@ -35,7 +35,7 @@ import { searchHfModels, shopRowDetail } from './ai-model-shop.js';
 import {
   TEXT_MODELS,
   offeredTextModels,
-  menuTextModels,
+  deviceTextModels,
   getCustomTextModel,
   setCustomTextModel,
   clearCustomTextModel,
@@ -1818,15 +1818,31 @@ function renderSettingsModal() {
         renderSettingsModal();
       });
     } else {
-      // The menu rather than the offer, so a model somebody pasted is a row they
-      // can pick. It is appended, never sorted in: the offered list is in cost order
-      // and a pasted model has no measured size, so there is no rung for it to sit on.
-      const pills = menuTextModels().map(m => `
+      // The device rather than the menu, so what is drawn is what can be loaded
+      // without a download nobody asked for. A model picked in the shop or pasted in
+      // by hand is a row here too — the device list appends it, never sorts it
+      // in, because the rows above it are in cost order and a picked model has no
+      // measured size to sit by.
+      const onDevice = deviceTextModels();
+      const pills = onDevice.map(m => `
         <button type="button" class="gbtn waffle-model-pill ${curText === m.id ? 'selected' : ''}" data-set-text="${esc(m.id)}" title="${esc(m.desc)}${keyAnswering ? ' \u00b7 runs behind your key' : ''}">
           <strong>${esc(m.label)}</strong>
           <small>${esc(m.badge)}</small>
         </button>
       `).join('');
+      // With nothing on the device the picker still owes an answer to "what happens if
+      // I just ask it something", and the honest one is the runtime's own fallback: a
+      // model nobody chose, fetched on the first turn. An empty list with no sentence
+      // under it reads as "this kitchen has no models", which is not what is true.
+      //
+      // Two sentences for one empty list, because the two states are not the same
+      // question. While a key answers, naming a model on this device would put a grid
+      // of local models back on the page one line at a time — which is the mistake the
+      // hiding above exists to prevent — so that variant names no model and no size.
+      const fallbackRow = TEXT_MODELS.find(m => m.id === curText) || null;
+      const nothingHere = onDevice.length ? '' : (keyAnswering
+        ? `<p class="waffle-device-detail" style="display:block;margin-top:10px">Nothing is on this device yet, so there is nothing behind that key to fall back to. Search below for a model, or pre-cache one, and it will be here.</p>`
+        : `<p class="waffle-device-detail" style="display:block;margin-top:10px">Nothing is on this device yet. Search below and pick a model, or pre-cache one — until then the first turn downloads <strong>${esc(fallbackRow?.label ?? 'the smallest model this kitchen has verified')}</strong>${fallbackRow ? ` (${esc(fallbackRow.badge)})` : ''} from Hugging Face, because that is what the kitchen falls back to when nothing has been chosen.</p>`);
       // The shop: a search over Hugging Face in place of one more menu written down
       // here. It sits above the paste box rather than replacing it, because the two
       // answer different questions — this one finds a repository id, that one takes an
@@ -1867,9 +1883,9 @@ function renderSettingsModal() {
         ? `<button type="button" class="gbtn gbtn-mini" id="settings-use-key-again" title="Nothing was deleted. This puts the saved key back in charge.">Answer with <strong>${esc(keyReturnable)}</strong> again</button>`
         : '';
       textList.innerHTML = keyAnswering
-        ? `<p class="waffle-device-detail" style="display:block">\u{1F511} <strong>${esc(keyAnswering.label)}</strong> is answering on your key. These are the models on this device: they run behind it, and take over if the key does not answer.</p>${pills}${shopBox}${pasteBox}
+        ? `<p class="waffle-device-detail" style="display:block">\u{1F511} <strong>${esc(keyAnswering.label)}</strong> is answering on your key. Anything on this device will run behind it, and take over if the key does not answer.</p>${nothingHere}${pills}${shopBox}${pasteBox}
            <button type="button" class="gbtn gbtn-mini" id="settings-hide-local-models">Hide them again</button>`
-        : `${returnBox}${pills}${shopBox}${pasteBox}`;
+        : `${returnBox}${nothingHere}${pills}${shopBox}${pasteBox}`;
       textList.querySelectorAll('[data-set-text]').forEach(btn => {
         btn.addEventListener('click', () => {
           setSelectedTextModel(btn.dataset.setText);

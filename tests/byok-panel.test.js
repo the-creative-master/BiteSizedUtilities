@@ -432,21 +432,22 @@ const pickerFrom = appSrc.indexOf(PICKER_START);
 const pickerTo = appSrc.indexOf(PICKER_END);
 assert.ok(pickerFrom > -1 && pickerTo > pickerFrom, 'the text-model picker still sits in front of renderByokPanel()');
 const pickerSrc = appSrc.slice(pickerFrom, pickerTo);
-// The identifying call changed when a pasted model joined the list: the picker draws
-// the menu, which is the offer plus one row only this browser has. Asserting the old
-// name here would have been asserting that the picker cannot draw a pasted model.
-assert.ok(pickerSrc.includes('menuTextModels()'), 'and this really lifted the whole block');
+// The identifying call has changed twice, and both times for the same reason: it names
+// the list the picker draws. It was the menu — the offer plus a row only this browser
+// has — and since 1.4.7 it is the device, which is what this browser has plus that row.
+// Asserting an older name here would assert that the picker cannot draw a picked model.
+assert.ok(pickerSrc.includes('deviceTextModels()'), 'and this really lifted the whole block');
 assert.ok(pickerSrc.includes('settings-custom-gguf'), 'including the box a model of your own is pasted into');
 assert.ok(pickerSrc.includes('settings-shop-q'), 'and the shop that searches for one');
 
 window.document.body.insertAdjacentHTML('beforeend', '<div id="settings-ai-text-list"></div>');
 const {
-  offeredTextModels, menuTextModels, getSelectedTextModel, setSelectedTextModel,
+  offeredTextModels, deviceTextModels, TEXT_MODELS, getSelectedTextModel, setSelectedTextModel,
   getCustomTextModel, setCustomTextModel, clearCustomTextModel
 } = await import('../waffle-browser-ai.js');
 const pickerList = () => window.document.querySelector('#settings-ai-text-list');
 const pickerOnce = new Function(
-  '$', 'offeredTextModels', 'menuTextModels', 'getSelectedTextModel', 'byokSnapshot', 'setSelectedTextModel',
+  '$', 'offeredTextModels', 'deviceTextModels', 'TEXT_MODELS', 'getSelectedTextModel', 'byokSnapshot', 'setSelectedTextModel',
   'getCustomTextModel', 'setCustomTextModel', 'clearCustomTextModel', 'byokSelectModel', 'byokSelectLast',
   'playPop', 'playSparkle', 'renderSettingsModal', 'localModelsHidden',
   // The shop's four names. In app.js these are module state and three functions that
@@ -467,7 +468,7 @@ let disclosed = false;
 /** Draws the picker fresh each time, so it reads the storage as it is now. */
 const drawPicker = () => pickerOnce(
   sel => window.document.querySelector(sel),
-  offeredTextModels, menuTextModels, getSelectedTextModel, byokSnapshot, setSelectedTextModel,
+  offeredTextModels, deviceTextModels, TEXT_MODELS, getSelectedTextModel, byokSnapshot, setSelectedTextModel,
   getCustomTextModel, setCustomTextModel, clearCustomTextModel, byokSelectModel, byokSelectLast,
   () => {}, () => {}, () => {},
   () => Boolean(byokSnapshot().selected) && !disclosed,
@@ -476,7 +477,8 @@ const drawPicker = () => pickerOnce(
 
 /* The names, badges and sizes this picker used to draw unconditionally. Taken from
  * the real table rather than typed out, so a model added later is covered too. */
-const { TEXT_MODELS, QUANT_PRESETS } = await import('../waffle-browser-ai.js');
+// TEXT_MODELS came in with the picker harness above; only the quant presets are new here.
+const { QUANT_PRESETS } = await import('../waffle-browser-ai.js');
 const LOCAL_NAMES = TEXT_MODELS.flatMap(m => [m.label, m.badge].filter(Boolean))
   .concat(QUANT_PRESETS.flatMap(q => [q.label, ...(q.ggufQuants || [])]));
 
@@ -510,11 +512,17 @@ test('pressing that button brings the fallbacks back, still labelled as fallback
   // mistake: they are the fallback, and a key that stops working has to leave
   // somewhere to go.
   disclosed = true;
+  // One model on this device, put there the way a visitor puts one there: picked from
+  // the shop or pasted in. The twelve in the table are not on it, and that is the point
+  // of the assertion below — the disclosure brings back what this browser has, not a
+  // menu of what it could download.
+  setCustomTextModel('bartowski/Llama-3.2-1B-Instruct-GGUF');
   const html = drawPicker();
   assert.match(html, /is answering on your key/, 'the key is still named first');
   assert.match(html, /run behind it/, 'and the pills are still described as behind it');
   const pills = [...pickerList().querySelectorAll('[data-set-text]')];
-  assert.equal(pills.length, offeredTextModels().length, 'every model on this device is offered again');
+  assert.equal(pills.length, deviceTextModels().length, 'everything on this device is offered again');
+  assert.equal(pills.length, 1, 'and that is the one model here, not the twelve in the table');
   assert.ok(pills.every(p => /runs behind your key/.test(p.getAttribute('title') || '')),
     'each one says so on hover, because a highlight on one of them still looks like "this is what answers"');
   assert.ok(pickerList().querySelector('#settings-hide-local-models'), 'and it can be put away again');
@@ -524,16 +532,26 @@ test('with no key saved, the model list says nothing about keys', () => {
   // The other direction, so the sentence is not a permanent banner. A note that is
   // always there is read once and then never again, which is the same as not having it.
   reset();
+  // `reset()` clears the key and the panel, not the model somebody picked in the test
+  // above: that one lives under its own storage key, and a picker test that inherited
+  // it would be asserting about a browser that has something on it.
+  clearCustomTextModel();
   disclosed = false;
   const html = drawPicker();
   assert.ok(!/your key/.test(html), `nothing about a key: ${html.slice(0, 120)}`);
-  assert.equal(pickerList().querySelectorAll('[data-set-text]').length, offeredTextModels().length,
-    'and with no key there is nothing to hide, so every model is drawn as it always was');
+  assert.equal(deviceTextModels().length, 0, 'a fresh browser has nothing cached and nothing picked');
+  assert.equal(pickerList().querySelectorAll('[data-set-text]').length, 0,
+    'so not one pill is drawn: a button for a model that is not here is a download nobody asked for');
   assert.ok(!pickerList().querySelector('#settings-show-local-models'), 'with no disclosure button in the way');
   assert.ok(!/answering on/.test(html));
-  const picked = [...pickerList().querySelectorAll('[data-set-text]')].filter(p => p.className.includes('selected'));
-  assert.equal(picked.length, 1, 'and exactly one pill is the picked model on this device, as before');
-  assert.equal(picked[0].dataset.setText, getSelectedTextModel());
+  // The empty list still owes an answer, and this is the assertion that keeps it honest:
+  // twelve buttons used to be that answer, and now it has to be a sentence.
+  assert.match(html, /Nothing is on this device yet/, 'and the picker says so rather than looking broken');
+  assert.match(html, /the first turn downloads/, 'with what happens anyway, named');
+  const fallback = TEXT_MODELS.find(m => m.id === getSelectedTextModel());
+  assert.ok(fallback, 'which is a real model in the table, not a phrase');
+  assert.ok(html.includes(fallback.label), `and it is the one the runtime would load: ${fallback.label}`);
+  assert.ok(html.includes(fallback.badge), 'with the size it costs, because that is the part that matters');
 });
 
 /* ------------------- the switch, which is what the list is now also for ------------------- *
@@ -568,6 +586,10 @@ test('the way back on is one press, naming the model that would answer', () => {
   // Drawn fresh: the list is now the no-key list, which is the one a visitor is looking
   // at when they want to undo what they just did.
   disclosed = false;
+  // One model on the device, so the claim below is the one that was meant: the button is
+  // drawn above a list of models rather than above an empty card. A picked model is the
+  // cheapest way to put one there, and it is how a visitor does it.
+  setCustomTextModel('bartowski/Llama-3.2-1B-Instruct-GGUF');
   const html = drawPicker();
   const back = pickerList().querySelector('#settings-use-key-again');
   assert.ok(back, 'the button appears once there is something to go back to');

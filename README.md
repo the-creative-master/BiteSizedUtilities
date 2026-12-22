@@ -104,10 +104,16 @@ arrives when the loader picks a file. And a search from inside a page can be ref
 before any code sees a status — CORS, a privacy extension, a firewall, no network — which
 the card reports as an unreachable host rather than as a search that found nothing.
 
-The twelve models this repository has measured are still listed beneath the search, as
-the table of what a deploy can serve from its own origin. They are the offline path and
-not a default menu, and replacing that list with an inventory of the device is the next
-step.
+The twelve models this repository has measured are a **catalogue, not a menu**: they are
+what a deploy prices and can put on a device, and what the kitchen falls back to when
+nothing has been chosen. The picker draws what *this browser* has — the models
+pre-cached here, in cost order, plus whatever was picked or pasted — and when that is
+nothing it says so in a sentence naming the fallback and its size, instead of drawing
+twelve buttons that each mean "download this first". A stored choice is validated
+against the catalogue rather than the device, so clearing a cache does not silently move
+somebody to a different model. While a key of your own is answering, that sentence names
+no model at all: the point of hiding the local rows is that a page about your key should
+not turn back into a page about local models one line at a time.
 
 ### Bring your own key
 

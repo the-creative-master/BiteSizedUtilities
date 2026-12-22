@@ -189,7 +189,7 @@ const CUPBOARD_THEME = {
   music:   { color: '#f3b07c', trim: '#ba6e3a', doodles: ['♪', '♫'], tagline: 'COMPOSE. PLAY. GROOVE.' },
   video:   { color: '#84b4eb', trim: '#4b78b3', doodles: ['🎬', '✦'], tagline: 'EDIT. GRADE. RENDER.' },
   fidgets: { color: '#e79a6e', trim: '#b5643c', doodles: ['◉', '✧'], tagline: 'FIFTEEN THINGS FOR YOUR HANDS.' },
-  games:   { color: '#d7b5eb', trim: '#9875b4', doodles: ['★', '♧'], tagline: '74 GAMES + ROPER FANCADE' }
+  games:   { color: '#d7b5eb', trim: '#9875b4', doodles: ['★', '♧'], tagline: '75 GAMES + ROPER FANCADE' }
   // No entry for the Utility Studio, and that is not an omission. It has no cupboard,
   // so there is no door to theme: `openUtilityStudio()` carries its own two colours
   // (`--cup` and `--trim` below) because they belong to the tool rather than to a shelf.
@@ -655,7 +655,7 @@ function cupboardCard(c) {
   // "1 UTILITIES" on its door is the kind of small wrong that makes a whole shelf
   // look unmade.
   const nTools = cupboardToolCount(c.id, BACKUP_BUILD);
-  const countText = c.id === 'games' ? '74 GAMES' : `${nTools} ${nTools === 1 ? 'UTILITY' : 'UTILITIES'}`;
+  const countText = c.id === 'games' ? '75 GAMES' : `${nTools} ${nTools === 1 ? 'UTILITY' : 'UTILITIES'}`;
   return `
     <article class="cupboard-card" style="--cup:${theme.color};--trim:${theme.trim}" data-cupboard="${c.id}">
       <div class="cupboard-crown" aria-hidden="true"></div>
@@ -848,7 +848,7 @@ async function collection(id) {
         <div class="cabinet-bookcase arcade-bookcase">
           <div class="cabinet-crown" aria-hidden="true"></div>
           <div class="cabinet-interior" id="game-root">
-            <p class="empty-msg">Loading 74 Arcade & Fancade games…</p>
+            <p class="empty-msg">Loading 75 Arcade & Fancade games…</p>
           </div>
         </div>
       </section>

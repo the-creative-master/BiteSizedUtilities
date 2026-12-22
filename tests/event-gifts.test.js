@@ -685,7 +685,7 @@ test('day 3 says the game is not the gift, because the game stays after the gift
   assert.match(PLAIN.snowthrow, /Snowthrow lives in the arcade cabinet all year/,
     'it does not claim the game as the present');
   const catalog = JSON.parse(fs.readFileSync('games/catalog.json', 'utf8'));
-  assert.equal(catalog.length, 74, 'and the cabinet really does hold it, as game 74');
+  assert.equal(catalog.length, 75, 'and the cabinet really does hold it, as game 74 of the 75 in there');
   for (const other of ['train-track', 'snowy-calc-1900-rightside', 'snow-physics']) {
     assert.ok(!/<iframe/.test(PLAIN[other]), `${other} frames nothing`);
   }

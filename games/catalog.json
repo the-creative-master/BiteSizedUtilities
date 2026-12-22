@@ -1312,5 +1312,24 @@
     "license": "MIT (Laurence Scotford)",
     "entrypoint": "games/cabinet/snowthrow.html",
     "controls": "Mouse / Touch: aim at an elf, click or tap to throw a snowball"
+  },
+  {
+    "id": "big-flappy-tower-tiny-square",
+    "title": "Big Flappy Tower VS Tiny Square",
+    "category": "Action",
+    "tags": [
+      "Action",
+      "Platformer",
+      "Precision"
+    ],
+    "description": "The tower again, but the square can hop three times in the air.",
+    "emoji": "🪶",
+    "featured": false,
+    "origin": "github",
+    "repo": "https://github.com/the-creative-master/BiteSizedUtilities",
+    "website": "https://the-creative-master.github.io/BiteSizedUtilities/",
+    "license": "BiteSizedUtilities (the-creative-master)",
+    "entrypoint": "games/cabinet/big-flappy-tower-tiny-square.html",
+    "controls": "Keyboard / Mouse / Touch"
   }
 ]

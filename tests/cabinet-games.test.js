@@ -733,7 +733,7 @@ function longestBase64Run(text) {
 }
 
 /*
-  Three of the tower games are Construct exports whose page asks for a runtime and a
+  Four of the tower games are Construct exports whose page asks for a runtime and a
   handful of fonts by bare filename — `btts.js`, `c3runtime.js`, `c2runtime.js`. None
   of those files is in the cabinet, and that is not a gap: each page carries its whole
   asset tree as one base64 ZIP, unpacks it into blob URLs at load, and hooks
@@ -750,7 +750,15 @@ test('the packed tower games carry the runtimes their pages ask for', () => {
     'big-tower-tiny-square.html': ['btts.js', 'data.js'],
     'big-tower-tiny-square-2.html': ['c3runtime.js', 'akashi.ttf', 'munro.ttf', 'lazer84.ttf',
       'hartland.ttf', 'hartland-bold.ttf', 'jackeyfont.ttf', 'bad-mofo.regular.ttf'],
-    'big-ice-tower-tiny-square.html': ['c2runtime.js', 'jquery-2.1.1.min.js']
+    'big-ice-tower-tiny-square.html': ['c2runtime.js', 'jquery-2.1.1.min.js'],
+    // The fifth tower game, packed the same way as its Construct 3 sibling: the whole
+    // export flattened into one ZIP, the boot page replaced by the harness that unpacks
+    // it. The fonts are pinned because the copy this was packed from was missing one its
+    // own stylesheet declares, and a game that silently loses a font is not a game that
+    // was checked.
+    'big-flappy-tower-tiny-square.html': ['c3runtime.js', 'main.js', 'data.json', 'box2d.wasm',
+      'akashi.ttf', 'munro.ttf', 'lazer84.ttf', 'hartland.ttf', 'hartland-bold.ttf',
+      'jackeyfont.ttf', 'bad-mofo.regular.ttf']
   };
   for (const [file, needs] of Object.entries(packed)) {
     const html = fs.readFileSync(`${CABINET}/${file}`, 'utf8');
@@ -773,6 +781,67 @@ test('the packed tower games carry the runtimes their pages ask for', () => {
     assert.ok(html.includes('<script src="../arcade-controls.js"></script>'),
       `${file} loads the shared back-to-arcade control like every other single-file game`);
   }
+});
+
+/*
+  A cabinet that holds work it cannot account for is the failure `games/ATTRIBUTION.md`
+  exists to prevent, and the table in it is the part a reader checks. Nothing pinned that
+  table until the fifth tower game arrived and a mutation run removed its row without a
+  single test noticing: the game would still have played, still been in the catalog, and
+  quietly stopped being attributed.
+
+  So the table is now held to the catalog in both directions, and every row has to say
+  one of the three things the file's own key says — ⚠ for work whose licence nothing here
+  records, † for work whose licence is named, ★ for work made in this kitchen — because a
+  row with no mark reads as a game whose licence was checked and found unremarkable.
+*/
+test('every game in the cabinet has exactly one attribution row, and the row says something', () => {
+  const games = JSON.parse(fs.readFileSync('games/catalog.json', 'utf8'));
+  const attr = fs.readFileSync('games/ATTRIBUTION.md', 'utf8');
+  const PLACEHOLDER = 'BiteSizedUtilities (the-creative-master)';
+
+  const rows = new Map();
+  // The path in backticks is what makes a table row a row about a file. The cells are
+  // matched with `[^|\n]` and not with `.` and `\s*`: `\s` crosses a newline, so a pattern
+  // of `\|\s*(.+?)\s*\|` starting on the `--- | --- | ---` under the header happily eats
+  // the row beneath it and reports the separator as a title. That version of this regex
+  // matched 75 rows and still got the first one wrong.
+  for (const m of attr.matchAll(/^\| *([^|\n]+?) *\| *([^|\n]+?) *\| *`(games\/[^`\n]+)` *\| *$/gm)) {
+    assert.ok(!rows.has(m[3]), `${m[3]} is attributed twice, and the two rows can disagree`);
+    rows.set(m[3], m[1]);
+  }
+  assert.equal(rows.size, games.length,
+    'the table and the catalog are the same length, so neither has a game the other lacks');
+
+  for (const g of games) {
+    const title = rows.get(g.entrypoint);
+    assert.ok(title, `${g.id} plays in the cabinet but the attribution never mentions it`);
+    const marks = title.match(/[\u26a0\u2020\u2605]/g) || [];
+    assert.equal(marks.length, 1,
+      `${g.id}'s row carries ${marks.length} licence marks; one row, one claim`);
+    if (g.license === PLACEHOLDER) {
+      assert.ok(marks[0] === '\u26a0' || marks[0] === '\u2605',
+        `${g.id} records no upstream licence, so its row is either unrecorded (\u26a0) or made here (\u2605)`);
+    } else {
+      assert.equal(marks[0], '\u2020',
+        `${g.id} names a real licence in the catalog ("${g.license}"), so its row carries the mark that means that`);
+    }
+  }
+
+  // And the row the fifth tower game arrived with, because it is the one that came from a
+  // mirror of somebody's published build and is sold by its author elsewhere. Its mark is
+  // the only thing standing between that row and reading as cleared.
+  assert.match(rows.get('games/cabinet/big-flappy-tower-tiny-square.html'),
+    /^Big Flappy Tower VS Tiny Square \u26a0$/,
+    'the newest tower game is in the table, titled as its own boot page titles it, and marked');
+  assert.match(attr, /EO Interactive Ltd/, 'with the author its own HTML named, rather than "unknown"');
+  // Spelled as the sentence and not as the phrase: `a commercial title` also appears in the
+  // paragraph about the games pack this repository refused, so a pin on four words stayed
+  // green through a mutation that deleted the claim about this game and kept the other one.
+  assert.match(attr, /\*\*Big Flappy Tower VS Tiny Square\*\* is a commercial title\./,
+    'and the fact that its author sells it, which is what makes its \u26a0 worse than its siblings\u2019');
+  assert.match(attr, /byte-identical to the copy already inside \*\*Big Tower Tiny Square 2\*\*/,
+    'including the one file that had to be sourced from a second copy, and the check that made that safe');
 });
 
 test('Tic Tac Toe arrived wearing another site\u2019s clothes, and now wears the kitchen\u2019s', () => {

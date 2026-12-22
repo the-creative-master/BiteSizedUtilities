@@ -168,12 +168,6 @@ export function scheduleWaffleWarmup(delayMs = 1500) {
   timer.unref?.();
 }
 
-export async function disposeWaffleAI() {
-  await disposeActiveModel();
-  const l = llamaInstance;
-  llamaInstance = null;
-  try { await l?.dispose?.(); } catch {}
-}
 
 function buildChatHistory(messages, customSystemPrompt) {
   const cleaned = (Array.isArray(messages) ? messages : [])

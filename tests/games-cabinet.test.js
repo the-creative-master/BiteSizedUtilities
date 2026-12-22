@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 
-import { mountGames, gameCount, genreOf, touchFriendly } from '../games.js';
+import { mountGames, gameCount, genreOf, touchFriendly, isHandmade, SPECIAL_FILTERS } from '../games.js';
 import { GAMES_HISTORY_KEY, HISTORY_RECENT_MAX } from '../games-play-history.js';
 
 const CATALOG = JSON.parse(fs.readFileSync('games/catalog.json', 'utf8'));
@@ -106,7 +106,10 @@ test('the whole catalog reaches the shelf', async t => {
     // games that were added with genres of their own were behind three of them at
     // best and none of them at worst. A row of chips that is a list in a source
     // file is a row that goes stale the moment the catalog does not.
-    const genres = c.$('.gtab').map(b => b.dataset.genre).filter(g => g && g !== 'Favourites');
+    // Excluded by the mark the cupboard puts on a chip that is not a genre, rather
+    // than by naming Favourites here: two such chips exist now and a third should
+    // not need this line rewritten.
+    const genres = c.$('.gtab').filter(b => b.dataset.genre && !b.dataset.notGenre).map(b => b.dataset.genre);
     assert.equal(genres[0], 'All', 'All leads the row');
     assert.deepEqual(genres, [...new Set(genres)], 'and no genre is offered twice');
     assert.ok(genres.includes('Action') && genres.includes('Puzzle')
@@ -162,6 +165,65 @@ test('the whole catalog reaches the shelf', async t => {
       assert.ok(counts[i - 1] > counts[i] || (counts[i - 1] === counts[i] && names[i - 1].localeCompare(names[i]) <= 0),
         `${names[i - 1]} (${counts[i - 1]}) is not ahead of ${names[i]} (${counts[i]}) by the stated rule`);
     }
+  });
+
+  await t.test('the handmade filter is the eight the attribution file marks with a star', () => {
+    const chip = c.chip('\u{1F9C7} Handmade');
+    assert.ok(chip, 'the chip is in the row');
+    assert.equal(chip.dataset.notGenre, 'true', 'and it says it is not a genre, the way Favourites does');
+    assert.ok(SPECIAL_FILTERS.includes('Handmade'), 'so the cupboard does not treat it as a category either');
+    // A selection made before the catalog arrives is kept only if it still means
+    // something, and neither filter that is not a genre is in the count of genres —
+    // so the rebuild has to excuse them by the list rather than by naming one. No
+    // test can select a chip before the catalog lands here, which is why this one is
+    // a pin on the rule rather than on a click.
+    assert.match(fs.readFileSync('games.js', 'utf8'), /!SPECIAL_FILTERS\.includes\(selectedGenre\)/,
+      'the rebuild excuses both filters that are not genres by the list, not by naming one of them');
+
+    const row = c.$('.gtab').map(b => b.dataset.genre);
+    assert.equal(row[row.length - 1], 'Favourites', 'Favourites is still last');
+    assert.equal(row[row.length - 2], 'Handmade', 'and Handmade sits with it instead of among the categories');
+
+    const flagged = GAMES.filter(isHandmade).map(g => g.id).sort();
+    assert.equal(flagged.length, 8, 'eight originals, as the attribution file has said since before there was a filter');
+    assert.equal(c.chipCount('\u{1F9C7} Handmade'), flagged.length,
+      'the number on the chip is the catalog, not a count written into a source file');
+
+    c.click(chip);
+    assert.deepEqual(c.cardIds().sort(), flagged, 'clicking it shows exactly those games');
+    c.click(c.chip('All'));
+    assert.equal(c.cards().length, GAMES.length, 'and All is still the whole cabinet afterwards');
+
+    // One claim, made in two places, so it is read out of the file that owns it
+    // rather than written down a second time here. The \u2605 rows are single-file games
+    // whose filename is their catalog id; ten other rows in the same table are spelled
+    // differently from theirs \u2014 a .htm, a capital, one renamed \u2014 which is why this is a
+    // cross-check on the \u2605 rows and on the row count, and not a fuzzy match of every
+    // path in the table.
+    const attribution = fs.readFileSync('games/ATTRIBUTION.md', 'utf8');
+    const table = [...attribution.matchAll(/^\|([^|\n]+)\|[^|\n]+\|\s*`games\/cabinet\/([^`]+)`\s*\|/gm)]
+      .map(m => ({
+        mark: m[1].includes('\u2605') ? 'star' : m[1].includes('\u2020') ? 'dagger' : m[1].includes('\u26a0') ? 'warn' : 'none',
+        id: m[2].replace(/\.html$/, '')
+      }));
+    assert.equal(table.length, GAMES.length, 'the attribution table has a row for every game in the catalog');
+    assert.equal(table.filter(r => r.mark === 'none').length, 0, 'and every row carries one of the three marks');
+    assert.deepEqual(table.filter(r => r.mark === 'star').map(r => r.id).sort(), flagged,
+      'so its \u2605 rows are exactly the games the catalog flags as handmade');
+
+    // These are written in words, which is why nothing but reading them catches a
+    // stale one: the seventy-fifth game landed with its table row added and all three
+    // of these still saying seventy-four. Adding a game means updating the prose and
+    // this map together, and the message says which number stopped matching.
+    const words = { 'seventy-five': 75, 'fifty-one': 51, sixteen: 16, eight: 8 };
+    const said = (re) => words[String(attribution.match(re)?.[1] ?? '').toLowerCase()];
+    const countOf = (mark) => table.filter(r => r.mark === mark).length;
+    assert.equal(said(/([A-Za-z-]+) games ship inside this repository/), GAMES.length, 'the header counts the cabinet it describes');
+    assert.equal(said(/\*\*\u2605\*\* ([a-z-]+) were written/), countOf('star'), 'the summary counts the originals');
+    assert.equal(said(/\*\*\u2020\*\* ([a-z-]+) games are other people/), countOf('dagger'), 'and the ones taken from elsewhere');
+    assert.equal(said(/\*\*\u26a0\*\* ([a-z-]+) have no recorded provenance/), countOf('warn'), 'and the ones nobody has checked');
+    assert.equal(said(/([A-Za-z-]+) games in this cabinet have no recorded provenance/), countOf('warn'),
+      'in the section that owns that number as well');
   });
 
   await t.test('no "Other" chip exists while every category is recognised', () => {

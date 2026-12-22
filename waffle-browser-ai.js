@@ -1048,14 +1048,16 @@ export function setTempUnlocked(v) {
  * The temperature slider was the only control behind this flag, so the flag was
  * named after it. It now guards the whole sampling row and the fallback order,
  * and a caller reading `isTempUnlocked()` before drawing a top-p slider is
- * reading a name that no longer says what it does. Both names read the same
+ * reading a name that no longer says what it does. The name reads the same
  * stored value, so an unlock earned before 1.3.2 still unlocks everything.
+ *
+ * Only the reader has a second name. The write stays `setTempUnlocked()`: the
+ * setter alias was called by nothing, not even a test, and an alias nothing calls
+ * is not an API — it is a second way to unlock the power controls from a place
+ * nobody has read.
  */
 export function isPowerUnlocked() {
   return isTempUnlocked();
-}
-export function setPowerUnlocked(v) {
-  setTempUnlocked(v);
 }
 
 /* ---------------------------------------------------------------------------
@@ -4783,10 +4785,3 @@ export async function streamWllamaChat({
   return stripModelScaffolding(acc, { dropUnclosedThink: true }).trim();
 }
 
-export function getWllamaRuntimeHints() {
-  return {
-    gpuPoisoned: wllamaGpuPoisoned,
-    nativeLog: [...wllamaNativeLog],
-    loadedFile: wllamaLoadedFile
-  };
-}

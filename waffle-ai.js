@@ -5,6 +5,8 @@ import { waffleMascotSVG } from './icons-25d.js';
 import { playPop, playBoing, playSquish, playSparkle } from './sfx.js';
 import { copyToClipboard } from './ui-kit.js';
 import { createDocxBlob, extractFilePayload, triggerFileDownload } from './file-tools-client.js';
+import { saveStandaloneFile } from './standalone.js';
+import { transcriptBuild, hasTranscript } from './waffle-chat-export.js';
 import {
   openChatStore, createChatStore, makeThread, titleFrom, UNTITLED, MAX_THREADS, parseExport, importThreads
 } from './waffle-chat-store.js';
@@ -61,13 +63,10 @@ import {
   markInferenceToken
 } from './waffle-browser-ai.js';
 import {
-  IMAGE_MODELS,
   resolveImageModel,
   isRetiredImageModel,
   detectImageCapabilities,
   generateWaffleImage,
-  imageCacheInfo,
-  clearImageModelCache,
   humanDuration,
   screenLockState,
   releaseImageEngine,
@@ -2011,6 +2010,10 @@ function syncComposerState() {
     sendBtn.textContent = imageMode ? 'Imagine' : webSearchMode ? 'Search & Ask' : 'Send';
   }
   if (stopBtn) stopBtn.hidden = !isGenerating;
+  // Counted from the messages rather than from a flag, so a cleared chat, a fresh
+  // one and an imported one all get the same answer without being told.
+  const saveHtml = overlayEl.querySelector('#waffle-ai-save-html');
+  if (saveHtml) saveHtml.hidden = !hasTranscript(messages);
   if (imgToggle) {
     imgToggle.classList.toggle('selected', imageMode);
     imgToggle.setAttribute('aria-pressed', String(imageMode));
@@ -3801,6 +3804,13 @@ function buildOverlay() {
             </div>
           </div>
           <div class="waffle-ai-actions">
+            <!-- One conversation, as one HTML file you can read. It goes through the same
+                 download every utility's "one HTML file" button uses, and it is hidden
+                 until there is a conversation in it rather than disabled: a button that
+                 cannot be clicked yet is a question nobody can answer, and this one has
+                 no answer to give until somebody has said something. -->
+            <button type="button" class="gbtn waffle-reset-btn" id="waffle-ai-save-html"
+              title="Save this conversation as one HTML file — no script in it, and no key" hidden>💾 Save chat</button>
             <button type="button" class="gbtn waffle-reset-btn" id="waffle-ai-models-btn" title="Search Hugging Face and choose the model that answers">🤖 AI Models · 🔎</button>
             <button type="button" class="gbtn waffle-reset-btn" id="waffle-ai-reset" title="Start a fresh chat — this one stays in the rail">New Chat</button>
             <button type="button" class="window-close-x" id="waffle-ai-close" aria-label="Close Waffle AI">✕</button>
@@ -3853,6 +3863,26 @@ function buildOverlay() {
   // Opens the search here rather than closing this window and opening Settings:
   // leaving the chat to choose a model is a longer walk than the choice deserves,
   // and the kind it opens on is the mode the composer is already in.
+  // Saves the conversation and not the kitchen. A downloaded Waffle AI is the one
+  // file this site cannot make work: everything it runs is fetched at the moment it
+  // is used, and a page opened from a memory stick has no origin to fetch it from.
+  // A transcript needs no runtime at all, so it works the first time, everywhere —
+  // and the reasoning is written down in waffle-chat-export.js rather than here.
+  wrap.querySelector('#waffle-ai-save-html').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    const build = transcriptBuild(messages, { now: new Date(), agentName: assistantSignature() });
+    if (!build.ok) { alert(build.note); return; }
+    const saved = saveStandaloneFile(build, { doc: document });
+    if (!saved.ok) { alert(saved.note); return; }
+    playSparkle();
+    // Said on the button rather than in a dialog, because the file is already on its
+    // way to the downloads folder and a modal about a success is a thing to click
+    // through. The size is in it: that is the number somebody wonders about next.
+    const was = btn.textContent;
+    btn.textContent = `Saved \u00b7 ${build.sizeLabel}`;
+    setTimeout(() => { btn.textContent = was; }, 2600);
+  });
+
   wrap.querySelector('#waffle-ai-models-btn').addEventListener('click', () => {
     playPop(620);
     openModelPanel(imageMode ? 'image' : 'text');

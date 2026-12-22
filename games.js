@@ -9,10 +9,10 @@
  * them in a table with nothing marked against them.
  */
 import { gamePropSVG } from './icons-25d.js';
-import { playPop, playSquish, playSparkle } from './sfx.js';
+import { playPop, playSparkle } from './sfx.js';
 import {
   loadHistory, recordPlay, toggleFavourite, clearHistory, historyAvailable,
-  recentKnown, favouritesKnown, distinctPlays, GAMES_HISTORY_KEY
+  recentKnown, favouritesKnown, distinctPlays
 } from './games-play-history.js';
 
 /**
@@ -56,6 +56,31 @@ export function genreOf(game) {
   if (category) return category;
   if (Array.isArray(game?.tags) && game.tags.map(tag => searchKey(tag)).includes('fancade')) return 'Fancade';
   return 'Other';
+}
+
+/**
+ * The filters in the chip row that are not genres.
+ *
+ * Favourites is a list somebody made in this browser and Handmade is a claim about
+ * where a game came from, so neither is a category the catalog uses. Marked here
+ * and on the chips themselves rather than named at each of the four places that
+ * have to tell them apart: rebuilding the row, keeping a selection that still
+ * means something, counting, and the test that reads the row back.
+ */
+export const SPECIAL_FILTERS = ['Favourites', 'Handmade'];
+
+/**
+ * Whether the catalog says this game was written and drawn for this repository.
+ *
+ * Read off the catalog rather than listed here, because the list already exists in
+ * `games/ATTRIBUTION.md` — the eight rows marked ★ — and a second list in a source
+ * file is a second thing to forget when a ninth game is written. The test for this
+ * shelf reads the ★ rows out of that file and compares them with what the catalog
+ * says, so the claim on the shelf and the claim in the attribution table are the
+ * same claim and neither can move alone.
+ */
+export function isHandmade(game) {
+  return game?.handmade === true;
 }
 
 /**
@@ -291,17 +316,36 @@ export async function mountGames(root) {
   const favChip = make('button', '★ Favourites · 0', 'gbtn gtab arcade-fav-tab');
   favChip.type = 'button';
   favChip.dataset.genre = 'Favourites';
+  favChip.dataset.notGenre = 'true';
   favChip.addEventListener('click', () => {
     playPop(560);
     selectedGenre = 'Favourites';
     renderFilters();
     render();
   });
+  // Handmade is not a genre either, and it is deliberately not dressed as one: a
+  // row of categories that ends in "Handmade" reads as though the catalog had a
+  // category by that name, and the eight behind this chip are in six different
+  // categories already. What they share is where they came from, which is what the
+  // attribution file records and what this chip offers.
+  const handmadeChip = make('button', '🧇 Handmade · 0', 'gbtn gtab arcade-handmade-tab');
+  handmadeChip.type = 'button';
+  handmadeChip.dataset.genre = 'Handmade';
+  handmadeChip.dataset.notGenre = 'true';
+  handmadeChip.title = 'Written and drawn for this kitchen — the games marked ★ in games/ATTRIBUTION.md';
+  handmadeChip.addEventListener('click', () => {
+    playPop(560);
+    selectedGenre = 'Handmade';
+    renderFilters();
+    render();
+  });
+  filterBar.append(handmadeChip);
   filterBar.append(favChip);
 
   function countFor(g) {
     if (g === 'All') return valid.length;
     if (g === 'Favourites') return starIds().size;
+    if (g === 'Handmade') return valid.filter(isHandmade).length;
     if (g === 'Other') return valid.filter(x => genre(x) === 'Other').length;
     return valid.filter(x => genre(x) === g
       || (Array.isArray(x.tags) && x.tags.map(t => searchKey(t)).includes(searchKey(g)))).length;
@@ -313,7 +357,8 @@ export async function mountGames(root) {
    * Biggest shelf first, then alphabetically, so the row starts with the genres
    * that hold the most of the cabinet and the ones with a single game in them sit
    * at the end rather than being buried in the middle. 'All' stays first and the
-   * favourites chip stays last, because neither is a genre.
+   * two chips that are not genres stay last, because a row that ends in them reads
+   * as a row of categories with two more categories on the end.
    *
    * Ordered by the number the chip actually shows, which is `countFor` and not the
    * count of games whose *category* is that genre: a chip counts tag matches too,
@@ -330,12 +375,14 @@ export async function mountGames(root) {
       .sort((a, b) => countFor(b) - countFor(a) || a.localeCompare(b));
     for (const chip of [...filterBar.children]) {
       const name = chip.dataset.genre;
-      if (name && name !== 'Favourites') chip.remove();
+      if (name && !chip.dataset.notGenre) chip.remove();
     }
-    filterBar.insertBefore(genreChip('All', valid.length), favChip);
-    for (const name of names) filterBar.insertBefore(genreChip(name, counts.get(name)), favChip);
-    // A genre selected before the catalog arrived may not be one that exists.
-    if (selectedGenre !== 'All' && selectedGenre !== 'Favourites' && !counts.has(selectedGenre)) {
+    filterBar.insertBefore(genreChip('All', valid.length), handmadeChip);
+    for (const name of names) filterBar.insertBefore(genreChip(name, counts.get(name)), handmadeChip);
+    // A genre selected before the catalog arrived may not be one that exists. The
+    // two filters that are not genres are not in `counts` and never were, so they
+    // are excused by name rather than being reset to 'All' on every rebuild.
+    if (selectedGenre !== 'All' && !SPECIAL_FILTERS.includes(selectedGenre) && !counts.has(selectedGenre)) {
       selectedGenre = 'All';
     }
     return names;
@@ -345,7 +392,7 @@ export async function mountGames(root) {
     for (const b of filterBar.children) {
       const g = b.dataset.genre;
       if (!g) continue;
-      const label = g === 'Favourites' ? '★ Favourites' : g;
+      const label = g === 'Favourites' ? '★ Favourites' : g === 'Handmade' ? '🧇 Handmade' : g;
       b.textContent = `${label} · ${countFor(g)}`;
       b.classList.toggle('is-active', g === selectedGenre);
       b.setAttribute('aria-pressed', String(g === selectedGenre));
@@ -644,6 +691,8 @@ export async function mountGames(root) {
       const shown = valid.filter(g => {
         if (selectedGenre === 'Favourites') {
           if (!stars.has(g.id)) return false;
+        } else if (selectedGenre === 'Handmade') {
+          if (!isHandmade(g)) return false;
         } else if (selectedGenre !== 'All'
           && genre(g) !== selectedGenre
           && !(Array.isArray(g.tags) && g.tags.map(t => searchKey(t)).includes(selectedGenre.toLocaleLowerCase()))) {

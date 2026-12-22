@@ -1,6 +1,6 @@
 # Games & Fun — Attribution
 
-Seventy-four games ship inside this repository under `games/cabinet/`, and every one of them plays
+Seventy-five games ship inside this repository under `games/cabinet/`, and every one of them plays
 with no connection at all: no CDN, no analytics, no web font from somebody else's server, no
 request of any kind once the page is open. That is the whole reason the cabinet exists — these are
 games for a filtered school network, where a single blocked request can hang a page until it times
@@ -10,7 +10,7 @@ Three kinds of game are in here, and they are marked in the table at the bottom:
 
 - **†** sixteen games are other people's work, taken from GitHub with their licences beside them.
 - **★** eight were written and drawn for this repository.
-- **⚠** fifty have no recorded provenance. That is a problem and it is written up below rather
+- **⚠** fifty-one have no recorded provenance. That is a problem and it is written up below rather
   than quietly left out of the table.
 
 ## Fetched from their own repositories (†)
@@ -111,6 +111,15 @@ They share the kitchen palette (ink `#4f2f23`, cream `#fff8e8`, parchment `#fbed
 `localStorage`, and honour `prefers-reduced-motion` where they animate. Sound is generated with the
 Web Audio API, so there are no audio files either.
 
+Each of the eight carries `"handmade": true` in `games/catalog.json`, which is what the
+Games & Fun cupboard's **🧇 Handmade** filter reads: the chip is not a genre, so it sits with
+★ Favourites at the end of the row rather than among the categories, and the eight behind it are
+already in six different categories. The flag is recorded here rather than listed in a source file
+because this table is the list, and `tests/games-cabinet.test.js` reads the ★ rows out of it and
+compares them with the catalog — so the filter on the shelf and the claim in this file are the same
+claim, and a ninth original that is written into one and not the other fails a test rather than
+quietly becoming a game the cupboard cannot find.
+
 Two more originals, **Syrup Reflex** and **Spice Sequence**, were removed. Waffle Whisk already
 measures a reflex and Muffin Memory already plays a sequence back, so both were a second way to do
 something the kitchen could already do — and the two genre shelves they were the only game on went
@@ -118,7 +127,7 @@ with them.
 
 ## Not attributed, and that is a problem (⚠)
 
-Fifty games in this cabinet have no recorded provenance. The catalog claims this repository as
+Fifty-one games in this cabinet have no recorded provenance. The catalog claims this repository as
 both their origin and their licence, and for those fifty that claim has never been checked and
 is unlikely to be true. Several are plainly commercial releases by identifiable rights holders:
 

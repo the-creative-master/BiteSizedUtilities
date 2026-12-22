@@ -4,7 +4,7 @@
 
 **BiteSizedUtilities** is a cozy, browser-first collection of calculators, coding tools, text utilities, art tools, science experiments, music tools, video editors, and offline arcade games. It is presented as a 2.5D kitchen: open a cupboard, pick a toy, and get started.
 
-[![Version](https://img.shields.io/badge/Version-1.4.6.5-red)](#)
+[![Version](https://img.shields.io/badge/Version-1.4.7-red)](#)
 [![Built for the web](https://img.shields.io/badge/Built%20for-the%20web-orange)](#)
 [![Utilities](https://img.shields.io/badge/Utilities-136-green)](#)
 [![Games](https://img.shields.io/badge/Games-74-purple)](#)
@@ -86,6 +86,28 @@ The project includes settings for text and image models, execution mode, quantiz
 ### Agents
 
 An agent is a name, an emoji or colour or photo, and a set of instructions. A conversation belongs to the agent it was started with, and the chat rail can be filtered to one. Sir Waffle is the default: he is not stored, so a conversation with no agent on it is his, and deleting an agent returns its conversations to him rather than orphaning them. Agents live in their own browser store, export to their own JSON file, and are capped at 24.
+
+### AI models: a search, not a menu
+
+Settings has a card that searches **Hugging Face** for GGUF models, most-downloaded
+first, and an empty search box lists what the host has most. Picking a result saves its
+repository id in that browser and loads it through WLlama using the quants this kitchen
+prefers and the files that repository actually has; nothing is downloaded until a turn
+asks for it. A model too big for a browser is warned about before it is picked — four
+billion parameters and up is past anything verified here, nine and up is told what a
+single WebAssembly heap will probably do with it.
+
+Two limits are stated on the card rather than left to be discovered. A size in that list
+is **read off the repository name**, because the list endpoint does not return bytes and
+pricing twenty-four repositories is twenty-four requests for a guess; the measured number
+arrives when the loader picks a file. And a search from inside a page can be refused
+before any code sees a status — CORS, a privacy extension, a firewall, no network — which
+the card reports as an unreachable host rather than as a search that found nothing.
+
+The twelve models this repository has measured are still listed beneath the search, as
+the table of what a deploy can serve from its own origin. They are the offline path and
+not a default menu, and replacing that list with an inventory of the device is the next
+step.
 
 ### Bring your own key
 

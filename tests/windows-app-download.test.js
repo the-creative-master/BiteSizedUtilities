@@ -396,10 +396,15 @@ test('the docs tell the reader what the button cannot check for itself', () => {
 /* ==================== the release data ==================== */
 
 test('the notes describe the button and the stepping, at the version already released', () => {
-  assert.equal(APP_VERSION, '1.4.6.5', 'folded into the release that is out rather than getting one of its own');
-  assert.equal(CHANGELOG[0].version, '1.4.6.5');
-  assert.equal(CHANGELOG[1].version, '1.4.6');
-  const said = CHANGELOG[0].groups.flatMap(g => g.items).join(' ');
+  // Found by version rather than by position. This test read CHANGELOG[0] while
+  // 1.4.6.5 was the newest release, and stopped being about the Windows app the
+  // moment another release shipped above it: the claim is about the release the
+  // button went out in, which is a fact about that entry and not about today.
+  const rel = CHANGELOG.find(e => e.version === '1.4.6.5');
+  assert.ok(rel, 'the Windows app is documented in the release it shipped in, and that entry is still in the list');
+  assert.equal(APP_VERSION, '1.4.7', 'folded into the release that was out rather than getting one of its own');
+  assert.equal(CHANGELOG[CHANGELOG.indexOf(rel) + 1].version, '1.4.6', 'with the release before it below it');
+  const said = rel.groups.flatMap(g => g.items).join(' ');
   assert.match(said, /The nav has a Windows app button now, in both kitchens/);
   assert.match(said, /They come one at a time, a click apart/);
   assert.match(said, /the download is not on screen until all three have been/);
@@ -424,16 +429,22 @@ test('the notes describe the button and the stepping, at the version already rel
   assert.ok(!/Settings (row|has)/.test(said), 'and it no longer describes the settings row it replaced');
   assert.doesNotMatch(said, /\d+\.\d+S\d+/, 'no snapshot label in the public notes');
   assert.doesNotMatch(said, /tvbr|tvar|dontaskme|backup\.html|backupkitchen|passphrase/i, 'and none of the internal names either');
-  assert.ok(CHANGELOG[0].groups.every(g => g.items.every(i => i.length > 20)), 'no item is a stub');
+  assert.ok(rel.groups.every(g => g.items.every(i => i.length > 20)), 'no item is a stub');
 });
 
 test('a release moves the public version and leaves the open cycle where it was', () => {
-  assert.equal(TVBR, 2, 'the counter counts test builds, and 1.4.6.5 is not one');
+  // Also found by version. 1.4.6.5 moved the public version and added nothing
+  // behind the door, and the entry that was newest when it shipped says so in
+  // those words. The counter has moved since, for a reason of its own — the build
+  // behind the door changed underneath an open cycle — so what is pinned here is
+  // that entry and the day it was written, not the counter as it reads now.
+  const then = TVBR_LOG.find(e => e.version === '1.5S2');
+  assert.ok(then, 'the build that was newest when 1.4.6.5 shipped is still documented');
+  assert.notEqual(APP_VERSION, '1.4.6.5', 'the public version has moved on since, which is what a release does');
   assert.equal(TVBR_CYCLE, '1.5');
-  assert.equal(APP_VERSION_EXTENDED, '1.5S2', 'so the label behind the door did not move either');
-  assert.equal(TVBR_LOG[0].version, '1.5S2', 'and no entry was added to a log that documents test builds');
-  const said = TVBR_LOG[0].groups.flatMap(g => g.items).join(' ');
-  assert.match(said, /1\.4\.6\.5/, 'but the entry records that a release happened around it');
+  assert.equal(APP_VERSION_EXTENDED, `${TVBR_CYCLE}S${TVBR}`, 'and the label behind the door is still the cycle plus its counter');
+  const said = then.groups.flatMap(g => g.items).join(' ');
+  assert.match(said, /1\.4\.6\.5/, 'the entry records that a release happened around it');
   assert.match(said, /a Windows app button in the kitchen nav/, 'as the button it ended up being');
-  assert.match(said, /the counter stayed at 2/, 'and why nothing moved');
+  assert.match(said, /the counter stayed at 2/, 'and why nothing moved for it');
 });

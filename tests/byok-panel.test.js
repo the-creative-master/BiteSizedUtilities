@@ -437,6 +437,7 @@ const pickerSrc = appSrc.slice(pickerFrom, pickerTo);
 // name here would have been asserting that the picker cannot draw a pasted model.
 assert.ok(pickerSrc.includes('menuTextModels()'), 'and this really lifted the whole block');
 assert.ok(pickerSrc.includes('settings-custom-gguf'), 'including the box a model of your own is pasted into');
+assert.ok(pickerSrc.includes('settings-shop-q'), 'and the shop that searches for one');
 
 window.document.body.insertAdjacentHTML('beforeend', '<div id="settings-ai-text-list"></div>');
 const {
@@ -448,6 +449,12 @@ const pickerOnce = new Function(
   '$', 'offeredTextModels', 'menuTextModels', 'getSelectedTextModel', 'byokSnapshot', 'setSelectedTextModel',
   'getCustomTextModel', 'setCustomTextModel', 'clearCustomTextModel', 'byokSelectModel', 'byokSelectLast',
   'playPop', 'playSparkle', 'renderSettingsModal', 'localModelsHidden',
+  // The shop's four names. In app.js these are module state and three functions that
+  // draw and search; here they are stubs, because the claim this harness makes is about
+  // the template — that every name it reads is in scope, and that the two halves of the
+  // key switch draw what they say. What the shop does with a real answer is pinned in
+  // tests/ai-model-shop.test.js, which drives the module rather than this template.
+  'shopQuery', 'shopBusy', 'shopNote', 'shopRowsHtml', 'bindModelShopPicks', 'runModelShopSearch',
   `${escLine}\n${pickerSrc}\nreturn textList ? textList.innerHTML : null;`
 );
 /**
@@ -463,7 +470,8 @@ const drawPicker = () => pickerOnce(
   offeredTextModels, menuTextModels, getSelectedTextModel, byokSnapshot, setSelectedTextModel,
   getCustomTextModel, setCustomTextModel, clearCustomTextModel, byokSelectModel, byokSelectLast,
   () => {}, () => {}, () => {},
-  () => Boolean(byokSnapshot().selected) && !disclosed
+  () => Boolean(byokSnapshot().selected) && !disclosed,
+  '', false, '', () => '', () => {}, () => {}
 );
 
 /* The names, badges and sizes this picker used to draw unconditionally. Taken from

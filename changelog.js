@@ -51,7 +51,7 @@ import { isBackupBuild } from './build-mode.js';
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.4.6.5';
+export const APP_VERSION = '1.4.7';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -78,7 +78,7 @@ export const APP_VERSION = '1.4.6.5';
 // version that does not contain the bug. `appVersionLabel()` below therefore does not ask
 // the counter, and the counter is free to mean only what it has always meant: how many
 // builds of the open cycle there have been.
-export const TVBR = 2;
+export const TVBR = 3;
 
 /**
  * The release line this kitchen's build belongs to.
@@ -101,15 +101,20 @@ export const TVBR = 2;
  * counting, and the label became 1.5S2. 1.4.6.5 is the eighth case and the plainest one —
  * it ships a download row for a Windows file, which is nothing out of this cycle at all,
  * and the counter stays where 1.4.6 put it, because the counter counts test builds and a
- * release is not one.
+ * release is not one. 1.4.7 is the ninth case and it is plainer still: it ships a game,
+ * which is nothing out of this cycle at all, and the counter moved to 3 because this
+ * build changed underneath the cycle rather than because a release told it to.
  *
  * 1.4 was the first release to close one, and 1.4.5 closed it again: through five
  * releases the constant named the release this build sat *on*, because there was nothing
  * it came before. It names a release that does not exist again, which is the older meaning
  * and the one the constant was written for. The two meanings were the same number for
- * five releases and are not now: the build behind the door is 1.4.6.5 plus a studio layout,
- * a library of project files and nine language functions that 1.4.6 does not have, and
- * those are what 1.5 is being tried on.
+ * five releases and are not now: the build behind the door is 1.4.7 plus a console log,
+ * four device-fact lines in the AI bubble that the public kitchen does not print, and an
+ * experimental row of loader knobs in Settings. Until 1.4.7 it was also a studio layout, a
+ * library of project files and nine language functions, and those were what 1.5 was being
+ * tried on — before the studio was judged to need more building than it was worth, and
+ * deleted instead of carried.
  */
 export const TVBR_CYCLE = '1.5';
 
@@ -121,7 +126,7 @@ export const TVBR_CYCLE = '1.5';
  * toward", TVAR says "after one that has shipped", S says "this is unfinished work
  * somebody can open" and declines to answer about releases at all, KC says "put
  * forward for the release it sits in the cycle of", and BKB says only which kitchen
- * this is. Twenty-eight entries carry those spellings and keep them, because relabelling
+ * this is. Twenty-nine entries carry those spellings and keep them, because relabelling
  * an entry would rewrite the history of a build a person can still open.
  *
  * BKB was the right label for 1.4, 1.4.1, 1.4.1.1, 1.4.2 and 1.4.5, and it is worth
@@ -133,7 +138,7 @@ export const TVBR_CYCLE = '1.5';
  * That situation has ended rather than been reinterpreted. 1.5 does not exist, this build
  * is work in progress toward it, and that is what S has always meant. An open cycle also
  * comes in numbered instances, which is the property BKB deliberately gave up: the next
- * build in this cycle is 1.5S2 whether or not anything ships in between, and a label that
+ * build in this cycle is 1.5S4 whether or not anything ships in between, and a label that
  * could not say that would leave two builds of the same open cycle calling themselves the
  * same thing. So the spelling goes back to the snapshot one, with its counter, and the
  * five BKB entries keep theirs.
@@ -165,6 +170,52 @@ export function appVersionLabel() {
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: '1.5S3',
+    date: 'December 22, 2026',
+    title: 'Utility Studio is deleted rather than hidden, and the language it was written in stays',
+    tvbr: true,
+    groups: [
+      {
+        label: '🧨 The studio is gone',
+        items: [
+          'Five modules and 182,586 bytes are deleted: the studio itself at 92,661, then its element palette, its project library, its AI bridge and its workbench. With them go the header button that read "Build your own" and was the only door into it, the function that opened it and the window chrome around it, its tile in the icon set, 1,098 lines of stylesheet that nothing else wore, and the two suites that tested the bench and its library. The commit took 7,492 lines out of the repository and put 82 back.',
+          'Deleted rather than put behind a flag, because a failed experiment left in the tree keeps looking maintained: it gets refactored, it gets counted in totals, and it gets described to the next reader as a feature. Three shapes were tried for it and all three were the same mistake in different sizes — a tool filed on a cupboard that belonged to something else, then a cupboard of its own, then a button in the header — because a cupboard answers "what kind of utility is this?" and the studio was never a utility. It was the place you made one.',
+          'Both kitchens still resolve the same 136 utilities across the same nine cupboards, exactly as before, and that is the part worth stating: the studio was never in the catalogue. Nothing on any shelf moved, so the only visitor who notices is one who had the door open and used the button.',
+          'Four numbers in this build moved with it and are corrected here rather than left to mislead whoever reads them next. A tool teardown had five call sites and has four. The console log had four gated blocks and has three, and two log buttons and has one. The catalogue claimed this kitchen answers 137 utilities, which has not been true since 1.4. And six test files carried accurate history about where the studio was staged and where it ended up, each closing on the sentence "it is a button in the header now", which stopped being true.'
+        ]
+      },
+      {
+        label: '📜 What stayed is the language',
+        items: [
+          'waffle-script.js is still here: the parser, the scheduler and the word lists, 58,566 bytes, no DOM anywhere in it, with its document and its tests. It survived its only host untouched because it has no imports at all — nothing inside it ever knew the studio existed, which is the one decision in the whole experiment that aged well.',
+          'Nothing imports it and no button reaches it, so it is not a feature and the kitchen claims it nowhere. Its document opens by saying so, and writes down why it is worth keeping: a parser with no interface is a smaller thing to revive than a language nobody wrote down, and the language is the part that cost the most thinking.',
+          'Scripts written for the studio have nowhere to run in this build, and there is no translator. Every mention of the studio in the entries below this one is history and stays exactly as it was written, because relabelling an entry would rewrite the record of a build a person can still open.'
+        ]
+      },
+      {
+        label: '🪶 The fifth tower game',
+        items: [
+          'Big Flappy Tower VS Tiny Square shipped in the public release as 1.4.7 and is in this build too: one 20.88 MB HTML file, 160 assets of a Construct 3 export unpacked in memory at boot, no network and nothing cross-origin.',
+          'It carries ⚠ in the attribution table rather than †, because there is no licence for it anywhere — not on the mirror it came from, not on the publisher page, which sells a different game in the series. The fetch script would have refused it, and the table says that out loud along with the provenance recorded in place of a permission.'
+        ]
+      },
+      {
+        label: '📦 What 1.4.7 took with it, and why the counter moved anyway',
+        items: [
+          'A public release came after this build: 1.4.7, carrying the fifth tower game and nothing out of this cycle — no studio, no project library, no language functions, because the studio this cycle was carrying is now deleted rather than shipped. That makes it the ninth release to move the public version and leave an open cycle open, and the third to leave one open by carrying nothing out of it at all, after 1.2.12 and 1.4.6.5.',
+          'The counter went to 3 for a reason of its own and not for the release. This is a different build than the one that was here: five modules lighter, 1,098 lines of stylesheet gone, 111 fewer tests, and a language with no interface sitting in the tree on purpose. A release that ships part of an open cycle leaves the cycle counting, and a build that changes underneath an open cycle takes the next number in it.'
+        ]
+      },
+      {
+        label: '⚠️ Still rough',
+        items: [
+          'None of it has been rendered. The stylesheet deletion was done by line range with assertions on the text at both boundaries and on the comment that had to survive next door, and the eight reduced-motion blocks still count eight, but there is no browser here and the only judge of a layout is a screenshot somebody else takes.',
+          'The rest of the 1.4.7 list is still open, and this entry documents what shipped rather than what was asked for: the loader batch numbers, a model picker that searches instead of offering a menu, runtimes that should keep working offline, a download button on Waffle AI, a handmade filter in the games cupboard, and image generation, which is still paused by a function that returns true.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.5S2',
     date: 'December 21, 2026',
@@ -1716,6 +1767,37 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.4.7',
+    date: 'December 22, 2026',
+    title: 'The fifth tower game is in the cabinet, as one file that needs no network to run',
+    groups: [
+      {
+        label: '🪶 Big Flappy Tower VS Tiny Square',
+        items: [
+          'The cabinet had four of the five tower games and this one could not be found anywhere: the page for the free game in that series is a different title and asks for a purchase before it hands over a key, no repository had this one with a licence attached, and three archives that matched its filename turned out to be advertising pages wearing the name of a game. It is here now, as the seventy-fifth.',
+          'It is one HTML file of 20.88 MB. The whole Construct 3 export — 160 assets across media, images, scripts, fonts and icons, 21 MB before packing — is deflated, base64-encoded into a single literal, and unpacked in memory by a compression library when the game boots. That is the harness the other tower games already use, so this one runs from a file on disk with no server, no network, and nothing fetched from another origin while it plays.',
+          'The new mechanic is the one the title names: a triple air-hop, flapping through puzzles the earlier games asked you to jump, in one continuous level, to rescue a pineapple. Keyboard, mouse and touch, listed in that order because the arcade controls are the ones the game was built for.'
+        ]
+      },
+      {
+        label: '⚠️ What could not be checked, said plainly',
+        items: [
+          'There is no licence for it anywhere. The mirror it was fetched from carries none, the publisher page sells it on Steam, and the free download that does exist is for a different game in the series. So its row in the attribution table carries ⚠ rather than the † that names a licence, and the table says what ⚠ means: fetched by hand from a mirror, no permission recorded, no upstream licence to point at.',
+          'The fetch script in this repository would have refused it, because it requires a licence file of more than five hundred characters, and that is written down instead of quietly worked around — a rule bent for one game is a rule that means nothing for the next. What the table carries in place of a licence is provenance: EO Interactive Ltd. in the document metadata, "By EVIL OBJECTIVE" on the boot page, built with Construct, the canonical page on crazygames.com, and a readme naming the files.crazygames.com export the mirror was made from.',
+          'One piece of the pack had already been served here: the font is byte-identical to the copy the second tower game ships, same digest, same 19,688 bytes. Everything else is new to this repository, and none of it was verified against a source the publisher controls.'
+        ]
+      },
+      {
+        label: '🔧 Underneath',
+        items: [
+          'The attribution table is now pinned row for row against the catalogue: seventy-five rows for seventy-five games, each carrying exactly one of ⚠ for no upstream licence, † for a licence named, or ★ for made here. Before that pin, deleting the row of a game that had already shipped broke nothing in four files, which is how a table of who made what quietly stops being one.',
+          'The count moved in every place that states it: the kitchen tagline, the games module, the answer the AI gives when it is asked how many games there are, and the three dictionary strings that carry it — a badge, a loading line and a cupboard heading — in each of the fifteen languages the kitchen speaks. That is forty-five numbers rather than three, and it is the kind of edit a single find-and-replace gets wrong.',
+          'The cabinet rules held for a pack far larger than the ones around it: no base tag rewriting its relative paths, no cross-origin request, and the only external host name anywhere in the file is a string inside an error message belonging to the compression library, which the four sibling games carry too.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.6.5',
     date: 'December 21, 2026',

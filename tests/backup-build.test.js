@@ -466,9 +466,9 @@ test('the public kitchen holds the shipped 136, and the test kitchen holds those
   assert.equal(resolveTools(false).length, 136);
   assert.ok(!resolveTools(false).some(t => t.backup), 'nothing on the public page is gated');
   assert.equal(backupToolAdditions.length, 0,
-    'nothing is spliced beside a shipped tool. 1.1.1 folded the layered studio into Art Studio and emptied this list; 1.4KC1 put Utility Studio in it for one build and 1.4KC2 gave the studio a shelf of its own, which is where it belongs');
+    'nothing is spliced beside a shipped tool. 1.1.1 folded the layered studio into Art Studio and emptied this list; 1.4KC1 put Utility Studio in it for one build, 1.4KC2 gave the studio a shelf of its own, and 1.4.7 deleted it');
   assert.equal(backupCupboards.length, 0,
-    'and no shelf is staged behind the door either. The mechanism 1.4S2 grew, 1.3.5 emptied, and 1.4KC2 used for the Utility Workshop — which 1.4 took off the shelf altogether, because a cupboard classifies utilities and the studio is not one. It is a button in the header of the build that has it.');
+    'and no shelf is staged behind the door either. The mechanism 1.4S2 grew, 1.3.5 emptied, and 1.4KC2 used for the Utility Workshop — which 1.4 took off the shelf altogether, because a cupboard classifies utilities and the studio was not one. 1.4 made it a header button and 1.4.7 deleted that too.');
 
   // The seam is easier to see with something staged on one side of it than with
   // nothing. `resolveTools(true)` rebuilds the list from the cupboards instead of

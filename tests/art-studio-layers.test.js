@@ -77,11 +77,11 @@ test('resolveTools(false) is the identical shipped array, and the layered studio
   assert.equal(resolveTools(false).length, 136);
   const withExtras = resolveTools(true);
   // The layered studio became Art Studio in 1.1.1, so it added no tile, and it still
-  // adds none now that something else is staged: as of 1.4KC2 Utility Studio has a
-  // cupboard of its own in `backupCupboards`, so the test kitchen resolves one more
-  // utility than the public one and one of them is gated. That is a fact about the
-  // workshop shelf, and it was a fact about the code shelf for the one build before
-  // that. Either way it is not a fact about art. This
+  // adds none: 1.4KC2 gave Utility Studio a cupboard of its own in `backupCupboards`,
+  // so for a while the test kitchen resolved one more utility than the public one and
+  // one of them was gated. 1.4 emptied the list and 1.4.7 deleted the studio, so both
+  // kitchens answer the same 136 again. That was a fact about the workshop shelf, and
+  // before that about the code shelf. Either way it is not a fact about art. This
   // test is here for the art one, which is that neither kitchen grew a second art
   // studio — so the general claim is written as "the shipped list, plus what is
   // staged" rather than as a number that goes stale the next time something is.

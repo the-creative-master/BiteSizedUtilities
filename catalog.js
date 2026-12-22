@@ -105,14 +105,16 @@ export const allTools=cupboards.flatMap(c=>c.tools.map(([id,name,description])=>
  * assumption that a thing which builds utilities belongs on the shelf where code
  * is written. It does not: it is not a next step up from CodeHub, it is a
  * different kind of thing, and burying it as the sixteenth tool on somebody
- * else's shelf is how it went unfound. It has its own cupboard in
- * `backupCupboards` below, and this list is empty again.
+ * else's shelf is how it went unfound. It got its own cupboard in
+ * `backupCupboards` below, then a button in the header when that shelf came down,
+ * and in 1.4.7 it was deleted: an experiment that needs more building than it is
+ * worth should not sit in a repository looking maintained. This list is empty
+ * again, and nothing is staged anywhere.
  *
- * `resolveTools(true)` still answers 137 rather than the shipped 136, and
- * `resolveTools(false)` still hands back the `allTools` array itself, by
- * identity, which is the invariant that matters and the one the test suite pins —
- * nothing on the public page can change because something is being tried behind
- * the backup door.
+ * `resolveTools(true)` answers the same 136 as `resolveTools(false)`, which hands
+ * back the `allTools` array itself, by identity — the invariant that matters and
+ * the one the test suite pins. Nothing on the public page can change because
+ * something is being tried behind the backup door, and at the moment nothing is.
  *
  * Each entry names the shipped tool it sits next to, so the experiment appears
  * right after the thing it is an upgrade of instead of at the end of a shelf.
@@ -148,16 +150,21 @@ export const backupToolAdditions=[
  * single tool on it: Utility Studio. A shelf was the wrong shape for it, and the
  * reason is the same one that made a sixteenth tool on Coding & Developing the
  * wrong shape — a cupboard is a classification, and it answers the question "what
- * kind of thing is this?". Utility Studio is not a kind of utility. It is the place
- * you make one, which is a different question, and filing it under an answer to the
- * first one is what kept it unfindable.
+ * kind of thing is this?". Utility Studio was not a kind of utility. It was the
+ * place you made one, which is a different question, and filing it under an answer
+ * to the first one is what kept it unfindable.
  *
- * So as of 1.4 it is a button in the kitchen's own header, beside What's New and
- * Settings, and it is not in this catalogue at all: not a tool on a shelf, and not
- * a shelf of its own. `resolveTools(true)` answers the same 136 it answers for the
- * public kitchen, because behind the backup door there is one more thing to press
- * and not one more utility to browse. What opens it lives in `app.js`, which is
- * where the header is.
+ * 1.4 took it off the shelf and made it a button in the kitchen's header, which
+ * answered the question it was actually asking. 1.4.7 deleted it — the bench, its
+ * twenty elements, its panels, its library of example utilities and the bridge that
+ * let a built utility ask the AI — and the header button went with it, so both
+ * kitchens resolve the same 136 and the door has no utility the public page lacks.
+ *
+ * What stayed is `waffle-script.js`, the language those utilities were written in:
+ * DOM-free, still under test, imported by nothing, and written down in
+ * `docs/WaffleScript.md`. It is kept because a parser is cheap to hold and
+ * expensive to reconstruct. It is not a feature, no button reaches it, and no
+ * surface in the kitchen should describe it as one.
  *
  * The mechanism stays, for the same reason it stayed last time: the next snapshot
  * that genuinely is a shelf of utilities should not have to reinvent one, nor

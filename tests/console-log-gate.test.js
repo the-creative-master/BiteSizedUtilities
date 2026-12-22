@@ -118,12 +118,12 @@ test('the app sets the gate from the one build flag, before anything can log', (
 });
 
 test('every log surface is rendered only where the log is kept', () => {
-  // There are four gated blocks now, not one: the overlay a utility's corner button
-  // opens, the inline panel under the device report, and a button in each of the two
-  // windows a tool can be opened in. The fourth is 1.4's doing — the Utility Studio
-  // stopped being a utility on a shelf and became a header button with its own opener,
-  // so it draws its own window chrome instead of borrowing `openTool`'s, and chrome
-  // copied verbatim has to be gated verbatim too. Taking "the first gate" and
+  // There are three gated blocks now, not one: the overlay a utility's corner button
+  // opens, the inline panel under the device report, and the log button in a tool's
+  // window. There were four while the Utility Studio had an opener of its own and so
+  // drew its own window chrome instead of borrowing `openTool`'s — chrome copied
+  // verbatim had to be gated verbatim too — and the studio is gone in 1.4.7, which is
+  // what took the fourth with it. Taking "the first gate" and
   // asserting on it is how this test came to be wrong once already, so it collects all
   // of them and asks which surface is in which.
   const marker = '${consoleLogShipped() ? `';
@@ -133,7 +133,7 @@ test('every log surface is rendered only where the log is kept', () => {
     assert.ok(close > i, 'every gate closes');
     gates.push(appSrc.slice(i, close));
   }
-  assert.equal(gates.length, 4, `four gated blocks, found ${gates.length}`);
+  assert.equal(gates.length, 3, `three gated blocks, found ${gates.length}`);
 
   const overlay = gates.find(g => g.includes('id="console-log-overlay"'));
   assert.ok(overlay, 'the overlay is gated');
@@ -147,12 +147,13 @@ test('every log surface is rendered only where the log is kept', () => {
     assert.ok(inline.includes(id), `${id} is inside the inline panel's gate`);
   }
 
-  // Two of them, one per window: a tool's, and the studio's. They are the same markup
-  // by design, so they are counted rather than told apart — a gate that stopped
-  // covering one of them is exactly the failure this test exists for, and `find` would
-  // have returned the other one and passed.
+  // One of them, in the window a tool opens in. It was counted rather than found while
+  // there were two — a tool's and the studio's, the same markup by design, where `find`
+  // would have returned the other one and passed — and it stays a count rather than a
+  // lookup because a second window is exactly the kind of thing that arrives without
+  // telling this test.
   const buttons = gates.filter(g => g.includes('data-open-console-log'));
-  assert.equal(buttons.length, 2, 'and so is the button that opens the overlay, in both windows that have one');
+  assert.equal(buttons.length, 1, 'and so is the button that opens the overlay, in the one window that has it');
   for (const button of buttons) {
     assert.ok(button.indexOf('data-open-console-log') > -1 && !button.includes('data-fav='),
       'each gate covers its log button and stops before the heart beside it');

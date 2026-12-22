@@ -308,8 +308,9 @@ test('the cupboard is fifteen deep, and the five are in it and in the catalogue'
 
     Argued with, then — and then argued with again. Coding & Developing read sixteen
     here for one commit, because Utility Studio was staged onto it as an extra tool.
-    The studio has a shelf of its own now, so this cupboard is fifteen deep like every
-    other one and the exception list is back to a single entry. It is written down
+    The studio got a shelf of its own, then a button in the header, and 1.4.7 deleted it,
+    so this cupboard is fifteen deep like every other one and the exception list is back
+    to a single entry. It is written down
     rather than left as a bare number so that the next tool to arrive on any shelf has
     to say which shelf and why.
   */

@@ -45,9 +45,9 @@ const CUPBOARD_NAME = 'Fidgets & Gimmicks';
 
 test('the cupboard ships in the nine, with fifteen utilities of its own', () => {
   // This used to assert the newer mechanism was empty, which it was from 1.3.5 until
-  // 1.4KC2 gave Utility Studio a shelf of its own. What this suite is about is the
-  // fidgets, so that is what it asks: nothing is staged onto *this* cupboard, by
-  // either mechanism, and the workshop being on the list does not change that.
+  // 1.4KC2 gave Utility Studio a shelf of its own, and 1.4.7 deleted the studio. What
+  // this suite is about is the fidgets, so that is what it asks: nothing is staged onto
+  // *this* cupboard by either mechanism, and right now neither mechanism holds anything.
   assert.equal(backupCupboards.filter(c => c.id === 'fidgets').length, 0,
     'the fidgets are not staged anywhere: they shipped');
   const c = cupboards.find(x => x.id === 'fidgets');
@@ -92,8 +92,8 @@ test('the test kitchen hides nothing on this shelf, and the fifteen fidgets stay
   const tools = resolveTools(true);
   // This suite used to assert that the test kitchen gained nothing at all, because
   // nothing was staged anywhere. 1.4KC1 staged Utility Studio in the code cupboard
-  // and 1.4KC2 gave it a cupboard of its own, so the test kitchen is one deeper than
-  // the public one again — and that is a fact about the workshop, not this one. What
+  // and 1.4KC2 gave it a cupboard of its own; 1.4 emptied both and 1.4.7 deleted the
+  // studio, so the two kitchens resolve the same list again. What
   // this test has always been for is
   // that the fidgets shipped and stayed shipped, so that is what it now asks.
   const stagedShelves = backupCupboards.reduce((n, c) => n + c.tools.length, 0);

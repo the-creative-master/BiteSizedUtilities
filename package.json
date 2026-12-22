@@ -10,7 +10,7 @@
     "test": "node --test tests/*.test.js",
     "models": "node scripts/fetch-model.mjs",
     "models:all": "node scripts/fetch-model.mjs --all-small",
-    "precache": "node scripts/fetch-model.mjs --all-small --max-mb=320",
+    "precache": "node scripts/fetch-model.mjs --all-small --max-mb=400",
     "server": "node server/index.js",
     "accounts:key": "node scripts/accounts-key.mjs"
   },

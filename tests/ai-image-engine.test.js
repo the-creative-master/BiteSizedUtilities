@@ -360,7 +360,7 @@ test('a second generation reports to its own bubble, not the first one’s', () 
   // and the GPU device — most of the ways a first run can fail happen there, so
   // those failures get the same plain-language treatment as the generation's.
   const tryAt = engineSrc.indexOf('  try {\n    if (signal?.aborted)');
-  const ensureAt = engineSrc.indexOf('eng = await ensureEngine({ mode });');
+  const ensureAt = engineSrc.indexOf('eng = await ensureEngine({ mode, cfg });');
   assert.ok(tryAt > 0, 'the run has one try block');
   assert.ok(ensureAt > tryAt, 'and building the engine is inside it');
   assert.match(engineSrc, /throw explainFailure\(err, \{ mode, side \}\);\n  \} finally \{/,
@@ -461,7 +461,7 @@ test('the chat and Settings surfaces describe the engine that is actually there'
 });
 
 test('the module still exposes what the rest of the kitchen imports from it', () => {
-  for (const name of ['IMAGE_MODELS', 'detectImageCapabilities', 'generateWaffleImage', 'isImageGenPaused', 'IMAGE_GEN_PAUSE_MESSAGE']) {
+  for (const name of ['IMAGE_MODELS', 'detectImageCapabilities', 'generateWaffleImage', 'IMAGE_GEN_NO_WEBGPU', 'getCustomImageModel', 'setCustomImageModel', 'clearCustomImageModel', 'imageWeightBase', 'imageCacheDirFor']) {
     assert.match(engineSrc, new RegExp(`export (async )?function ${name}|export const ${name}`), `${name} is still exported`);
   }
   assert.equal(typeof detectImageCapabilities, 'function');
@@ -471,10 +471,10 @@ test('the module still exposes what the rest of the kitchen imports from it', ()
       `${arg} is still accepted`);
   }
   assert.match(engineSrc, /dataUrl: canvas\.toDataURL\('image\/png'\)/, 'and still returns a PNG data URL');
-  assert.match(aiSrc, /import \{\n  IMAGE_MODELS,\n  resolveImageModel,\n  isRetiredImageModel,\n  detectImageCapabilities,\n  generateWaffleImage,\n  imageCacheInfo,\n  clearImageModelCache,\n  humanDuration,\n  screenLockState,\n  isImageGenPaused,\n  IMAGE_GEN_PAUSE_MESSAGE\n\} from '\.\/waffle-image-gen\.js';/,
-    'which is what the AI panel imports — humanDuration included, so the bubble and the header badge word the same wait the same way, screenLockState so the device facts can say whether a run can be protected at all, and the pause so the run can refuse before it creates a progress bubble it cannot fill');
-  assert.match(appSrc, /IMAGE_MODELS,\n  detectImageCapabilities,\n  imageCacheInfo,\n  clearImageModelCache,\n  screenLockState,\n  isImageGenPaused,\n  IMAGE_GEN_PAUSE_MESSAGE\n\} from '\.\/waffle-image-gen\.js';/,
-    'and what Settings does');
+  assert.match(aiSrc, /import \{\n  IMAGE_MODELS,\n  resolveImageModel,\n  isRetiredImageModel,\n  detectImageCapabilities,\n  generateWaffleImage,\n  imageCacheInfo,\n  clearImageModelCache,\n  humanDuration,\n  screenLockState,\n  releaseImageEngine,\n  getCustomImageModel,\n  setCustomImageModel,\n  CUSTOM_IMAGE_MODEL_ID,\n  IMAGE_GEN_NO_WEBGPU\n\} from '\.\/waffle-image-gen\.js';/,
+    'which is what the AI panel imports — humanDuration included, so the bubble and the header badge word the same wait the same way, screenLockState so the device facts can say whether a run can be protected at all, releaseImageEngine so a newly picked model does not draw with the weights already resident, and the sentence a browser with no WebGPU gets instead of a pause');
+  assert.match(appSrc, /resolveImageModel,\n  detectImageCapabilities,\n  imageCacheInfo,\n  clearImageModelCache,\n  screenLockState,\n  IMAGE_GEN_NO_WEBGPU\n\} from '\.\/waffle-image-gen\.js';/,
+    'and what Settings does: it resolves the model to name it, and no longer imports a menu of them');
   for (const name of ['screenLockSupported', 'screenLockState', 'holdScreenForRun', 'releaseScreenLock', 'gpuLostState', 'clearGpuLost']) {
     assert.match(engineSrc, new RegExp(`export (async )?function ${name}`), `${name} is exported so the panel and the tests can ask`);
   }

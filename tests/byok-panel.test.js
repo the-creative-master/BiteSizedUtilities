@@ -432,30 +432,32 @@ const pickerFrom = appSrc.indexOf(PICKER_START);
 const pickerTo = appSrc.indexOf(PICKER_END);
 assert.ok(pickerFrom > -1 && pickerTo > pickerFrom, 'the text-model picker still sits in front of renderByokPanel()');
 const pickerSrc = appSrc.slice(pickerFrom, pickerTo);
-// The identifying call has changed twice, and both times for the same reason: it names
-// the list the picker draws. It was the menu — the offer plus a row only this browser
-// has — and since 1.4.7 it is the device, which is what this browser has plus that row.
-// Asserting an older name here would assert that the picker cannot draw a picked model.
-assert.ok(pickerSrc.includes('deviceTextModels()'), 'and this really lifted the whole block');
+// The identifying call has changed three times, and each time for the same reason: it
+// names what this block draws. It was the menu, then the device, and since the picker
+// went away it is the catalogue read once to name the model that answers — one line and
+// one door into the search, which lives in Waffle AI. Asserting an older name here would
+// assert that Settings still draws a model menu.
+assert.ok(pickerSrc.includes('menuTextModels()'), 'and this really lifted the whole block');
 assert.ok(pickerSrc.includes('settings-custom-gguf'), 'including the box a model of your own is pasted into');
-assert.ok(pickerSrc.includes('settings-shop-q'), 'and the shop that searches for one');
+assert.ok(pickerSrc.includes('settings-open-model-search'), 'and the door into the search that replaces the menu');
+assert.ok(!pickerSrc.includes('data-set-text'), 'with no pill left in it to assert about');
 
 window.document.body.insertAdjacentHTML('beforeend', '<div id="settings-ai-text-list"></div>');
 const {
-  offeredTextModels, deviceTextModels, TEXT_MODELS, getSelectedTextModel, setSelectedTextModel,
+  menuTextModels, TEXT_MODELS, getSelectedTextModel, setSelectedTextModel,
   getCustomTextModel, setCustomTextModel, clearCustomTextModel
 } = await import('../waffle-browser-ai.js');
 const pickerList = () => window.document.querySelector('#settings-ai-text-list');
 const pickerOnce = new Function(
-  '$', 'offeredTextModels', 'deviceTextModels', 'TEXT_MODELS', 'getSelectedTextModel', 'byokSnapshot', 'setSelectedTextModel',
+  '$', 'menuTextModels', 'getSelectedTextModel', 'byokSnapshot', 'setSelectedTextModel',
   'getCustomTextModel', 'setCustomTextModel', 'clearCustomTextModel', 'byokSelectModel', 'byokSelectLast',
   'playPop', 'playSparkle', 'renderSettingsModal', 'localModelsHidden',
-  // The shop's four names. In app.js these are module state and three functions that
-  // draw and search; here they are stubs, because the claim this harness makes is about
-  // the template — that every name it reads is in scope, and that the two halves of the
-  // key switch draw what they say. What the shop does with a real answer is pinned in
-  // tests/ai-model-shop.test.js, which drives the module rather than this template.
-  'shopQuery', 'shopBusy', 'shopNote', 'shopRowsHtml', 'bindModelShopPicks', 'runModelShopSearch',
+  // No stubs left to hand in, and that is the change: the block used to read the shop's
+  // four names, and the shop is in Waffle AI now. What this harness claims is what it
+  // always claimed — that every name the template reads is in scope, and that the two
+  // halves of the key switch draw what they say. What the search does with a real answer
+  // is pinned in tests/ai-model-shop.test.js, which drives the module rather than a
+  // template lifted out of another file.
   `${escLine}\n${pickerSrc}\nreturn textList ? textList.innerHTML : null;`
 );
 /**
@@ -468,11 +470,10 @@ let disclosed = false;
 /** Draws the picker fresh each time, so it reads the storage as it is now. */
 const drawPicker = () => pickerOnce(
   sel => window.document.querySelector(sel),
-  offeredTextModels, deviceTextModels, TEXT_MODELS, getSelectedTextModel, byokSnapshot, setSelectedTextModel,
+  menuTextModels, getSelectedTextModel, byokSnapshot, setSelectedTextModel,
   getCustomTextModel, setCustomTextModel, clearCustomTextModel, byokSelectModel, byokSelectLast,
   () => {}, () => {}, () => {},
-  () => Boolean(byokSnapshot().selected) && !disclosed,
-  '', false, '', () => '', () => {}, () => {}
+  () => Boolean(byokSnapshot().selected) && !disclosed
 );
 
 /* The names, badges and sizes this picker used to draw unconditionally. Taken from
@@ -508,23 +509,23 @@ test('with a key answering, the model list names the key and nothing on this dev
 });
 
 test('pressing that button brings the fallbacks back, still labelled as fallbacks', () => {
-  // Hiding them so thoroughly that nobody could choose one would be a different
+  // Hiding them so thoroughly that nobody could reach one would be a different
   // mistake: they are the fallback, and a key that stops working has to leave
   // somewhere to go.
   disclosed = true;
-  // One model on this device, put there the way a visitor puts one there: picked from
-  // the shop or pasted in. The twelve in the table are not on it, and that is the point
-  // of the assertion below — the disclosure brings back what this browser has, not a
-  // menu of what it could download.
+  // One model picked, the way a visitor picks one: from the search in Waffle AI, or
+  // pasted into the box. What comes back with the disclosure is not a menu of it — it
+  // is the two ways this kitchen can be given a model at all.
   setCustomTextModel('bartowski/Llama-3.2-1B-Instruct-GGUF');
   const html = drawPicker();
   assert.match(html, /is answering on your key/, 'the key is still named first');
-  assert.match(html, /run behind it/, 'and the pills are still described as behind it');
-  const pills = [...pickerList().querySelectorAll('[data-set-text]')];
-  assert.equal(pills.length, deviceTextModels().length, 'everything on this device is offered again');
-  assert.equal(pills.length, 1, 'and that is the one model here, not the twelve in the table');
-  assert.ok(pills.every(p => /runs behind your key/.test(p.getAttribute('title') || '')),
-    'each one says so on hover, because a highlight on one of them still looks like "this is what answers"');
+  assert.match(html, /run behind it/, 'and what is on this device is still described as behind it');
+  assert.equal(pickerList().querySelectorAll('[data-set-text]').length, 0,
+    'no pill comes back with it, because there is no model menu to disclose');
+  const leaked = LOCAL_NAMES.filter(n => html.includes(n));
+  assert.deepEqual(leaked, [], `and the disclosure still names no model on this device (found: ${leaked.join(', ')})`);
+  assert.ok(pickerList().querySelector('#settings-open-model-search'), 'the search is reachable from here');
+  assert.ok(pickerList().querySelector('#settings-custom-gguf'), 'and so is the box for a model of your own');
   assert.ok(pickerList().querySelector('#settings-hide-local-models'), 'and it can be put away again');
 });
 
@@ -539,19 +540,23 @@ test('with no key saved, the model list says nothing about keys', () => {
   disclosed = false;
   const html = drawPicker();
   assert.ok(!/your key/.test(html), `nothing about a key: ${html.slice(0, 120)}`);
-  assert.equal(deviceTextModels().length, 0, 'a fresh browser has nothing cached and nothing picked');
   assert.equal(pickerList().querySelectorAll('[data-set-text]').length, 0,
-    'so not one pill is drawn: a button for a model that is not here is a download nobody asked for');
+    'not one pill is drawn: a button for a model that is not here is a download nobody asked for');
   assert.ok(!pickerList().querySelector('#settings-show-local-models'), 'with no disclosure button in the way');
   assert.ok(!/answering on/.test(html));
-  // The empty list still owes an answer, and this is the assertion that keeps it honest:
-  // twelve buttons used to be that answer, and now it has to be a sentence.
-  assert.match(html, /Nothing is on this device yet/, 'and the picker says so rather than looking broken');
-  assert.match(html, /the first turn downloads/, 'with what happens anyway, named');
+  // The section still owes an answer to "what happens if I just ask it something", and
+  // this is the assertion that keeps it honest. Twelve buttons used to be that answer,
+  // then an empty list with a sentence under it was, and now it is one line naming the
+  // model that answers and one door into the search that changes it.
+  assert.match(html, /Answering with <strong>/, 'it says which model answers');
   const fallback = TEXT_MODELS.find(m => m.id === getSelectedTextModel());
   assert.ok(fallback, 'which is a real model in the table, not a phrase');
   assert.ok(html.includes(fallback.label), `and it is the one the runtime would load: ${fallback.label}`);
-  assert.ok(html.includes(fallback.badge), 'with the size it costs, because that is the part that matters');
+  assert.ok(html.includes(fallback.badge), 'with what the table knows about it, because that is the part a name does not carry');
+  assert.ok(pickerList().querySelector('#settings-open-model-search'),
+    'and the way to choose a different one is here rather than in another window to find');
+  assert.ok(!/Nothing is on this device yet/.test(html),
+    'with no sentence about an empty device: there is no list of the device left to be empty');
 });
 
 /* ------------------- the switch, which is what the list is now also for ------------------- *
@@ -586,9 +591,8 @@ test('the way back on is one press, naming the model that would answer', () => {
   // Drawn fresh: the list is now the no-key list, which is the one a visitor is looking
   // at when they want to undo what they just did.
   disclosed = false;
-  // One model on the device, so the claim below is the one that was meant: the button is
-  // drawn above a list of models rather than above an empty card. A picked model is the
-  // cheapest way to put one there, and it is how a visitor does it.
+  // One model picked, so the section is drawing the state a visitor is actually in when
+  // they want to undo what they just did: a model of their own answering, and a key saved.
   setCustomTextModel('bartowski/Llama-3.2-1B-Instruct-GGUF');
   const html = drawPicker();
   const back = pickerList().querySelector('#settings-use-key-again');
@@ -596,7 +600,8 @@ test('the way back on is one press, naming the model that would answer', () => {
   assert.match(back.textContent, /a-model-on-the-key/, 'naming the model rather than saying "your key"');
   assert.match(back.textContent, /again/, 'and saying it is a return, not a first choice');
   assert.ok(!/settings-use-device-models/.test(html), 'not both halves at once, which would be two buttons for one state');
-  assert.match(html, /data-set-text/, 'drawn above a list of models, which is where the confusion was');
+  assert.match(html, /Answering with <strong>/,
+    'drawn above the line naming the model on this device, which is where the confusion was');
 
   click(back);
   const snap = byokSnapshot();

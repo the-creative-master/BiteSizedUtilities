@@ -282,7 +282,7 @@ test('Waffle AI chatbot, streaming code boxes, DOCX creation/parsing, single Waf
   assert.ok(fs.existsSync('node_modules/@wllama/wllama/esm/wasm/wllama.wasm'), 'WLlama WASM binary installed locally');
   assert.ok(fs.existsSync('node_modules/@wllama/wllama-compat/wasm/wllama.wasm'), 'WLlama compat WASM binary installed locally');
   assert.ok(viteSrc.includes('/wllama/') && viteSrc.includes('/wllama-compat/') && viteSrc.includes('/api/waffle-ai/gguf/'), 'Vite serves self-hosted WLlama, compat WASM, and local GGUF ranges');
-  assert.ok(uiSrc.includes('bite-open-settings') && uiSrc.includes('streamWllamaChat'), 'Waffle AI opens Settings for models and supports WLlama fallback');
+  assert.ok(uiSrc.includes('bite-open-model-search') && uiSrc.includes('streamWllamaChat'), 'Waffle AI opens its own model search — and listens for the door Settings keeps — and supports WLlama fallback');
 
   const { APP_LANGUAGES, tUI } = await import('../i18n.js');
   const { EN_KEYS, NATIVE_DICTS } = await import('../i18n-dicts.js');

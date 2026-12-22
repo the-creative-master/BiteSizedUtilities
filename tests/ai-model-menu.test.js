@@ -374,7 +374,13 @@ test('each model is limited to the quantisations it may be fetched at', () => {
   // exported rule, and a pin that both call it.
   const script = fs.readFileSync('scripts/fetch-model.mjs', 'utf8');
   assert.match(script, /quantRangeOrder\(cfg\)/, 'the download script asks the same rule');
-  assert.match(script, /allOfferedTextModels, quantRangeOrder \} from '\.\.\/waffle-browser-ai\.js';/, 'instead of restating it');
+  // Pinned as a shape rather than as the literal line: the claim is that the script
+  // imports the rule from the module that owns it, and a pin on the exact import list
+  // would fail every time the script needs one more name from the same place — which
+  // is what happened when it started importing the default model's id.
+  assert.match(script,
+    /^import \{[^}]*\ballOfferedTextModels\b[^}]*\bquantRangeOrder\b[^}]*\} from '\.\.\/waffle-browser-ai\.js';$/m,
+    'instead of restating it');
   const ai = fs.readFileSync('waffle-browser-ai.js', 'utf8');
   assert.equal(ai.split('quantRangeOrder(').length - 1, 2, 'defined once and called by quantListFor — nowhere else in the browser, and nowhere else in the script');
   assert.deepEqual(quantRangeOrder(byId('smollm2-1.7b')), leads['smollm2-1.7b'], 'the rule is what the table shows');
@@ -392,45 +398,72 @@ test('a typo in the menu throws instead of quietly shortening it', () => {
   assert.throws(() => offeredTextModels([{ id: 'smollm2-135m' }]), /not in TEXT_MODELS/);
 });
 
-test('the picker renders the device and the pre-cache panel renders the offer, and neither renders the archive', () => {
+test('Settings draws no model menu at all, and the search lives in Waffle AI', () => {
   const appSrc = fs.readFileSync('app.js', 'utf8');
-  // One each, and the split is the point: the pre-cache panel renders the *offer*,
-  // which is what a deploy can download, while the picker renders the *device*, which
-  // is what this browser has plus a model somebody picked or pasted. A repository id
-  // from one visitor's localStorage must never reach the list a CI job prices and
-  // fetches, and a model nobody has must never reach a list of buttons to press.
+  const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
+  // The catalogue is read in exactly one place in app.js and it is the pre-cache
+  // panel: what a deploy can download. Nothing draws it as buttons to choose from,
+  // and a repository id from one visitor's localStorage must never reach the list a
+  // CI job prices and fetches.
   assert.equal(appSrc.split('offeredTextModels()').length - 1, 1, 'the pre-cache rows go through the offer');
-  assert.equal(appSrc.split('deviceTextModels()').length - 1, 1, 'and the picker goes through the device');
-  assert.equal(appSrc.split('menuTextModels()').length - 1, 0,
-    'the picker was the only thing in app.js that drew the menu, and it does not any more');
-  assert.match(appSrc, /const rows = offeredTextModels\(\)\.filter\(m => m\.hfGgufRepo\)/, 'the panel still reads the offer');
-  assert.match(appSrc, /const pills = onDevice\.map/, 'and the list reads what this browser has');
-  assert.match(appSrc, /const onDevice = deviceTextModels\(\);/, 'which is one call, so the two cannot disagree');
-  assert.ok(!/textList\.innerHTML = TEXT_MODELS\.map/.test(appSrc), 'the picker no longer renders the whole table');
-  assert.ok(!/TEXT_MODELS\.filter\(m => m\.hfGgufRepo\)/.test(appSrc), 'nor does the pre-cache panel');
+  assert.match(appSrc, /const rows = offeredTextModels\(\)\.filter\(m => m\.hfGgufRepo\)/, 'and the panel still reads it');
+  assert.ok(!/TEXT_MODELS\.filter\(m => m\.hfGgufRepo\)/.test(appSrc), 'no other list is built out of the table');
+  assert.ok(!/TEXT_MODELS\.map/.test(appSrc), 'and nothing renders the table as rows to press');
+
+  // One read of the catalogue remains, and it is a sentence rather than a menu: the
+  // line that says which model is answering right now.
+  assert.equal(appSrc.split('menuTextModels()').length - 1, 1, 'the catalogue is read once in app.js');
+  assert.match(appSrc, /const currentRow = menuTextModels\(\)\.find\(m => m\.id === curText\)/,
+    'and it is the line naming the model that answers, not a list to pick from');
+  assert.ok(!/data-set-text/.test(appSrc), 'no button in Settings sets a text model any more');
+  assert.ok(!/deviceTextModels/.test(appSrc), 'and the device list went with the picker it was written for');
+  assert.ok(!/id="settings-shop-q"/.test(appSrc), 'there is no second search box in Settings either');
+
+  // What replaces the menu is one door, and it opens in the window where a model is
+  // used: choosing a model is part of talking to it, and the moment somebody needs a
+  // different model is the moment the kitchen failed to answer.
+  assert.match(appSrc, /id="settings-open-model-search"/, 'Settings has one door into the search');
+  assert.match(appSrc, /id="settings-open-image-search"/, 'and the image section has one too');
+  assert.equal(appSrc.split("new CustomEvent('bite-open-model-search'").length - 1, 2,
+    'both doors open the same window, and neither carries a copy of it');
+  assert.match(aiSrc, /window\.addEventListener\('bite-open-model-search'/, 'which Waffle AI listens for');
+  assert.match(aiSrc, /id="waffle-ai-shop-q"/, 'the search box is in the chat window');
+  assert.match(aiSrc, /openModelPanel\(imageMode \? 'image' : 'text'\);/,
+    'and the header button opens it on the kind the composer is already in');
 
   const script = fs.readFileSync('scripts/fetch-model.mjs', 'utf8');
   assert.match(script, /selectSmallModels\(allOfferedTextModels\(TEXT_MODELS\)\)/,
-    'and a deploy pre-caches what either menu offers, not weights nobody can pick');
+    'a deploy still pre-caches what the catalogue offers, not weights nobody can pick');
 });
 
-test('the default is the smallest model a deploy serves from its own origin', () => {
-  assert.equal(DEFAULT_TEXT_MODEL_ID, 'qwen2.5-0.5b');
-  // It used to be Qwen 2.5 1.5B, a `server` model, which on a static host means
-  // the first message falls back through the whole chain before anything runs.
-  // Then it was SmolLM2 135M. The rule that picks it has not changed: the
-  // smallest model on the menu that a deploy pre-caches, so the first message
-  // does not depend on reaching somebody else's server.
-  assert.ok(OFFERED_TEXT_MODEL_IDS.includes(DEFAULT_TEXT_MODEL_ID),
-    'the default is on the menu — getSelectedTextModel falls back to it, so a default nobody can pick would leave the picker empty');
-  assert.equal(OFFERED_TEXT_MODEL_IDS[0], DEFAULT_TEXT_MODEL_ID, 'and first on it, since the menu is a download ladder');
+test('the default is the model this repository has watched work, and a deploy can serve it', () => {
+  assert.equal(DEFAULT_TEXT_MODEL_ID, 'qwen3-0.6b');
+  // It used to be picked by cost: the smallest model a deploy pre-caches, so the
+  // first message was cheap. That was the right rule while there was a picker,
+  // because a visitor could see the ladder the default sat on and climb it. There is
+  // no picker any more — a model is chosen by searching Hugging Face — so the rule
+  // is the one that matters when nothing else has been chosen: this is the model
+  // with a real device log behind it, and it is still small enough for a deploy to
+  // serve from its own origin, so the first message does not depend on reaching
+  // somebody else's server.
   const def = TEXT_MODELS.find(m => m.id === DEFAULT_TEXT_MODEL_ID);
+  assert.ok(OFFERED_TEXT_MODEL_IDS.includes(DEFAULT_TEXT_MODEL_ID),
+    'the default is in the catalogue — getSelectedTextModel falls back to it, so a default nothing can resolve would leave nothing selected');
+  assert.equal(def.evidence, 'device', 'it is the model watched answering on real hardware, not the cheapest one on a list');
   assert.ok(def.ggufMB <= 400, `${def.ggufMB} MB is inside the per-model ceiling a deploy self-hosts under`);
-  assert.ok(offeredTextModels().every(m => m.ggufMB >= def.ggufMB), 'and nothing on the menu is cheaper to fetch');
+  // `server` and not `browser`, which reads like a problem on a static host and is
+  // not: the auto chain asks the browser runtimes first and puts a server it cannot
+  // reach behind them, so the first turn does not walk a failed attempt before it
+  // walks the ones that can answer.
+  assert.equal(def.kind, 'server');
+  const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
+  assert.match(aiSrc, /\} else if \(cfg\.kind === 'server'\) \{\n      pushBrowserChain\(\);/,
+    'and that is the branch a static deploy takes: browser first, a server it cannot reach behind it');
+  assert.ok(OFFERED_TEXT_MODEL_IDS.some(id => TEXT_MODELS.find(m => m.id === id).ggufMB < def.ggufMB),
+    'and it is not the cheapest in the catalogue any more, which is the point: cost stopped being the rule when the ladder stopped being shown');
   const store = shimStorage();
   try {
     assert.equal(getSelectedTextModel(), DEFAULT_TEXT_MODEL_ID, 'nothing stored means the default');
-    assert.equal(def.kind, 'browser');
   } finally {
     delete globalThis.localStorage;
     store.clear();
@@ -520,8 +553,15 @@ test('the two new decisions about size say where their numbers came from', () =>
   assert.ok(small.ggufMB <= 400, 'it is inside the per-model ceiling now');
   const deployMB = Number(/--max-mb=(\d+)/.exec(
     JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts.precache)[1]);
-  assert.ok(small.ggufMB > deployMB,
-    `but over the ${deployMB} MB a deploy budgets in total, so it still downloads from Hugging Face`);
+  // The reason it is not self-hosted changed in 1.4.7 and this pins the new one. It
+  // used to be that the model alone was over the whole budget. Now the budget holds it
+  // on its own — what it does not hold is this model *and* the default, and the default
+  // is fetched first because it is the model every visitor meets.
+  const defMB = TEXT_MODELS.find(m => m.id === DEFAULT_TEXT_MODEL_ID).ggufMB;
+  assert.ok(small.ggufMB <= deployMB, `on its own it fits the ${deployMB} MB a deploy budgets`);
+  assert.ok(deployMB >= defMB, 'which is sized to hold the default, and does');
+  assert.ok(small.ggufMB + defMB > deployMB,
+    'but not both, so the 360M still downloads from Hugging Face — the budget went to the model everybody meets first');
   // No "reliable one": what is known about this model is that somebody ran it and
   // it answered, which the entry records as evidence rather than as an adjective.
   assert.equal(TEXT_MODELS.find(m => m.id === 'qwen3-0.6b').ggufMB, 385, 'the 4-bit Qwen 3 0.6B');
@@ -530,16 +570,9 @@ test('the two new decisions about size say where their numbers came from', () =>
     'and the table says why none of these could be measured');
 });
 
-/* --------------------- what the picker may offer, since 1.4.7 --------------------- *
- *
- * The twelve ids above are a catalogue now: what a deploy prices, what the pre-cache
- * panel offers to put on a device, and what the runtime falls back to. What a picker
- * draws is a different question — what this browser has — and the two came apart
- * because a button for a model that is not on the device is a promise the next turn
- * breaks by downloading it first, and nothing in the list said which of the twelve
- * that would be true of.
- */
+/* ---------------- what replaced the picker ---------------- */
 
+/** A localStorage shim, because a stored choice is the whole of what is left to read. */
 function shimStore() {
   const store = new Map();
   globalThis.localStorage = {
@@ -550,112 +583,175 @@ function shimStore() {
   return store;
 }
 
-/** Seed the pre-cache index the loader itself writes, by its real key and shape. */
-function seedPrecache(store, ids) {
-  const index = {};
-  for (const id of ids) {
-    const m = TEXT_MODELS.find(x => x.id === id);
-    index[m.hfGgufRepo] = { url: 'blob:cached', quant: 'Q4_K_M', sizeBytes: 1, preset: 'compact', at: 1 };
-  }
-  store.set('bite-ai-precached-gguf', JSON.stringify(index));
-}
-
-test('a browser with nothing has no models to pick, and says so instead of throwing', async () => {
-  const { deviceTextModels } = await import('../waffle-browser-ai.js');
+test('a stored choice is honoured against the catalogue, not against this device', async () => {
+  // The one job the catalogue still has in a browser, pinned from the side that could
+  // quietly break. `getSelectedTextModel()` validates against `menuTextModels()`, so a
+  // model chosen in another browser — or before a cache was cleared — is still the
+  // model that answers, instead of being silently traded for the default. Nothing
+  // draws the catalogue as buttons; it is what a preference is checked against.
+  const { menuTextModels, getSelectedTextModel, setSelectedTextModel } = await import('../waffle-browser-ai.js');
   const store = shimStore();
   try {
-    assert.deepEqual(deviceTextModels(), [], 'nothing cached and nothing picked is an empty list');
-    seedPrecache(store, ['qwen2.5-0.5b']);
-    assert.deepEqual(deviceTextModels().map(m => m.id), ['qwen2.5-0.5b'], 'and one cached model is one row');
-  } finally {
-    delete globalThis.localStorage;
-  }
-});
-
-test('the device list is the table in cost order, plus a picked model last', async () => {
-  const { deviceTextModels, setCustomTextModel, clearCustomTextModel } = await import('../waffle-browser-ai.js');
-  const store = shimStore();
-  try {
-    // Seeded heaviest-first, so the order can only come from the table.
-    seedPrecache(store, ['smollm3-3b', 'qwen2.5-0.5b']);
-    assert.deepEqual(deviceTextModels().map(m => m.id), ['qwen2.5-0.5b', 'smollm3-3b'],
-      'in the cost order the table keeps, not the order storage happened to hold');
-
-    setCustomTextModel('bartowski/Llama-3.2-1B-Instruct-GGUF');
-    const rows = deviceTextModels();
-    assert.equal(rows.at(-1).id, 'custom-gguf', 'a picked model is appended, never sorted in');
-    assert.equal(rows.length, 3, 'and it does not displace anything on the device');
-
-    clearCustomTextModel();
-    assert.equal(deviceTextModels().length, 2, 'clearing it takes the row away and leaves the device alone');
-  } finally {
-    delete globalThis.localStorage;
-  }
-});
-
-test('a cache entry that is not a model is not a row', async () => {
-  const { deviceTextModels } = await import('../waffle-browser-ai.js');
-  const store = shimStore();
-  try {
-    // An entry with no url is what a download that was interrupted leaves behind, and
-    // a repo that is not in the table is what a model picked in the shop leaves behind
-    // in the index. Neither is something a pill can promise to load.
-    store.set('bite-ai-precached-gguf', JSON.stringify({
-      'Qwen/Qwen2.5-0.5B-Instruct-GGUF': { url: '', quant: 'Q4_K_M' },
-      'bartowski/somebody-elses-repo-GGUF': { url: 'blob:x', quant: 'Q8_0' }
-    }));
-    assert.deepEqual(deviceTextModels(), [], 'no url is no model, and a repo outside the table is no row');
-
-    store.set('bite-ai-precached-gguf', '{ not json');
-    assert.deepEqual(deviceTextModels(), [], 'and a corrupt index empties the list rather than throwing');
-  } finally {
-    delete globalThis.localStorage;
-  }
-});
-
-test('the runtime still honours a choice the picker cannot draw', async () => {
-  // The split, pinned from the side that could quietly break: `getSelectedTextModel()`
-  // validates against the menu, not the device, so a visitor who picked a model on one
-  // browser and cleared its cache is still answered by the model they chose rather than
-  // being silently moved to the default. The picker offers less than the runtime accepts
-  // on purpose; the other way round would be a pill that loads nothing.
-  const { menuTextModels, deviceTextModels, getSelectedTextModel, setSelectedTextModel } = await import('../waffle-browser-ai.js');
-  const store = shimStore();
-  try {
-    assert.equal(menuTextModels().length, 12, 'the menu the runtime validates against is still the twelve');
+    assert.equal(menuTextModels().length, 12, 'the catalogue the runtime validates against is still the twelve');
     setSelectedTextModel('smollm3-3b');
-    assert.equal(getSelectedTextModel(), 'smollm3-3b', 'a stored choice is honoured');
-    assert.deepEqual(deviceTextModels().map(m => m.id), [], 'with nothing on the device to draw it from');
+    assert.equal(getSelectedTextModel(), 'smollm3-3b', 'so a model nobody could have picked here is still honoured');
+    // Written into storage directly, because `setSelectedTextModel` refuses an id
+    // nothing can load and a refusal is not the case under test. The case is a value
+    // already in there from an older release, or from another tab, that this one no
+    // longer recognises.
+    const key = [...store.keys()].find(k => store.get(k) === 'smollm3-3b');
+    assert.ok(key, 'the preference is stored under one key');
+    store.set(key, 'a-model-nothing-can-load');
+    assert.equal(getSelectedTextModel(), DEFAULT_TEXT_MODEL_ID, 'and one nothing can load falls back to the default');
   } finally {
     delete globalThis.localStorage;
+    store.clear();
   }
 });
 
-test('the empty picker names the fallback rather than leaving a hole', () => {
+test('Settings names the model that answers and offers one way to change it', () => {
   const appSrc = fs.readFileSync('app.js', 'utf8');
-  assert.match(appSrc, /const onDevice = deviceTextModels\(\);/, 'the picker reads the device once');
-  assert.match(appSrc, /const fallbackRow = TEXT_MODELS\.find\(m => m\.id === curText\)/,
-    'and looks up the model the runtime would actually load, rather than naming one here');
-  assert.match(appSrc, /Nothing is on this device yet/, 'the empty state is a sentence');
-  assert.match(appSrc, /the first turn downloads/, 'that says what happens anyway');
-  assert.match(appSrc, /because that is what the kitchen falls back to when nothing has been chosen/,
-    'and why it would happen');
-  // Two variants, because a key that is answering must not get a grid of local models
-  // back one sentence at a time — that is the mistake the hiding in this picker exists
-  // to prevent, and naming a model with its size is how it would come back.
-  assert.match(appSrc, /const nothingHere = onDevice\.length \? '' : \(keyAnswering/,
-    'the sentence has a variant for each half of the key switch');
-  const both = appSrc.slice(appSrc.indexOf('const nothingHere = onDevice.length'), appSrc.indexOf('const shopBox ='));
-  assert.match(both, /Nothing is behind|nothing behind that key to fall back to/,
-    'and the variant drawn while a key answers names no model');
-  assert.equal(both.split('${esc(fallbackRow?.label').length - 1, 1,
-    'exactly one of the two names the fallback model, and it is the one with no key');
-  assert.equal((appSrc.match(/\$\{nothingHere\}\$\{pills\}/g) || []).length, 2,
-    'so both branches draw the sentence with the pills, whichever half of the key switch is showing');
-  assert.equal(appSrc.split('${pills}').length - 1, 2, 'and there is no third place that draws the pills on their own');
-  // The sentence that introduces the list sits above it in both states, so it has to be
-  // true of both: "these are the models on this device" next to "nothing is on this
-  // device yet" is a page contradicting itself on two adjacent lines.
+  assert.match(appSrc, /Answering with <strong>\$\{esc\(currentRow\?\.label/,
+    'the line says which model answers, read out of the catalogue rather than written down here');
+  assert.match(appSrc, /\$\{currentRow \? ` \(\$\{esc\(currentRow\.badge\)\}\)` : ''\}/,
+    'with the badge the table gives it, so a verified model says so and a picked one says what it is');
+  // While a key answers the line is not drawn at all: naming a local model on a page
+  // about your key is how a grid of local models comes back one line at a time, which
+  // is the mistake the disclosure in this same block exists to prevent.
+  const branch = appSrc.slice(appSrc.indexOf('textList.innerHTML = keyAnswering'), appSrc.indexOf('renderByokPanel();'));
+  assert.match(branch, /\? `<p class="waffle-device-detail" style="display:block">\\u\{1F511\}/,
+    'the key branch leads with the key');
+  assert.equal(branch.split('${currentLine}').length - 1, 1,
+    'and only the branch with no key answering names a model on this device');
+  assert.equal(branch.split('${searchBox}').length - 1, 2, 'both branches offer the search, because both need it');
+  assert.equal(branch.split('${pasteBox}').length - 1, 2, 'and both keep the box for a model of your own');
   assert.ok(!/These are the models on this device/.test(appSrc),
-    'and the sentence above the list claims nothing about how many models are there, because the list can be empty');
+    'no sentence claims a list of models is here, because there is no list');
+});
+
+test('the image section names what draws, and offers the search instead of three builds of it', () => {
+  const appSrc = fs.readFileSync('app.js', 'utf8');
+  assert.match(appSrc, /const imgRow = resolveImageModel\(curImg\);/, 'the model is resolved, not listed');
+  assert.match(appSrc, /Drawing with <strong>\$\{esc\(imgRow\.name\)\}<\/strong>/, 'and named');
+  assert.ok(!/data-set-img/.test(appSrc), 'there are no image pills to press any more');
+  assert.ok(!/IMAGE_MODELS\.map/.test(appSrc), 'the three builds are not a menu: autoImageMode picks the one for this device');
+  // The gate is the device and not the release. A browser with no WebGPU is told so
+  // in the same place the model is named, rather than being shown a paused feature.
+  assert.match(appSrc, /const webgpuNote = settingsImageCaps\.hasWebGPU \? '' : ` \$\{IMAGE_GEN_NO_WEBGPU\}`;/,
+    'and a browser that cannot run it is told that here, where the model is named');
+  assert.ok(!/isImageGenPaused|IMAGE_GEN_PAUSE_MESSAGE/.test(appSrc), 'nothing in Settings reads a pause any more');
+});
+
+test('the search results are their own scroll region, and the scroll stops there', () => {
+  const css = fs.readFileSync('style.css', 'utf8');
+  // Found in the preview rather than by reading: a finger that reached the end of the
+  // results kept going and scrolled the conversation behind the window, so the rows
+  // moved out from under the reader. A list inside a window that both scroll is a trap
+  // unless the inner one says it is the end.
+  const results = css.slice(css.indexOf('.ai-shop-results {'), css.indexOf('.ai-shop-row {'));
+  assert.match(results, /max-height/, 'the list is capped, so it is a list and not a card that grows past the screen');
+  assert.match(results, /overflow-y: auto/, 'and it scrolls itself');
+  assert.match(results, /overscroll-behavior: contain/, 'which is what makes its end an end instead of a handover');
+  assert.match(css, /\.waffle-os-modal \.waffle-os-card \{ overscroll-behavior: contain; \}/,
+    'every card in those windows contains its scroll too, so the next window is not built without it');
+  const card = css.slice(css.indexOf('#waffle-ai-model-modal .waffle-os-card {'));
+  assert.match(card.slice(0, 220), /max-height/, 'and the model window is capped like the device one');
+  assert.match(card.slice(0, 220), /overflow-y: auto/, 'so the report button at the bottom is reachable');
+});
+
+test('the default is a reasoning model, so the browser path asks it not to think', async () => {
+  // The reason this test exists is a device log: two turns on this model came back with
+  // 34 chunks and 0 reply characters, and one with 97 and 28. Nothing failed to load.
+  // The answer was in a field the reader does not show, and the model that did it is now
+  // the one every visitor starts on — so the switch that keeps it answering is load
+  // bearing rather than tidiness.
+  const { promptListForModel, DEFAULT_TEXT_MODEL_ID: def } = await import('../waffle-browser-ai.js');
+  const asked = [{ role: 'system', content: 'Be brief.' }, { role: 'user', content: 'Say hello' }];
+
+  assert.deepEqual(promptListForModel(def, asked).at(-1).content, 'Say hello /no_think',
+    'the default model is asked not to think');
+  assert.deepEqual(promptListForModel(def, asked)[0], asked[0], 'and nothing else in the list is touched');
+  assert.notEqual(promptListForModel(def, asked).at(-1), asked.at(-1),
+    'by copying rather than editing: the caller\'s list is not this function\'s to change');
+
+  assert.deepEqual(promptListForModel('qwen2.5-0.5b', asked), asked,
+    'a model that is not a reasoner is passed through unchanged');
+  assert.deepEqual(
+    promptListForModel(def, [{ role: 'user', content: 'Explain this /think' }]).at(-1).content,
+    'Explain this /think',
+    'and a visitor who asked for thinking in their own words keeps it');
+  assert.deepEqual(promptListForModel(def, []).length, 0, 'an empty list stays empty');
+  assert.deepEqual(promptListForModel(def, [{ role: 'system', content: 'x' }]),
+    [{ role: 'system', content: 'x' }], 'and a list with no user message is left alone');
+
+  const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
+  assert.match(aiSrc, /messages: promptListForModel\(step\.id, msgList\)/,
+    'the local engines are handed the switched list');
+  assert.match(aiSrc, /messages: msgList,\n            systemPrompt,\n/,
+    'and a key of your own is handed the text as it was typed, because that model is not this one');
+});
+
+test('both browser engines get the switch, because the log came from the second one', async () => {
+  // The empty-reply device log was produced by the GGUF engine: the reader that counts
+  // `reasoning_content` and shows `content` lives in `streamWllamaChat`, so a switch
+  // applied only to the ONNX path would have fixed the engine that was never seen
+  // failing and left the one that was.
+  //
+  // What this test checks, and why it checks it this way: the first version of this fix
+  // added a second `messages:` key to the WLlama call. Duplicate keys in an object
+  // literal are legal, `node --check` passes, the last one wins, and a pin counting
+  // occurrences of the switched expression still counted two. So the assertion is about
+  // the call as an object — one key, and which list it hands over — rather than about
+  // how often a string appears in the file.
+  const { promptListForModel, DEFAULT_TEXT_MODEL_ID: def } = await import('../waffle-browser-ai.js');
+  const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
+
+  /** The argument list of one inline engine call, as keys and as raw text. */
+  const callTo = fn => {
+    const at = aiSrc.indexOf(`return ${fn}({`);
+    assert.ok(at > 0, `${fn} is called from the fallback chain`);
+    const body = aiSrc.slice(at, aiSrc.indexOf('});', at));
+    const keys = [...body.matchAll(/(?:^|[{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:/g)].map(m => m[1]);
+    return { body, keys };
+  };
+
+  for (const fn of ['streamWllamaChat', 'streamBrowserChat', 'streamServerChat', 'streamByokChat']) {
+    const { keys } = callTo(fn);
+    assert.deepEqual(keys.filter(k => k === 'messages').length, 1,
+      `${fn} is handed one message list: a second key would be legal, would parse, and would quietly win`);
+    assert.deepEqual(keys, [...new Set(keys)], `and no other key is duplicated in the ${fn} call either`);
+  }
+
+  // The two engines that run in this browser get the switched list. The two that do not
+  // get it as typed: the server appends the switch itself for this model, and a key of
+  // your own is a model belonging to somebody else, whose prompt is not ours to edit.
+  for (const fn of ['streamWllamaChat', 'streamBrowserChat']) {
+    assert.match(callTo(fn).body, /messages: promptListForModel\(step\.id, msgList\)/,
+      `${fn} is handed the list with the soft switch applied`);
+  }
+  for (const fn of ['streamServerChat', 'streamByokChat']) {
+    assert.match(callTo(fn).body, /messages: msgList/, `${fn} is handed the text as it was typed`);
+  }
+  assert.match(aiSrc, /attempts\.push\(\{ kind: 'wllama', id: m\.id \|\| null,/,
+    'and a WLlama attempt carries the id of the model it is for, which is what the switch is keyed on');
+  assert.match(aiSrc, /messages: promptListForModel\(step\.id, msgList, step\.hfRepo\)/,
+    'with the repository beside it, because a model picked in the search has neither the default id nor a row in the table');
+
+  // The case that would otherwise ship broken: Qwen 3 0.6B is the default *and* a row
+  // the search returns, and picked by hand it becomes `custom-gguf`, which is not on the
+  // list of ids. Same model, same reader, and the answer would be in the same field
+  // nobody shows.
+  const picked = setCustomTextModel('unsloth/Qwen3-0.6B-GGUF');
+  assert.equal(picked.ok, true, 'a Qwen 3 repository can be picked');
+  assert.notEqual(picked.model.id, def, 'and it is not stored under the default id');
+  assert.deepEqual(promptListForModel(picked.model.id, asked, picked.model.hfGgufRepo).at(-1).content,
+    'Say hello /no_think', 'so it is asked not to think by the repository it came from');
+  assert.deepEqual(promptListForModel('custom-gguf', asked, 'bartowski/Llama-3.2-1B-Instruct-GGUF'), asked,
+    'while a picked repository that is not a reasoner is left alone');
+  assert.deepEqual(promptListForModel('custom-gguf', asked, ''), asked, 'and so is a pick with no repository at all');
+
+  // A turn with a picture can hand an engine a content that is not a string, and
+  // flattening it would send "[object Object]" as the prompt.
+  const pictured = [{ role: 'user', content: [{ type: 'text', text: 'What is this' }, { type: 'image_url' }] }];
+  assert.deepEqual(promptListForModel(def, pictured), pictured, 'a message that is not plain text is passed through');
 });

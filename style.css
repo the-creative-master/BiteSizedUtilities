@@ -1944,7 +1944,21 @@ html[data-kitchen-theme="sesame"] .gift-tree-panel {
    in red, and the repository id is allowed to break mid-word because an id that cannot
    break is a row that cannot fit a phone. */
 .ai-shop { width: 100%; }
-.ai-shop-results { display: grid; gap: 6px; margin-top: 8px; width: 100%; }
+/* The results are their own scroll region, and the scroll stops there.
+
+   Found in the preview rather than by reading: a finger that reached the end of the
+   list kept going and scrolled the conversation behind the window, so the rows moved
+   out from under the reader and the row they were about to pick was somewhere else by
+   the time they looked. `overscroll-behavior: contain` is what makes an edge an edge
+   instead of a handover, and the height cap is what makes the list a list rather than
+   a card that grows past the screen and leaves its own bottom unreachable. */
+.ai-shop-results {
+  display: grid; gap: 6px; margin-top: 8px; width: 100%;
+  max-height: min(46vh, 400px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+}
 .ai-shop-row {
   display: grid; gap: 2px; text-align: left; width: 100%;
   padding: 8px 11px; border-radius: 12px;
@@ -3521,9 +3535,24 @@ body.waffle-modal-open {
 /* The device popup holds the full 887-character disclaimer plus the detected
    facts, so on a phone the card is capped and scrolls inside itself — otherwise
    the button that closes it ends up below the fold. */
+/* Every card in these windows holds more text than a phone has room for, so every one
+   of them is a scroll region — and a scroll region that hands its last pixel to the
+   window behind it is the trap the results list above fell into. Contained here for
+   all three at once rather than per window, because the fourth window would be built
+   without it and the bug would come back with it. */
+.waffle-os-modal .waffle-os-card { overscroll-behavior: contain; }
 #waffle-ai-device-modal .waffle-os-card {
   width: min(520px, 100%);
   max-height: min(76vh, 620px);
+  overflow-y: auto;
+}
+/* The model window is taller than the device one: a kind switch, a search box, a note
+   that can be four lines when the host refuses, and a list of a hundred rows. Capped
+   like the device card so the search button at the top and the report button at the
+   bottom are both reachable without scrolling the page behind it. */
+#waffle-ai-model-modal .waffle-os-card {
+  width: min(520px, 100%);
+  max-height: min(84vh, 700px);
   overflow-y: auto;
 }
 #waffle-ai-device-modal .waffle-disclaimer-copy {

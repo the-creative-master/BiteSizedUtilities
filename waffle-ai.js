@@ -26,10 +26,15 @@ import {
   streamBrowserChat,
   streamWllamaChat,
   getSelectedTextModel,
+  promptListForModel,
+  setSelectedTextModel,
+  setCustomTextModel,
+  getCustomTextModel,
   menuTextModels,
   getAgentsUseKey,
   setAgentsUseKey,
   getSelectedImageModel,
+  setSelectedImageModel,
   getSelectedExecutionMode,
   getSmartPromptEnabled,
   getAiTemperature,
@@ -65,9 +70,14 @@ import {
   clearImageModelCache,
   humanDuration,
   screenLockState,
-  isImageGenPaused,
-  IMAGE_GEN_PAUSE_MESSAGE
+  releaseImageEngine,
+  getCustomImageModel,
+  setCustomImageModel,
+  CUSTOM_IMAGE_MODEL_ID,
+  IMAGE_GEN_NO_WEBGPU
 } from './waffle-image-gen.js';
+import { searchHfModels, readShopPage, shopRowDetail, SHOP_KINDS, shopKind } from './ai-model-shop.js';
+import { issueUrlFor, REPORT_MAX_CHARS } from './ai-model-report.js';
 import { telLog, telWarn, telNow, elapsedMs } from './waffle-telemetry.js';
 
 const STARTER_PROMPTS = [
@@ -726,7 +736,7 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     // mmprojFile travels with the attempt for the same reason ggufQuants does:
     // the loader that needs it is three modules away from the table, and a
     // projector name reconstructed at the call site is a guess about a file.
-    attempts.push({ kind: 'wllama', gguf: m.ggufFile, ggufUrl: m.ggufUrl || null, hfRepo: m.hfGgufRepo, hfQuant: m.hfGgufQuant, ggufQuants: m.ggufQuants || null, mmprojFile: m.mmprojFile || null, webgpu, label: m.label, vision, forced: force, step });
+    attempts.push({ kind: 'wllama', id: m.id || null, gguf: m.ggufFile, ggufUrl: m.ggufUrl || null, hfRepo: m.hfGgufRepo, hfQuant: m.hfGgufQuant, ggufQuants: m.ggufQuants || null, mmprojFile: m.mmprojFile || null, webgpu, label: m.label, vision, forced: force, step });
   };
   const pushServer = (id = cfg.kind === 'server' ? cfg.id : SERVER_FALLBACK_ID) => {
     attempts.push({ kind: 'server', id, label: cfg.label });
@@ -1006,9 +1016,9 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
           return streamServerChat({ modelId: step.id, messages: msgList, systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken });
         }
         if (step.kind === 'wllama') {
-          return streamWllamaChat({ ggufFile: step.gguf, ggufUrl: step.ggufUrl || null, hfRepo: step.hfRepo, hfQuant: step.hfQuant, ggufQuants: step.ggufQuants, mmprojFile: step.mmprojFile || null, imageUrls: step.vision ? imageUrls : [], messages: msgList, systemPrompt, maxTokens, temperature, useWebGPU: step.webgpu, signal, onStatus: beatStatus, onToken: beatToken });
+          return streamWllamaChat({ ggufFile: step.gguf, ggufUrl: step.ggufUrl || null, hfRepo: step.hfRepo, hfQuant: step.hfQuant, ggufQuants: step.ggufQuants, mmprojFile: step.mmprojFile || null, imageUrls: step.vision ? imageUrls : [], messages: promptListForModel(step.id, msgList, step.hfRepo), systemPrompt, maxTokens, temperature, useWebGPU: step.webgpu, signal, onStatus: beatStatus, onToken: beatToken });
         }
-        return streamBrowserChat({ modelId: step.id, messages: msgList, imageUrls: step.vision ? imageUrls : [], systemPrompt, maxTokens, temperature, preferredDevice: step.dev, signal, onStatus: beatStatus, onToken: beatToken });
+        return streamBrowserChat({ modelId: step.id, messages: promptListForModel(step.id, msgList), imageUrls: step.vision ? imageUrls : [], systemPrompt, maxTokens, temperature, preferredDevice: step.dev, signal, onStatus: beatStatus, onToken: beatToken });
       }, { kind: step.kind, signal });
       telLog('ai', 'fallback attempt answered', {
         step: step.step || step.kind,
@@ -1073,11 +1083,13 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     const detail = cause.uniform
       ? `All ${cause.count} runtimes failed the same way.`
       : `${cause.count} runtimes failed, with different causes.`;
-    throw new Error(
-      `${cause.title}. ${cause.hint}\n\n${detail}\n\n${failures.map(f => `• ${f.step} → ${f.message}`).join('\n')}${sourceReport}`
-    );
+    const said = `${cause.title}. ${cause.hint}\n\n${detail}\n\n${failures.map(f => `• ${f.step} → ${f.message}`).join('\n')}${sourceReport}`;
+    noteModelFailure('text', said);
+    throw new Error(said);
   }
-  throw new Error(`Could not run ${cfg.label}.${diagHint}${sourceReport}`);
+  const said = `Could not run ${cfg.label}.${diagHint}${sourceReport}`;
+  noteModelFailure('text', said);
+  throw new Error(said);
 }
 
 async function fetchStatus() {
@@ -2102,18 +2114,30 @@ function offerCutOffRun() {
 
 async function runImageGeneration(promptText, displayPrompt = promptText, allowEnhance = getSmartPromptEnabled()) {
   if (isGenerating) return;
-  // Checked before anything is pushed. A paused run must not create the
-  // progress bubble it can never fill: a bar that announces "Preparing…" and
+  // Checked before anything is pushed. A run that cannot happen must not create
+  // the progress bubble it can never fill: a bar that announces "Preparing…" and
   // then explains itself is worse than a notice that says so up front. The
   // visitor's prompt is still echoed, so the chat reads as a question that was
   // answered honestly rather than one that was dropped.
-  if (isImageGenPaused()) {
+  //
+  // The gate is the device rather than the release. This was a pause for everybody
+  // until 1.4.7, because the engine needs WebGPU and has no fallback — and what
+  // that cost was every browser that could always run it. `generateWaffleImage()`
+  // refuses a run with no WebGPU before it streams a byte; this says the same thing
+  // one step earlier, where the prompt is still on the screen and the sentence can
+  // carry what this browser reported about itself.
+  const caps = imageCaps?.hasWebGPU ? imageCaps : await detectImageCapabilities().catch(() => null);
+  if (caps && !caps.hasWebGPU) {
     messages.push({
       role: 'user',
       displayContent: `\u{1F3A8} Generate: ${displayPrompt}`,
       content: displayPrompt
     });
-    messages.push({ role: 'assistant', authorLabel: assistantSignature(), content: IMAGE_GEN_PAUSE_MESSAGE });
+    messages.push({
+      role: 'assistant',
+      authorLabel: assistantSignature(),
+      content: `${IMAGE_GEN_NO_WEBGPU}${caps.reason ? ` What this browser said: ${caps.reason}` : ''}`
+    });
     renderMessages();
     syncComposerState();
     return;
@@ -2239,7 +2263,13 @@ async function runImageGeneration(promptText, displayPrompt = promptText, allowE
       // points at the place that explains the device.
       messages[assistantIdx].content = `Image generation cannot run here: ${err.message} The device pill in the header has what this hardware can do.`;
     } else {
-      messages[assistantIdx].content = `Image generation hit a bump: ${err.message}`;
+      // Recorded, and the recording is pointed at: the report button in the model
+      // window carries this model, this device and these words, so the person who
+      // hit the failure is not asked to describe a browser they may not know the
+      // name of. The device failure above is not recorded, because it is not a
+      // model that did not work.
+      noteModelFailure('image', err?.message || String(err));
+      messages[assistantIdx].content = `Image generation hit a bump: ${err.message} The \u{1F916} button in this window has a report on it, with this model and these words already filled in.`;
     }
   } finally {
     isGenerating = false;
@@ -3728,6 +3758,33 @@ function buildOverlay() {
       </div>
     </div>
 
+    <!-- What the 🤖 button opens: the search that chooses a model. It is in this
+         window and not in Settings, because that is where a model is used, and
+         because the moment somebody needs a different model is the moment this
+         kitchen failed to answer. -->
+    <div class="waffle-os-modal" id="waffle-ai-model-modal" hidden role="dialog" aria-modal="true" aria-labelledby="waffle-ai-model-modal-title">
+      <div class="waffle-os-card">
+        <button type="button" class="window-close-x" id="waffle-model-modal-close" aria-label="Close">✕</button>
+        <strong id="waffle-ai-model-modal-title">\u{1F916} AI models — search Hugging Face</strong>
+        <span class="waffle-os-why" id="waffle-ai-model-now"></span>
+        <div class="waffle-os-choices" id="waffle-ai-shop-kind">
+          <button type="button" class="gbtn" data-shop-kind="text">Text models</button>
+          <button type="button" class="gbtn" data-shop-kind="image">Image models</button>
+        </div>
+        <div class="ai-shop">
+          <div class="waffle-byok-models waffle-byok-models-manual">
+            <input class="gfield-input" type="text" id="waffle-ai-shop-q" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" maxlength="120"
+              placeholder="part of a model name, or leave it empty for the most-downloaded" aria-label="Search Hugging Face for a GGUF model">
+            <button type="button" class="gbtn gbtn-mini" id="waffle-ai-shop-go">Search</button>
+          </div>
+          <p class="waffle-device-detail" id="waffle-ai-shop-note" style="display:block;margin:6px 0 0" hidden></p>
+          <div class="ai-shop-results" id="waffle-ai-shop-results"></div>
+          <button type="button" class="gbtn gbtn-mini" id="waffle-ai-shop-more" hidden>More results</button>
+        </div>
+        <button type="button" class="gbtn gbtn-mini" id="waffle-ai-model-report" title="Opens a GitHub issue with this device, this browser and the model already filled in. Nothing from the chat is sent.">A model is not working? Open an issue</button>
+      </div>
+    </div>
+
     <div class="waffle-ai-dialog${keepsChats ? ' waffle-ai-chat-dialog' : ''}" role="dialog" aria-modal="true" aria-labelledby="waffle-ai-title">
       <div class="waffle-ai-shell" data-rail="closed">${railHtml}
 
@@ -3744,7 +3801,7 @@ function buildOverlay() {
             </div>
           </div>
           <div class="waffle-ai-actions">
-            <button type="button" class="gbtn waffle-reset-btn" id="waffle-ai-models-btn" title="Open Settings to switch Chat, Image, or Fallback AI Mode">🤖 AI Models · ⚙</button>
+            <button type="button" class="gbtn waffle-reset-btn" id="waffle-ai-models-btn" title="Search Hugging Face and choose the model that answers">🤖 AI Models · 🔎</button>
             <button type="button" class="gbtn waffle-reset-btn" id="waffle-ai-reset" title="Start a fresh chat — this one stays in the rail">New Chat</button>
             <button type="button" class="window-close-x" id="waffle-ai-close" aria-label="Close Waffle AI">✕</button>
           </div>
@@ -3793,10 +3850,40 @@ function buildOverlay() {
     closeWaffleAI();
   });
 
+  // Opens the search here rather than closing this window and opening Settings:
+  // leaving the chat to choose a model is a longer walk than the choice deserves,
+  // and the kind it opens on is the mode the composer is already in.
   wrap.querySelector('#waffle-ai-models-btn').addEventListener('click', () => {
     playPop(620);
-    closeWaffleAI();
-    window.dispatchEvent(new CustomEvent('bite-open-settings', { detail: { section: 'ai' } }));
+    openModelPanel(imageMode ? 'image' : 'text');
+  });
+
+  wrap.querySelector('#waffle-model-modal-close')?.addEventListener('click', () => {
+    playPop(420);
+    closeModelPanel();
+  });
+  wrap.querySelectorAll('[data-shop-kind]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const kind = shopKind(btn.dataset.shopKind);
+      if (kind === shopState.kind) return;
+      shopState.kind = kind;
+      shopState.rows = [];
+      shopState.note = '';
+      shopState.next = '';
+      playPop(600);
+      runModelSearch(shopState.query);
+    });
+  });
+  const shopField = wrap.querySelector('#waffle-ai-shop-q');
+  const doModelSearch = () => { runModelSearch(shopField?.value ?? ''); };
+  wrap.querySelector('#waffle-ai-shop-go')?.addEventListener('click', doModelSearch);
+  shopField?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); doModelSearch(); }
+  });
+  wrap.querySelector('#waffle-ai-shop-more')?.addEventListener('click', () => { runModelSearchMore(); });
+  wrap.querySelector('#waffle-ai-model-report')?.addEventListener('click', () => {
+    playPop(520);
+    window.open(reportModelUrl(), '_blank', 'noopener');
   });
 
   window.addEventListener('bite-ai-settings-changed', () => {
@@ -3918,6 +4005,284 @@ function buildOverlay() {
   return wrap;
 }
 
+/* ============================ choosing a model ============================ */
+
+/**
+ * The search, and why it is in this window rather than in Settings.
+ *
+ * It was in Settings first, and that was wrong in a way only using it shows: the
+ * moment somebody needs a different model is the moment the kitchen failed to
+ * answer, and the answer to that is inside a chat window. A search behind a
+ * settings modal is a search a person looks for after the thing they were doing
+ * stopped working — and this kitchen's models come from a host it does not
+ * control, so "stopped working" is not rare enough to hide the fix for it.
+ *
+ * Five variables rather than one object would have been the old shape; they are one
+ * object because they change together and are painted together. `next` is the
+ * host's own cursor for the page after this one, and it is the reason the search is
+ * not limited to a number written in this repository: a page of a hundred rows is
+ * what one request costs, and the host says whether there is another.
+ */
+let shopState = { kind: 'text', query: '', rows: [], note: '', busy: false, next: '' };
+
+/**
+ * The model that failed last, so a report carries the failure instead of asking the
+ * person who hit it to describe it again.
+ *
+ * Nothing from the conversation goes in here — see `ai-model-report.js` for what a
+ * report is allowed to carry and what it never is.
+ */
+let lastModelFailure = null;
+
+/** What the window says about the model answering right now. */
+function modelNowSentence() {
+  const keySel = resolveByokSelection(loadByok());
+  if (keySel) {
+    return `${keySel.model} answers on your key. A model picked here runs behind it, and takes over if the key does not answer.`;
+  }
+  const cfg = activeTextCfg();
+  const img = activeImageCfg();
+  return `Text answers with ${cfg.label} right now, and pictures are drawn by ${img.name}. Picking a model here saves its repository id in this browser; nothing is downloaded until a turn asks for it, and a model that does not fit is refused then rather than fetched first.`;
+}
+
+/** The repository this browser has picked, for the kind currently showing. */
+function pickedRepo() {
+  return shopState.kind === 'image'
+    ? (getCustomImageModel()?.hfRepo || '')
+    : (getCustomTextModel()?.hfGgufRepo || getCustomTextModel()?.ggufUrl || '');
+}
+
+/**
+ * The rows, as markup.
+ *
+ * A column of buttons rather than a pill grid, because a row has room for the two
+ * things a pill has not: where its size came from, and the warning that goes with a
+ * model too big for this kitchen. With nothing searched yet it draws one button, and
+ * that button is the whole of what this repository offers by default — the list
+ * behind it is the host's, fetched when it is pressed.
+ */
+function shopRowsHtml() {
+  if (shopState.busy && !shopState.rows.length) {
+    return '<p class="waffle-device-detail" style="display:block">Searching Hugging Face…</p>';
+  }
+  if (!shopState.rows.length) {
+    return `<button type="button" class="gbtn gbtn-mini" id="waffle-ai-shop-top">List the ${esc(SHOP_KINDS[shopState.kind].label.toLowerCase())} Hugging Face has most</button>`;
+  }
+  const picked = pickedRepo();
+  return shopState.rows.map(r => `
+    <button type="button" class="gbtn ai-shop-row${r.repo === picked ? ' selected' : ''}" data-shop-pick="${esc(r.repo)}" title="${esc(r.kind === 'image'
+      ? 'Streams from this repository on the next picture. The engine is a port of FLUX.2 Klein 4B, so a repository laid out differently fails at load.'
+      : 'Saves this repository id in this browser and loads it through WLlama, using the quants this kitchen prefers and the files that repository actually has.')}">
+      <strong>${esc(r.repo)}</strong>
+      <small>${esc(shopRowDetail(r))}</small>
+      ${r.warning ? `<em class="ai-shop-warn">${esc(r.warning)}</em>` : ''}
+    </button>`).join('');
+}
+
+/**
+ * Put the rows, the note and the kind switch where they belong.
+ *
+ * Painted into the window rather than by rebuilding it, because a rebuild replaces
+ * the box being typed into and drops the caret: a search that costs the visitor
+ * their place in a text field is a search they press once and then stop pressing.
+ * The field is only written back when it does not have focus, for the same reason.
+ */
+function paintModelShop() {
+  const note = overlayEl?.querySelector('#waffle-ai-shop-note');
+  const results = overlayEl?.querySelector('#waffle-ai-shop-results');
+  if (!note || !results) return;
+  const now = overlayEl.querySelector('#waffle-ai-model-now');
+  if (now) now.textContent = modelNowSentence();
+  overlayEl.querySelectorAll('[data-shop-kind]').forEach(btn => {
+    btn.classList.toggle('selected', btn.dataset.shopKind === shopState.kind);
+  });
+  const field = overlayEl.querySelector('#waffle-ai-shop-q');
+  if (field && overlayEl.ownerDocument.activeElement !== field) field.value = shopState.query;
+  const go = overlayEl.querySelector('#waffle-ai-shop-go');
+  if (go) go.textContent = shopState.busy ? 'Searching…' : 'Search';
+  note.textContent = shopState.note;
+  note.hidden = !shopState.note;
+  results.innerHTML = shopRowsHtml();
+  bindShopRows(results);
+  const more = overlayEl.querySelector('#waffle-ai-shop-more');
+  if (more) {
+    more.hidden = !shopState.next;
+    more.textContent = shopState.busy ? 'Fetching…' : 'More results';
+    more.disabled = shopState.busy;
+  }
+  const report = overlayEl.querySelector('#waffle-ai-model-report');
+  if (report) {
+    report.textContent = lastModelFailure
+      ? 'Report the model that just failed'
+      : 'A model is not working? Open an issue';
+  }
+}
+
+/** Bound after every paint: the list is replaced wholesale, and a handler on a node
+ *  that is no longer in the document is a handler on nothing. */
+function bindShopRows(host) {
+  host.querySelectorAll('[data-shop-pick]').forEach(btn => {
+    btn.addEventListener('click', () => { pickShopModel(btn.dataset.shopPick); });
+  });
+  host.querySelector('#waffle-ai-shop-top')?.addEventListener('click', () => {
+    const field = overlayEl?.querySelector('#waffle-ai-shop-q');
+    if (field) field.value = '';
+    runModelSearch('');
+  });
+}
+
+/**
+ * One pick, and what it does.
+ *
+ * A pick is stored and selected, and nothing is downloaded: the text side leaves
+ * through the same door a pasted repository id uses, so the two cannot disagree
+ * about what choosing a model means, and the image side becomes the row the engine
+ * streams from on the next picture. Both say out loud that nothing has arrived yet,
+ * because a press that changes no visible thing reads as a button that did nothing.
+ */
+function pickShopModel(repo) {
+  const row = shopState.rows.find(r => r.repo === repo);
+  const kind = row?.kind === 'image' ? 'image' : 'text';
+  const result = kind === 'image' ? setCustomImageModel(repo) : setCustomTextModel(repo);
+  if (!result.ok) {
+    shopState.note = result.reason;
+    shopState.busy = false;
+    paintModelShop();
+    playPop(300);
+    return;
+  }
+  if (kind === 'image') {
+    setSelectedImageModel(CUSTOM_IMAGE_MODEL_ID);
+    // The engine that is resident was built for other weights. Dropping it is what
+    // makes the next picture come from the repository that was just picked.
+    releaseImageEngine();
+  } else {
+    setSelectedTextModel(result.model.id);
+  }
+  lastModelFailure = null;
+  shopState.busy = false;
+  shopState.note = kind === 'image'
+    ? `${repo} draws the next picture. Nothing has been downloaded yet: the weights stream on the first run. This kitchen's engine is a port of FLUX.2 Klein 4B, so a repository whose weights are laid out differently fails at load — and the report button below carries what it said.`
+    : `${repo} answers the next turn. Nothing has been downloaded yet: the file streams when a message is sent, using the quants this kitchen prefers and the files that repository actually has.`;
+  playSparkle();
+  paintModelShop();
+  updateStatusBadge();
+}
+
+/** What one page of an answer means for the rows on screen. */
+function applyShopAnswer(out, appending) {
+  shopState.busy = false;
+  if (!out.ok) {
+    // A refused second page keeps the rows already on screen: losing what was
+    // readable because the next page was refused is worse than the refusal, and the
+    // sentence says which happened.
+    if (!appending) shopState.rows = [];
+    shopState.next = '';
+    shopState.note = appending
+      ? `The rows above are still here; the next page could not be fetched. ${out.why}`
+      : out.why;
+    paintModelShop();
+    return;
+  }
+  const seen = new Set(shopState.rows.map(r => r.repo));
+  for (const row of out.rows) {
+    if (!seen.has(row.repo)) shopState.rows.push(row);
+  }
+  shopState.next = out.next;
+  const kindWord = SHOP_KINDS[out.kind].label.toLowerCase();
+  shopState.note = out.rows.length
+    ? `${shopState.rows.length} ${kindWord} listed, most-downloaded first, and every one of them GGUF — a repository that publishes safetensors is not offered, because the loaders here cannot read it.${out.next ? ' There is another page behind More results.' : ' That is every model the host listed for this search.'} A size here is read off the name the repository was published under; the real number arrives when a model loads, and one that does not fit is refused then.`
+    : `Hugging Face listed no ${kindWord} for that word. Try part of a name — qwen, llama, phi, flux, smollm — or clear the box and list what the host has most.`;
+  paintModelShop();
+}
+
+async function runModelSearch(q) {
+  shopState.query = String(q ?? '').trim();
+  shopState.busy = true;
+  shopState.note = '';
+  shopState.rows = [];
+  shopState.next = '';
+  paintModelShop();
+  const out = await searchHfModels(shopState.query, { kind: shopState.kind });
+  applyShopAnswer(out, false);
+}
+
+/** The page after this one, following the host's own cursor rather than a count. */
+async function runModelSearchMore() {
+  if (!shopState.next || shopState.busy) return;
+  const url = shopState.next;
+  shopState.busy = true;
+  paintModelShop();
+  const out = await readShopPage(url, { kind: shopState.kind });
+  applyShopAnswer(out, true);
+}
+
+/**
+ * The URL one press of the report button opens.
+ *
+ * Built from what is already on screen: the model that failed if one just did, the
+ * device pill's own words, the browser's own name, and which kitchen and release
+ * this is. Nothing typed into the chat is in it.
+ */
+function reportModelUrl() {
+  const failed = lastModelFailure;
+  const kind = failed?.kind ?? (shopState.kind === 'image' ? 'image' : 'text');
+  const cfg = activeTextCfg();
+  const img = activeImageCfg();
+  const repo = failed?.repo
+    || (kind === 'image'
+      ? (getCustomImageModel()?.hfRepo || img?.name || '')
+      : (cfg?.hfGgufRepo || getCustomTextModel()?.ggufUrl || cfg?.label || ''));
+  return issueUrlFor({
+    kind,
+    repo,
+    // Two fields, because the form asks two questions and only one of them is a quote.
+    // The words the screen showed go into the box labelled with them, and the sentence
+    // about what was running goes into the box that asks what happened; putting the
+    // quote in both left the second one empty and the first one holding a stack.
+    whatHappened: kind === 'image'
+      ? `An image model would not draw. The kitchen was running ${img?.name ?? 'an image model'}.`
+      : `A text model would not answer. The kitchen was running ${cfg?.label ?? 'a text model'}.`,
+    errorText: failed?.text || '',
+    device: overlayEl?.querySelector('#waffle-ai-device-status')?.textContent?.trim() || '',
+    browser: typeof navigator === 'undefined' ? '' : navigator.userAgent,
+    appVersion: appVersionLabel(),
+    kitchen: isBackupBuild() ? 'Backup kitchen' : 'Main kitchen'
+  });
+}
+
+/** Remember the model that just failed, for the report button. */
+function noteModelFailure(kind, text) {
+  const cfg = activeTextCfg();
+  const img = activeImageCfg();
+  lastModelFailure = {
+    kind: kind === 'image' ? 'image' : 'text',
+    repo: kind === 'image'
+      ? (getCustomImageModel()?.hfRepo || img?.name || '')
+      : (cfg?.hfGgufRepo || getCustomTextModel()?.ggufUrl || ''),
+    text: String(text || '').slice(0, REPORT_MAX_CHARS)
+  };
+}
+
+/** The window the 🤖 button opens, and the one Settings points at. */
+function openModelPanel(kind) {
+  const box = overlayEl?.querySelector('#waffle-ai-model-modal');
+  if (!box) return;
+  shopState.kind = shopKind(kind ?? shopState.kind);
+  box.hidden = false;
+  paintModelShop();
+  // A search that opens on nothing to read is a search nobody presses. The first
+  // page of what the host has most is one request, and it is the answer to "what can
+  // I run?" for somebody who does not know a model name yet.
+  if (!shopState.rows.length && !shopState.busy) runModelSearch(shopState.query);
+  setTimeout(() => overlayEl?.querySelector('#waffle-ai-shop-q')?.focus(), 40);
+}
+
+function closeModelPanel() {
+  const box = overlayEl?.querySelector('#waffle-ai-model-modal');
+  if (box) box.hidden = true;
+}
+
 export function openWaffleAI() {
   // Paused: show the notice instead of a chat that cannot answer.
   if (isWaffleAiLocked()) { openLockedWaffleAI(); return; }
@@ -3960,4 +4325,16 @@ export function openWaffleAI() {
   setRailOpen(typeof window !== 'undefined' && window.innerWidth >= 900);
   if (!modelState.loaded && !modelState.loading) warmupWaffleAI();
   setTimeout(() => overlayEl?.querySelector('#waffle-ai-input')?.focus(), 40);
+}
+
+/* Settings keeps one button into the search rather than a second copy of it: two
+ * search boxes are two places that can disagree about what picking a model does.
+ * Registered at module scope, and guarded, because this module is imported by tests
+ * that have no window at all. */
+if (typeof window !== 'undefined') {
+  window.addEventListener('bite-open-model-search', e => {
+    if (isWaffleAiLocked()) { openLockedWaffleAI(); return; }
+    openWaffleAI();
+    openModelPanel(e?.detail?.kind);
+  });
 }

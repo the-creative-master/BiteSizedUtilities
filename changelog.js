@@ -51,7 +51,7 @@ import { isBackupBuild } from './build-mode.js';
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.4.7';
+export const APP_VERSION = '1.4.7.1';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -103,13 +103,18 @@ export const TVBR = 3;
  * and the counter stays where 1.4.6 put it, because the counter counts test builds and a
  * release is not one. 1.4.7 is the ninth case and it is plainer still: it ships a game,
  * which is nothing out of this cycle at all, and the counter moved to 3 because this
- * build changed underneath the cycle rather than because a release told it to.
+ * build changed underneath the cycle rather than because a release told it to. 1.4.7.1
+ * is the tenth, and it is the eighth case again: it ships one bug fix in the public
+ * kitchen — a lookup that resolved a searched model to the first row of the table —
+ * which is nothing out of this cycle at all, and the counter stays at 3. The door build
+ * gained nothing and lost nothing of its own, so there is no new instance of it to
+ * number, and a release is still not a test build.
  *
  * 1.4 was the first release to close one, and 1.4.5 closed it again: through five
  * releases the constant named the release this build sat *on*, because there was nothing
  * it came before. It names a release that does not exist again, which is the older meaning
  * and the one the constant was written for. The two meanings were the same number for
- * five releases and are not now: the build behind the door is 1.4.7 plus a console log,
+ * five releases and are not now: the build behind the door is 1.4.7.1 plus a console log,
  * four device-fact lines in the AI bubble that the public kitchen does not print, and an
  * experimental row of loader knobs in Settings. Until 1.4.7 it was also a studio layout, a
  * library of project files and nine language functions, and those were what 1.5 was being
@@ -1796,6 +1801,40 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.4.7.1',
+    date: 'December 22, 2026',
+    title: 'The model you search for is the model that loads',
+    groups: [
+      {
+        label: '🔎 One bug, and it was the whole feature',
+        items: [
+          'The search that replaced the model menu in 1.4.7 let anybody choose a model from Hugging Face, and it did every part of that job correctly except the last one. The pick was stored, the pick was selected, and the badge in the chat named the pick — then the turn loaded Qwen 2.5 1.5B, every time, whatever had been chosen. A feature that offers the whole of Hugging Face and runs one model is worse than the menu of twelve it replaced, because that menu at least said what it had.',
+          'The cause is one lookup. The function that builds the ladder of runtimes to try resolves the chosen model against the shipped table of eighteen entries. A model that came out of the search is not in that table — it is a repository id in this browser’s storage, built into a row on the way in — so the lookup missed, and a miss fell through to the first row of the table. The first row is Qwen 2.5 1.5B.',
+          'Nothing threw, which is why it survived a release. A substitution that raises an error gets fixed the day it happens; a substitution that answers looks like the feature working, and the only thing on screen disagreeing with it was a badge nobody thinks to distrust. The row it landed on is also the one this kitchen can serve from its own disk, so the turn went straight to that file and the model somebody had picked was never tried at all.',
+          'The lookup reads the stored model now, and the order is the fix: the table first, so every shipped entry resolves exactly as it did, then the model from the search, then the first row as a last resort for an id nothing else recognises. The middle rung is the only one that can ever answer for a searched model, because the table cannot contain one.',
+          'The menu was deliberately not made the list this lookup reads. A caller can ask for a shipped model by name that is on no menu at all — the error helper in CodeHub does exactly that, and one entry in the table carries an “off the menu” badge to say so — and resolving those against the offered list would trade them for the first row too. That is the same bug arriving from the other direction, so the table keeps answering for every id it has.'
+        ]
+      },
+      {
+        label: '🪜 The two names you may still see, and why they are correct now',
+        items: [
+          'Qwen 2.5 1.5B and Qwen 3 0.6B are still in the ladder, deliberately, and both now sit behind the model that was chosen rather than in front of it. The first is the rung a deploy holding its own copy of a model on disk can answer from once every runtime in the browser has failed. The second is the safety net: the smallest thing here that a real device is known to have run. A turn that reaches either has already tried the pick, and the status line said so.',
+          'What changed is which rung comes first. A searched model now runs on the engine that takes any published GGUF — on the GPU when this device has one that can hold the weights, on the CPU when it cannot — and only then falls back. Each rung is named on screen as it is tried, so the order is something a visitor can watch rather than a claim these notes make.',
+          'The image half of the search was never affected, and it is worth saying why instead of leaving it implied: an image pick stores a repository id and the drawing engine streams from it directly, with no table of shipped entries standing in between. There was no second lookup to miss.'
+        ]
+      },
+      {
+        label: '🧪 Three tests, two of which were agreeing with themselves',
+        items: [
+          'The test that should have caught this pinned the helper that reads the current model in order to display it, and never pinned the function that runs it. Both are pinned now, and the second is pinned as an order rather than as a line of source: the table, then the stored model, then the first row, with the reason written beside it.',
+          'That pin had named the whole expression as one literal string, which is why a correct fix broke it. A pin that fails while the behaviour it protects is untouched teaches the next person to relax it rather than read it, so it asserts the two facts that matter instead — that the table is consulted first, and that no list of offered models appears anywhere in the resolution.',
+          'A neighbouring assertion compared a model’s id against a list of model rows, which can never be equal, so it passed whatever the data said. It had been reporting that neither of the two models the CodeHub error helper runs on is offered anywhere, and one of them has been on the menu the whole time. It compares ids now, and says which of the two is really the case the pin exists for.',
+          'The bug was reproduced before the fix and again after it, by running the real entry point against a stubbed network and reading which model each rung named. Before: four rungs, and the first three all said Qwen 2.5 1.5B while the stored selection correctly said otherwise. After: the first rung is the model that was searched for.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.7',
     date: 'December 22, 2026',

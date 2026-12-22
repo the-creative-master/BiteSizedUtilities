@@ -326,10 +326,13 @@ test('the cupboard is fifteen deep, and the five are in it and in the catalogue'
 });
 
 test('the public notes describe the five tools and nothing they do not do', () => {
-  // 1.2.12 landed above this entry; the note is history now, so it is found by
-  // position one down and still checked against the present.
-  assert.equal(CHANGELOG[15].version, '1.2.11');
-  const text = CHANGELOG[15].groups.map(g => `${g.label} ${g.items.join(' ')}`).join(' ');
+  // Found by version, never by position. Releases land above this entry and each one
+  // shifts every index below it: 1.2.12 did, and so did 1.4.7.1, which is the release
+  // that turned "position one down" into the wrong entry. The note is history now and
+  // is still checked against the present, which is the point of everything below.
+  const rel = CHANGELOG.find(e => e.version === '1.2.11');
+  assert.ok(rel, '1.2.11 is documented in the public notes');
+  const text = rel.groups.map(g => `${g.label} ${g.items.join(' ')}`).join(' ');
 
   for (const name of ['Equation Solver', 'Statistics Lab', 'Matrix Calculator', 'Geometry Calculator', 'Factors, GCD & LCM']) {
     assert.ok(text.includes(name), `${name} is named in the release notes`);

@@ -308,10 +308,13 @@ test('Lorem Ipsum is gone, and the cupboard is the same size without it', () => 
 });
 
 test('the public notes describe the naming, and the two names the tool refuses to make', () => {
-  // 1.2.12 landed above this entry; the note is history now, so it is found by
-  // position one down and still checked against the present.
-  assert.equal(CHANGELOG[15].version, '1.2.11');
-  const text = CHANGELOG[15].groups.map(g => `${g.label} ${g.items.join(' ')}`).join(' ');
+  // Found by version, never by position. Releases land above this entry and each one
+  // shifts every index below it: 1.2.12 did, and so did 1.4.7.1, which is the release
+  // that turned "position one down" into the wrong entry. The note is history now and
+  // is still checked against the present, which is the point of everything below.
+  const rel = CHANGELOG.find(e => e.version === '1.2.11');
+  assert.ok(rel, '1.2.11 is documented in the public notes');
+  const text = rel.groups.map(g => `${g.label} ${g.items.join(' ')}`).join(' ');
 
   assert.match(text, /notes\.part01\.txt/, 'the notes give the real name, not a description of it');
   assert.match(text, /Extension last/i, 'and say which end the extension is on');

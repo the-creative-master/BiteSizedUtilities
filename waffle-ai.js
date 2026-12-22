@@ -660,7 +660,27 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
   // pausing the feature cannot leave a tool half-working.
   if (isWaffleAiLocked()) throw new WaffleAiLockedError();
   const chosenId = modelId || getSelectedTextModel();
-  const cfg = TEXT_MODELS.find(m => m.id === chosenId) || TEXT_MODELS[0];
+  // The table, then the pasted model, then row zero — in that order, and the order
+  // is the fix. This is the lookup that actually runs, and searching the table alone
+  // is the failure `activeTextCfg()` was written to avoid: a model chosen from the
+  // search in Waffle AI is stored and selected correctly, is honoured by
+  // `getSelectedTextModel()`, and is not in `TEXT_MODELS`, so it resolved to
+  // `undefined` and fell through to row zero. Row zero is Qwen 2.5 1.5B, a
+  // `kind: 'server'` row, so the automatic chain put the server rung first and
+  // downloaded its weights while the badge still named the model that was picked.
+  // Every searched model answered as the same one, and nothing threw.
+  //
+  // The menu is deliberately not the list searched here. An explicit `modelId` can
+  // name a row that is off the menu on purpose — CodeHub's AI Error Helper passes
+  // `qwen2.5-coder-1.5b`, and Granite 4.0 H-350M carries an "Off the menu" badge —
+  // and resolving those through `menuTextModels()` would trade them for row zero,
+  // which is the same bug in a different hat. So the table keeps answering for every
+  // id it has, and the pasted model is consulted only for the one id the table
+  // cannot have.
+  const pasted = getCustomTextModel();
+  const cfg = TEXT_MODELS.find(m => m.id === chosenId)
+    || (pasted && pasted.id === chosenId ? pasted : null)
+    || TEXT_MODELS[0];
   // Reserved but not shipped. Checked before a single probe runs: there is no
   // device fact, no repo and no runtime that changes the answer.
   if (cfg.arrivesIn) throw new WaffleModelPendingError(cfg);

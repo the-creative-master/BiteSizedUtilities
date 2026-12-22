@@ -79,8 +79,23 @@ test('the helper runs on two models now, and both are bigger than the 350M they 
     assert.ok(!entry.arrivesIn, `${which} is not reserved behind a release that may not come`);
     assert.ok(entry.hfGgufRepo && entry.hfGgufQuant, `${which} names a repository and a quant to fetch`);
     assert.ok(entry.ggufMB > 0, `${which} has a size written down: ${entry.ggufMB} MB`);
-    assert.ok(!allOfferedTextModels().includes(id),
-      `${which} is on no menu, which is deliberate: a picker must not offer a ${entry.ggufMB} MB download to somebody who opened it to chat`);
+    // Compared by id, and not by identity. `allOfferedTextModels()` returns the
+    // model *rows*, so `.includes(id)` with a string was always false and this
+    // assertion passed whatever the menu said. That is how the claim below drifted
+    // for the tight tier unnoticed: Falcon 3 1B has been an ordinary offered row the
+    // whole time. Only the roomy tier is on no menu, and only it needs to be — it is
+    // the larger download of the two, and nothing in the kitchen should offer 700 MB
+    // to somebody who opened it to chat.
+    const onMenu = allOfferedTextModels().some(m => m.id === id);
+    if (id === ROOMY) {
+      assert.ok(!onMenu,
+        `${which} is on no menu, which is deliberate: ${entry.ggufMB} MB is the larger of the two and nothing offers it to a chat`);
+      assert.match(entry.badge, /Off the menu/,
+        `${which} says so on its badge, like every other row nobody can pick`);
+    } else {
+      assert.ok(onMenu,
+        `${which} is an offered row at ${entry.ggufMB} MB — the smaller of the two, so being on the menu costs this job nothing`);
+    }
 
     const params = paramsOf(entry);
     assert.ok(params >= 1, `${which} is at least a billion parameters, and it is ${params}B`);
@@ -220,24 +235,48 @@ test('the registry says who holds the job, and only the two that do', () => {
 test('a model pinned by id and offered nowhere still loads, because the ladder reads the table', () => {
   /*
     This is the assumption the whole pin rests on, and it is not obvious from either
-    file: both models the helper can ask for are on no menu, so if the runtime ladder
-    ever resolved an id against the offered list instead of against TEXT_MODELS, the
-    helper would stop working the moment somebody tidied that lookup up — and it
-    would not fail loudly, because the lookup falls back to TEXT_MODELS[0] and an
-    answer from a different model looks exactly like an answer from the pinned one.
-    That silent substitution is the same hazard the refusal-to-substitute branch in
-    the helper exists for, arriving from the other direction.
+    file: the roomy tier is on no menu at all, so if the runtime ladder ever resolved
+    an id against the offered list instead of against TEXT_MODELS, the helper would
+    stop working the moment somebody tidied that lookup up — and it would not fail
+    loudly, because the lookup falls back to TEXT_MODELS[0] and an answer from a
+    different model looks exactly like an answer from the pinned one. That silent
+    substitution is the same hazard the refusal-to-substitute branch in the helper
+    exists for, arriving from the other direction.
+
+    It is not a hypothetical. 1.4.7.1 shipped the other half of it: a model chosen
+    from the search in Waffle AI is not in TEXT_MODELS either, and the same
+    `|| TEXT_MODELS[0]` fall-through resolved it to Qwen 2.5 1.5B and downloaded that
+    instead, whatever had been picked. So the fix put a rung between the table and row
+    zero, and this pin had to stop naming the whole expression. What it asserts now is
+    the behaviour it was always about: the table is searched first and nothing in the
+    resolution consults the offered list.
   */
   const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
-  assert.match(aiSrc, /const cfg = TEXT_MODELS\.find\(m => m\.id === chosenId\) \|\| TEXT_MODELS\[0\];/,
-    'the ladder resolves the id it was handed against the whole table');
   assert.match(aiSrc, /const chosenId = modelId \|\| getSelectedTextModel\(\);/,
-    'and an explicit modelId wins over whatever the visitor picked for the chat');
+    'an explicit modelId wins over whatever the visitor picked for the chat');
+
+  // An order, not one literal: a literal pin on the whole expression broke in 1.4.7.1
+  // while the behaviour it protected was untouched, which is the worst way for a pin
+  // to fail — it teaches the next person to relax it rather than read it.
+  const cfgAt = aiSrc.indexOf('const cfg = TEXT_MODELS.find(m => m.id === chosenId)');
+  assert.ok(cfgAt > -1, 'the ladder resolves the id it was handed against the whole table, first');
+  const zeroAt = aiSrc.indexOf('|| TEXT_MODELS[0];', cfgAt);
+  assert.ok(zeroAt > cfgAt, 'with row zero behind it, as the resort for an id nothing else recognises');
+  const resolution = aiSrc.slice(cfgAt, zeroAt);
+  assert.ok(!/menuTextModels\(\)|offeredTextModels\(\)|allOfferedTextModels\(\)/.test(resolution),
+    'and no offered list appears anywhere in the resolution — that is the substitution this test exists to forbid');
 
   for (const id of [ROOMY, TIGHT]) {
     assert.ok(byId(id), `${id} is in TEXT_MODELS, so that lookup finds it`);
-    assert.ok(!allOfferedTextModels().includes(id), `and ${id} is offered nowhere, so the lookup is the only thing keeping it loadable`);
   }
+  // Only the roomy tier needs the table to stay loadable; the tight one is an offered
+  // row too. Compared by id — `.includes(id)` against an array of rows was always
+  // false, so this assertion used to pass whatever the menu said.
+  const offeredIds = allOfferedTextModels().map(m => m.id);
+  assert.ok(!offeredIds.includes(ROOMY),
+    `and ${ROOMY} is offered nowhere, so the lookup is the only thing keeping it loadable`);
+  assert.ok(offeredIds.includes(TIGHT),
+    `${TIGHT} is offered as well, so the roomy tier is the case this pin is really about`);
   // The fallback is a real model, which is what makes the failure quiet. Pinning the
   // fact here means the day it changes shape, this suite is the one that notices.
   assert.ok(byId(TEXT_MODELS[0].id), `TEXT_MODELS[0] is ${TEXT_MODELS[0].id} at ${TEXT_MODELS[0].ggufMB} MB — the answer the helper would silently get instead`);

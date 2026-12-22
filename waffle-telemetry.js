@@ -233,23 +233,6 @@ export function traceToolMount({ id, name, cupboard, mount }) {
   }
 }
 
-/** A utility's own async work: a fetch, a file read, a decode. */
-export async function traceAsync(scope, event, fn) {
-  const t0 = stamp();
-  try {
-    const value = await fn();
-    telLog(scope, event, { ms: elapsedMs(t0), ok: true });
-    return value;
-  } catch (err) {
-    telWarn(scope, `${event} FAILED`, {
-      ms: elapsedMs(t0),
-      error: err?.name || 'Error',
-      message: String(err?.message || err).slice(0, 400)
-    });
-    throw err;
-  }
-}
-
 /**
  * Real network facts from a real `Response`. Status, ok and the URL come off
  * the object; size is only reported when the browser actually told us, because
@@ -270,19 +253,6 @@ export function netFacts(url, res, ms, bodyBytes = null) {
     bytes: Number.isFinite(bodyBytes) ? bodyBytes : declared,
     bytesSource: Number.isFinite(bodyBytes) ? 'measured' : (declared != null ? 'content-length' : 'unknown')
   };
-}
-
-/** Real storage facts, or `unknown` where the browser will not say. */
-export async function storageFacts() {
-  try {
-    if (typeof navigator === 'undefined' || !navigator.storage?.estimate) return { available: 'unknown' };
-    const est = await navigator.storage.estimate();
-    return {
-      quotaBytes: Number.isFinite(est?.quota) ? est.quota : null,
-      usedBytes: Number.isFinite(est?.usage) ? est.usage : null,
-      persisted: typeof navigator.storage?.persisted === 'function' ? await navigator.storage.persisted().catch(() => 'unknown') : 'unknown'
-    };
-  } catch { return { available: 'unknown' }; }
 }
 
 /* ------------------------------------------------------------------ *

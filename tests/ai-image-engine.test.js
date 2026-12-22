@@ -471,8 +471,30 @@ test('the module still exposes what the rest of the kitchen imports from it', ()
       `${arg} is still accepted`);
   }
   assert.match(engineSrc, /dataUrl: canvas\.toDataURL\('image\/png'\)/, 'and still returns a PNG data URL');
-  assert.match(aiSrc, /import \{\n  IMAGE_MODELS,\n  resolveImageModel,\n  isRetiredImageModel,\n  detectImageCapabilities,\n  generateWaffleImage,\n  imageCacheInfo,\n  clearImageModelCache,\n  humanDuration,\n  screenLockState,\n  releaseImageEngine,\n  getCustomImageModel,\n  setCustomImageModel,\n  CUSTOM_IMAGE_MODEL_ID,\n  IMAGE_GEN_NO_WEBGPU\n\} from '\.\/waffle-image-gen\.js';/,
-    'which is what the AI panel imports — humanDuration included, so the bubble and the header badge word the same wait the same way, screenLockState so the device facts can say whether a run can be protected at all, releaseImageEngine so a newly picked model does not draw with the weights already resident, and the sentence a browser with no WebGPU gets instead of a pause');
+  // Membership rather than the list in its exact order. An import list pinned as one
+  // literal rots the first time a name is added or dropped anywhere inside it, and
+  // what this test is actually claiming is narrower: that each of these is still
+  // imported. humanDuration so the bubble and the header badge word the same wait the
+  // same way, screenLockState so the device facts can say whether a run can be
+  // protected at all, releaseImageEngine so a newly picked model does not draw with
+  // the weights already resident, and the sentence a browser with no WebGPU gets
+  // instead of a pause.
+  const aiImport = /import \{([^}]*)\} from '\.\/waffle-image-gen\.js';/.exec(aiSrc);
+  assert.ok(aiImport, 'the AI panel still imports from the image engine');
+  const aiNames = aiImport[1].split(',').map(x => x.trim()).filter(Boolean);
+  assert.equal(new Set(aiNames).size, aiNames.length, 'and imports nothing twice');
+  for (const name of ['resolveImageModel', 'isRetiredImageModel', 'detectImageCapabilities',
+    'generateWaffleImage', 'humanDuration', 'screenLockState', 'releaseImageEngine',
+    'getCustomImageModel', 'setCustomImageModel', 'CUSTOM_IMAGE_MODEL_ID', 'IMAGE_GEN_NO_WEBGPU']) {
+    assert.ok(aiNames.includes(name), `the AI panel imports ${name}`);
+  }
+  // The three it stopped importing were the dead code the picker left behind: a menu
+  // of models to draw went with the picker, and the cache buttons belong to Settings,
+  // which is where they are imported. An import nothing in the file reads is not a
+  // dependency, it is a note to whoever deletes it next.
+  for (const name of ['IMAGE_MODELS', 'imageCacheInfo', 'clearImageModelCache']) {
+    assert.ok(!aiNames.includes(name), `and no longer imports ${name}, which nothing in it reads`);
+  }
   assert.match(appSrc, /resolveImageModel,\n  detectImageCapabilities,\n  imageCacheInfo,\n  clearImageModelCache,\n  screenLockState,\n  IMAGE_GEN_NO_WEBGPU\n\} from '\.\/waffle-image-gen\.js';/,
     'and what Settings does: it resolves the model to name it, and no longer imports a menu of them');
   for (const name of ['screenLockSupported', 'screenLockState', 'holdScreenForRun', 'releaseScreenLock', 'gpuLostState', 'clearGpuLost']) {

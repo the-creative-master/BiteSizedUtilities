@@ -629,6 +629,38 @@ const SCOPE = new URL('.', self.location.href).href;
 const BIG_ASSET = /\\.(wasm|gguf|onnx|bin|safetensors|zip|mp4|webm)$/i;
 const MAX_CACHE_BYTES = 8 * 1024 * 1024;
 
+// CodeHub's runtimes are fetched once, and then they work offline.
+//
+// The shell cache above deliberately leaves them out: between them they are
+// hundreds of megabytes, and precaching that on every deploy would make a first
+// visit worse than having no worker at all. Leaving them out entirely is the
+// other failure, and it only shows up offline, because BIG_ASSET and
+// MAX_CACHE_BYTES keep out exactly the runtimes that were worth keeping: PHP is
+// 13 MB with a .wasm beside it, jq and SQLite are .wasm, Pyodide is bigger than
+// both. A CodeHub tab that had run SQLite a hundred times still needed the
+// network for the hundred-and-first, and a tunnel turned every heavy language
+// into a missing file -- the languages that cost the most to fetch were the only
+// ones that could not be fetched at all without a connection.
+//
+// So this cache is cache-first, has no size exclusion, and survives a deploy.
+// The last part is why it has its own name and its own exemption in the activate
+// handler below: a runtime that is re-downloaded on every build was never
+// fetched once.
+const RUNTIME_CACHE = 'bite-runtimes-v1';
+const RUNTIME_PREFIX = SCOPE + 'runtimes/';
+// Younger than this, a runtime is served with no network at all -- that is the
+// point of the cache, and revalidating 13 MB on every run would cost more than
+// it buys. Older than this it is served anyway and refreshed behind the answer,
+// so a runtime that changed in a release reaches a returning visitor without
+// making that visitor wait for it.
+const RUNTIME_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+// One runtime bigger than this is a mistake somewhere, not a thing to store.
+const RUNTIME_MAX_BYTES = 64 * 1024 * 1024;
+// How much of the origin's quota this cache may take. Runtimes are worth keeping
+// and they are still not worth filling a disk: past this the fetch succeeds, it
+// just is not stored.
+const RUNTIME_QUOTA_FRACTION = 0.6;
+
 // GitHub Pages cannot send COOP/COEP, so a deployed kitchen has no
 // SharedArrayBuffer and every runtime runs one thread: wllama asks for
 // n_threads = 1 and ONNX Runtime is pinned to numThreads = 1, both because
@@ -671,10 +703,54 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k.startsWith('bite-') && k !== CACHE).map(k => caches.delete(k))))
+      // RUNTIME_CACHE is exempt on purpose. Every other cache here is a version
+      // of the shell and is meant to die with its build; this one holds the
+      // runtimes, and deleting it on each deploy is how a 13 MB download comes
+      // back for everybody who already paid for it.
+      .then(keys => Promise.all(keys.filter(k => k.startsWith('bite-') && k !== CACHE && k !== RUNTIME_CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
+
+// A cached runtime whose date cannot be read is treated as old rather than as
+// new, because "cannot tell" must not quietly become "keep forever".
+function runtimeStale(hit) {
+  const date = hit.headers.get('date');
+  if (!date) return true;
+  const at = Date.parse(date);
+  if (Number.isNaN(at)) return true;
+  return Date.now() - at > RUNTIME_MAX_AGE_MS;
+}
+
+// Stored only when the browser says there is room. A device that is nearly full
+// gets a working runtime and no copy of it, which is the right way round: the
+// copy is the convenience and the run is the feature.
+function runtimeStore(cache, req, res) {
+  const len = Number(res.headers.get('content-length') || '0');
+  if (len && len > RUNTIME_MAX_BYTES) return;
+  const put = () => cache.put(req, res).catch(() => {});
+  if (!navigator.storage || !navigator.storage.estimate) { put(); return; }
+  navigator.storage.estimate().then(est => {
+    const quota = est.quota || 0;
+    const usage = est.usage || 0;
+    if (!quota || usage + len <= quota * RUNTIME_QUOTA_FRACTION) put();
+  }).catch(put);
+}
+
+function runtimeAnswer(req) {
+  return caches.open(RUNTIME_CACHE).then(cache => cache.match(req).then(hit => {
+    if (hit && !runtimeStale(hit)) return hit;
+    const network = fetch(req).then(r => {
+      if (r.ok && r.type === 'basic') runtimeStore(cache, req, r.clone());
+      return r;
+    });
+    // Stale but present: answer now, refresh behind it. If the refresh fails the
+    // answer has already gone out, so being offline costs nothing extra here.
+    if (hit) { network.catch(() => {}); return hit; }
+    // Nothing stored yet, so the network is the only answer there is.
+    return network.catch(() => Response.error());
+  }));
+}
 
 self.addEventListener('fetch', e => {
   const req = e.request;
@@ -703,6 +779,12 @@ self.addEventListener('fetch', e => {
   }
 
   if (req.method !== 'GET') return;
+  // CodeHub's runtimes go to their own cache before anything else decides they
+  // are too big to keep, which is the decision that left them unkept.
+  if (u.href.startsWith(RUNTIME_PREFIX)) {
+    e.respondWith(runtimeAnswer(req));
+    return;
+  }
   const isBigAsset = BIG_ASSET.test(u.pathname);
   const isDocument = req.mode === 'navigate';
 

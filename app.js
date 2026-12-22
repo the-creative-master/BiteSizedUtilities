@@ -11,7 +11,7 @@ import { mountVideo } from './tools-video.js';
 import { mountFidgets } from './tools-fidgets.js';
 import { mountGames } from './games.js';
 import {
-  openWaffleAI, warmupWaffleAI, isWaffleAiLocked, WAFFLE_AI_LOCK_MESSAGE,
+  openWaffleAI, warmupWaffleAI, isWaffleAiLocked,
   byokSnapshot, byokSaveEntry, byokRemoveEntry, byokSelectModel, byokSelectLast, byokFetchModels, byokIdFor
 } from './waffle-ai.js';
 import { isBackupBuild } from './build-mode.js';

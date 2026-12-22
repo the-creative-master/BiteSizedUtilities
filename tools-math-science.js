@@ -19,10 +19,6 @@ function positive(n, name, zero = false) {
   if (zero ? n < 0 : n <= 0) throw new Error(`${name} must be ${zero ? 'nonnegative' : 'greater than zero'}.`);
   return n;
 }
-function integer(n, name, min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER) {
-  if (!Number.isSafeInteger(n) || n < min || n > max) throw new Error(`${name} must be a whole number from ${min} to ${max}.`);
-  return n;
-}
 function kelvin(value, unit) {
   const k = unit === 'C' ? value + 273.15 : unit === 'F' ? (value - 32) * 5 / 9 + 273.15 : value;
   if (k < -1e-10) throw new Error('Temperature cannot be below absolute zero (0 K).');

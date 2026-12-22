@@ -1,4 +1,4 @@
-import { gEl, gameBtn, gameTabs, gameToggle, gameSlider, gameColorPicker, gameFilePill, gameField, statBox, copyToClipboard } from './ui-kit.js';
+import { gEl, gameBtn, gameTabs, gameToggle, gameSlider, gameColorPicker, gameFilePill, gameField, statBox } from './ui-kit.js';
 import { createDocxBytes, triggerFileDownload } from './file-tools-client.js';
 import {
   MIN_EXPORT_MS, MAX_EXPORT_MS, EXPORT_FPS_OPTIONS, DEFAULT_EXPORT_FPS, EMPTY_TIMELINE_SECONDS,

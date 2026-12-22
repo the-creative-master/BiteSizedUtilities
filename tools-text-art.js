@@ -3,13 +3,13 @@ import { gEl, gameBtn, gameTabs, gameToggle, gameSlider, gameColorPicker, gameFi
 import { mountSuggestUtility } from './suggest-a-utility.js';
 import { playPop, playSparkle } from './sfx.js';
 import {
-  LAYERS_STUDIO_ID, isBackupPage, createDoc, createHistory, cloneDoc, touchedLayerIds,
+  LAYERS_STUDIO_ID, createDoc, createHistory, cloneDoc, touchedLayerIds,
   BRUSH_GROUPS, STAMP_GLYPHS, SYMMETRY_MODES, BLEND_MODES, CANVAS_PRESETS, blendLabel,
   SIZE_RANGE, OPACITY_RANGE, FLOW_RANGE, SMOOTH_RANGE, MAX_DOC_W, MAX_DOC_H, MAX_LAYER_NAME, MAX_PROJECT_BYTES,
   brushById, brushesForGroup, paintSegment, drawShape, stampGlyph, pressureOf,
   mirrorPoints, midpoint, smoothedSegment, cssBlend,
   layerById, activeLayer, layerAcceptsPaint, compositePlan, maxLayersFor, validateCanvasSize,
-  createLayer, addLayer, removeLayer, duplicateLayer, moveLayer, setLayer, setActiveLayer,
+  addLayer, removeLayer, duplicateLayer, moveLayer, setLayer, setActiveLayer,
   mergeDown, flattenDoc, resizeDoc,
   pushUndo, popUndo, pushRedo, popRedo, historyBytes, clearHistory,
   serializeProject, parseProject, readKeptProject

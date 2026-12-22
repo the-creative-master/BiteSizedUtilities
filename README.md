@@ -14,7 +14,7 @@
 ## ✨ Highlights
 
 - **136 utility tools** across nine cupboards
-- **74 offline arcade and puzzle games**
+- **75 offline arcade and puzzle games**
 - **No account required** and mostly browser-powered
 - **Favorites and recently opened tools** saved in local browser storage
 - **Search, surprise picks, and 14 kitchen themes**
@@ -50,6 +50,7 @@ CodeHub can edit, run, format, or preview a wide range of code entries.
 - Lua powered by Fengari and SQL powered by sql.js
 - Numerous editor-only language entries for editing and downloading code
 - Disposable workers and execution bounds isolate and stop untrusted snippets
+- Runtimes are fetched once and then work offline: each one is kept in a cache of its own, served from there first, refreshed in the background once the copy is more than a week old, kept across deploys, and not stored at all on a device that says there is no room
 
 Runtimes and asset behavior are documented in [`runtimes/README.md`](runtimes/README.md).
 
@@ -59,8 +60,9 @@ Runtimes and asset behavior are documented in [`runtimes/README.md`](runtimes/RE
 
 The arcade loads from a local game catalog and can launch games directly or in a new tab. It includes favorites and fan-content, with search and category filters.
 
-- **74 game entries** in the catalog
-- Action, puzzle, casual, and Fancade categories
+- **75 game entries** in the catalog
+- Fourteen categories, read off the catalog with the biggest shelf first
+- A 🧇 **Handmade** filter for the eight games written and drawn for this repository, and a ★ Favourites filter beside it — neither is a category
 - Direct local launch without iframe embedding
 - Offline assets where included
 - Age-gated entries with a fresh warning shown before each launch
@@ -76,6 +78,7 @@ Waffle AI is the assistant built into the kitchen:
 - Uploaded text, document, code, and image analysis
 - Browser WebGPU/WASM and fallback runtimes
 - Downloadable chat replies, Markdown, DOCX, source code, and images
+- The whole conversation saved as one HTML file — no script in it, so it cannot fetch or phone home, and no key in it either
 - On-device model pre-caching
 - Runtime and device diagnostics
 - **Agents** you name yourself: a face, instructions of up to 1200 characters, and conversations that belong to them

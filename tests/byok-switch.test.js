@@ -218,7 +218,7 @@ test('both halves of the switch are in the model list, where the confusion is', 
   // The shop sits between the pills and the paste box, and this pin names all three so
   // that a fourth thing inserted into the other branch alone would still be caught: the
   // claim is that the way back on is drawn where the models are, and not anywhere else.
-  assert.match(appSrc, /: `\$\{returnBox\}\$\{pills\}\$\{shopBox\}\$\{pasteBox\}`;/, 'and only in the branch that draws the models');
+  assert.match(appSrc, /: `\$\{returnBox\}\$\{nothingHere\}\$\{pills\}\$\{shopBox\}\$\{pasteBox\}`;/, 'and only in the branch that draws the models');
 });
 
 test('the panel’s own off button is unchanged, so both read one call', () => {

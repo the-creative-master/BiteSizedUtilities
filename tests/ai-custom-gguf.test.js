@@ -254,7 +254,8 @@ test('the box is in the model list, and it is behind the same disclosure as the 
   assert.match(appSrc, /id="settings-custom-gguf"/, 'there is a field to paste into');
   assert.match(appSrc, /id="settings-custom-gguf-save"/, 'a button that saves it');
   assert.match(appSrc, /id="settings-custom-gguf-clear"/, 'and one that takes it away');
-  assert.match(appSrc, /const pills = menuTextModels\(\)\.map/, 'the pills are drawn from the menu, so the row can be picked');
+  assert.match(appSrc, /const pills = onDevice\.map/, 'the pills are drawn from what this browser has, so the row can be picked');
+  assert.match(appSrc, /const onDevice = deviceTextModels\(\);/, 'which is one list, and the picked model is appended to it rather than being a special case');
   assert.match(appSrc, /const rows = offeredTextModels\(\)\.filter\(m => m\.hfGgufRepo\)/,
     'and the pre-cache panel still reads the offer, which is the list a deploy can actually download');
 
@@ -263,7 +264,7 @@ test('the box is in the model list, and it is behind the same disclosure as the 
   // rule `byok-hides-local-models.test.js` holds, with one more surface behind it.
   const disclosed = appSrc.slice(appSrc.indexOf('if (localModelsHidden()) {'), appSrc.indexOf('renderByokPanel();'));
   assert.ok(disclosed.includes('settings-custom-gguf'), 'the box is inside the disclosed branch');
-  assert.ok(disclosed.includes('const pills = menuTextModels()'), 'and so are the pills');
+  assert.ok(disclosed.includes('const onDevice = deviceTextModels()'), 'and so are the pills');
 });
 
 test('saving it selects it, because adding a model and then finding it again is two steps', () => {

@@ -392,16 +392,20 @@ test('a typo in the menu throws instead of quietly shortening it', () => {
   assert.throws(() => offeredTextModels([{ id: 'smollm2-135m' }]), /not in TEXT_MODELS/);
 });
 
-test('the picker and the pre-cache panel render the menu, not the archive', () => {
+test('the picker renders the device and the pre-cache panel renders the offer, and neither renders the archive', () => {
   const appSrc = fs.readFileSync('app.js', 'utf8');
   // One each, and the split is the point: the pre-cache panel renders the *offer*,
-  // which is what a deploy can download, while the picker renders the *menu*, which is
-  // the offer plus a model somebody pasted. A pasted repository id lives in one
-  // visitor's localStorage, so it must never reach the list a CI job prices and fetches.
+  // which is what a deploy can download, while the picker renders the *device*, which
+  // is what this browser has plus a model somebody picked or pasted. A repository id
+  // from one visitor's localStorage must never reach the list a CI job prices and
+  // fetches, and a model nobody has must never reach a list of buttons to press.
   assert.equal(appSrc.split('offeredTextModels()').length - 1, 1, 'the pre-cache rows go through the offer');
-  assert.equal(appSrc.split('menuTextModels()').length - 1, 1, 'and the picker goes through the menu');
+  assert.equal(appSrc.split('deviceTextModels()').length - 1, 1, 'and the picker goes through the device');
+  assert.equal(appSrc.split('menuTextModels()').length - 1, 0,
+    'the picker was the only thing in app.js that drew the menu, and it does not any more');
   assert.match(appSrc, /const rows = offeredTextModels\(\)\.filter\(m => m\.hfGgufRepo\)/, 'the panel still reads the offer');
-  assert.match(appSrc, /const pills = menuTextModels\(\)\.map/, 'and the list still reads the menu');
+  assert.match(appSrc, /const pills = onDevice\.map/, 'and the list reads what this browser has');
+  assert.match(appSrc, /const onDevice = deviceTextModels\(\);/, 'which is one call, so the two cannot disagree');
   assert.ok(!/textList\.innerHTML = TEXT_MODELS\.map/.test(appSrc), 'the picker no longer renders the whole table');
   assert.ok(!/TEXT_MODELS\.filter\(m => m\.hfGgufRepo\)/.test(appSrc), 'nor does the pre-cache panel');
 
@@ -524,4 +528,134 @@ test('the two new decisions about size say where their numbers came from', () =>
   assert.equal(TEXT_MODELS.find(m => m.id === 'qwen3-0.6b').evidence, 'device');
   assert.ok(src.includes('cannot reach Hugging Face') || src.includes('no route to huggingface.co'),
     'and the table says why none of these could be measured');
+});
+
+/* --------------------- what the picker may offer, since 1.4.7 --------------------- *
+ *
+ * The twelve ids above are a catalogue now: what a deploy prices, what the pre-cache
+ * panel offers to put on a device, and what the runtime falls back to. What a picker
+ * draws is a different question — what this browser has — and the two came apart
+ * because a button for a model that is not on the device is a promise the next turn
+ * breaks by downloading it first, and nothing in the list said which of the twelve
+ * that would be true of.
+ */
+
+function shimStore() {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: k => (store.has(String(k)) ? store.get(String(k)) : null),
+    setItem: (k, v) => store.set(String(k), String(v)),
+    removeItem: k => store.delete(String(k))
+  };
+  return store;
+}
+
+/** Seed the pre-cache index the loader itself writes, by its real key and shape. */
+function seedPrecache(store, ids) {
+  const index = {};
+  for (const id of ids) {
+    const m = TEXT_MODELS.find(x => x.id === id);
+    index[m.hfGgufRepo] = { url: 'blob:cached', quant: 'Q4_K_M', sizeBytes: 1, preset: 'compact', at: 1 };
+  }
+  store.set('bite-ai-precached-gguf', JSON.stringify(index));
+}
+
+test('a browser with nothing has no models to pick, and says so instead of throwing', async () => {
+  const { deviceTextModels } = await import('../waffle-browser-ai.js');
+  const store = shimStore();
+  try {
+    assert.deepEqual(deviceTextModels(), [], 'nothing cached and nothing picked is an empty list');
+    seedPrecache(store, ['qwen2.5-0.5b']);
+    assert.deepEqual(deviceTextModels().map(m => m.id), ['qwen2.5-0.5b'], 'and one cached model is one row');
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test('the device list is the table in cost order, plus a picked model last', async () => {
+  const { deviceTextModels, setCustomTextModel, clearCustomTextModel } = await import('../waffle-browser-ai.js');
+  const store = shimStore();
+  try {
+    // Seeded heaviest-first, so the order can only come from the table.
+    seedPrecache(store, ['smollm3-3b', 'qwen2.5-0.5b']);
+    assert.deepEqual(deviceTextModels().map(m => m.id), ['qwen2.5-0.5b', 'smollm3-3b'],
+      'in the cost order the table keeps, not the order storage happened to hold');
+
+    setCustomTextModel('bartowski/Llama-3.2-1B-Instruct-GGUF');
+    const rows = deviceTextModels();
+    assert.equal(rows.at(-1).id, 'custom-gguf', 'a picked model is appended, never sorted in');
+    assert.equal(rows.length, 3, 'and it does not displace anything on the device');
+
+    clearCustomTextModel();
+    assert.equal(deviceTextModels().length, 2, 'clearing it takes the row away and leaves the device alone');
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test('a cache entry that is not a model is not a row', async () => {
+  const { deviceTextModels } = await import('../waffle-browser-ai.js');
+  const store = shimStore();
+  try {
+    // An entry with no url is what a download that was interrupted leaves behind, and
+    // a repo that is not in the table is what a model picked in the shop leaves behind
+    // in the index. Neither is something a pill can promise to load.
+    store.set('bite-ai-precached-gguf', JSON.stringify({
+      'Qwen/Qwen2.5-0.5B-Instruct-GGUF': { url: '', quant: 'Q4_K_M' },
+      'bartowski/somebody-elses-repo-GGUF': { url: 'blob:x', quant: 'Q8_0' }
+    }));
+    assert.deepEqual(deviceTextModels(), [], 'no url is no model, and a repo outside the table is no row');
+
+    store.set('bite-ai-precached-gguf', '{ not json');
+    assert.deepEqual(deviceTextModels(), [], 'and a corrupt index empties the list rather than throwing');
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test('the runtime still honours a choice the picker cannot draw', async () => {
+  // The split, pinned from the side that could quietly break: `getSelectedTextModel()`
+  // validates against the menu, not the device, so a visitor who picked a model on one
+  // browser and cleared its cache is still answered by the model they chose rather than
+  // being silently moved to the default. The picker offers less than the runtime accepts
+  // on purpose; the other way round would be a pill that loads nothing.
+  const { menuTextModels, deviceTextModels, getSelectedTextModel, setSelectedTextModel } = await import('../waffle-browser-ai.js');
+  const store = shimStore();
+  try {
+    assert.equal(menuTextModels().length, 12, 'the menu the runtime validates against is still the twelve');
+    setSelectedTextModel('smollm3-3b');
+    assert.equal(getSelectedTextModel(), 'smollm3-3b', 'a stored choice is honoured');
+    assert.deepEqual(deviceTextModels().map(m => m.id), [], 'with nothing on the device to draw it from');
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test('the empty picker names the fallback rather than leaving a hole', () => {
+  const appSrc = fs.readFileSync('app.js', 'utf8');
+  assert.match(appSrc, /const onDevice = deviceTextModels\(\);/, 'the picker reads the device once');
+  assert.match(appSrc, /const fallbackRow = TEXT_MODELS\.find\(m => m\.id === curText\)/,
+    'and looks up the model the runtime would actually load, rather than naming one here');
+  assert.match(appSrc, /Nothing is on this device yet/, 'the empty state is a sentence');
+  assert.match(appSrc, /the first turn downloads/, 'that says what happens anyway');
+  assert.match(appSrc, /because that is what the kitchen falls back to when nothing has been chosen/,
+    'and why it would happen');
+  // Two variants, because a key that is answering must not get a grid of local models
+  // back one sentence at a time — that is the mistake the hiding in this picker exists
+  // to prevent, and naming a model with its size is how it would come back.
+  assert.match(appSrc, /const nothingHere = onDevice\.length \? '' : \(keyAnswering/,
+    'the sentence has a variant for each half of the key switch');
+  const both = appSrc.slice(appSrc.indexOf('const nothingHere = onDevice.length'), appSrc.indexOf('const shopBox ='));
+  assert.match(both, /Nothing is behind|nothing behind that key to fall back to/,
+    'and the variant drawn while a key answers names no model');
+  assert.equal(both.split('${esc(fallbackRow?.label').length - 1, 1,
+    'exactly one of the two names the fallback model, and it is the one with no key');
+  assert.equal((appSrc.match(/\$\{nothingHere\}\$\{pills\}/g) || []).length, 2,
+    'so both branches draw the sentence with the pills, whichever half of the key switch is showing');
+  assert.equal(appSrc.split('${pills}').length - 1, 2, 'and there is no third place that draws the pills on their own');
+  // The sentence that introduces the list sits above it in both states, so it has to be
+  // true of both: "these are the models on this device" next to "nothing is on this
+  // device yet" is a page contradicting itself on two adjacent lines.
+  assert.ok(!/These are the models on this device/.test(appSrc),
+    'and the sentence above the list claims nothing about how many models are there, because the list can be empty');
 });

@@ -884,8 +884,13 @@ export function clearCustomTextModel() {
 }
 
 /**
- * The menu a picker draws: what this page offers, then the pasted model if there is
- * one.
+ * The list a stored selection is validated against: what this page offers, then the
+ * model somebody picked or pasted if there is one.
+ *
+ * This is not what the picker draws any more — see `deviceTextModels()` below for that
+ * and for why the two came apart. It is still what `getSelectedTextModel()` checks a
+ * stored id against, and the difference is the point: a preference is honoured if this
+ * page *can* load it, while a picker may only offer what this browser *has*.
  *
  * Kept apart from `offeredTextModels()` on purpose, and the reason is a deploy.
  * `allOfferedTextModels()` is what `scripts/fetch-model.mjs` prices and downloads, so
@@ -898,6 +903,36 @@ export function menuTextModels(models = TEXT_MODELS) {
   const offered = offeredTextModels(models);
   const custom = getCustomTextModel();
   return custom ? [...offered, custom] : offered;
+}
+
+/**
+ * What this browser actually has, which is what a picker may offer since 1.4.7.
+ *
+ * The twelve verified models stopped being a menu and became a catalogue. They are
+ * still what `scripts/fetch-model.mjs` prices, what the pre-cache panel offers to put
+ * on this device, and what the runtime falls back to when nothing has been chosen —
+ * and none of those is a reason to draw twelve buttons in front of somebody who has
+ * none of them. A pill for a model that is not here is a promise the next turn has to
+ * break by downloading it first, and the list gave no way to tell which of the twelve
+ * that would be true of.
+ *
+ * So this reads the device instead: the table rows this browser has pre-cached, kept in
+ * the cost order the table holds them in, then a model picked in the shop or pasted in
+ * by hand. A browser with nothing cached and nothing picked gets an empty list, and the
+ * picker says so out loud and names what would load anyway, rather than drawing rows to
+ * cover it.
+ *
+ * The pre-cache index is the only store consulted, and deliberately: whether this origin
+ * also serves a model itself is a question about a deploy, answered by a HEAD request per
+ * model, and a picker that awaited twelve requests to decide what to draw would be a
+ * picker that drew nothing for a second and then moved. What a deploy serves is what the
+ * pre-cache panel is for.
+ */
+export function deviceTextModels(models = TEXT_MODELS) {
+  const index = readPrecacheIndex();
+  const here = models.filter(m => m.hfGgufRepo && index[m.hfGgufRepo]?.url);
+  const custom = getCustomTextModel();
+  return custom ? [...here, custom] : here;
 }
 
 export function getSelectedTextModel() {

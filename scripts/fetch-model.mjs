@@ -31,7 +31,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TEXT_MODELS, QUANT_PRESETS, allOfferedTextModels, quantRangeOrder } from '../waffle-browser-ai.js';
+import { TEXT_MODELS, QUANT_PRESETS, allOfferedTextModels, quantRangeOrder, DEFAULT_TEXT_MODEL_ID } from '../waffle-browser-ai.js';
 
 const HF_BASE = 'https://huggingface.co';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -100,16 +100,27 @@ export function planBudget(picks, budgetBytes = Infinity) {
  * It used to filter on `m.params`, a field no entry in TEXT_MODELS actually has,
  * so `Number(undefined || 0) < 1` was true for all nine — the 882 MB ones
  * included — and the budget then decided everything by table order. Selection
- * now uses `ggufMB`, the measured file size the table already carries, and sorts
- * smallest first, so a tight budget fills with models that fit instead of
- * stopping at the first one that does not.
+ * uses `ggufMB`, the file size the table carries.
+ *
+ * The order is the part that matters, and it is not cosmetic: `planBudget` takes in
+ * the order it is given until the budget runs out, so a list sorted purely by size
+ * fills with the cheapest models and can leave out the default — a deploy that ships
+ * no copy of the model its own first turn asks for is a deploy whose first turn
+ * reaches somebody else's server. That could not happen while the default was
+ * defined as the cheapest model on the list. Since 1.4.7 it is the model with a real
+ * device log behind it, which is not the cheapest one, so the default is fetched
+ * first and the rest follow smallest first — which is still what makes a tight
+ * budget fill with models that fit instead of stopping at the first one that does not.
  */
-export function selectSmallModels(models, { maxModelMB = MAX_MODEL_MB } = {}) {
-  return models
+export function selectSmallModels(models, { maxModelMB = MAX_MODEL_MB, first = DEFAULT_TEXT_MODEL_ID } = {}) {
+  const candidates = models
     .filter(m => m.hfGgufRepo && m.ggufFile)
-    .filter(m => Number(m.ggufMB) > 0 && Number(m.ggufMB) <= maxModelMB)
-    .sort((a, b) => Number(a.ggufMB) - Number(b.ggufMB))
-    .map(m => m.id);
+    .filter(m => Number(m.ggufMB) > 0 && Number(m.ggufMB) <= maxModelMB);
+  const head = candidates.filter(m => m.id === first);
+  const rest = candidates
+    .filter(m => m.id !== first)
+    .sort((a, b) => Number(a.ggufMB) - Number(b.ggufMB));
+  return [...head, ...rest].map(m => m.id);
 }
 
 async function fetchTree(repo) {

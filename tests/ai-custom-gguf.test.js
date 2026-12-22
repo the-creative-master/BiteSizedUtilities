@@ -191,8 +191,18 @@ test('the active model is read from the menu, not from the table', () => {
 test('a pasted model reaches the WLlama loader, and only it', () => {
   assert.match(aiSrc, /if \(!m\.hfGgufRepo && !m\.ggufFile && !m\.ggufUrl\) return;/,
     'a URL is a third way to have something to load, so it is not skipped');
-  assert.match(aiSrc, /attempts\.push\(\{ kind: 'wllama', gguf: m\.ggufFile, ggufUrl: m\.ggufUrl \|\| null, hfRepo: m\.hfGgufRepo,/,
-    'and it travels with the attempt, because the loader is three modules away from the row');
+  // Read as the set of keys the attempt carries rather than as the order they are
+  // written in: the loader is three modules away from the row, so everything it needs
+  // has to travel with the attempt, and a pin on the first three keys in sequence broke
+  // the moment a fourth one was added in front of them.
+  const pushAt = aiSrc.indexOf("attempts.push({ kind: 'wllama',");
+  assert.ok(pushAt > 0, 'a WLlama attempt is pushed');
+  const wllamaPush = aiSrc.slice(pushAt, aiSrc.indexOf('};', pushAt));
+  for (const carried of ['id: m.id', 'gguf: m.ggufFile', 'ggufUrl: m.ggufUrl', 'hfRepo: m.hfGgufRepo',
+    'hfQuant: m.hfGgufQuant', 'ggufQuants: m.ggufQuants', 'mmprojFile: m.mmprojFile']) {
+    assert.ok(wllamaPush.includes(carried),
+      `and ${carried.split(':')[0]} travels with the attempt, because the loader is three modules away from the row`);
+  }
   assert.match(aiSrc, /streamWllamaChat\(\{ ggufFile: step\.gguf, ggufUrl: step\.ggufUrl \|\| null, hfRepo: step\.hfRepo,/,
     'handed to the loader that fetches it');
 
@@ -250,21 +260,27 @@ test('a pasted link is loaded as-is, with no quant chosen for it', () => {
 
 /* ------------------------------------ the picker ------------------------------------ */
 
-test('the box is in the model list, and it is behind the same disclosure as the list', () => {
+test('the box is in the AI section, and it is behind the same disclosure as the rest of it', () => {
   assert.match(appSrc, /id="settings-custom-gguf"/, 'there is a field to paste into');
   assert.match(appSrc, /id="settings-custom-gguf-save"/, 'a button that saves it');
   assert.match(appSrc, /id="settings-custom-gguf-clear"/, 'and one that takes it away');
-  assert.match(appSrc, /const pills = onDevice\.map/, 'the pills are drawn from what this browser has, so the row can be picked');
-  assert.match(appSrc, /const onDevice = deviceTextModels\(\);/, 'which is one list, and the picked model is appended to it rather than being a special case');
+  // There is no list of models for the row to be picked from any more, and that is why
+  // the box matters more than it did: with the menu gone, pasting an id is one of the
+  // two ways this kitchen can be given a model at all, and the search in Waffle AI is
+  // the other. What names the model that answers is one line read out of the catalogue,
+  // so a pasted model can be the one it names.
+  assert.match(appSrc, /const currentRow = menuTextModels\(\)\.find\(m => m\.id === curText\)/,
+    'the line naming what answers reads the catalogue, which is where a pasted model lives');
   assert.match(appSrc, /const rows = offeredTextModels\(\)\.filter\(m => m\.hfGgufRepo\)/,
     'and the pre-cache panel still reads the offer, which is the list a deploy can actually download');
 
-  // Both the box and the pills live in the branch that is only reached when the local
-  // models are shown, so a key that is answering still hides every local model — the
-  // rule `byok-hides-local-models.test.js` holds, with one more surface behind it.
+  // The box and the door into the search both live in the branch that is only reached
+  // when the local models are shown, so a key that is answering still hides every local
+  // model — the rule `byok-hides-local-models.test.js` holds, with these behind it.
   const disclosed = appSrc.slice(appSrc.indexOf('if (localModelsHidden()) {'), appSrc.indexOf('renderByokPanel();'));
   assert.ok(disclosed.includes('settings-custom-gguf'), 'the box is inside the disclosed branch');
-  assert.ok(disclosed.includes('const onDevice = deviceTextModels()'), 'and so are the pills');
+  assert.ok(disclosed.includes('settings-open-model-search'), 'and so is the door into the search');
+  assert.ok(!disclosed.includes('data-set-text'), 'with no pill in it to hide');
 });
 
 test('saving it selects it, because adding a model and then finding it again is two steps', () => {

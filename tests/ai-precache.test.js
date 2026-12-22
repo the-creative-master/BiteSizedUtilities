@@ -339,7 +339,7 @@ test('a file already on disk still counts against the budget', () => {
   assert.deepEqual(plan.skip.map(p => p.modelId), ['new']);
 });
 
-test('--all-small selects by measured size, smallest first', () => {
+test('--all-small takes the default first, then the smallest that fit', () => {
   // The deploy selects from the menu, not the archive: the table keeps models
   // 1.2 stopped offering, and pre-caching weights nobody can pick would spend
   // the Pages budget on them.
@@ -365,13 +365,21 @@ test('--all-small selects by measured size, smallest first', () => {
   assert.ok(sel.every(id => TEXT_MODELS.find(m => m.id === id).ggufMB > 0),
     'selection uses the measured ggufMB, not a field the table does not carry');
 
-  const sizes = sel.map(id => TEXT_MODELS.find(m => m.id === id).ggufMB);
-  assert.deepEqual(sizes, [...sizes].sort((a, b) => a - b), 'smallest first');
+  // Not sorted by size any more, and the reason is the budget: `planBudget` takes in
+  // the order it is given, so a purely cheapest-first list fills with small models and
+  // can leave out the one every visitor meets first. 1.4.7 moved the default from the
+  // cheapest model in the catalogue to the one with a device log behind it, which is
+  // 385 MB rather than 320, and that is exactly when cheapest-first stopped being safe.
+  assert.equal(sel[0], DEFAULT_TEXT_MODEL_ID, 'the default is fetched first, whatever it costs');
+  const rest = sel.slice(1).map(id => TEXT_MODELS.find(m => m.id === id).ggufMB);
+  assert.deepEqual(rest, [...rest].sort((a, b) => a - b), 'and the rest smallest first, which is what fills a tight budget');
 
   // The budget is read out of the command the deploy runs, so this cannot drift
   // from it: 1.2 moved the default model to full 16-bit, ~270 MB rather than 93,
   // and the budget had to move with it or the site would ship no model at all.
-  // 1.2.6 moved the default again, to a 320 MB Qwen, and the budget covers it.
+  // 1.2.6 moved the default again, to a 320 MB Qwen, and 1.4.7 moved it to a 385 MB
+  // one — the budget moved each time, because a budget that cannot hold the default
+  // ships a site whose first turn reaches somebody else's server.
   const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
   const deployMB = Number(/--max-mb=(\d+)/.exec(pkg.scripts.precache)[1]);
   const defaultMB = TEXT_MODELS.find(m => m.id === DEFAULT_TEXT_MODEL_ID).ggufMB;
@@ -476,7 +484,7 @@ test('the Pages deploy gets longer than the action default to sync the artifact'
 
 test('npm run precache is the same command the deploy runs', () => {
   const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-  assert.equal(pkg.scripts.precache, 'node scripts/fetch-model.mjs --all-small --max-mb=320');
+  assert.equal(pkg.scripts.precache, 'node scripts/fetch-model.mjs --all-small --max-mb=400');
   const script = fs.readFileSync('scripts/fetch-model.mjs', 'utf8');
   assert.match(script, /--max-mb=/, 'the flag the script documents is the one it parses');
   assert.match(script, /export function planBudget/, 'the budget rule is exported so it can be tested without a network');

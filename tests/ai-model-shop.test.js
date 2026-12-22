@@ -18,10 +18,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   HF_MODELS_API,
-  SHOP_LIMIT,
+  SHOP_PAGE,
   SHOP_HEAVY_BILLIONS,
   SHOP_HUGE_BILLIONS,
   shopSearchUrl,
+  nextFromLink,
+  repoIsGgufOnly,
+  readShopPage,
   paramsFromName,
   hugeModelWarning,
   formatShopDownloads,
@@ -39,6 +42,9 @@ function fetchReturning(body, init = {}) {
     return {
       ok: init.ok !== false,
       status: init.status ?? 200,
+      // Only the header a paging test passes; everything else gets a response whose
+      // `headers` has no `get`, which the module already reads as "no cursor".
+      headers: init.headers ? { get: k => init.headers[String(k).toLowerCase()] ?? null } : undefined,
       json: async () => {
         if (init.notJson) throw new Error('not json');
         return body;
@@ -58,7 +64,7 @@ test('the search asks the host for GGUF, most-downloaded first, and one page of 
   assert.equal(url.searchParams.get('filter'), 'gguf', 'the only shape the browser loader can read');
   assert.equal(url.searchParams.get('sort'), 'downloads');
   assert.equal(url.searchParams.get('direction'), '-1', 'most-downloaded first');
-  assert.equal(url.searchParams.get('limit'), String(SHOP_LIMIT));
+  assert.equal(url.searchParams.get('limit'), String(SHOP_PAGE));
   assert.equal(url.searchParams.get('full'), 'false', 'and not the whole record for each one');
 });
 
@@ -73,9 +79,36 @@ test('an empty search leaves the parameter out, which is the list of what is the
   assert.deepEqual(shopSearchUrl(undefined), shopSearchUrl(''), 'and an absent query is an empty one');
 });
 
-test('the limit is asked for and honoured, so a search is one request', () => {
-  assert.equal(new URL(shopSearchUrl('x', 7)).searchParams.get('limit'), '7');
+test('the page size is asked for and honoured, so a search is one request', () => {
+  assert.equal(new URL(shopSearchUrl('x', { limit: 7 })).searchParams.get('limit'), '7');
   assert.match(shopSearchUrl('a b'), /search=a\+b/, 'a space in the query is encoded rather than breaking the URL');
+  assert.equal(new URL(shopSearchUrl('x')).searchParams.get('limit'), String(SHOP_PAGE),
+    'and left alone it asks for a whole page, which is what makes one request enough');
+});
+
+test('the search is one kind or the other, and never both', () => {
+  // The restriction is the point: this is a search for AI text and image models, not a
+  // search of everything Hugging Face hosts. `pipeline_tag` is what makes it so on the
+  // host's side, and it is on every request rather than only on some.
+  assert.equal(new URL(shopSearchUrl('q', { kind: 'text' })).searchParams.get('pipeline_tag'), 'text-generation');
+  assert.equal(new URL(shopSearchUrl('q', { kind: 'image' })).searchParams.get('pipeline_tag'), 'text-to-image');
+  assert.equal(new URL(shopSearchUrl('q', { kind: 'nonsense' })).searchParams.get('pipeline_tag'), 'text-generation',
+    'and a kind nobody asked for reads as text rather than searching everything');
+  assert.equal(new URL(shopSearchUrl('q')).searchParams.get('pipeline_tag'), 'text-generation',
+    'as does leaving it out');
+});
+
+test('a repository that carries safetensors is not a result, even with a GGUF tag', () => {
+  // `filter=gguf` alone is not the rule the kitchen needs. It says the repository was
+  // tagged as having a GGUF, and plenty of them also carry the safetensors original —
+  // a loader pointed at such a repository has to work out which file it wants, and this
+  // one has no reason to be confident about the answer.
+  assert.equal(repoIsGgufOnly({ tags: ['gguf'] }), true, 'a GGUF repository');
+  assert.equal(repoIsGgufOnly({ tags: ['gguf', 'safetensors'] }), false, 'not one that carries both');
+  assert.equal(repoIsGgufOnly({ tags: ['safetensors'] }), false, 'and not one that carries only them');
+  assert.equal(repoIsGgufOnly({ tags: ['text-generation', 'transformers'] }), false,
+    'nor one tagged as a GGUF-less model');
+  assert.equal(repoIsGgufOnly({}), true, 'with no tags there is nothing to refuse on, and the loader says so if it is wrong');
 });
 
 /* --------------------------- the size read off a name --------------------------- */
@@ -195,14 +228,60 @@ test('a search maps the answer, and asks with the signal it was given', async ()
   assert.equal(impl.calls[0].opts.headers.accept, 'application/json');
 });
 
-test('the limit cuts the list after mapping, so junk cannot shorten a page', async () => {
-  const many = Array.from({ length: 40 }, (_, i) => ({ modelId: `owner/model-${i}B-GGUF`, downloads: 40 - i }));
-  const impl = fetchReturning(many);
-  const out = await searchHfModels('', { fetchImpl: impl, limit: 5 });
+test('junk cannot stop the next page from being offered', async () => {
+  // The page size is asked for and the host's answer is taken whole: cutting locally
+  // would throw away models in the order the host chose, and it would also make the
+  // fullness check lie. Fullness is measured on the raw answer, not on the rows that
+  // survived mapping, because a page of six where three were refused is a full page —
+  // the host has more, and refusing to offer them turns a search into a dead end with
+  // three results on it.
+  const raw = [
+    { modelId: 'owner/keep-1B-GGUF', tags: ['gguf'], downloads: 60 },
+    { modelId: 'no-slash-at-all', tags: ['gguf'], downloads: 55 },
+    { modelId: 'owner/drop-me-7B', tags: ['safetensors'], downloads: 50 },
+    { modelId: 'owner/keep-3B-GGUF', tags: ['gguf'], downloads: 45 },
+    { modelId: 'owner/wrong-kind-2B', tags: ['gguf'], pipeline_tag: 'text-to-image', downloads: 40 },
+    { modelId: 'owner/keep-8B-GGUF', tags: ['gguf'], downloads: 35 }
+  ];
+  const cursor = `${HF_MODELS_API}?search=&cursor=abc`;
+  const impl = fetchReturning(raw, { headers: { link: `<${cursor}>; rel="next"` } });
+  const out = await searchHfModels('', { fetchImpl: impl, limit: 6, kind: 'text' });
   assert.equal(out.ok, true);
-  assert.equal(out.rows.length, 5, 'five rows and not forty');
-  assert.deepEqual(out.rows.map(r => r.repo), ['owner/model-0B-GGUF', 'owner/model-1B-GGUF', 'owner/model-2B-GGUF',
-    'owner/model-3B-GGUF', 'owner/model-4B-GGUF'], 'in the order the host sent them');
+  assert.deepEqual(out.rows.map(r => r.repo), ['owner/keep-1B-GGUF', 'owner/keep-3B-GGUF', 'owner/keep-8B-GGUF'],
+    'three of six survived, in the order the host sent them');
+  assert.equal(out.next, cursor, 'and a full page with a cursor still offers the next one');
+
+  const short = await searchHfModels('', {
+    fetchImpl: fetchReturning(raw.slice(0, 2), { headers: { link: `<${cursor}>; rel="next"` } }),
+    limit: 6
+  });
+  assert.equal(short.next, '', 'while a page that came back short does not, even when the host sent a cursor');
+});
+
+test('the cursor is the host own, and only when it is a real one', () => {
+  const cursor = `${HF_MODELS_API}?search=q&cursor=abc123`;
+  assert.equal(nextFromLink(`<${cursor}>; rel="next"`), cursor, 'the next link is followed');
+  assert.equal(nextFromLink(`<${HF_MODELS_API}?x=1>; rel="prev", <${cursor}>; rel="next"`), cursor,
+    'and picked out of a list of them');
+  assert.equal(nextFromLink(''), '', 'no header, no more results');
+  assert.equal(nextFromLink(`<${cursor}>; rel="prev"`), '', 'a previous page is not a next one');
+  assert.equal(nextFromLink('garbage that is not a link header'), '', 'and neither is anything that is not one');
+  assert.equal(nextFromLink('<https://evil.example/models?cursor=x>; rel="next"'), '',
+    'a cursor for another host is refused outright: following it would send the query there');
+  assert.equal(nextFromLink('<not a url>; rel="next"'), '', 'as is one that is not a URL at all');
+});
+
+test('a second page is fetched from the cursor, and a cursor for another host is not', async () => {
+  const cursor = `${HF_MODELS_API}?search=q&cursor=abc`;
+  const impl = fetchReturning([{ modelId: 'owner/more-1B-GGUF', tags: ['gguf'], downloads: 5 }]);
+  const out = await readShopPage(cursor, { fetchImpl: impl, kind: 'text', limit: 100 });
+  assert.equal(out.ok, true);
+  assert.equal(impl.calls[0].url, cursor, 'the request is the cursor the host handed over, not a page number invented here');
+  assert.deepEqual(out.rows.map(r => r.repo), ['owner/more-1B-GGUF']);
+
+  const other = await readShopPage('https://evil.example/models', { fetchImpl: impl, kind: 'text' });
+  assert.equal(other.ok, false, 'and a URL that is not this host is refused before it is fetched');
+  assert.equal(other.rows.length, 0);
 });
 
 test('an empty answer is a successful search that found nothing, and says so', async () => {
@@ -271,33 +350,49 @@ test('with no fetch at all there is nothing to search with, and that is said', a
 /* ------------------------------ the way out of it ------------------------------ */
 
 test('a pick leaves through the path a pasted repository id already uses', () => {
-  // The shop adds a way to find an id and no second way to load one. Pinned as text
-  // because the wiring lives in the entry module, which no test can drive without a
-  // browser: what is asserted is that the button calls the same two functions the
-  // paste box calls, in the same order, so the two cannot disagree about what a
-  // chosen model means.
-  const appSrc = fs.readFileSync('app.js', 'utf8');
-  assert.match(appSrc, /from '\.\/ai-model-shop\.js'/, 'the shop is imported by the app');
-  assert.match(appSrc, /data-shop-pick=/, 'and its rows are buttons carrying a repository id');
-  const at = appSrc.indexOf('data-shop-pick');
+  // The search adds a way to find an id and no second way to load one. Pinned as text
+  // because the wiring lives in a module no test can drive without a browser: what is
+  // asserted is that the button calls the same two functions the paste box in Settings
+  // calls, in the same order, so the two cannot disagree about what a chosen model
+  // means. It lives in the AI panel since 1.4.7, not in Settings, and Settings keeps a
+  // door into it rather than a copy of it.
+  const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
+  assert.match(aiSrc, /from '\.\/ai-model-shop\.js'/, 'the search is imported by the AI panel');
+  assert.match(aiSrc, /data-shop-pick=/, 'and its rows are buttons carrying a repository id');
+  const at = aiSrc.indexOf('data-shop-pick');
   assert.ok(at > 0, 'the rows are drawn at all');
-  const bound = appSrc.indexOf("querySelectorAll('[data-shop-pick]')", at);
+  const bound = aiSrc.indexOf("querySelectorAll('[data-shop-pick]')", at);
   assert.ok(bound > at, 'and what is drawn is bound to a handler');
-  const handler = appSrc.slice(bound, bound + 900);
-  assert.match(handler, /const result = setCustomTextModel\(btn\.dataset\.shopPick\);/,
-    'a pick is stored exactly where a pasted id is stored');
+  const handler = aiSrc.slice(bound, aiSrc.indexOf('function applyShopAnswer', bound));
+  assert.match(handler, /kind === 'image' \? setCustomImageModel\(repo\) : setCustomTextModel\(repo\)/,
+    'a pick is stored exactly where a pasted id is stored, for the kind of model it is');
   assert.match(handler, /setSelectedTextModel\(result\.model\.id\);/, 'and selected, as a pasted id is');
-  assert.match(handler, /result\.ok/, 'with the refusal the store can return, rather than assuming it worked');
+  assert.match(handler, /if \(!result\.ok\) \{/, 'with the refusal the store can return, rather than assuming it worked');
+  assert.match(handler, /releaseImageEngine\(\);/,
+    'and an image pick drops the engine that is resident, because it was built for other weights');
+
+  const appSrc = fs.readFileSync('app.js', 'utf8');
+  assert.ok(!/ai-model-shop/.test(appSrc), 'Settings does not import it: there is no second copy of the search');
+  assert.match(appSrc, /'bite-open-model-search'/, 'it opens the one in Waffle AI instead');
 });
 
-test('the card says what it is before it has been searched', () => {
-  const appSrc = fs.readFileSync('app.js', 'utf8');
-  assert.match(appSrc, /id="settings-shop-q"/, 'there is a box to type into');
-  assert.match(appSrc, /id="settings-shop-go"/, 'and a button to press');
-  assert.match(appSrc, /id="settings-shop-results"/, 'and somewhere for the answer to go');
-  assert.match(appSrc, /searchHfModels\(/, 'which the search fills');
-  const box = appSrc.slice(appSrc.indexOf('<strong>AI models'));
-  assert.match(box.slice(0, 3000), /Hugging Face/, 'the card names the host it asks');
-  assert.match(box.slice(0, 3000), /read off the name|size unknown/,
-    'and it says where a size comes from before anybody has to wonder');
+test('the panel says what it is before it has been searched', () => {
+  const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
+  assert.match(aiSrc, /id="waffle-ai-shop-q"/, 'there is a box to type into');
+  assert.match(aiSrc, /id="waffle-ai-shop-go"/, 'and a button to press');
+  assert.match(aiSrc, /id="waffle-ai-shop-results"/, 'and somewhere for the answer to go');
+  assert.match(aiSrc, /searchHfModels\(/, 'which the search fills');
+  const box = aiSrc.slice(aiSrc.indexOf('id="waffle-ai-model-modal"'));
+  assert.match(box.slice(0, 2200), /Hugging Face/, 'the panel names the host it asks');
+  assert.match(box.slice(0, 2200), /data-shop-kind="image"/,
+    'and it says it searches image models too, because a picker that only found text models is why the image rows were not pickable');
+  assert.match(box.slice(0, 2200), /Open an issue/, 'with the way to report a model that does not work, in the same card as the search');
+
+  // The caveat about a size is per row rather than a sentence on the card, because a
+  // sentence at the top of a long list is read once and forgotten by row twenty. Every
+  // row carries it instead, which is the version that cannot be missed.
+  assert.equal(shopRowDetail({ downloads: 1200, billions: 7 }), '1,200 downloads · about 7B, read off the name',
+    'a size that is a guess says it is a guess, next to the number');
+  assert.equal(shopRowDetail({ downloads: 12, billions: null }), '12 downloads · size unknown until it loads',
+    'and a name with no scale in it says nothing rather than guessing');
 });

@@ -1,0 +1,91 @@
+name: AI image model not working
+description: An image model from the search will not load, or draws nothing.
+title: "Image model does not work here: "
+labels: ["ai-model", "image-model"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Image generation here runs on WebGPU, and the engine is a port of one model —
+        FLUX.2 Klein 4B, which streams roughly 3.3–5 GB of weights on a first run and
+        then keeps them cached. The search lists image models from Hugging Face as well,
+        and a repository whose weights are not laid out the way that engine expects will
+        fail at load. That failure is worth reporting: it is how this kitchen learns
+        which repositories it can actually use.
+
+        If you got here from the **A model is not working?** button in Waffle AI, most of this is already
+        filled in from what was on your screen. Nothing from your prompt is sent, and
+        neither is any picture.
+  - type: input
+    id: model_repo
+    attributes:
+      label: The model
+      description: The Hugging Face repository id, exactly as the search showed it. Leave it as FLUX.2 Klein if you never picked one.
+      placeholder: city96/FLUX.1-dev-gguf
+    validations:
+      required: true
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What it did
+      description: |
+        Which stage it reached is the useful part: the weights streaming, the prompt
+        being read, the steps drawing, or nothing at all.
+      placeholder: It streamed to about 40%, then the tab crashed and reopened.
+    validations:
+      required: true
+  - type: dropdown
+    id: webgpu
+    attributes:
+      label: What the device pill said about WebGPU
+      description: In the Waffle AI header, before you ran it.
+      options:
+        - WebGPU available
+        - No WebGPU here
+        - It said checking and never finished
+        - I did not look
+    validations:
+      required: false
+  - type: textarea
+    id: error_text
+    attributes:
+      label: The exact words on screen
+      description: |
+        Copy what the kitchen showed, if it showed anything, and keep the line breaks.
+        Quotes help more than a description, and for a picture the progress it reached
+        is the useful part: loading weights, decoding, or nothing at all.
+      placeholder: |
+        The GPU went away during the run.
+
+        • load -> streaming weights from the repository you picked
+        • draw -> the device was lost before the first step
+  - type: input
+    id: device
+    attributes:
+      label: This device, as the kitchen described it
+      description: The device pill in the Waffle AI header, or the line under Device details.
+      placeholder: Windows desktop · WebGPU available · Klein desktop build
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      description: From the browser's own About page if you can reach it.
+      placeholder: Edge 143 on Windows 11
+  - type: input
+    id: kitchen
+    attributes:
+      label: Which kitchen, which release
+      description: The main kitchen or the backup one, and the version number in its changelog.
+      placeholder: Main kitchen · 1.4.7
+  - type: checkboxes
+    id: tried
+    attributes:
+      label: Before you send this
+      description: These rule out the three things that look like a broken model and are not.
+      options:
+        - label: I tried the build the kitchen recommended for this device, not only the one I picked.
+          required: false
+        - label: I retried once, because a first run streams several gigabytes and a browser can kill it.
+          required: false
+        - label: I have room for it — the run needs several free gigabytes on this device.
+          required: false

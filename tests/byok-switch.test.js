@@ -215,10 +215,11 @@ test('both halves of the switch are in the model list, where the confusion is', 
   // list of models is a button that does nothing for most visitors, and a note that is
   // always there is read once and then never again.
   assert.match(appSrc, /const returnBox = !keyAnswering && keyReturnable\n/, 'only when a key is saved and not answering');
-  // The shop sits between the pills and the paste box, and this pin names all three so
-  // that a fourth thing inserted into the other branch alone would still be caught: the
-  // claim is that the way back on is drawn where the models are, and not anywhere else.
-  assert.match(appSrc, /: `\$\{returnBox\}\$\{nothingHere\}\$\{pills\}\$\{shopBox\}\$\{pasteBox\}`;/, 'and only in the branch that draws the models');
+  // This pin names everything the branch draws, in order, so that a fourth thing
+  // inserted into the other branch alone would still be caught: the claim is that the
+  // way back on is drawn where the model on this device is named, and not anywhere else.
+  assert.match(appSrc, /: `\$\{returnBox\}\$\{currentLine\}\$\{searchBox\}\$\{pasteBox\}`;/,
+    'and only in the branch that names a model on this device');
 });
 
 test('the panel’s own off button is unchanged, so both read one call', () => {

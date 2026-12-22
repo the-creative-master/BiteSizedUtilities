@@ -1,0 +1,88 @@
+name: AI text model not working
+description: A model from the Waffle AI search will not load, or will not answer.
+title: "Text model does not work here: "
+labels: ["ai-model", "text-model"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The model search in Waffle AI lists every GGUF text model Hugging Face has, and
+        this repository has run a small number of them. So a model on that list is not a
+        model anybody has verified here, and one that fails is not a surprise — it is
+        information, and this is where it goes.
+
+        If you got here from the **A model is not working?** button in Waffle AI, most of this is already
+        filled in from what was on your screen. Nothing from your chat is sent: not your
+        messages, not a key, not anything you typed into a field.
+  - type: input
+    id: model_repo
+    attributes:
+      label: The model
+      description: The Hugging Face repository id, exactly as the search showed it.
+      placeholder: bartowski/Llama-3.2-1B-Instruct-GGUF
+    validations:
+      required: true
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What it did
+      description: |
+        Where it stopped matters more than how long it took. Did the download start, did
+        the load bar move, did it answer once and then stop, or did nothing happen at all?
+      placeholder: It downloaded to 100%, the bar said loading, and then the tab reloaded itself.
+    validations:
+      required: true
+  - type: textarea
+    id: error_text
+    attributes:
+      label: The exact words on screen
+      description: |
+        Copy what the kitchen showed, if it showed anything, and keep the line breaks:
+        a failure here is a headline, then one line per thing it tried, and the part
+        worth reading is usually the last line. Quotes help more than a description.
+      placeholder: |
+        The model could not be loaded: memory.
+
+        The file is 385 MB and this browser budgeted less than that for WebAssembly.
+        • webgpu -> the adapter went away while the weights were streaming
+        • wasm -> out of memory at 385 MB
+  - type: input
+    id: device
+    attributes:
+      label: This device, as the kitchen described it
+      description: The device pill in the Waffle AI header, or the line under Device details.
+      placeholder: Android · WebGPU available · WLlama
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      description: From the browser's own About page if you can reach it.
+      placeholder: Chrome 143 on Android 15
+  - type: input
+    id: kitchen
+    attributes:
+      label: Which kitchen, which release
+      description: The main kitchen or the backup one, and the version number in its changelog.
+      placeholder: Main kitchen · 1.4.7
+  - type: textarea
+    id: trying_to
+    attributes:
+      label: What you were trying to do
+      description: |
+        One line is enough, and please do not paste your message or anything private —
+        nobody needs the conversation to fix the model.
+      placeholder: First turn after picking it, no key saved.
+    validations:
+      required: false
+  - type: checkboxes
+    id: tried
+    attributes:
+      label: Before you send this
+      description: These rule out the three things that look like a broken model and are not.
+      options:
+        - label: I tried a smaller model from the same search, and it worked.
+          required: false
+        - label: I retried the same model once, because a first load can be killed by the browser.
+          required: false
+        - label: I am not reporting a key of my own (BYOK) — that is a different thing and has its own error.
+          required: false

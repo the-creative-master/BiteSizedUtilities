@@ -113,7 +113,151 @@ export const IMAGE_MODELS = [
  *  `sd-turbo`; those engines are gone, so they land on the recommended one
  *  instead of throwing on a selection nobody can see. */
 export function resolveImageModel(id) {
+  if (id === CUSTOM_IMAGE_MODEL_ID) {
+    const custom = getCustomImageModel();
+    // A stored selection pointing at a pick that is no longer stored — cleared in
+    // another tab, or a browser that dropped the key — resolves to the recommended
+    // build rather than to nothing, which is what this function has always done for
+    // an id it does not know.
+    if (custom) return custom;
+  }
   return IMAGE_MODELS.find(m => m.id === id) || IMAGE_MODELS[0];
+}
+
+/* ------------------------------------------------------------------ *
+ * A model picked in the Waffle AI search
+ * ------------------------------------------------------------------ */
+
+/**
+ * Image models come from the search now, and this is the row one of them becomes.
+ *
+ * The three builds above are one engine — a WebGPU port of FLUX.2 Klein 4B — in
+ * three shapes for three devices, and since 1.4.7 they are not a menu anybody picks
+ * from: `autoImageMode()` chooses the build for the device. What a person chooses is
+ * a repository, in Waffle AI, and this is what happens to that choice.
+ *
+ * Two things about it are said out loud rather than buried, because both are the
+ * difference between a feature and a trap:
+ *
+ *  - The engine is one port. It streams weights from a base URL, so a picked
+ *    repository is handed to it as a base URL and the run is attempted honestly —
+ *    but a repository whose weights are not laid out the way this port expects will
+ *    fail at load. That is why a picked row is badged as unverified and why the
+ *    failure carries a way to report it: the report is how this kitchen learns which
+ *    repositories the port can actually read.
+ *  - The tokenizer and decoder assets are the engine's own, copied into the deploy
+ *    from the port's package. A picked repository does not bring its own, so a model
+ *    that needs a different tokenizer will not produce a picture even if its weights
+ *    stream fine.
+ */
+export const CUSTOM_IMAGE_MODEL_ID = 'custom-image';
+
+/** Where the pick lives. This browser only, like every other choice in the kitchen. */
+const KEY_CUSTOM_IMAGE = 'bite-ai-custom-image';
+
+const readStoredImageRepo = () => {
+  try {
+    return String(globalThis.localStorage?.getItem(KEY_CUSTOM_IMAGE) ?? '').trim();
+  } catch {
+    return '';
+  }
+};
+
+const writeStoredImageRepo = value => {
+  try {
+    globalThis.localStorage?.setItem(KEY_CUSTOM_IMAGE, String(value ?? ''));
+  } catch {
+    // A browser that will not keep the choice still runs the turn with it; the
+    // pick simply does not survive a reload, and refusing to draw would be worse.
+  }
+};
+
+/**
+ * What a stored image repository is allowed to be.
+ *
+ * Two shapes, mirroring the text side: a Hugging Face repository id, which is what
+ * the search hands over, and an https link to one, which is what somebody copies out
+ * of a browser's address bar. Everything else is refused with the reason, because a
+ * weight base built out of a malformed id is a run that fails three gigabytes in.
+ */
+export function parseImageRepoInput(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text) return { ok: false, reason: 'Nothing was typed in.', value: '' };
+  let repo = text;
+  if (/^https?:\/\//i.test(text)) {
+    try {
+      const url = new URL(text);
+      if (url.hostname !== 'huggingface.co') {
+        return { ok: false, reason: `That link is on ${url.hostname}. The image engine streams from huggingface.co, so a repository there is what it can be pointed at.`, value: '' };
+      }
+      repo = url.pathname.replace(/^\/+|\/+$/g, '').split('/').slice(0, 2).join('/');
+    } catch {
+      return { ok: false, reason: 'That is not a link this page can read.', value: '' };
+    }
+  }
+  const parts = repo.split('/');
+  if (parts.length !== 2 || !parts[0] || !parts[1] || /\s/.test(repo)) {
+    return { ok: false, reason: 'An image model is a Hugging Face repository id — owner/name, like radames/flux2-klein-edge-web — or an https link to one on huggingface.co.', value: '' };
+  }
+  return { ok: true, reason: '', value: repo };
+}
+
+/** The picked repository as a model row, or `null` when nothing valid is stored. */
+export function getCustomImageModel() {
+  const parsed = parseImageRepoInput(readStoredImageRepo());
+  if (!parsed.ok) return null;
+  const name = parsed.value.split('/')[1];
+  return {
+    id: CUSTOM_IMAGE_MODEL_ID,
+    name,
+    badge: 'From your search · not verified here',
+    sizeLabel: 'Streams whatever that repository holds, then keeps it cached',
+    mode: 'auto',
+    requiresWebGPU: true,
+    defaultSteps: KLEIN_MIN_STEPS,
+    defaultSize: 768,
+    hfRepo: parsed.value,
+    desc: `Weights streamed from the Hugging Face repository ${parsed.value}. This kitchen's engine is a port of FLUX.2 Klein 4B, so a repository laid out differently will fail at load — and the failure has a report button on it.`
+  };
+}
+
+/** Saves a picked image model. Returns the reason rather than throwing. */
+export function setCustomImageModel(raw) {
+  const parsed = parseImageRepoInput(raw);
+  if (!parsed.ok) return { ok: false, reason: parsed.reason };
+  writeStoredImageRepo(parsed.value);
+  return { ok: true, reason: '', model: getCustomImageModel() };
+}
+
+/** Removes it, and hands the choice back to the engine's own model. */
+export function clearCustomImageModel() {
+  // The stored *selection* is not touched: it belongs to waffle-browser-ai.js, and
+  // `resolveImageModel()` already answers a selection that points at a pick which is
+  // no longer stored by resolving to the recommended build. Two modules writing one
+  // key is how a choice comes back after it was removed.
+  writeStoredImageRepo('');
+}
+
+/**
+ * Where the weights come from: the picked repository when there is one, and the
+ * engine's own model when there is not.
+ */
+export function imageWeightBase(cfg = null) {
+  const repo = cfg?.hfRepo;
+  return repo ? `https://huggingface.co/${repo}/resolve/main` : KLEIN_BASE;
+}
+
+/**
+ * Where a model's weights are kept on disk.
+ *
+ * One directory per repository, and not one directory for all of them: two models
+ * sharing a cache directory is a cache that serves one model's shards to the other,
+ * which reads as a successful load and draws the wrong picture — or none.
+ */
+export function imageCacheDirFor(cfg = null) {
+  const repo = cfg?.hfRepo;
+  if (!repo) return KLEIN_CACHE_DIR;
+  return `waffle-ai-img-${repo.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80)}`;
 }
 
 export function isRetiredImageModel(id) {
@@ -306,8 +450,15 @@ function resolveKleinAssets() {
  */
 let progressSink = null;
 
-async function ensureEngine({ mode }) {
-  if (engine && engineMode === mode) return engine;
+async function ensureEngine({ mode, cfg = null }) {
+  // Cached against the mode *and* the weights it was built for. A model picked in
+  // the search streams from a different repository, and handing back the engine that
+  // is already resident would draw with the previous model's weights while the
+  // bubble named the new one.
+  const base = imageWeightBase(cfg);
+  const cacheDir = imageCacheDirFor(cfg);
+  const built = `${mode}|${base}`;
+  if (engine && engineMode === built) return engine;
   if (engine) {
     try { engine.destroy(); } catch {}
     engine = null;
@@ -317,8 +468,8 @@ async function ensureEngine({ mode }) {
   const { wasmPaths, tokenizerUrl } = await resolveKleinAssets();
   engine = await kleinLib.createFluxKlein({
     mode,
-    base: KLEIN_BASE,
-    cacheDir: KLEIN_CACHE_DIR,
+    base,
+    cacheDir,
     decoder: KLEIN_DECODER,
     threads: ortThreads(),
     ...(wasmPaths ? { wasmPaths } : {}),
@@ -334,7 +485,7 @@ async function ensureEngine({ mode }) {
       reportProgress(ev, progressSink);
     }
   });
-  engineMode = mode;
+  engineMode = built;
   return engine;
 }
 
@@ -414,14 +565,28 @@ export function releaseImageEngine() {
  * so counting it and emptying it is a directory walk, and the engine then loads
  * only when somebody actually asks for a picture.
  */
-async function openWeightsDir(create = false) {
+async function openWeightsDir(create = false, dir = KLEIN_CACHE_DIR) {
   try {
     const root = await navigator.storage?.getDirectory?.();
     if (!root) return null;
-    return await root.getDirectoryHandle(KLEIN_CACHE_DIR, { create });
+    return await root.getDirectoryHandle(dir, { create });
   } catch {
     return null;
   }
+}
+
+/**
+ * Every directory this kitchen's image weights could be in.
+ *
+ * The engine's own, plus the picked repository's when there is one. Counting and
+ * clearing only the engine's directory would report storage that is still held and
+ * leave gigabytes behind after a button that said it gave them back.
+ */
+function imageCacheDirs() {
+  const dirs = [KLEIN_CACHE_DIR];
+  const custom = imageCacheDirFor(getCustomImageModel());
+  if (custom !== KLEIN_CACHE_DIR) dirs.push(custom);
+  return dirs;
 }
 
 async function measureWeightsDir(dir) {
@@ -445,13 +610,20 @@ async function measureWeightsDir(dir) {
 
 /** What the browser is holding for the image model, for the Settings line. */
 export async function imageCacheInfo() {
+  const dirs = imageCacheDirs();
   const blank = {
-    dir: KLEIN_CACHE_DIR, files: 0, bytes: 0, quotaBytes: 0, usedBytes: 0,
+    dir: dirs.join(' + '), files: 0, bytes: 0, quotaBytes: 0, usedBytes: 0,
     needGB: STORAGE_NEED_GB.mobile, persisted: false, available: false
   };
   try {
     const room = await imageStorageRoom(autoImageMode());
-    const { bytes, files } = await measureWeightsDir(await openWeightsDir(false));
+    let bytes = 0;
+    let files = 0;
+    for (const dir of dirs) {
+      const measured = await measureWeightsDir(await openWeightsDir(false, dir));
+      bytes += measured.bytes;
+      files += measured.files;
+    }
     const persisted = await navigator.storage?.persisted?.().catch(() => false);
     return {
       ...blank,
@@ -472,15 +644,16 @@ export async function imageCacheInfo() {
  *  the page, and the fix the quota refusal tells people about. */
 export async function clearImageModelCache() {
   let freed = 0;
-  try {
-    const dir = await openWeightsDir(false);
-    if (dir) {
-      freed = (await measureWeightsDir(dir)).bytes;
-      for await (const [name] of dir.entries()) {
-        await dir.removeEntry(name, { recursive: true }).catch(() => {});
+  for (const name of imageCacheDirs()) {
+    try {
+      const dir = await openWeightsDir(false, name);
+      if (!dir) continue;
+      freed += (await measureWeightsDir(dir)).bytes;
+      for await (const [entry] of dir.entries()) {
+        await dir.removeEntry(entry, { recursive: true }).catch(() => {});
       }
-    }
-  } catch {}
+    } catch {}
+  }
   // Whatever was resident goes with it, and the memoised probe is dropped so the
   // next look at this device reports the storage it now has.
   releaseImageEngine();
@@ -918,7 +1091,7 @@ export async function generateWaffleImage({
     // Creating the engine is inside the try on purpose: on a first run this is
     // where the tokenizer, the ORT wasm and the GPU device are fetched, which is
     // where most of the ways a first run can fail actually happen.
-    eng = await ensureEngine({ mode });
+    eng = await ensureEngine({ mode, cfg });
     side = sideWithinArea(side, eng.limits?.maxArea);
     // Raced against the loss rather than awaited alone: a run whose device has
     // gone away may never resolve, and a bar that holds still forever is the exact
@@ -1026,28 +1199,25 @@ export function explainFailure(err, { mode, side }) {
 
 
 /* ------------------------------------------------------------------ *
- * The pause
+ * What this device can do, instead of a pause
  * ------------------------------------------------------------------ */
 
 /**
- * Image generation is paused as of 1.3, and this is the one place that says so.
+ * Image generation is offered in 1.4.7, and the gate on it is the device rather
+ * than a release.
  *
- * It lives here rather than in the panel for the same reason the Waffle AI pause
- * lives in waffle-ai.js: every surface that offers an image or starts one reads
- * this function, so bringing the feature back is a one-line change instead of a
- * hunt through two files for the places that were gated. Both the Settings
- * picker and the run itself check it, which is what keeps a paused feature from
- * offering a button that cannot work.
+ * It was paused in 1.3 for a reason that was true then and is still true: the
+ * engine needs WebGPU and has no fallback for a browser that does not expose it.
+ * What was wrong was turning that into a switch this repository flips for
+ * everybody, because a switch says "not yet" to the browsers that could always run
+ * it. `detectImageCapabilities()` already answers the real question per device, and
+ * `generateWaffleImage()` already refuses a run on a browser with no WebGPU before
+ * it streams a byte — so the honest shape is an offered feature that says plainly
+ * why it cannot run *here*, rather than a hidden one that says nothing at all.
  *
- * The honest reason is in the 1.3 notes. The short version is that the engine
- * needs WebGPU and has no fallback for a browser that does not expose it, and a
- * real device log showed a browser that had stopped exposing it at all — at
- * which point the picker was offering a run that could not happen.
+ * This is the one sentence every image surface shows on a browser that cannot run
+ * it. It does not promise a date and it does not blame the device: it says what is
+ * missing, that there is no smaller path behind it, and that the button stays.
  */
-export function isImageGenPaused() {
-  return true;
-}
-
-/** The one notice every paused image surface shows. */
-export const IMAGE_GEN_PAUSE_MESSAGE =
-  'Image generation is paused. The engine behind it needs WebGPU and has no fallback for a browser that does not expose it, so rather than offer a run that cannot finish, it is off until there is a path that works. It will be back in a later update.';
+export const IMAGE_GEN_NO_WEBGPU =
+  'Image generation needs WebGPU, and this browser does not expose it. There is no smaller or slower path behind it — the engine draws on the GPU or it does not draw — so nothing here pretends otherwise. The button stays where it is, and a browser with WebGPU will run it.';

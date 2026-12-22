@@ -87,33 +87,74 @@ The project includes settings for text and image models, execution mode, quantiz
 
 An agent is a name, an emoji or colour or photo, and a set of instructions. A conversation belongs to the agent it was started with, and the chat rail can be filtered to one. Sir Waffle is the default: he is not stored, so a conversation with no agent on it is his, and deleting an agent returns its conversations to him rather than orphaning them. Agents live in their own browser store, export to their own JSON file, and are capped at 24.
 
-### AI models: a search, not a menu
+### AI models: a search in Waffle AI, and no menu
 
-Settings has a card that searches **Hugging Face** for GGUF models, most-downloaded
-first, and an empty search box lists what the host has most. Picking a result saves its
-repository id in that browser and loads it through WLlama using the quants this kitchen
-prefers and the files that repository actually has; nothing is downloaded until a turn
-asks for it. A model too big for a browser is warned about before it is picked — four
-billion parameters and up is past anything verified here, nine and up is told what a
-single WebAssembly heap will probably do with it.
+There is no model picker. The grid of pills in Settings is gone, and what replaces it is
+a search inside **Waffle AI** — the 🤖 button in the header opens it, and Settings keeps
+two doors into it rather than a second copy, because the moment somebody needs a
+different model is the moment this kitchen failed to answer, and that happens in the
+chat window.
 
-Two limits are stated on the card rather than left to be discovered. A size in that list
-is **read off the repository name**, because the list endpoint does not return bytes and
-pricing twenty-four repositories is twenty-four requests for a guess; the measured number
-arrives when the loader picks a file. And a search from inside a page can be refused
-before any code sees a status — CORS, a privacy extension, a firewall, no network — which
-the card reports as an unreachable host rather than as a search that found nothing.
+The search asks **Hugging Face** for AI text models and AI image models, one kind at a
+time, most-downloaded first, and for nothing else. A repository has to publish **GGUF
+and not safetensors** to be listed: a repository tagged as having a GGUF often carries
+the safetensors original beside it, and a loader pointed at both has to guess which file
+it wants. There is no cap on the list — it asks for a page of a hundred and offers *More
+results*, following the cursor the host sends in its `Link` header, so a model published
+last week is reachable without anybody here editing a table first. An empty search box
+lists what the host has most.
 
-The twelve models this repository has measured are a **catalogue, not a menu**: they are
-what a deploy prices and can put on a device, and what the kitchen falls back to when
-nothing has been chosen. The picker draws what *this browser* has — the models
-pre-cached here, in cost order, plus whatever was picked or pasted — and when that is
-nothing it says so in a sentence naming the fallback and its size, instead of drawing
-twelve buttons that each mean "download this first". A stored choice is validated
-against the catalogue rather than the device, so clearing a cache does not silently move
-somebody to a different model. While a key of your own is answering, that sentence names
-no model at all: the point of hiding the local rows is that a page about your key should
-not turn back into a page about local models one line at a time.
+Picking a row saves its repository id in that browser and loads it through the path a
+pasted id already used: the quants this kitchen prefers, chosen from the files that
+repository actually has, with nothing downloaded until a turn asks for it. Image rows
+are pickable too, and picking one drops the engine that is resident so the next picture
+is drawn by the weights just chosen. The caveat is on every image row rather than in a
+footnote: this engine is one port of FLUX.2 Klein 4B streaming weights from a base
+address, so a repository laid out differently fails at load.
+
+**Qwen 3 0.6B is the default**, and choosing anything else is a search away. It is the
+model this repository has watched answer on real hardware, and at four bit it is 385 MB,
+inside the ceiling a deploy applies to one model. The same device log is the reason the
+browser path asks it not to think: it is a reasoning model, its thinking arrives in a
+field the stream reader counts and does not show, and that is how one turn came back
+with 34 chunks and no reply characters. Typing `/think` in a message keeps the thinking;
+the switch only applies where nobody asked for it, and only to the models that need it.
+
+Two limits are stated on every row rather than left to be discovered. A size in that
+list is **read off the repository name**, because the list endpoint does not return bytes
+and pricing a page of a hundred repositories is a hundred requests for a guess; the
+measured number arrives when the loader picks a file. And a search from inside a page can
+be refused before any code sees a status — CORS, a privacy extension, a firewall, no
+network — which the card reports as an unreachable host rather than as a search that
+found nothing.
+
+The twelve models this repository has measured are a **catalogue, not a menu**: what a
+deploy prices and can put on a device, and what the runtime falls back to when nothing
+has been chosen. A stored choice is validated against that catalogue rather than against
+the device, so clearing a cache does not silently move somebody to a different model, and
+an id nothing can load falls back to the default. Because the default is no longer the
+cheapest model on the list, the deploy fetches it first and then the smallest that fit:
+the budget takes models in the order it is given, so cheapest-first would have been a way
+to ship a site with no copy of the model its own first turn asks for. While a key of your
+own is answering, Settings names no local model at all — the point of hiding the local
+rows is that a page about your key should not turn back into a page about local models
+one line at a time.
+
+Image generation is **gated on the device, not paused for everybody**. It was paused in
+a release where the reason was true — the engine needs WebGPU and has no fallback — and
+the shape was wrong, because a switch flipped for everybody tells every browser that
+could always draw that it cannot. A browser with no WebGPU gets one sentence saying what
+is missing, that there is no smaller or slower path behind it, and that the button stays;
+a browser with WebGPU gets a picture.
+
+A model that does not work has a button. It opens a **GitHub issue form** with the model,
+the exact words on screen, the device pill this window drew, the browser's own name and
+version, and which kitchen and release this is already filled in — and never a message
+from the chat, never a key, never anything typed into a field, because a URL goes through
+browser history, a proxy and a public issue tracker. There are two forms
+(`ai-text-model-not-working.yml` and `ai-image-model-not-working.yml`), since a text model
+that fails has a quant and a runtime chain behind it and an image model has an adapter and
+a weight stream.
 
 ### Bring your own key
 

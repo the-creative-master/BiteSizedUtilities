@@ -767,22 +767,25 @@ function writePref(key, val) {
 }
 
 /**
- * The model a visitor starts with.
+ * The model a visitor starts with, and the only model this kitchen chooses for
+ * anybody.
  *
- * It used to be Qwen 2.5 1.5B, a `server` model, which on a static host means
- * the first message has to fall back through the whole chain before anything
- * runs. Then it was SmolLM2 135M, which a deploy serves from this site's own
- * origin. 1.2.6 took the 135M off the menu, and the rule that picks its
- * successor is the same one that picked it: the smallest model on the menu that
- * a deploy pre-caches, so the first message does not depend on reaching somebody
- * else's server. At 320 MB this is inside the pre-cache ceiling; the next model
- * up the ladder is 385 MB and is not.
+ * It used to be picked by cost: the smallest model a deploy pre-caches, so that the
+ * first message was cheap. That was the right rule while there was a picker, because
+ * a visitor could see the ladder the default sat on and climb it. There is no picker
+ * any more — a model is chosen by searching Hugging Face in Waffle AI — so "cheapest
+ * on a ladder nobody is shown" stopped being an answer to anything, and the rule
+ * changed with the job: this is the model the repository has actually watched
+ * answering on real hardware, because a first turn that fails is what teaches
+ * somebody the kitchen does not work. At 385 MB it is still inside the pre-cache
+ * ceiling, so a deploy can serve it from its own origin and the first message still
+ * does not depend on reaching somebody else's server.
  *
- * It also has to be a model the menu offers — `getSelectedTextModel` checks the
- * stored preference against the menu and falls back to this, so a default that
- * is not on the list would leave the picker with nothing selected.
+ * It also has to be a model the catalogue offers — `getSelectedTextModel` checks a
+ * stored preference against the catalogue and falls back to this, so a default that
+ * is not in the table would leave nothing selected and nothing to load.
  */
-export const DEFAULT_TEXT_MODEL_ID = 'qwen2.5-0.5b';
+export const DEFAULT_TEXT_MODEL_ID = 'qwen3-0.6b';
 
 /** The id the pasted model is known by. One id, because there is only ever one of them. */
 export const CUSTOM_TEXT_MODEL_ID = 'custom-gguf';
@@ -887,10 +890,13 @@ export function clearCustomTextModel() {
  * The list a stored selection is validated against: what this page offers, then the
  * model somebody picked or pasted if there is one.
  *
- * This is not what the picker draws any more — see `deviceTextModels()` below for that
- * and for why the two came apart. It is still what `getSelectedTextModel()` checks a
- * stored id against, and the difference is the point: a preference is honoured if this
- * page *can* load it, while a picker may only offer what this browser *has*.
+ * Nothing draws this. There is no model picker to draw it into since 1.4.7: a model is
+ * chosen by searching Hugging Face in Waffle AI, and the twelve models in the table are
+ * a catalogue — what a deploy prices, what the pre-cache panel can put on a device, and
+ * what the runtime falls back to. This list survives for one reason, and it is an
+ * important one: `getSelectedTextModel()` checks a stored id against it, so a model
+ * chosen in another browser, or before a cache was cleared, is still honoured rather
+ * than quietly traded for the default.
  *
  * Kept apart from `offeredTextModels()` on purpose, and the reason is a deploy.
  * `allOfferedTextModels()` is what `scripts/fetch-model.mjs` prices and downloads, so
@@ -903,36 +909,6 @@ export function menuTextModels(models = TEXT_MODELS) {
   const offered = offeredTextModels(models);
   const custom = getCustomTextModel();
   return custom ? [...offered, custom] : offered;
-}
-
-/**
- * What this browser actually has, which is what a picker may offer since 1.4.7.
- *
- * The twelve verified models stopped being a menu and became a catalogue. They are
- * still what `scripts/fetch-model.mjs` prices, what the pre-cache panel offers to put
- * on this device, and what the runtime falls back to when nothing has been chosen —
- * and none of those is a reason to draw twelve buttons in front of somebody who has
- * none of them. A pill for a model that is not here is a promise the next turn has to
- * break by downloading it first, and the list gave no way to tell which of the twelve
- * that would be true of.
- *
- * So this reads the device instead: the table rows this browser has pre-cached, kept in
- * the cost order the table holds them in, then a model picked in the shop or pasted in
- * by hand. A browser with nothing cached and nothing picked gets an empty list, and the
- * picker says so out loud and names what would load anyway, rather than drawing rows to
- * cover it.
- *
- * The pre-cache index is the only store consulted, and deliberately: whether this origin
- * also serves a model itself is a question about a deploy, answered by a HEAD request per
- * model, and a picker that awaited twelve requests to decide what to draw would be a
- * picker that drew nothing for a second and then moved. What a deploy serves is what the
- * pre-cache panel is for.
- */
-export function deviceTextModels(models = TEXT_MODELS) {
-  const index = readPrecacheIndex();
-  const here = models.filter(m => m.hfGgufRepo && index[m.hfGgufRepo]?.url);
-  const custom = getCustomTextModel();
-  return custom ? [...here, custom] : here;
 }
 
 export function getSelectedTextModel() {
@@ -3493,6 +3469,69 @@ async function getBrowserGenerator(modelCfg, preferredDevice, onStatus, withVisi
     pipeCache.delete(cacheKey);
     throw err;
   }
+}
+
+/** The models in the table that answer in a field this kitchen's reader does not show. */
+const REASONING_MODEL_IDS = ['qwen3-0.6b'];
+
+/**
+ * Whether a repository id names a model that reasons by default.
+ *
+ * The table id is not enough on its own, and the reason is the search: a Qwen 3
+ * repository picked in Waffle AI or pasted into the box in Settings becomes a row with
+ * the id `custom-gguf`, so the model the kitchen asks not to think by default would
+ * think invisibly the moment somebody chose it by hand — and choosing by hand is now
+ * the main way to choose at all. The Qwen3 family are hybrid reasoners with the same
+ * soft switch in their chat template, so the name is the reliable part.
+ *
+ * A false positive costs one word appended to a prompt of a model that ignores it. A
+ * false negative costs an answer nobody can see, which is the failure this exists for.
+ */
+export function repoIsReasoning(repo) {
+  return /qwen3/i.test(String(repo ?? ''));
+}
+
+/**
+ * The message list to hand a local engine, with Qwen3's soft switch applied.
+ *
+ * A reasoning model puts its thinking in `reasoning_content` and its answer in
+ * `content`, and the stream reader in `streamWllamaChat` has only ever taken the second
+ * one — it counts the first so a log can tell "answered with nothing" from "thought for
+ * half a minute and the thinking was discarded", and counting is all it does. That is
+ * how the only real device log this kitchen has ever been given came back with 34
+ * chunks and 0 reply characters, and with 97 and 28: nothing failed to load, the answer
+ * was in a field nobody sent anywhere.
+ *
+ * So the engine that produced that log is the GGUF one, and this is applied to both
+ * browser engines rather than to the one it was noticed in. The server path has asked
+ * this model not to think since then, by appending the same soft switch to the prompt;
+ * this is that switch on the paths that run in the browser, and it is the difference
+ * between a default model that answers and one that thinks at you invisibly. Four
+ * things it deliberately does not do:
+ *
+ *  - It does not touch a model that is not a reasoner, so every other row in the
+ *    table and every other repository the search can return are passed through
+ *    unchanged. It is keyed on the table id *and* on the repository, because a model
+ *    picked in the search has neither the default's id nor a row in the table.
+ *  - It does not override a visitor who asked for thinking in their own words —
+ *    `/think` or `/no_think` already in the message means the switch is theirs.
+ *  - It never sees a key of your own: BYOK goes down its own branch with its own
+ *    model, and that text is not ours to edit.
+ */
+export function promptListForModel(modelId, messages, repo = '') {
+  const list = Array.isArray(messages) ? messages : [];
+  if (!REASONING_MODEL_IDS.includes(modelId) && !repoIsReasoning(repo)) return list;
+  const at = list.map(m => m?.role).lastIndexOf('user');
+  if (at < 0) return list;
+  // Only a plain string is edited. A turn that carries an image can hand an engine a
+  // content that is not one, and `String()` on it would flatten a structure into the
+  // words "[object Object]" and send that as the prompt.
+  if (typeof list[at]?.content !== 'string') return list;
+  const text = list[at].content;
+  if (/\/(think|no_think)\b/.test(text)) return list;
+  const next = list.slice();
+  next[at] = { ...next[at], content: `${text} /no_think` };
+  return next;
 }
 
 export async function streamBrowserChat({

@@ -43,8 +43,8 @@ function tvbr(version) {
 
 test('the public kitchen reports a plain release version and knows nothing about TVBR', () => {
   pageWith({});
-  assert.equal(APP_VERSION, '1.4.7.6');
-  assert.equal(appVersionLabel(), '1.4.7.6', 'a public build reports the release and nothing else with it');
+  assert.equal(APP_VERSION, '1.4.7.7');
+  assert.equal(appVersionLabel(), '1.4.7.7', 'a public build reports the release and nothing else with it');
   assert.equal(isBackupBuild(), false);
   assert.equal(isPublicBuild(), true);
   // Both spellings: the label is TVBR now, but six shipped builds read TVAR, and
@@ -73,7 +73,7 @@ test('the public kitchen reports a plain release version and knows nothing about
 
 test('with a snapshot open, the backup kitchen reports it and the public kitchen does not', () => {
   pageWith({ backup: '1' });
-  // 1.4.7.6 is what the public kitchen says. This build is the fifth snapshot of the
+  // 1.4.7.7 is what the public kitchen says. This build is the fifth snapshot of the
   // open 1.5 cycle and says 1.5S5, and the two labels are allowed to disagree, which is
   // the whole reason the cycle is its own constant instead of APP_VERSION. A new cycle
   // restarts the counter at 1 rather than counting on from the last cycle's 3, and the
@@ -89,7 +89,8 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   // for the reason 1.4.7 did — it ships three issue forms in public, which is nothing out
   // of this cycle, and a second inference engine behind the door, which is. 1.4.7.6 moved
   // it with less in it: three buttons changed place, none of them door content, but the
-  // row for that second engine moved with them, and a move is a change.
+  // row for that second engine moved with them, and a move is a change. 1.4.7.7 did not
+  // move it: one bug fix in routing both kitchens run, so the counter stays at 5.
   // 1.3.5, 1.3.10 and 1.3.11 did the same, and the note on
   // TVBR_CYCLE keeps the list so the next release is not reasoned out from scratch.
   //
@@ -131,7 +132,7 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   // decides whether the two kitchens print the same string.
   assert.equal(TVBR, 5, 'five builds of the open cycle exist now, and this is the fifth');
   assert.equal(TVBR_CYCLE, '1.5', 'and the cycle names a release that does not exist yet, which is what a cycle is for');
-  assert.equal(APP_VERSION, '1.4.7.6', 'while the public kitchen reports the release that just shipped, and the two labels are allowed to disagree');
+  assert.equal(APP_VERSION, '1.4.7.7', 'while the public kitchen reports the release that just shipped, and the two labels are allowed to disagree');
   assert.equal(appVersionLabel(), '1.5S5', 'and this kitchen reports the snapshot, because it is not the same build');
   // The template still owns the spelling, and the spelling is the snapshot one again:
   // BKB was the right label for a build sitting on a release that had shipped, and there

@@ -44,6 +44,7 @@ import {
   defaultReplyTokens,
   detectDeviceDiagnostics,
   rankBrowserAttempts,
+  visionRoutes,
   runtimeStepAvailable,
   isFallbackOrderCustom,
   OS_CHOICES,
@@ -813,32 +814,46 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     }
   };
 
+  // The ONNX vision path for one model id, in the device order this kitchen already
+  // uses elsewhere: the NPU first where there is one, then the GPU on whichever side
+  // of the preference it belongs, WASM always because it needs no adapter, and the
+  // GPU again behind WASM when the preference says WASM goes first.
+  const pushVisionOnnx = id => {
+    if (diag.webnnUsable) attempts.push({ kind: 'browser', id, dev: 'webnn-npu', vision: true, step: 'onnx-npu' });
+    if (gpuOk && diag.gpuPreferred !== false) attempts.push({ kind: 'browser', id, dev: 'webgpu', vision: true, step: 'onnx-webgpu' });
+    attempts.push({ kind: 'browser', id, dev: 'wasm', vision: true, step: 'onnx-wasm' });
+    if (gpuOk && diag.gpuPreferred === false) attempts.push({ kind: 'browser', id, dev: 'webgpu', vision: true, step: 'onnx-webgpu' });
+  };
+
   if (hasImages) {
     // Images MUST go to a model that can actually see — never fall back to blind
-    // text-only models. There are two ways to see, and 1.3.1 tries the newer one
-    // first: MiniCPM-V 4.6 carries its own projector and was built for phones,
-    // so it goes through WLlama; Qwen 3.5 0.8B stays behind it as the
-    // transformers.js path that has been working since it was added.
+    // text-only models. There are two ways to see, and both are read off the table
+    // rather than listed beside it: a projector file carried next to the weights for
+    // the WLlama path, and the one loader that encodes pixels for the ONNX one.
     //
-    // The projector model is *found*, not named: the one entry in the table that
-    // declares an mmprojFile is the one that can see. A second list of "which
-    // model is the vision model" is a second chance for the routing and the
-    // table to disagree, and a photo sent to a model that cannot see it produces
-    // a fluent description of nothing.
-    const projectorModel = TEXT_MODELS.find(m => m.mmprojFile && m.hfGgufRepo);
-    if (projectorModel) {
-      pushWllama(true, projectorModel, true, false, 'wllama-gpu');
-      pushWllama(false, projectorModel, true, false, 'wllama-cpu');
-    }
-    const onnxVisionId = 'qwen3.5-0.8b';
+    // The model on screen goes first when it can see, and that is the fix this block
+    // was missing. It used to name its own vision model and never ask which one the
+    // visitor had chosen, so sending a photo beside a model that could already look
+    // at it downloaded the projector model anyway — 1562 MB of weights and projector
+    // on a phone, to answer a question the chosen model had been chosen to answer.
+    // The order now comes from `visionRoutes(cfg)` in the module that owns the table,
+    // which puts the chosen model first when it can see and keeps the other way of
+    // seeing behind it rather than dropping it: a projector that fails to load, or an
+    // ONNX build that will not fit, still has to leave the photo somewhere it can be
+    // looked at. The second engine costs nothing unless the first one fails.
+    //
     // The vision chain keeps its own order and is deliberately not rearranged by
     // the fallback preference: a photo has to reach a model that can see it, and
     // "try a different runtime first" must never become "answer about a photo you
     // were not given". The steps are named so the log reads the same either way.
-    if (diag.webnnUsable) attempts.push({ kind: 'browser', id: onnxVisionId, dev: 'webnn-npu', vision: true, step: 'onnx-npu' });
-    if (gpuOk && diag.gpuPreferred !== false) attempts.push({ kind: 'browser', id: onnxVisionId, dev: 'webgpu', vision: true, step: 'onnx-webgpu' });
-    attempts.push({ kind: 'browser', id: onnxVisionId, dev: 'wasm', vision: true, step: 'onnx-wasm' });
-    if (gpuOk && diag.gpuPreferred === false) attempts.push({ kind: 'browser', id: onnxVisionId, dev: 'webgpu', vision: true, step: 'onnx-webgpu' });
+    for (const route of visionRoutes(cfg)) {
+      if (route.via === 'projector') {
+        pushWllama(true, route.model, true, false, 'wllama-gpu');
+        pushWllama(false, route.model, true, false, 'wllama-cpu');
+      } else {
+        pushVisionOnnx(route.model.id);
+      }
+    }
   } else if (mode === 'server') {
     if (canTryServer) pushServer(cfg.kind === 'server' ? cfg.id : SERVER_FALLBACK_ID);
     pushBrowserChain();

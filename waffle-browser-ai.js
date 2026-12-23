@@ -709,6 +709,77 @@ function modelsFromIds(ids, models) {
   });
 }
 
+/**
+ * The one ONNX build that carries the vision path.
+ *
+ * An id rather than a capability field, because the capability is already declared:
+ * `qwen3_5` is the only loader in this kitchen that encodes image pixels, and
+ * inventing a `isTheOnnxVisionModel: true` field for the single entry that would
+ * carry it is a second chance for the table and the routing to disagree. So the id
+ * lives beside the table it indexes, and what the entry can do is read off the entry.
+ */
+export const ONNX_VISION_ID = 'qwen3.5-0.8b';
+
+/**
+ * Whether one table entry can see a photo, and by which of the two ways.
+ *
+ * Returns the way rather than a boolean, because the routing needs to know which
+ * engine to hand it to: `'projector'` is the WLlama path with an mmproj file beside
+ * the weights, `'onnx'` is the transformers.js path that encodes pixels itself, and
+ * `false` means this model would describe a photo it was never given — fluently,
+ * which is the failure worth preventing rather than the one worth reporting.
+ *
+ * Read off the entry rather than off a list of ids, so a model found by search that
+ * carries its own projector is seen as able to look at a photo without anybody
+ * having added it to anything first.
+ */
+export function modelCanSee(m) {
+  if (!m) return false;
+  if (m.mmprojFile) return 'projector';
+  if (m.loader === 'qwen3_5') return 'onnx';
+  return false;
+}
+
+/**
+ * The order a turn carrying photos should try to see them in.
+ *
+ * The model on screen goes first when it can see. That is the whole of the fix this
+ * function exists to make: the chain used to name its own vision model and never
+ * ask which one the visitor had chosen, so sending a photo beside a model that could
+ * already look at it downloaded a 1562 MB vision model anyway — the projector and
+ * its weights, on a phone, to answer a question the chosen model was picked to
+ * answer.
+ *
+ * The other way of seeing stays *behind* the chosen one rather than being dropped,
+ * because the invariant is that a photo reaches a model that can see it and not that
+ * it reaches a particular one: a projector that fails to load, or an ONNX build that
+ * will not fit, still has to leave the photo somewhere it can be looked at. What
+ * changes is that the second engine is now a fallback that costs nothing unless the
+ * first one fails, instead of the thing that always runs first.
+ *
+ * Pure, and takes the table as an argument, so the order can be asserted against a
+ * chosen model rather than inferred from source text — the chain that calls it is
+ * inside a function that awaits device detection and cannot be driven in a test.
+ */
+export function visionRoutes(chosen, models = TEXT_MODELS) {
+  // Found, not named: the entry that declares a projector is the one that can see
+  // through it. A second list saying "this one is the vision model" is a second
+  // chance for the routing and the table to disagree.
+  const projector = models.find(m => m.mmprojFile && m.hfGgufRepo) || null;
+  const onnx = models.find(m => m.id === ONNX_VISION_ID) || null;
+  const routes = [];
+  const add = (model, via) => {
+    if (!model || !via) return;
+    if (routes.some(r => r.model.id === model.id && r.via === via)) return;
+    routes.push({ model, via });
+  };
+
+  add(chosen, modelCanSee(chosen));
+  add(projector, 'projector');
+  add(onnx, 'onnx');
+  return routes;
+}
+
 export const QUANT_PRESETS = [
   {
     id: 'compact',

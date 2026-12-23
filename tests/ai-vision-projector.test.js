@@ -11,7 +11,8 @@ import {
   OFFERED_TEXT_MODEL_IDS,
   TVBR_OFFERED_TEXT_MODEL_IDS,
   ALL_OFFERED_TEXT_MODEL_IDS,
-  offeredTextModels
+  offeredTextModels,
+  visionRoutes, modelCanSee, ONNX_VISION_ID
 } from '../waffle-browser-ai.js';
 
 const byId = id => TEXT_MODELS.find(m => m.id === id);
@@ -68,26 +69,84 @@ test('the projector file can never be picked as the model', () => {
     'and it excludes anything named mmproj');
 });
 
-test('a photo is routed to the model that can see, and that model is found rather than named', () => {
-  // Found, not hardcoded: a second list saying "this one is the vision model"
-  // is a second chance for the routing and the table to disagree.
-  assert.match(uiSrc, /TEXT_MODELS\.find\(m => m\.mmprojFile && m\.hfGgufRepo\)/,
-    'the photo chain asks the table which entry declares a projector');
-  assert.match(uiSrc, /pushWllama\(true, projectorModel, true, false, 'wllama-gpu'\);\s*\n\s*pushWllama\(false, projectorModel, true, false, 'wllama-cpu'\);/,
-    'and tries it on the GPU path and the CPU path, each named so the log can say which one ran');
-  // Named, and deliberately never forced: a photo has to reach a model that can
-  // see it, so the fallback preference rearranges the text chain and leaves this
-  // one alone.
-  assert.match(uiSrc, /pushWllama\(true, projectorModel, true, false,/,
-    'and the vision attempts are not pinned by the visitor either');
+test('a photo goes to the model on screen when that model can already see it', () => {
+  // The bug this exists for. The chain used to name its own vision model and never ask
+  // which one the visitor had chosen, so a photo sent beside Qwen 3.5 0.8B — a model that
+  // encodes pixels itself — downloaded MiniCPM-V 4.6 first: 505 MB of weights and a
+  // 1057 MB projector, on a phone, to answer a question the chosen model was chosen for.
+  const chosen = byId(ONNX_VISION_ID);
+  assert.equal(modelCanSee(chosen), 'onnx', 'the chosen model can see, by the ONNX route');
+
+  const routes = visionRoutes(chosen);
+  assert.equal(routes[0].model.id, chosen.id, 'so it is tried first');
+  assert.equal(routes[0].via, 'onnx', 'through the engine that carries its way of seeing');
+  assert.ok(routes.findIndex(r => r.model.id === 'minicpm-v-4.6') > 0,
+    'and the projector model is still in the chain — behind it, not instead of it');
+
+  // The other vision model, chosen, keeps the order it always had: this is not a swap of
+  // one hardcoded model for another.
+  const projectorChosen = byId('minicpm-v-4.6');
+  const projectorRoutes = visionRoutes(projectorChosen);
+  assert.equal(projectorRoutes[0].model.id, 'minicpm-v-4.6');
+  assert.equal(projectorRoutes[0].via, 'projector');
+  assert.equal(projectorRoutes[1].model.id, ONNX_VISION_ID, 'with the ONNX path behind it, as before');
+});
+
+test('a photo is never handed to a model that cannot see it, whichever model is on screen', () => {
+  // The invariant the old block stated in a comment and the new one has to keep: images
+  // must reach a model that can actually see, never a blind text-only one, because a
+  // photo sent to a blind model produces a fluent description of nothing.
+  for (const m of [...TEXT_MODELS, null, undefined, { id: 'a-searched-model' }]) {
+    const routes = visionRoutes(m);
+    const label = m?.id || String(m);
+    assert.ok(routes.length >= 2, `${label}: the chain still has both ways of seeing to fall back on`);
+    for (const r of routes) {
+      assert.equal(modelCanSee(r.model), r.via,
+        `${label}: ${r.model.id} is routed by "${r.via}", which is not what the table says it can do`);
+    }
+    const blind = byId('qwen2.5-1.5b');
+    assert.ok(!routes.some(r => r.model.id === blind.id), `${label}: a blind model is never in the chain`);
+    // No engine tried twice for the same model: a duplicate is a second download of
+    // weights that are already on the device, or a second failure of the same kind.
+    const keys = routes.map(r => `${r.model.id}:${r.via}`);
+    assert.equal(new Set(keys).size, keys.length, `${label}: ${keys.join(', ')} repeats a route`);
+  }
+
+  // A model found by search that carries its own projector is seen as able to look at a
+  // photo without anybody adding it to a list first, because the capability is read off
+  // the entry rather than off a roster of ids.
+  const searched = { id: 'custom-gguf', mmprojFile: 'mmproj-model-f16.gguf', hfGgufRepo: 'someone/vision-GGUF' };
+  assert.equal(modelCanSee(searched), 'projector');
+  assert.equal(visionRoutes(searched)[0].model.id, 'custom-gguf', 'and it goes first, ahead of both built-ins');
+});
+
+test('the projector model is found in the table rather than named beside the routing', () => {
+  // Found, not hardcoded: a second list saying "this one is the vision model" is a second
+  // chance for the routing and the table to disagree. It moved into the module that owns
+  // the table when the order became a function, and the reason travels with it.
+  assert.match(aiSrc, /const projector = models\.find\(m => m\.mmprojFile && m\.hfGgufRepo\) \|\| null;/,
+    'the route order asks the table which entry declares a projector');
+  assert.match(aiSrc, /export const ONNX_VISION_ID = 'qwen3\.5-0\.8b';/,
+    'the ONNX vision id lives beside the table it indexes');
+  assert.match(aiSrc, /if \(m\.loader === 'qwen3_5'\) return 'onnx';/,
+    'and the ONNX way of seeing is read off the loader that encodes pixels, not off a second flag');
+
+  // What the chain does with each route, in the file that builds it.
+  assert.match(uiSrc, /for \(const route of visionRoutes\(cfg\)\) \{/,
+    'the chain asks the module for an order instead of naming models itself');
+  assert.match(uiSrc, /pushWllama\(true, route\.model, true, false, 'wllama-gpu'\);\s*\n\s*pushWllama\(false, route\.model, true, false, 'wllama-cpu'\);/,
+    'a projector route is tried on the GPU path and the CPU path, each named so the log can say which one ran');
+  assert.match(uiSrc, /pushVisionOnnx\(route\.model\.id\);/,
+    'and an ONNX route is tried across the devices this kitchen can reach');
+  assert.match(uiSrc, /vision: true, step: 'onnx-npu'/, 'every ONNX vision attempt says it is a vision attempt');
   assert.match(uiSrc, /mmprojFile: m\.mmprojFile \|\| null/, 'the projector name travels with the attempt');
-  assert.match(uiSrc, /const onnxVisionId = 'qwen3\.5-0\.8b';/,
-    'the ONNX vision path is still behind it, so a projector that fails to load is not the end of the chain');
   assert.match(uiSrc, /vision \?\s*imageUrls : \[\]/, 'and only a vision step is handed the photos');
   assert.match(uiSrc, /mmprojFile: step\.mmprojFile \|\| null, imageUrls: step\.vision \? imageUrls : \[\]/,
     'both reach the loader that needs them');
   assert.match(uiSrc, /MiniCPM-V 4\.6 with its projector, or Qwen 3\.5 0\.8B Vision/,
     'the message a visitor reads when neither could run names both, not just the old one');
+  assert.ok(!/const onnxVisionId =/.test(uiSrc),
+    'the id is not declared a second time in the routing, where it could drift from the table');
 });
 
 test('the projector loads for a turn that has a photo, and never for one that does not', () => {

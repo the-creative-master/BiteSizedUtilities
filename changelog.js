@@ -51,7 +51,7 @@ import { isBackupBuild } from './build-mode.js';
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.4.7.6';
+export const APP_VERSION = '1.4.7.7';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -129,11 +129,20 @@ export const TVBR = 5;
  * counter goes to 5. A move is a change: what 1.4.7.1 established is that the counter
  * stays put only when nothing behind the door gained or lost *or moved*.
  *
+ * 1.4.7.7 is the thirteenth and it is 1.4.7.1 again: one bug fix, in code both kitchens
+ * run, and nothing behind the door gained or lost or moved of its own. A photo sent
+ * beside a model that could already look at it downloaded the vision model anyway,
+ * because the chain named its own and never asked which one was on screen. The fix is in
+ * the routing both kitchens share, so the counter stays at 5 and the label stays 1.5S5.
+ * That is the test of the rule rather than an exception to it — a change to shared code
+ * is not a new instance of the build behind the door, and calling it one would move the
+ * counter on every release and make it count releases instead of builds.
+ *
  * 1.4 was the first release to close one, and 1.4.5 closed it again: through five
  * releases the constant named the release this build sat *on*, because there was nothing
  * it came before. It names a release that does not exist again, which is the older meaning
  * and the one the constant was written for. The two meanings were the same number for
- * five releases and are not now: the build behind the door is 1.4.7.6 plus a console log,
+ * five releases and are not now: the build behind the door is 1.4.7.7 plus a console log,
  * four device-fact lines in the AI bubble that the public kitchen does not print, an
  * experimental row of loader knobs in Settings, and since this build a second inference
  * engine — WebGL 2, for the devices that have nothing else — behind a switch that starts
@@ -1912,6 +1921,48 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.4.7.7',
+    date: 'December 23, 2026',
+    title: 'The model you chose is the model that looks at the photo',
+    groups: [
+      {
+        label: '📷 A photo downloaded a model nobody chose',
+        items: [
+          'Send an image and the kitchen downloaded MiniCPM-V 4.6 — 505 MB of weights with a 1057 MB projector beside them — even when the model already on screen could look at the photo itself. On a phone that is a gigabyte and a half fetched to answer a question the model you picked had been picked to answer, and then answered by a different model than the one named above the reply.',
+          'Qwen 3.5 0.8B encodes image pixels on its own; that is what the multimodal half of it is for. It was chosen, it could see, and the chain never asked it. A chosen model reaches the screen from a stored preference or from a search rather than only from the menu, so this was reachable by anybody who had picked it once and kept using it.',
+          'Nothing was wrong with the answer, which is why it survived: the photo was seen and described correctly, by the other model. What was wrong was the download, the wait, and a screen that said one model was answering while a second one did the work.'
+        ]
+      },
+      {
+        label: '🔧 The chain named its own vision model',
+        items: [
+          'The routing read: if the turn carries images, find the entry in the table that declares a projector, try it on the GPU and then the CPU, and try the ONNX vision model behind it. Every word of that was correct and none of it mentioned the visitor. The model on screen was not an input to the decision, so no choice of model could change the outcome.',
+          'The order now comes from one function that asks the table what the chosen model can do. If it can see, it is tried first, through whichever of the two engines carries its way of seeing. The other way of seeing stays behind it rather than being dropped, so a projector that fails to load or an ONNX build that will not fit still leaves the photo somewhere it can be looked at — the second engine now costs nothing unless the first one fails.',
+          'What a model can do is read off its entry rather than off a roster of ids: a projector file beside the weights for one path, and the loader that encodes pixels for the other. There are exactly two such models in a table of eighteen, and a second list naming them would be a second chance for the list and the table to disagree.',
+          'Reading it off the entry has a consequence worth naming. A model found by search that carries its own projector is now seen as able to look at a photo and is tried first, without anybody having added it to anything. That was not the reported bug and it was not the reason for the shape of the fix, but it is what the shape of the fix buys.'
+        ]
+      },
+      {
+        label: '⚖️ What deliberately did not change',
+        items: [
+          'A photo is still never handed to a model that cannot see it. That is the invariant the old block was written around and the new one is written around too, because a photo sent to a blind model does not fail — it produces a fluent description of nothing, which is the worst available outcome and the reason the routing was strict in the first place.',
+          'Choose a model that cannot see and the order is exactly what it was before this release: the projector model on the GPU and then the CPU, with the ONNX path behind it. The fix changes who goes first when the chosen model can see, and nothing else.',
+          'The vision chain is still not rearranged by the runtime fallback preference. A preference is an answer to "try a different engine first", and it must never become "answer about a photo you were not given" — so the chain keeps its own order and the steps are still named, so the log reads the same whichever way it ran.',
+          'Text files were never affected and still are not. A document arrives as extracted text in the prompt, not as pixels, so it does not enter this routing at all: only an attachment the kitchen read as an image does.'
+        ]
+      },
+      {
+        label: '🧪 Tested by asking rather than by reading source',
+        items: [
+          'The test that covered this routing pinned its source shape — two calls with a named model in them — so it could only ever agree with whatever the chain did. It passed for as long as the bug shipped, because the bug was in the shape it was pinning. A pin on how code is written cannot notice that the code answers the wrong question.',
+          'The order is now a pure function taking the table as an argument, which is what makes it drivable: the chain that calls it sits inside a function that awaits device detection and cannot be run in a test, so the decision had to be lifted out of it to be checked at all.',
+          'Driven cases: the reported bug with the ONNX vision model chosen, the projector model chosen, every blind model in the table, nothing chosen at all, and a searched model carrying its own projector. For each one, three things are asserted — that no route hands the photo to a model the table says cannot see, that no route is tried twice, and that both ways of seeing are still there to fall back on.',
+          'The second of those is the quiet one. A duplicate route is a second download of weights that are already on the device, or a second failure of the same kind reported as progress, and neither shows up in an answer that looks fine.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.7.6',
     date: 'December 23, 2026',

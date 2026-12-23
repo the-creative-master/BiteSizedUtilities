@@ -210,8 +210,8 @@ test('the copy button labels what it copied', () => {
   // and the whole reason this panel exists is that the reader is not at a
   // keyboard where they can check.
   assert.match(appSrc, /BiteSizedUtilities \$\{appVersionLabel\(\)\}/);
-  assert.match(appSrc, /import \{ openChangelog, appVersionLabel \} from '\.\/changelog\.js';/,
-    'and appVersionLabel is actually imported, not just referenced');
+  assert.match(appSrc, /import \{ appVersionLabel \} from '\.\/app-version\.js';/,
+    'and appVersionLabel is actually imported, not just referenced — from the module that holds it, which is what keeps half a megabyte of release notes out of the entry chunk');
   assert.match(appSrc, /import \{ gameSlider, copyToClipboard \} from '\.\/ui-kit\.js';/,
     'reusing the clipboard helper the rest of the kitchen uses');
   assert.match(appSrc, /Copy failed/, 'with a fallback message when the clipboard refuses');

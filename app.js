@@ -23,7 +23,7 @@ import {
   traceToolMount, formatTelemetryLog, telemetryCount, clearTelemetry, subscribeTelemetry,
   setConsoleLogShipped, consoleLogShipped
 } from './waffle-telemetry.js';
-import { openChangelog, appVersionLabel } from './changelog.js';
+import { appVersionLabel } from './app-version.js';
 import { WEBGLLM_COMBINED_RUNTIME_NOTE, webgllmShipped, webgllmSwitchNote } from './waffle-webgllm.js';
 import {
   STANDALONE_CLASS, readStandaloneTarget, buildStandaloneFile,
@@ -2414,8 +2414,17 @@ $('#windows-app-toggle')?.addEventListener('click', () => { playPop(600); window
  * tab and the tab does the work. */
 const feedbackWindow = mountFeedbackWindow($('#feedback-overlay'), { sound: playPop });
 $('#feedback-toggle')?.addEventListener('click', () => { playPop(600); feedbackWindow?.open(); });
-$('#changelog-toggle')?.addEventListener('click', () => {
+$('#changelog-toggle')?.addEventListener('click', async () => {
   playPop(600);
+  // Loaded here rather than imported at the top of this file, and the reason is a
+  // measurement rather than a taste: the release notes are over half a megabyte of
+  // prose, and nothing on the boot path has any use for them until somebody presses
+  // this button. A static import put all of it in the entry chunk, so every launch of
+  // the kitchen downloaded and parsed every release note ever written before it could
+  // paint a single tile — and the Windows app pays that over the network, because it
+  // carries no kitchen of its own. The version the nav stamps comes from
+  // app-version.js, which is a few hundred bytes and stays where it was.
+  const { openChangelog } = await import('./changelog.js');
   openChangelog();
 });
 window.addEventListener('bite-open-settings', e => openSettingsModal(e?.detail?.section || ''));

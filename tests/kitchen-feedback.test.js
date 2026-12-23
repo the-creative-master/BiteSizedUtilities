@@ -186,7 +186,7 @@ test('the URL sets only the fields this module knows, and never a conversation',
     summary: 'File Splitter reloads the page',
     device: 'Android · WebGPU available · WLlama',
     browser: 'Chrome 143 on Android 15',
-    appVersion: '1.4.7.7',
+    appVersion: '1.4.8',
     kitchen: 'Main kitchen'
   });
   const keys = [...new URL(url).searchParams.keys()].sort();
@@ -195,7 +195,7 @@ test('the URL sets only the fields this module knows, and never a conversation',
   const params = new URL(url).searchParams;
   assert.equal(params.get('device'), 'Android · WebGPU available · WLlama');
   assert.equal(params.get('browser'), 'Chrome 143 on Android 15');
-  assert.equal(params.get('kitchen'), 'Main kitchen · 1.4.7.7', 'the kitchen and the release travel as one field');
+  assert.equal(params.get('kitchen'), 'Main kitchen · 1.4.8', 'the kitchen and the release travel as one field');
 });
 
 test('a field this module was not given is absent rather than empty', () => {
@@ -230,11 +230,11 @@ test('kitchenFactsFor reports which kitchen and which release, and invents no de
   assert.equal(backup.appVersion, '1.5S5', 'the backup kitchen reports its own label, not the release');
 
   const main = kitchenFactsFor({
-    appVersionLabel: () => '1.4.7.7',
+    appVersionLabel: () => '1.4.8',
     isBackupBuild: () => false
   });
   assert.equal(main.kitchen, 'Main kitchen');
-  assert.equal(main.appVersion, '1.4.7.7');
+  assert.equal(main.appVersion, '1.4.8');
 
   // The three facts a caller can hand straight to feedbackUrlFor, and no fourth.
   assert.deepEqual(Object.keys(backup).sort(), ['appVersion', 'browser', 'kitchen']);
@@ -303,7 +303,7 @@ test("the cabinet's own promise about the play history is kept by what the URL c
     kind: 'game',
     device: 'a device',
     browser: 'a browser',
-    appVersion: '1.4.7.7',
+    appVersion: '1.4.8',
     kitchen: 'Main kitchen'
   });
   const keys = [...new URL(url).searchParams.keys()];

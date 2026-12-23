@@ -260,7 +260,12 @@ test('the failure that gets reported is the one that just happened', () => {
   // failed, and an image run that threw. Without this the button reports whatever model
   // happens to be selected now, which after a fallback is not the model that failed.
   const noted = aiSrc.split('noteModelFailure(').length - 1;
-  assert.equal(noted, 4, 'the two call sites in the text chain, the one in the image run, and the function itself');
+  assert.equal(noted, 5, 'the two call sites in the text chain, the one in its image branch, the one in the image run, and the function itself');
+  // The image branch of the text chain used to throw before reaching either call site,
+  // so a photo nobody could look at left the report button holding the previous
+  // failure — or nothing — and the button reported whichever model happened to be
+  // selected. It notes itself now, the same as the two beside it.
+  assert.match(aiSrc, /noteModelFailure\('text', said\);\n\s*throw new Error\(said\);\n\s*\}/, 'including the branch that ends an image turn');
   assert.match(aiSrc, /noteModelFailure\('image', err\?\.message \|\| String\(err\)\);/, 'a picture that threw says what it threw');
 
   const body = aiSrc.slice(aiSrc.indexOf('function noteModelFailure('), aiSrc.indexOf('function openModelPanel('));

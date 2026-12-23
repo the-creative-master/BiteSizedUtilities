@@ -1,5 +1,5 @@
 import { backupDoorMatches, openBackupKitchenDoor, BACKUP_DOOR_FILE } from './backup-door.js';
-import { appVersionLabel } from './changelog.js';
+import { appVersionLabel } from './app-version.js';
 import { buildWaffleSystemPrompt, stripModelScaffolding } from './waffle-persona.js';
 import { waffleMascotSVG } from './icons-25d.js';
 import { playPop, playBoing, playSquish, playSparkle } from './sfx.js';
@@ -271,6 +271,7 @@ export const WAFFLE_AI_LOCK_MESSAGE = 'I apologize for the inconvenience but Waf
 // module, and isWaffleAiLocked() below reads it.
 import { isBackupBuild } from './build-mode.js';
 export { isBackupBuild };
+import { feedbackUrlFor, kitchenFactsFor } from './kitchen-feedback.js';
 
 /**
  * 1.2 put Waffle AI back in the main kitchen. The pause was never about the
@@ -896,17 +897,27 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
   // it. That is the whole design decision: when the key is out of credit, the host
   // is down, or the model name is wrong, the browser engines still answer behind
   // it, so a key that stops working costs you the bigger answer and not the
-  // feature. It is skipped for an image turn, because the request this sends
-  // carries text — a provider that could see the picture would still be shown
-  // nothing, and describing nothing confidently is the one failure this kitchen
-  // refuses to have.
+  // feature.
+  //
+  // An image turn is not an exception to it, and for six releases it was one. The
+  // reason written here at the time was that the request carried text only, so a
+  // provider that could see the picture would have been shown nothing and described
+  // nothing confidently. That reasoning was sound about the request and wrong about
+  // the fix: the answer was to put the photo in the request, which both wire formats
+  // have had a field for all along, and not to take the key off the chain — because
+  // taking it off the chain meant every image turn, for every visitor, downloaded
+  // 1.5 GB of somebody else's vision model on this device instead of asking the key
+  // they had already pasted in. A provider whose model cannot see says so in its own
+  // error, `classifyByokFailure` names that class, and the failure message carries a
+  // door to a bug report. Being told "that one cannot see" is a worse answer than the
+  // photo described and a far better one than never asking.
   const byokConfig = loadByok();
   // A key of your own, or the one an agent's turn is routed to. `agentRouted` says which
   // of the two it was, and it is carried on the attempt rather than recomputed: the status
   // line has to be able to say why the request is leaving the device, and by the time it
   // is written the chain has already been built.
-  const selectedKey = hasImages ? null : resolveByokSelection(byokConfig);
-  const byokSelection = selectedKey || (hasImages || !preferKey ? null : resolveByokSelection(byokConfig, preferKey));
+  const selectedKey = resolveByokSelection(byokConfig);
+  const byokSelection = selectedKey || (preferKey ? resolveByokSelection(byokConfig, preferKey) : null);
   if (byokSelection) {
     attempts.unshift({
       kind: 'byok',
@@ -914,7 +925,11 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
       id: byokSelection.id,
       label: byokSelection.label,
       providerLabel: byokSelection.provider.label,
-      wire: byokSelection.provider.wire
+      wire: byokSelection.provider.wire,
+      // Carried on the attempt rather than read off `hasImages` at the moment the
+      // status line is written, for the same reason `agentRouted` is: by then the
+      // chain has been built and the line has to say what this request is doing.
+      vision: hasImages
       // No key in here, deliberately. This object is written to the telemetry log,
       // rendered into the failure list, and passed through a report callback; the
       // key is read at the moment it is used instead, so none of those three is
@@ -1058,6 +1073,11 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
             wire: sel.provider.wire,
             messages: msgList,
             systemPrompt,
+            // The photo travels with the request, in the shape the provider's own wire
+            // format wants. `step.vision` is the same flag the local engines are handed
+            // theirs behind, so an attempt that is not carrying one cannot be given one
+            // by accident if this chain grows another kind.
+            imageUrls: step.vision ? imageUrls : [],
             // `defaultReplyTokens` is the same call every local engine makes: it
             // returns the budget from Settings if somebody moved it, and the
             // argument only when nobody has. So a deliberate 200 is still 200 here,
@@ -1123,7 +1143,34 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     }
   }
   if (hasImages) {
-    throw new Error(`Image vision needs MiniCPM-V 4.6 with its projector, or Qwen 3.5 0.8B Vision in the browser, and neither could run (${failures.at(-1)?.message || 'vision model unavailable'}). Text-only fallback is disabled for images so the AI won’t guess.`);
+    // The key is named in the sentence when a key was asked, because "nothing could
+    // see it" reads as an excuse when the thing tried first is missing from it.
+    const askedKey = attempts.find(a => a.kind === 'byok');
+    const refusedPhoto = failures.some(f => f.cls?.kind === 'no-vision');
+    // The door goes in the message and not only behind the report button in the model
+    // panel. The person is reading the chat, and a failure that cannot be reported
+    // from where it is read is a failure that goes unreported — which is the whole
+    // reason a provider that cannot see is now asked anyway: the kitchen does not know
+    // which keys see, and the only way it ever learns is somebody pressing this.
+    const door = feedbackUrlFor({
+      kind: 'bug',
+      summary: refusedPhoto
+        ? 'a provider refused the photo I attached'
+        : 'nothing could look at the photo I attached',
+      ...kitchenFactsFor({ appVersionLabel, isBackupBuild })
+    });
+    const said = [
+      askedKey
+        ? `Nothing on the chain could look at that photo. ${askedKey.label} was asked first on your own key, and the vision engines on this device could not run behind it.`
+        : 'Nothing on this device could look at that photo: the vision engines did not run.',
+      refusedPhoto
+        ? 'A provider said it would not take the picture. That is worth telling us about — which keys see and which do not is not something this kitchen can know in advance, and one report is what makes the next answer better.'
+        : 'A text-only model is still not offered the turn, so it cannot describe a photo it was never shown.',
+      failures.length ? failures.map(f => `• ${f.step} → ${f.message}`).join('\n') : '',
+      `[Report a bug](${door})`
+    ].filter(Boolean).join('\n\n');
+    noteModelFailure('text', said);
+    throw new Error(said);
   }
 
   // Lead with the *cause*. A chain where all six runtimes died with the same
@@ -2889,10 +2936,13 @@ function assistantSignature() {
  * thing answering, which is the same mistake `updateStatusBadge` was already fixed for
  * and the reason its fix is spelled out in a comment there.
  *
- * One function, so the two cannot drift. `hasImages` mirrors the condition the chain
- * itself uses to decide whether a key is in it at all: a key is text, so an image turn
- * runs on this device whatever else is answering, and naming the key there would
- * promise a provider a picture it is never shown.
+ * One function, so the two cannot drift. `hasImages` is still taken, and it no longer
+ * changes the answer: an image turn used to be kept off a key entirely, on the reasoning
+ * that a key is text and would be promised a picture it was never shown. The photo goes
+ * with the request now, so the old short-circuit would have named an on-device model
+ * above an answer a provider wrote — the same wrong attribution, reached from the other
+ * direction. Keeping the parameter means every caller and every test that passes it is
+ * still passing a true statement about the turn rather than a stale one about the chain.
  */
 /**
  * The key an agent's turn is routed to, as a model id, or `''` for none.
@@ -2921,11 +2971,16 @@ function agentRouteId(agent = promptAgent()) {
 }
 
 function answeringLabel(hasImages = false, preferKey = '') {
-  if (hasImages) return activeTextCfg().label;
   const config = loadByok();
   // The selected key first, then the one an agent's turn is routed to. Both are read from
   // the same storage in the same order the chain reads them, which is the only reason the
   // label and the answer cannot come apart.
+  //
+  // `hasImages` used to short-circuit this to the model on the device, on the reasoning
+  // that a key is text and would never be shown the picture. It is shown the picture now,
+  // and a short-circuit left here would name an on-device model above an answer a
+  // provider wrote — the same wrong attribution, arrived at from the other direction.
+  // The parameter stays so every caller and every test that passes it keeps working.
   const keySel = resolveByokSelection(config)
     || (preferKey ? resolveByokSelection(config, preferKey) : null);
   return keySel ? keySel.label : activeTextCfg().label;

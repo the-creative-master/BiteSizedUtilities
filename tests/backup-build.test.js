@@ -43,8 +43,8 @@ function tvbr(version) {
 
 test('the public kitchen reports a plain release version and knows nothing about TVBR', () => {
   pageWith({});
-  assert.equal(APP_VERSION, '1.4.7.7');
-  assert.equal(appVersionLabel(), '1.4.7.7', 'a public build reports the release and nothing else with it');
+  assert.equal(APP_VERSION, '1.4.8');
+  assert.equal(appVersionLabel(), '1.4.8', 'a public build reports the release and nothing else with it');
   assert.equal(isBackupBuild(), false);
   assert.equal(isPublicBuild(), true);
   // Both spellings: the label is TVBR now, but six shipped builds read TVAR, and
@@ -73,7 +73,7 @@ test('the public kitchen reports a plain release version and knows nothing about
 
 test('with a snapshot open, the backup kitchen reports it and the public kitchen does not', () => {
   pageWith({ backup: '1' });
-  // 1.4.7.7 is what the public kitchen says. This build is the fifth snapshot of the
+  // 1.4.8 is what the public kitchen says. This build is the fifth snapshot of the
   // open 1.5 cycle and says 1.5S5, and the two labels are allowed to disagree, which is
   // the whole reason the cycle is its own constant instead of APP_VERSION. A new cycle
   // restarts the counter at 1 rather than counting on from the last cycle's 3, and the
@@ -91,6 +91,10 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   // it with less in it: three buttons changed place, none of them door content, but the
   // row for that second engine moved with them, and a move is a change. 1.4.7.7 did not
   // move it: one bug fix in routing both kitchens run, so the counter stays at 5.
+  // 1.4.8 did not move it either, with three things in it: a key asked about a photo
+  // instead of kept off the chain, a wrapper that keeps its own cache, and the release
+  // notes out of the entry chunk — routing both kitchens share, a window on whichever
+  // kitchen it is pointed at, and a load order rather than door content.
   // 1.3.5, 1.3.10 and 1.3.11 did the same, and the note on
   // TVBR_CYCLE keeps the list so the next release is not reasoned out from scratch.
   //
@@ -132,7 +136,7 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   // decides whether the two kitchens print the same string.
   assert.equal(TVBR, 5, 'five builds of the open cycle exist now, and this is the fifth');
   assert.equal(TVBR_CYCLE, '1.5', 'and the cycle names a release that does not exist yet, which is what a cycle is for');
-  assert.equal(APP_VERSION, '1.4.7.7', 'while the public kitchen reports the release that just shipped, and the two labels are allowed to disagree');
+  assert.equal(APP_VERSION, '1.4.8', 'while the public kitchen reports the release that just shipped, and the two labels are allowed to disagree');
   assert.equal(appVersionLabel(), '1.5S5', 'and this kitchen reports the snapshot, because it is not the same build');
   // The template still owns the spelling, and the spelling is the snapshot one again:
   // BKB was the right label for a build sitting on a release that had shipped, and there
@@ -304,7 +308,11 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
 
 test('TVBR entries reset with each release and are rendered only in the backup build', () => {
   pageWith({});
-  const src = fs.readFileSync('changelog.js', 'utf8');
+  // The constants and the label grammar live in app-version.js since 1.4.8, split out so
+  // that a module needing only the version does not pull every release note ever written
+  // into the boot path. The entries themselves are still in changelog.js.
+  const src = fs.readFileSync('app-version.js', 'utf8');
+  const notesSrc = fs.readFileSync('changelog.js', 'utf8');
   assert.match(src, /export const APP_VERSION_EXTENDED = `\$\{TVBR_CYCLE\}S\$\{TVBR\}`;/,
     'the extended label is derived from the cycle and the counter, so the next snapshot is a one-character change — and the spelling lives in this one template, which is why the constants can stay named TVBR through four relabellings: TVBR and TVAR, then S for a snapshot, then KC for a candidate, then BKB for a build sitting on a shipped release, and back to S when a cycle opened again');
   assert.match(src, /export const TVBR_CYCLE = '1\.5';/,
@@ -322,10 +330,10 @@ test('TVBR entries reset with each release and are rendered only in the backup b
   // the list is not the only thing that needs to know which list this kitchen has: the
   // chips are derived from it too, and a rule written inside a renderer cannot be asked
   // a question. Same rule, and it now hands back a copy so no caller can edit the data.
-  assert.match(src, /return isBackupBuild\(\) \? \[\.\.\.TVBR_LOG, \.\.\.CHANGELOG\] : \[\.\.\.CHANGELOG\];/,
+  assert.match(notesSrc, /return isBackupBuild\(\) \? \[\.\.\.TVBR_LOG, \.\.\.CHANGELOG\] : \[\.\.\.CHANGELOG\];/,
     'the renderer only prepends TVBR entries in the backup build');
-  assert.match(src, /\$\{esc\(appVersionLabel\(\)\)\}/, 'and the footer prints the label for this build');
-  assert.match(src, /entry\.tvbr \? ' is-tvbr' : ''/, 'TVBR entries are marked in the markup');
+  assert.match(notesSrc, /\$\{esc\(appVersionLabel\(\)\)\}/, 'and the footer prints the label for this build');
+  assert.match(notesSrc, /entry\.tvbr \? ' is-tvbr' : ''/, 'TVBR entries are marked in the markup');
 
   // A TVBR entry belongs to the release cycle it was built from and sits above
   // that release in the combined list, which is what makes "newest first" true.
@@ -400,7 +408,7 @@ test('TVAR and TVBR say where a build sits relative to its release, S says it is
   // and that is what the loop over every entry asserts against the label grammar, with the
   // order pinned once and completely by the mapped version list.
 
-  const src = fs.readFileSync('changelog.js', 'utf8');
+  const src = fs.readFileSync('app-version.js', 'utf8');
   assert.match(src, /TVAR means "Test Version AFTER Release"/, 'both definitions are written down');
   assert.match(src, /TVBR means "Test Version BEfore Release"/, 'not just the one in use');
   assert.match(src, /Each entry keeps the label that says where it sat/,
@@ -627,6 +635,8 @@ test('the retired wording for the second build is gone from the whole repository
   // Stated again on its own, because it is the guarantee that matters most and it
   // should not quietly disappear if the changelog is ever allowlisted for something:
   // the published release notes never advertise the second build, in any shape.
+  assert.ok(!/beta/i.test(fs.readFileSync('app-version.js', 'utf8')),
+    'the module the version was split into is under the same ban');
   assert.ok(!/beta/i.test(fs.readFileSync('changelog.js', 'utf8')),
     'the release notes do not say it at all');
 
@@ -692,6 +702,7 @@ test('the tap gesture is gone, and nothing explains the door that replaced it', 
     ['app.js', appSrc],
     ['waffle-ai.js', fs.readFileSync('waffle-ai.js', 'utf8')],
     ['changelog.js', fs.readFileSync('changelog.js', 'utf8')],
+    ['app-version.js', fs.readFileSync('app-version.js', 'utf8')],
     ['backup-door.js', fs.readFileSync('backup-door.js', 'utf8')],
     ['index.html', fs.readFileSync('index.html', 'utf8')]
   ];

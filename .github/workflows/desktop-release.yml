@@ -11,7 +11,7 @@ name: Build and publish the Windows desktop app
 # compared greater than the wrapper's own `0.1.0` — the updater parses a version out of the
 # tag and offers anything newer — so every launch of the app offered to download 210 MB it
 # already had, and a kitchen release with no exe in it would have 404'd the button while
-# the updater reported nothing to install. Kitchen versions live in `changelog.js` and the
+# the updater reported nothing to install. Kitchen versions live in `app-version.js` and the
 # README badge and are deliberately not published as releases.
 #
 # Triggers: a `desktop-v*` tag, or somebody pressing the button with a version. Not a pull

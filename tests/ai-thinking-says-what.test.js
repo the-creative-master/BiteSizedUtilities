@@ -140,12 +140,15 @@ test('a saved key is what the reply is attributed to, before it has said anythin
   }
 });
 
-test('an image turn still names the model on this device, because a key is text', () => {
-  // Mirrors the condition the chain itself uses: `hasImages ? null : resolveByokSelection(...)`.
-  // /imagine runs on this device whatever else is answering, so naming the key would
-  // promise a provider a picture it is never shown.
-  assert.equal(rig.answeringLabel(true), rig.localCfg.label, 'the image turn names the local model');
-  assert.equal(rig.answeringLabel(false), byokSnapshot().selected.label, 'and a text turn still names the key');
+test('an image turn names the key as well, because the photo travels with the request', () => {
+  // It used to name the model on this device, mirroring a chain that kept a key off an
+  // image turn entirely on the reasoning that a key is text and would be promised a
+  // picture it was never shown. The request carries the picture now — `byokImageParts`
+  // puts it on the wire in whichever of the two shapes the provider wants — so a label
+  // that still named the local model would sit above an answer the provider wrote.
+  assert.equal(rig.answeringLabel(true), byokSnapshot().selected.label, 'the image turn names the key');
+  assert.notEqual(rig.answeringLabel(true), rig.localCfg.label, 'and not the model on this device');
+  assert.equal(rig.answeringLabel(false), byokSnapshot().selected.label, 'as a text turn does');
   assert.equal(rig.answeringLabel(), byokSnapshot().selected.label, 'defaulting to a text turn');
 });
 

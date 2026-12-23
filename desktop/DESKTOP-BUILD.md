@@ -53,7 +53,7 @@ running as a frozen exe on Windows, in a folder it can write to.
 Both consumers read the same endpoint. The kitchen's **Windows app** button resolves
 `releases/latest/download/BiteSizedUtilities.exe`, and `UpdateChecker` in `launcher.py` reads
 `releases/latest` and parses a version out of its tag. So the newest release on this repository
-has to be a desktop release carrying that asset, and kitchen versions stay in `changelog.js` and
+has to be a desktop release carrying that asset, and kitchen versions stay in `app-version.js` and
 the README badge rather than becoming releases.
 
 That rule exists because breaking it was tried. A release tagged `v1.4.6.5` — a kitchen version,

@@ -761,10 +761,86 @@ export async function listByokModels({ baseUrl, apiKey, wire = BYOK_WIRE_OPENAI,
  * cleanup, the same watchdog and the same failure reporting as a local one, and
  * nothing downstream has to know which it got.
  */
+/* ------------------------------------------------------------------ *
+ * Photos on the wire
+ * ------------------------------------------------------------------ */
+
+/**
+ * Splits a `data:` URL into the two halves the Anthropic wire asks for.
+ *
+ * The OpenAI wire takes a data URL whole inside one `image_url` field, which is why
+ * only one side of the fork needs this. Anything that is not a data URL carrying an
+ * image comes back as null: a `blob:` URL cannot be encoded from here without reading
+ * it back through a fetch, and a provider handed one answers with a 400 that reads as
+ * a mystery about a picture the visitor can still see on their own screen.
+ */
+export function imageDataUrlParts(url) {
+  const text = String(url ?? '').trim();
+  const m = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i.exec(text);
+  if (!m) return null;
+  return { mediaType: m[1].toLowerCase(), data: m[2] };
+}
+
+/**
+ * The photos a turn is carrying, as the content blocks the named wire format wants.
+ *
+ * Exported and pure for the reason `visionRoutes` is: the body is assembled inside an
+ * async function that is awkward to reach from a test, and the part that gets wire
+ * formats wrong is this mapping rather than the fetching around it.
+ *
+ * The rule this implements is the one the kitchen used to refuse, and the refusal was
+ * the bug. A provider of your own is asked about the photo whether or not anybody here
+ * knows if its model can see, because the alternative was a 1.5 GB download on this
+ * device on every single image turn, for everybody, forever, including the visitors
+ * whose key points at a model that sees perfectly well. A provider that cannot see
+ * says so in its own error, and `classifyByokFailure` turns that into a door to a bug
+ * report — which is a worse answer than the picture being described and a far better
+ * one than the kitchen deciding on your behalf that your own key was not allowed to
+ * try.
+ *
+ * `skipped` counts photos that could not be encoded for this wire at all, so the
+ * caller can say so rather than quietly sending fewer pictures than were attached.
+ */
+export function byokImageParts(imageUrls, wire = BYOK_WIRE_OPENAI) {
+  const urls = (Array.isArray(imageUrls) ? imageUrls : [])
+    .filter(u => typeof u === 'string' && u.trim());
+  const parts = [];
+  let skipped = 0;
+  for (const raw of urls) {
+    const u = raw.trim();
+    if (wire === BYOK_WIRE_ANTHROPIC) {
+      const p = imageDataUrlParts(u);
+      if (!p) { skipped += 1; continue; }
+      parts.push({ type: 'image', source: { type: 'base64', media_type: p.mediaType, data: p.data } });
+    } else {
+      if (!/^(data:image\/|https?:\/\/)/i.test(u)) { skipped += 1; continue; }
+      parts.push({ type: 'image_url', image_url: { url: u } });
+    }
+  }
+  return { parts, skipped, sent: parts.length };
+}
+
+/**
+ * Puts the photo blocks on the last thing the visitor said, leaving every earlier turn
+ * exactly as it was.
+ *
+ * Only the newest user turn carries them. A thread that has already been through one
+ * image turn would otherwise re-send every photo in the history on every reply, and a
+ * provider bills and rejects on the size of the body it is handed.
+ */
+function attachPhotos(turns, parts) {
+  if (!parts?.length) return turns;
+  const at = turns.map(t => t.role).lastIndexOf('user');
+  if (at < 0) return turns;
+  const next = turns.slice();
+  next[at] = { ...next[at], content: [{ type: 'text', text: next[at].content }, ...parts] };
+  return next;
+}
+
 export async function streamByokChat({
   baseUrl, apiKey, model, wire = BYOK_WIRE_OPENAI,
   messages = [], systemPrompt, maxTokens = 800, temperature = 0.7,
-  signal, onStatus, onToken, fetchImpl = fetch
+  imageUrls = [], signal, onStatus, onToken, fetchImpl = fetch
 } = {}) {
   const url = checkBaseUrl(baseUrl);
   if (!url.ok) throw new Error(url.reason);
@@ -779,6 +855,9 @@ export async function streamByokChat({
   if (!turns.length) throw new Error('There was nothing to send.');
 
   const isAnthropic = wire === BYOK_WIRE_ANTHROPIC;
+  // Built before either body, because the two wire formats want the same photos in
+  // two different shapes and neither one wants them twice.
+  const photos = byokImageParts(imageUrls, wire);
   let endpoint;
   let headers;
   let body;
@@ -803,7 +882,10 @@ export async function streamByokChat({
       temperature: Number.isFinite(temperature) ? temperature : 0.7,
       stream: true,
       ...(system ? { system } : {}),
-      messages: turns.filter(t => t.role !== 'system').map(t => ({ role: t.role === 'assistant' ? 'assistant' : 'user', content: t.content }))
+      messages: attachPhotos(
+        turns.filter(t => t.role !== 'system').map(t => ({ role: t.role === 'assistant' ? 'assistant' : 'user', content: t.content })),
+        photos.parts
+      )
     };
   } else {
     endpoint = `${url.url}/chat/completions`;
@@ -815,12 +897,17 @@ export async function streamByokChat({
       temperature: Number.isFinite(temperature) ? temperature : 0.7,
       messages: [
         ...(typeof systemPrompt === 'string' && systemPrompt.trim() ? [{ role: 'system', content: systemPrompt }] : []),
-        ...turns
+        ...attachPhotos(turns, photos.parts)
       ]
     };
   }
 
-  onStatus?.({ state: 'loading', detail: `Asking ${modelId}…` });
+  onStatus?.({
+    state: 'loading',
+    detail: photos.sent
+      ? `Asking ${modelId} with ${photos.sent} photo${photos.sent === 1 ? '' : 's'}…${photos.skipped ? ` (${photos.skipped} could not be encoded for this provider and was left out)` : ''}`
+      : `Asking ${modelId}…`
+  });
   let res = await fetchImpl(endpoint, {
     method: 'POST',
     headers,
@@ -925,6 +1012,16 @@ export function classifyByokFailure(message) {
   }
   if (/declined|content.{0,12}(filter|policy)/i.test(text)) {
     return { kind: 'refused', hint: 'The provider declined the request under its own content policy. Nothing here can override that.' };
+  }
+  // Reached only when none of the classes above matched, so this is a residual and not
+  // a first guess: a provider that rejects a picture says "image" and says "not
+  // supported" in the same sentence, and it says it in forty different phrasings across
+  // twenty providers. That is exactly the case the kitchen now sends anyway, because
+  // the alternative was never asking, so the answer to it is a door to a bug report
+  // rather than a hint that pretends to know which model was too small to see.
+  if (/\b(images?|vision|multimodal|base64|media_type|picture|photo)\b/i.test(text)
+    && /(not support|unsupported|does ?n'?t support|cannot|can'?t|unable|invalid|reject|refus|unexpected|error)/i.test(text)) {
+    return { kind: 'no-vision', hint: 'That model may not take pictures on this provider. The photo was sent anyway rather than assumed — worth a bug report so the kitchen can learn which keys see and which do not.' };
   }
   return { kind: 'unknown', hint: 'The provider did not say why. Its own message is above.' };
 }

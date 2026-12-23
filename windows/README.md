@@ -147,7 +147,7 @@ difference is the whole point:
 | --- | --- | --- |
 | size | 1536 bytes | a couple of hundred MB; it carries QtWebEngine |
 | contains the kitchen | no — it asks Windows to open the site | no either — a Qt WebEngine window on the hosted site, so it needs the internet |
-| source | none; hand-assembled bytes, described above | `desktop/launcher.py`, 210 lines of Python, in this repository |
+| source | none; hand-assembled bytes, described above | `desktop/launcher.py`, 272 lines of Python, in this repository |
 | built by | this repository, by hand | a Windows runner, via `.github/workflows/desktop-release.yml` |
 | held by | committed here | a release asset; the bytes are not committed |
 | updates itself | never | yes, and the code that does it is readable |
@@ -180,11 +180,36 @@ thing on screen gets read. Closing the dialog starts again at warning one:
    all, so the click has nowhere to go. Use the website for it; the gift download goes through
    the same path.
 
+## What the window keeps
+
+The wrapper holds no kitchen. It opens a Qt WebEngine window on the hosted site, so everything
+the app needs to start is fetched: the stylesheet, the fonts, and a JavaScript bundle of over a
+megabyte. Since 1.4.8 it keeps what it fetches.
+
+`build_profile()` makes a named `QWebEngineProfile` and points it at two folders under
+`%LOCALAPPDATA%\BiteSizedUtilities` — `cache` for the HTTP cache, on disk rather than in memory,
+and `storage` for everything the page stores, with cookies forced persistent rather than
+session-only. Persisted, a second launch revalidates a bundle it already has instead of
+downloading it again, and the kitchen's own storage survives being closed: the settings, the
+saved threads, the keys somebody pasted in, and the service worker's copy of the app, which is
+the thing that makes the website survive losing the connection.
+
+How many seconds that is worth on a Windows machine has not been measured here and cannot be —
+no Windows machine exists within reach of this repository, and the table above says which of the
+two files has ever been run. What is written down is the mechanism, and the reason the paths are
+set rather than inherited: a wrapper that relied on a location Qt derives for a PyInstaller
+one-file exe would be relying on a default nobody here can observe.
+
+Nor does any of it reach anybody yet. The published asset was built from the wrapper as it stood
+before 1.4.8, and `desktop_version.py` still reads `0.1.0` because the release workflow takes the
+number from the `desktop-v*` tag rather than from a hand edit. The source is what changed; the exe
+somebody downloads changes when a desktop build runs.
+
 ## What the updater does, read rather than reported
 
 The wrapper's source is in this repository, so this is a reading of `desktop/launcher.py`:
 
-- at startup a `QThread` asks `api.github.com/repos/the-creative-master/BiteSizedUtilities/releases/latest`;
+- once the kitchen has painted — not at startup, where it would compete with the page for the same connection — a `QThread` asks `api.github.com/repos/the-creative-master/BiteSizedUtilities/releases/latest`, and asks only once per run;
 - it parses a version out of the tag and compares it with `desktop_version.py`'s `VERSION`, and offers nothing unless the tag is newer;
 - it requires an asset named exactly `BiteSizedUtilities.exe` whose download URL starts with `https://github.com/`;
 - it asks, with a modal yes/no, before it downloads anything;
@@ -201,7 +226,7 @@ with write access, and never on a pull request.
 
 The button resolves through `releases/latest/download/BiteSizedUtilities.exe` and the updater
 reads `releases/latest`, so whatever release is newest has to carry the exe. Kitchen versions
-therefore live in `changelog.js` and the README badge, and are not published as releases.
+therefore live in `app-version.js` and the README badge, and are not published as releases.
 
 That rule has a scar on it. The first release this repository ever published was `v1.4.6.5`,
 holding a 210 MB binary fetched from a transfer link by a workflow that has since been

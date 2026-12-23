@@ -219,13 +219,47 @@ test('the download points at a release asset, and at nothing that is not one', (
   assert.ok(WINDOWS_APP_URL.endsWith('BiteSizedUtilities.exe'), 'the filename the publisher is asked to use');
 });
 
+test('the window keeps what it fetches, and asks about an update after it has painted', () => {
+  // The kitchen is not in the exe. The window loads it from the hosted site, so a
+  // launch that keeps nothing pays for the stylesheet, the fonts and a JavaScript
+  // bundle of over a megabyte every single time, and starts from a kitchen that
+  // remembers no setting, no saved thread and no pasted key.
+  assert.match(launcher, /profile = QWebEngineProfile\(PROFILE_NAME\)/,
+    'a profile with a name of its own, rather than the built-in default');
+  assert.match(launcher, /profile\.setPersistentStoragePath\(str\(root \/ "storage"\)\)/,
+    'with the page\u2019s own storage on a path this wrapper chose');
+  assert.match(launcher, /profile\.setCachePath\(str\(root \/ "cache"\)\)/, 'and the HTTP cache on one');
+  assert.match(launcher, /HttpCacheType\.DiskHttpCache/, 'on disk, which is the only kind that outlives the process');
+  assert.match(launcher, /PersistentCookiesPolicy\.ForcePersistentCookies/, 'and cookies kept rather than session-only');
+  assert.match(launcher, /self\.profile = build_profile\(\)/,
+    'held on the window for as long as it lives, because a page whose profile is collected has nothing to read from');
+  assert.match(launcher, /AppPage\(self\.profile, self\.web\)/, 'and it is the profile the page is built on');
+  assert.match(launcher, /PAGE_BACKGROUND = "#eccd8f"/,
+    'the kitchen\u2019s own body colour, taken from index.html');
+  assert.match(launcher, /page\.setBackgroundColor\(QColor\(PAGE_BACKGROUND\)\)/,
+    'so the frame before the first paint is not white');
+
+  // One HTTPS request to api.github.com, started in __init__, used to run while the
+  // page itself was still being fetched: two requests on the machine that is waiting,
+  // at the moment the wait is felt.
+  assert.match(launcher, /self\.web\.loadFinished\.connect\(self\.page_is_up\)/,
+    'the check now waits for the paint');
+  assert.match(launcher, /if self\.checker_asked:\n\s*return/,
+    'and is asked once, because loadFinished also fires for a failed load and for every navigation after it');
+  assert.doesNotMatch(launcher, /self\.checker\.start\(\)\n\s*self\.downloader/,
+    'it is no longer started where the window is built');
+
+  assert.match(doc, /## What the window keeps/, 'and the doc says what is kept, and what was never measured');
+  assert.match(doc, /has not been measured here and cannot be/, 'including the part nobody here can observe');
+});
+
 test('the repository still holds only the launcher it built itself', () => {
   assert.equal(statSync(new URL('../windows/BiteSizedUtilities.exe', import.meta.url)).size, 1536,
     'the hand-written launcher, unchanged by a release that only links a file');
   assert.match(doc, /## The app you can download is not this file/, 'and the doc keeps the two files apart by name');
   assert.match(doc, /\| run by anybody here \| once, and it did not launch \| never; no Windows machine exists here \|/,
     'the table says which one has been run, and it is not the one being offered');
-  assert.match(doc, /\| source \| none; hand-assembled bytes, described above \| `desktop\/launcher\.py`, 210 lines of Python, in this repository \|/,
+  assert.match(doc, /\| source \| none; hand-assembled bytes, described above \| `desktop\/launcher\.py`, 272 lines of Python, in this repository \|/,
     'and which one has source somebody can read, since that is the whole difference between them now');
 });
 
@@ -375,9 +409,12 @@ test('the fetch route is gone, and nothing left points at a link that expires', 
 
 test('releases belong to the desktop app, so the button and the updater agree', () => {
   assert.match(doc, /## Releases on this repository belong to the desktop app/);
-  assert.match(doc, /Kitchen versions\ntherefore live in `changelog\.js` and the README badge, and are not published as releases\./,
+  // Both named the file the version lived in, and 1.4.8 moved it: the release notes came
+  // out of the entry chunk and the constants went with them into app-version.js, so the
+  // rule is unchanged and the filename in it is not.
+  assert.match(doc, /Kitchen versions\ntherefore live in `app-version\.js` and the README badge, and are not published as releases\./,
     'because a kitchen release with no exe in it would 404 the button while the updater reported nothing to install');
-  assert.match(buildWorkflow, /Kitchen versions live in `changelog\.js` and the\n# README badge and are deliberately not published as releases\./, 'and the workflow says the same where a publisher will read it');
+  assert.match(buildWorkflow, /Kitchen versions live in `app-version\.js` and the\n# README badge and are deliberately not published as releases\./, 'and the workflow says the same where a publisher will read it');
   assert.match(desktopDoc, /## Releases belong to the desktop app/, 'the folder doc explains its own tag namespace too');
   assert.match(desktopDoc, /A release tagged `v1\.4\.6\.5` — a kitchen version,\nholding a binary fetched rather than built — made the app think an update existed/,
     'with the collision named as the thing to avoid, and the reason it happened');

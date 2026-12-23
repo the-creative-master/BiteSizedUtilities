@@ -23,6 +23,7 @@ import {
   REPORT_MAX_CHARS,
   reportKind,
   clipReportField,
+  clipTitle,
   issueUrlFor,
   isReportUrl
 } from '../ai-model-report.js';
@@ -131,6 +132,49 @@ test('the whole URL stays a length a browser and the host will both accept', () 
   const params = new URL(url).searchParams;
   assert.ok(params.get('title').length <= 140, 'the title is clipped hardest, because a long one is unreadable in a list');
   assert.ok(params.get('error_text').length <= 660, 'and the quote is clipped to what the field is for');
+});
+
+/* --------------------------- the bound a title cannot pass --------------------------- */
+
+// The case above never reaches the clip: a 62-character repository makes a 95-character
+// title, and 95 is under 140, so the assertion passes without the clipping code having
+// run at all. That is how a title came to be built with `clipReportField`, which cuts at
+// a word boundary and then appends fifty-four characters saying it did — a soft bound
+// that a body field can afford and a title cannot. With no space inside the bound to
+// retreat to, it returned 194 characters for a limit of 140 and the host did the cutting.
+test('a title is clipped to a bound it cannot pass, whatever it is handed', () => {
+  for (const max of [40, 100, 140]) {
+    for (const text of [
+      'x'.repeat(max * 4),                                  // no space anywhere to retreat to
+      'a '.repeat(max * 2),                                 // a space at every second character
+      'Image model does not work here: ' + 'y'.repeat(max * 3), // the real shape: words, then one long token
+      '',
+      'short'
+    ]) {
+      assert.ok(
+        clipTitle(text, max).length <= max,
+        `"${text.slice(0, 30)}…" clipped to ${max} came back at ${clipTitle(text, max).length}`
+      );
+    }
+  }
+});
+
+test('a long repository id survives in the title, which the word-boundary retreat lost', () => {
+  const repo = 'some-owner/' + 'A-Model-Name-With-No-Spaces-In-It-At-All'.repeat(6) + '-GGUF';
+  const title = new URL(issueUrlFor({ kind: 'image', repo })).searchParams.get('title');
+  assert.ok(title.length <= 140, `the title is ${title.length} characters`);
+  assert.match(title, /^Image model does not work here: some-owner\//,
+    'the words and the start of the repository both survive');
+  assert.ok(title.includes('A-Model-Name'), 'and so does enough of the id to recognise the model');
+  assert.match(title, /…$/, 'cut mid-token rather than retreated past it, and marked as cut');
+});
+
+test('a title that fits is returned exactly as it was given', () => {
+  assert.equal(clipTitle('Text model does not work here: bartowski/x-GGUF', 140),
+    'Text model does not work here: bartowski/x-GGUF');
+  assert.equal(clipTitle('a  title   with    spacing', 140), 'a title with spacing',
+    'collapsed, because a title is read as one line in a list');
+  assert.equal(clipTitle(undefined, 140), '');
 });
 
 /* --------------------- the forms waiting at the other end --------------------- */

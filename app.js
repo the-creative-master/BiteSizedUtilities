@@ -24,6 +24,8 @@ import {
   setConsoleLogShipped, consoleLogShipped
 } from './waffle-telemetry.js';
 import { openChangelog, appVersionLabel } from './changelog.js';
+import { feedbackUrlFor, kitchenFactsFor } from './kitchen-feedback.js';
+import { WEBGLLM_COMBINED_RUNTIME_NOTE, webgllmShipped, webgllmSwitchNote } from './waffle-webgllm.js';
 import {
   STANDALONE_CLASS, readStandaloneTarget, buildStandaloneFile,
   saveStandaloneFile, describeStandaloneBuild
@@ -61,6 +63,8 @@ import {
   SAMPLING_CONTROLS,
   BROWSER_RUNTIME_STEPS,
   RUNTIME_STEP_LABELS,
+  getWebgllmEnabled,
+  setWebgllmEnabled,
   getFallbackOrder,
   setFallbackOrder,
   clearFallbackOrder,
@@ -316,6 +320,21 @@ app.innerHTML = `
           <span class="gfield-label">Language</span>
           <div class="gtabs settings-lang-grid" id="settings-lang-list"></div>
         </div>
+        <!-- Two doors out of the kitchen, here rather than in a footer nobody scrolls
+             to: a utility you want, and something that is broken. Both open an issue
+             form with the browser and this release already in it, because those are the
+             two facts a maintainer needs and the two a phone makes hard to look up.
+             Neither carries anything typed anywhere else in the app — the href is built
+             by kitchen-feedback.js, which sets six parameters and no others, and a test
+             pins the six. -->
+        <div class="gfield" id="settings-feedback-field">
+          <span class="gfield-label">Tell Somebody About This</span>
+          <p class="settings-sub-note">A utility you want, or something that is broken. Both open an issue with your browser and this release already filled in. Nothing you typed anywhere in this kitchen is sent — not a chat, not a key of your own, not a file.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+            <a class="gbtn gbtn-chip" id="settings-suggest-utility" href="${esc(feedbackUrlFor({ kind: 'utility', ...kitchenFactsFor({ appVersionLabel, isBackupBuild }) }))}" target="_blank" rel="noopener noreferrer" title="Opens a GitHub issue form asking what the utility does and which cupboard it belongs on">🛠 Suggest a utility</a>
+            <a class="gbtn gbtn-chip" id="settings-report-bug" href="${esc(feedbackUrlFor({ kind: 'bug', ...kitchenFactsFor({ appVersionLabel, isBackupBuild }) }))}" target="_blank" rel="noopener noreferrer" title="Opens a GitHub issue form. On the backup kitchen, 📟 Show the log has the last 80 lines to paste into it.">🐞 Report a bug</a>
+          </div>
+        </div>
         <!-- Rendered in both kitchens since 1.2: this is where the model menu,
              the device pill and the pre-cache panel live, so AI in the main
              kitchen without it would be AI nobody could point at another model. -->
@@ -347,6 +366,25 @@ app.innerHTML = `
           <div id="settings-power-wrap"></div>
           <div class="settings-sub-label">Fallback Order (Experienced Users Only)</div>
           <div id="settings-fallback-wrap"></div>
+          ${webgllmShipped() ? `
+          <!-- The second engine, in the backup kitchen only, and drawn from here rather
+               than always present and hidden: a switch in the public kitchen for a
+               runtime the public kitchen does not carry is a control that cannot do what
+               it says. Placed after the fallback row rather than inside it, because a test
+               pins that row's label and its wrap as adjacent siblings with nothing
+               between them. -->
+          <div class="settings-sub-label" data-no-i18n>Second Runtime · webgllm</div>
+          <div class="gfield" id="settings-webgllm-field" data-no-i18n>
+            <div>
+              <button type="button" class="gtoggle ${getWebgllmEnabled() ? 'is-on' : ''}" id="settings-webgllm-toggle" aria-pressed="${getWebgllmEnabled()}">
+                <span class="gtoggle-knob" aria-hidden="true"></span>
+                <span id="settings-webgllm-label">${getWebgllmEnabled() ? 'webgllm On' : 'webgllm Off'}</span>
+              </button>
+            </div>
+            <p class="settings-sub-note" id="settings-webgllm-note">${esc(webgllmSwitchNote({ shipped: webgllmShipped(), enabled: getWebgllmEnabled() }))}</p>
+            <p class="settings-sub-note"><strong>Where this is going:</strong> ${esc(WEBGLLM_COMBINED_RUNTIME_NOTE)}</p>
+          </div>
+          ` : ''}
           <!-- There was an "Experimental WLlama Optimizations" row here, holding one
                switch for a bigger prompt batch. The batch is what everybody gets now and
                the switch is gone, so the row went with it: a heading with nothing under
@@ -1607,6 +1645,16 @@ function renderSettingsModal() {
     const fbLabel = fbWrap.previousElementSibling;
     if (fbLabel?.classList.contains('settings-sub-label')) fbLabel.hidden = hideLocal;
   }
+  // The second engine's row follows the fallback row's rule: both are controls over what
+  // runs on this device, and a page about somebody's own key should not turn back into a
+  // page about local runtimes one row at a time. Drawn only in the backup kitchen, so in
+  // the public one this finds nothing and does nothing.
+  const wgField = $('#settings-webgllm-field');
+  if (wgField) {
+    wgField.hidden = hideLocal;
+    const wgLabel = wgField.previousElementSibling;
+    if (wgLabel?.classList.contains('settings-sub-label')) wgLabel.hidden = hideLocal;
+  }
   const themeList = $('#settings-theme-list');
   if (themeList) {
     themeList.innerHTML = KITCHEN_THEMES.map(t => `
@@ -2359,6 +2407,29 @@ $('#settings-sound-toggle')?.addEventListener('click', () => {
   toggleMute();
   syncSoundUI();
   if (!isMuted()) playPop(640);
+});
+
+/* The second engine's switch, bound once here because the row is part of the shell above
+ * rather than something renderSettingsModal rebuilds. Patched in place for the same
+ * reason: the shell template was evaluated at boot, so the label it printed is the state
+ * the switch had then, and re-rendering the shell is not a thing this kitchen does.
+ *
+ * The note is rewritten from the module rather than from two strings kept here, so the
+ * sentence on screen and the sentence a test reads out of waffle-webgllm.js are the same
+ * sentence. That is the part worth not duplicating: a switch whose explanation lives in
+ * the markup drifts from the switch whose behaviour lives in the module, and the drift is
+ * only ever noticed by the person holding the device. */
+$('#settings-webgllm-toggle')?.addEventListener('click', () => {
+  const on = !getWebgllmEnabled();
+  setWebgllmEnabled(on);
+  const btn = $('#settings-webgllm-toggle');
+  btn?.classList.toggle('is-on', on);
+  btn?.setAttribute('aria-pressed', String(on));
+  const label = $('#settings-webgllm-label');
+  if (label) label.textContent = on ? 'webgllm On' : 'webgllm Off';
+  const note = $('#settings-webgllm-note');
+  if (note) note.textContent = webgllmSwitchNote({ shipped: webgllmShipped(), enabled: on });
+  playPop(on ? 620 : 400);
 });
 $('#settings-potato-toggle')?.addEventListener('click', () => {
   const on = setPotatoMode(!getPotatoMode());

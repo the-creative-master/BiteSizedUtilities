@@ -14,6 +14,9 @@ import {
   loadHistory, recordPlay, toggleFavourite, clearHistory, historyAvailable,
   recentKnown, favouritesKnown, distinctPlays
 } from './games-play-history.js';
+import { feedbackUrlFor, kitchenFactsFor } from './kitchen-feedback.js';
+import { appVersionLabel } from './changelog.js';
+import { isBackupBuild } from './build-mode.js';
 
 /**
  * Shelf orders. Buttons rather than a `<select>`, because this project does not use
@@ -233,7 +236,28 @@ export async function mountGames(root) {
   const credits = make('a', 'Game credits & catalog list', 'gbtn gbtn-chip');
   credits.href = assetURL('games/ATTRIBUTION.md');
 
-  shell.append(topBar, filterBar, status, player, shelvesHost, historyRow, credits);
+  // A door out of the cabinet, for the one thing a cabinet cannot do for itself: it can
+  // show seventy-five games, but it cannot want another one. The suggestion opens an
+  // issue form with the browser and the release already in it, because those are two
+  // facts a maintainer needs and two a visitor on a phone has no easy way to look up.
+  //
+  // What does not travel: the play history. It is kept in this browser under one key and
+  // the row above says so, so a URL built two lines below it had better not carry it — a
+  // URL goes through a browser history, a proxy and a public issue tracker, and what
+  // somebody played at midnight is none of those places' business.
+  const suggest = make('a', '✉ Suggest a game', 'gbtn gbtn-chip arcade-suggest-game');
+  suggest.href = feedbackUrlFor({ kind: 'game', ...kitchenFactsFor({ appVersionLabel, isBackupBuild }) });
+  suggest.target = '_blank';
+  suggest.rel = 'noopener noreferrer';
+  suggest.title = 'Opens a GitHub issue with your browser and this release filled in. Nothing about what you played is sent.';
+
+  // Beside the credits rather than under it: both are links out of the cabinet that are
+  // not a game, and a shelf of cartridges is a long way to scroll past to find either.
+  const cabinetFoot = make('div', '', 'arcade-foot-row');
+  cabinetFoot.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px';
+  cabinetFoot.append(credits, suggest);
+
+  shell.append(topBar, filterBar, status, player, shelvesHost, historyRow, cabinetFoot);
 
   // ---- keyboard: arrow keys walk the shelf, Escape closes the player ----
   // Roving with the arrows rather than relying on Tab alone, because a shelf of 75

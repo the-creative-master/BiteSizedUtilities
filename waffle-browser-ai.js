@@ -1,5 +1,6 @@
 import { isBackupBuild } from './build-mode.js';
 import { stripModelScaffolding } from './waffle-persona.js';
+import { disposeWebgllm, streamWebgllmChat, webgllmCanRun, webgllmRungAllowed, webgllmShipped } from './waffle-webgllm.js';
 import {
   telNow, elapsedMs, telLog, logAiTurn, logAiDeviceFacts, resetAiTurnLedger, aiTurnLedger
 } from './waffle-telemetry.js';
@@ -747,6 +748,7 @@ const KEY_QUANT = 'bite-ai-quant-preset';
 const KEY_SMART = 'bite-ai-smart-prompt';
 const KEY_CUSTOM_GGUF = 'bite-ai-custom-gguf';
 const KEY_AGENTS_USE_KEY = 'bite-ai-agents-use-key';
+const KEY_WEBGLLM = 'bite-ai-webgllm';
 
 function readPref(key, fallback) {
   try {
@@ -989,6 +991,27 @@ export function getSmartPromptEnabled() {
 }
 export function setSmartPromptEnabled(v) {
   writePref(KEY_SMART, v ? 'true' : 'false');
+}
+
+/**
+ * The second engine, switched on by hand.
+ *
+ * Off by default, and that is not the mistake the WLlama batch switch was. That one
+ * defaulted to off for a behaviour everybody should have had, so a stored `false` kept
+ * throttling the device that set it long after the code had moved on — and the fix was to
+ * delete the switch rather than default it. This one is off because the thing it turns on
+ * is not ready: a 0.x engine that runs twenty models, none of them on the menu, in the
+ * backup kitchen only, and never yet run by anybody who wrote this. A switch that is off
+ * until the thing behind it is finished is what a switch is for.
+ *
+ * It reads `'true'` rather than `!== 'false'`, so a value this kitchen did not write —
+ * an older build's, or a hand-edited one — leaves the engine off.
+ */
+export function getWebgllmEnabled() {
+  return readPref(KEY_WEBGLLM, 'false') === 'true';
+}
+export function setWebgllmEnabled(v) {
+  writePref(KEY_WEBGLLM, v ? 'true' : 'false');
 }
 
 /** What llama.cpp ships with, per path: 256 tokens a pass on WebGPU, 128 on the CPU. */
@@ -1258,7 +1281,13 @@ export const RUNTIME_STEP_LABELS = {
   'onnx-webgpu': 'ONNX · WebGPU',
   'wllama-gpu': 'WLlama · WebGPU',
   'wllama-cpu': 'WLlama · CPU WASM',
-  'onnx-wasm': 'ONNX · CPU WASM'
+  'onnx-wasm': 'ONNX · CPU WASM',
+  // Labelled but deliberately absent from BROWSER_RUNTIME_STEPS, so the fallback-order
+  // row cannot pin it: that row is drawn in both kitchens, and a rung the public kitchen
+  // can never reach is a control that lies about what it controls. The label is here
+  // because the attempt list and the log name their steps with it, and a step with no
+  // label prints as its id.
+  'webgllm': 'webgllm · WebGL 2'
 };
 
 const KEY_FALLBACK_ORDER = 'bite-ai-fallback-order';
@@ -1300,6 +1329,14 @@ export function runtimeStepAvailable(diag, step) {
   if (step === 'onnx-npu') return Boolean(diag?.webnnUsable);
   if (step === 'onnx-webgpu') return Boolean(diag?.hasWebGPU);
   if (step === 'wllama-gpu') return Boolean(diag?.wllamaGpuSafe);
+  // False, and deliberately: this kitchen never asks the device whether it has WebGL 2 or
+  // float render targets, so there is no device fact to agree with. `forced` means "the
+  // step is in the chain because somebody put it there, not because the hardware said it
+  // could run", which is exactly what a rung behind a hand-thrown switch is — and the log
+  // saying `forced` tells the truth about why the attempt is happening. A probe that read
+  // WebGL 2 and its float-target extension is what would turn this into a measurement, and
+  // until one exists claiming availability would be a guess wearing a measurement's clothes.
+  if (step === 'webgllm') return false;
   return step === 'wllama-cpu' || step === 'onnx-wasm';
 }
 
@@ -1863,9 +1900,16 @@ export async function detectDeviceDiagnostics() {
  * can force GPU-first with `gpuFirst: true` — that is what an explicit "WebGPU"
  * choice in Settings means.
  */
-export function rankBrowserAttempts(diag, { gpuFirst = null, userOrder = null } = {}) {
+export function rankBrowserAttempts(diag, { gpuFirst = null, userOrder = null, webgllm = null } = {}) {
   const gpuPreferred = gpuFirst === null ? diag?.gpuPreferred !== false : Boolean(gpuFirst);
-  const auto = autoBrowserOrder(diag, gpuPreferred);
+  // `null` means "read the switch and the build", which is what a caller inside the
+  // kitchen wants. An explicit boolean means "this is the answer", which is what a test
+  // wants, because a test runner has neither a backup page to be nor a localStorage to
+  // read — and the rung has to be checkable without either.
+  const allowWebgllm = webgllm === null
+    ? webgllmRungAllowed({ backup: webgllmShipped(), enabled: getWebgllmEnabled() })
+    : Boolean(webgllm);
+  const auto = autoBrowserOrder(diag, gpuPreferred, { webgllm: allowWebgllm });
   // `null` means "read the stored preference"; an explicit empty array means
   // "definitely automatic", which is what a caller that has just cleared the
   // preference needs to be able to say without writing to storage first.
@@ -1879,7 +1923,7 @@ export function rankBrowserAttempts(diag, { gpuFirst = null, userOrder = null } 
 }
 
 /** The order the device facts alone would produce — 1.3.1's whole rule. */
-function autoBrowserOrder(diag, gpuPreferred) {
+function autoBrowserOrder(diag, gpuPreferred, { webgllm = false } = {}) {
   const gpuOk = Boolean(diag?.hasWebGPU);
   const wllamaGpuOk = Boolean(diag?.wllamaGpuSafe);
   const npuOk = Boolean(diag?.webnnUsable);
@@ -1888,10 +1932,19 @@ function autoBrowserOrder(diag, gpuPreferred) {
     ? [...(gpuOk ? ['onnx-webgpu'] : []), ...(wllamaGpuOk ? ['wllama-gpu'] : [])]
     : [...(wllamaGpuOk ? ['wllama-gpu'] : []), ...(gpuOk ? ['onnx-webgpu'] : [])];
   const cpuSteps = ['wllama-cpu', 'onnx-wasm'];
+  // Ahead of the CPU steps and not inside gpuSteps, and the difference only shows on a
+  // device with no WebGPU. gpuSteps is ordered by gpuPreferred, which a device with no
+  // adapter reports as false — so a rung placed inside it would land *after* the CPU path
+  // on exactly the device it exists for, and that device would run single-threaded WASM
+  // with a working GPU sitting unused. Ahead of cpuSteps it is tried first there, while a
+  // device that does have WebGPU still reaches wllama-gpu before it, because llama.cpp
+  // compiles kernels for any GGUF and webgllm has shaders for twenty models.
+  const webgllmSteps = webgllm ? ['webgllm'] : [];
 
   return [
     ...(npuOk ? ['onnx-npu'] : []),
     ...(gpuPreferred ? gpuSteps : []),
+    ...webgllmSteps,
     ...cpuSteps,
     ...(gpuPreferred ? [] : gpuSteps)
   ];
@@ -2018,6 +2071,13 @@ async function discardWedgedRuntime(kind) {
   if (kind === 'wllama') {
     wllamaDirty = true;
     await disposeWllama();
+    return;
+  }
+  // Named rather than left to the fallthrough: without this branch a webgllm attempt that
+  // stopped answering discarded the ONNX models, which is the one engine that was still
+  // working, and the ladder then failed a second time for a reason nobody could see.
+  if (kind === 'webgllm') {
+    await disposeWebgllm();
     return;
   }
   await disposeBrowserModels();
@@ -4220,6 +4280,116 @@ function compatAssetsAvailable() {
     })();
   }
   return compatAssetsPromise;
+}
+
+/**
+ * The window webgllm gets, and why it is not the model's own.
+ *
+ * The models on webgllm's list carry a 32K window, and this asks for a sixteenth of
+ * that. A KV cache is allocated rather than paged on a phone, and the devices this rung
+ * exists for are the ones with no WebGPU — which in practice means a GPU that is also
+ * drawing the rest of the page. webgllm's own measured peak on a flagship was 1403 MiB
+ * of retained textures for a 1.7B model at its default budget, so the window is the
+ * knob that keeps a second engine from evicting the first. 1024, which is what the WLlama
+ * CPU path uses, would be too small to hold a system prompt and a conversation.
+ */
+export const WEBGLLM_CTX = 4096;
+
+/**
+ * One turn on webgllm, shaped like the WLlama turn below it.
+ *
+ * Same contract, so the caller in `waffle-ai.js` does not have to know which engine
+ * answered: a full reply as a string, tokens through `onToken` as they arrive, progress
+ * through `onStatus`, an `AbortError` when the signal fires, and a throw rather than an
+ * empty string when nothing came back.
+ *
+ * The prompt is fitted by the same fitter the other two local paths use and with the same
+ * arithmetic — the window, minus the reply that was asked for, minus the margin. That is
+ * the part worth being careful about, because a second engine with its own idea of how
+ * much history to send is a second engine that answers a different question than the one
+ * the visitor can see on screen.
+ *
+ * Reasoning is counted and not shown, for the reason the browser path already has: a
+ * thinking model puts its working in `reasoning_content` and its answer in `content`, and
+ * a reader that counts both reports a reply length nobody can read. One of the models on
+ * webgllm's list is a Thinking build, so this is not a hypothetical.
+ */
+export async function streamWebgllmTurn({
+  hfRepo,
+  messages,
+  systemPrompt,
+  maxTokens,
+  temperature,
+  signal,
+  onStatus,
+  onToken
+}) {
+  if (!webgllmCanRun({ hfGgufRepo: hfRepo })) {
+    throw new Error(`webgllm has no shaders for ${hfRepo || 'a model with no repository id'}.`);
+  }
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+
+  const budgetRequested = defaultReplyTokens(maxTokens);
+  const fitted = fitChatToTokenBudget({
+    systemPrompt,
+    messages,
+    promptBudget: Math.max(64, WEBGLLM_CTX - budgetRequested - CTX_MARGIN_TOKENS)
+  });
+
+  const chat = [];
+  if (fitted.systemPrompt) chat.push({ role: 'system', content: fitted.systemPrompt });
+  for (const m of fitted.messages) {
+    // Role-checked rather than passed through: a message with no role or with content
+    // that is not a string is one the engine would reject mid-stream, after the weights
+    // were already downloaded, which is the most expensive possible moment to find out.
+    if (!m?.role || typeof m.content !== 'string') continue;
+    chat.push({ role: m.role, content: m.content });
+  }
+  if (!chat.length) throw new Error('webgllm was handed a prompt with nothing in it.');
+
+  onStatus?.({ state: 'loading', detail: `webgllm · ${hfRepo} · WebGL 2` });
+  const stream = await streamWebgllmChat({
+    model: { hfGgufRepo: hfRepo },
+    messages: chat,
+    maxTokens: budgetRequested,
+    temperature,
+    signal,
+    contextLength: WEBGLLM_CTX,
+    // Download progress is the long part of a first run and the part a visitor has no
+    // other way to see: without this the screen says "loading" for as long as a 200 MB
+    // file takes to arrive, which on a phone is long enough to look like a hang.
+    onProgress: p => {
+      if (!p || typeof p !== 'object') return;
+      const loaded = Number(p.loaded ?? p.bytesLoaded ?? 0);
+      const total = Number(p.total ?? p.bytesTotal ?? 0);
+      if (!total || !Number.isFinite(loaded)) return;
+      const pct = Math.min(100, Math.round((loaded / total) * 100));
+      onStatus?.({ state: 'loading', detail: `webgllm · downloading ${pct}%` });
+    }
+  });
+
+  let acc = '';
+  let reasoningChars = 0;
+  for await (const chunk of stream) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    const delta = chunk?.choices?.[0]?.delta;
+    if (!delta) continue;
+    if (delta.reasoning_content) reasoningChars += String(delta.reasoning_content).length;
+    const piece = delta.content ? String(delta.content) : '';
+    if (!piece) continue;
+    acc += piece;
+    onToken?.(piece, acc);
+  }
+
+  // An empty reply is a failure and not an answer. The difference matters at the caller:
+  // a rung that "succeeded" with nothing in it stops the ladder, so a model that produced
+  // no tokens would end the turn with a blank bubble instead of falling through to WLlama.
+  if (!acc.trim()) {
+    throw new Error(reasoningChars
+      ? `webgllm produced ${reasoningChars} characters of reasoning and no answer.`
+      : 'webgllm answered with nothing at all.');
+  }
+  return acc;
 }
 
 export async function streamWllamaChat({

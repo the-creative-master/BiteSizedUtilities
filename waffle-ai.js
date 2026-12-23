@@ -27,6 +27,7 @@ import {
   DEFAULT_TEXT_MODEL_ID,
   streamBrowserChat,
   streamWllamaChat,
+  streamWebgllmTurn,
   getSelectedTextModel,
   promptListForModel,
   setSelectedTextModel,
@@ -62,6 +63,7 @@ import {
   markInferenceBeat,
   markInferenceToken
 } from './waffle-browser-ai.js';
+import { webgllmCanRun } from './waffle-webgllm.js';
 import {
   resolveImageModel,
   isRetiredImageModel,
@@ -757,6 +759,20 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     // projector name reconstructed at the call site is a guess about a file.
     attempts.push({ kind: 'wllama', id: m.id || null, gguf: m.ggufFile, ggufUrl: m.ggufUrl || null, hfRepo: m.hfGgufRepo, hfQuant: m.hfGgufQuant, ggufQuants: m.ggufQuants || null, mmprojFile: m.mmprojFile || null, webgpu, label: m.label, vision, forced: force, step });
   };
+  // The second engine, and the narrowest rung in the ladder. It exists for a device with
+  // no WebGPU, it runs only the repository ids webgllm has hand-written shaders for, and
+  // not one of them is a row in TEXT_MODELS — so in practice this fires for a model
+  // somebody searched for, in the backup kitchen, with the switch on.
+  //
+  // The gate is the repository id and it is checked here rather than left to the engine,
+  // because a refusal before a download costs nothing and a refusal after one costs the
+  // 200 MB that was just fetched. webgllm refuses an unknown architecture itself and says
+  // so, but by then it has already read the file.
+  const pushWebgllm = (m = cfg, force = false, step = null) => {
+    const repo = m?.hfGgufRepo || null;
+    if (!repo || !webgllmCanRun({ hfGgufRepo: repo })) return;
+    attempts.push({ kind: 'webgllm', id: m.id || null, hfRepo: repo, label: m.label, forced: force, step });
+  };
   const pushServer = (id = cfg.kind === 'server' ? cfg.id : SERVER_FALLBACK_ID) => {
     attempts.push({ kind: 'server', id, label: cfg.label });
   };
@@ -785,6 +801,13 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
       if (step === 'onnx-npu') pushBrowser('webnn-npu', cfg.id, forced, step);
       else if (step === 'onnx-webgpu') pushBrowser('webgpu', cfg.id, forced, step);
       else if (step === 'wllama-gpu') pushWllama(true, cfg, false, forced, step);
+      // Between the two WLlama rungs on purpose. On a device that has WebGPU this is
+      // reached only after the GPU attempt has been made, and llama.cpp compiles kernels
+      // for any GGUF where webgllm has shaders for twenty models — so WLlama wins where it
+      // can run. On a device that has none, `wllama-gpu` is never emitted and this is the
+      // first rung there is, which is the entire reason it exists: the alternative on such
+      // a device is single-threaded WASM with a working GPU sitting unused.
+      else if (step === 'webgllm') pushWebgllm(cfg, forced, step);
       else if (step === 'wllama-cpu') pushWllama(false, cfg, false, forced, step);
       else if (step === 'onnx-wasm') pushBrowser('wasm', cfg.id, forced, step);
     }
@@ -938,7 +961,7 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
       modelId: answeredBy,
       label: step.label || cfg.label,
       engine,
-      device: step.kind === 'byok' ? 'your key' : step.dev || (step.webgpu ? 'webgpu' : step.kind === 'wllama' ? 'wasm' : 'server'),
+      device: step.kind === 'byok' ? 'your key' : step.dev || (step.webgpu ? 'webgpu' : step.kind === 'wllama' ? 'wasm' : step.kind === 'webgllm' ? 'webgl2' : 'server'),
       // Your own key answering is not a fallback — it is what was asked for.
       // Marking it swapped would put "⚠ could not run on this device, this reply
       // came from something else" above the answer you are paying for.
@@ -957,9 +980,11 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
       ? `${stepName} · your key`
       : step.kind === 'wllama'
         ? `${stepName} WLlama (${step.webgpu ? 'WebGPU' : 'CPU WASM'})`
-        : step.kind === 'browser'
-          ? `${stepName} ONNX (${step.dev.toUpperCase()})`
-          : 'Server llama.cpp';
+        : step.kind === 'webgllm'
+          ? `${stepName} webgllm (WebGL 2)`
+          : step.kind === 'browser'
+            ? `${stepName} ONNX (${step.dev.toUpperCase()})`
+            : 'Server llama.cpp';
     // Every attempt after the first is announced as a switch. The first is not,
     // because when it is the model picked in Settings the picker has already said
     // so — but when it is somebody’s key it has not, and the picker beside it
@@ -990,7 +1015,7 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     const beatToken = (chunk, acc) => { markInferenceToken(); onToken?.(chunk, acc); };
     const engineName = step.kind === 'byok'
       ? `${step.providerLabel} · your key`
-      : step.kind === 'server' ? 'node-llama.cpp' : step.kind === 'wllama' ? 'WLlama' : 'ONNX Runtime Web';
+      : step.kind === 'server' ? 'node-llama.cpp' : step.kind === 'wllama' ? 'WLlama' : step.kind === 'webgllm' ? 'webgllm' : 'ONNX Runtime Web';
     const tAttempt = telNow();
     // One line per attempt, whether or not it survives. This is the detail that
     // turns "it didn't load" into "the GPU attempt died in 4 seconds with a
@@ -999,7 +1024,7 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
       step: step.step || step.kind,
       engine: engineName,
       model: step.id || step.gguf || cfg.id,
-      dev: step.dev || (step.webgpu ? 'webgpu' : step.kind === 'wllama' ? 'wasm' : 'server'),
+      dev: step.dev || (step.webgpu ? 'webgpu' : step.kind === 'wllama' ? 'wasm' : step.kind === 'webgllm' ? 'webgl2' : 'server'),
       forced: step.forced ? 'yes' : 'no',
       vision: step.vision ? 'yes' : 'no'
     });
@@ -1036,6 +1061,14 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
         }
         if (step.kind === 'wllama') {
           return streamWllamaChat({ ggufFile: step.gguf, ggufUrl: step.ggufUrl || null, hfRepo: step.hfRepo, hfQuant: step.hfQuant, ggufQuants: step.ggufQuants, mmprojFile: step.mmprojFile || null, imageUrls: step.vision ? imageUrls : [], messages: promptListForModel(step.id, msgList, step.hfRepo), systemPrompt, maxTokens, temperature, useWebGPU: step.webgpu, signal, onStatus: beatStatus, onToken: beatToken });
+        }
+        if (step.kind === 'webgllm') {
+          // The prompt goes through the same per-model shaping the WLlama path uses, and
+          // keyed on the repository for the same reason: a reasoning model answers in a
+          // field the reader counts and does not show, and one of the twenty models
+          // webgllm can run is a Thinking build. A second engine with its own prompt rules
+          // is a second engine that answers a different question than the one on screen.
+          return streamWebgllmTurn({ hfRepo: step.hfRepo, messages: promptListForModel(step.id, msgList, step.hfRepo), systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken });
         }
         return streamBrowserChat({ modelId: step.id, messages: promptListForModel(step.id, msgList), imageUrls: step.vision ? imageUrls : [], systemPrompt, maxTokens, temperature, preferredDevice: step.dev, signal, onStatus: beatStatus, onToken: beatToken });
       }, { kind: step.kind, signal });

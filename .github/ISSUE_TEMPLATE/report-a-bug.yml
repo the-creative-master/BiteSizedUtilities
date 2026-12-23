@@ -1,0 +1,158 @@
+name: Report a bug
+description: Something in the kitchen is broken, wrong, or does not open.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you — a bug that nobody reports is a bug that stays.
+
+        This kitchen runs entirely in your browser, on hardware it cannot inspect very
+        well, so the single most useful thing you can send is **what your own device says
+        about itself**. There are three places it already says it, and none of them require
+        you to know anything technical:
+
+        - **Settings → 📟 Device details & full warning** — the device pill, the adapter,
+          the WebGPU features and limits, and what the kitchen concluded from them.
+        - **Settings → 📟 Show the log** (backup kitchen) — the last 80 lines of what every
+          utility and every AI turn actually did, including the real error name rather than
+          a paraphrase.
+        - **Copy all** beside that log — the whole buffer onto your clipboard, ready to paste
+          into the box below.
+
+        A phone or a tablet has no developer console to open, which is exactly why those
+        exist. If you can reach a console, its output is welcome too, but it is not needed.
+
+        **Please do not paste anything private.** Not a chat conversation, not a BYOK key of
+        your own, not a file's contents. A key is never sent anywhere by this kitchen and
+        nothing here needs one to find a bug.
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What it did
+      description: |
+        What you can see is worth more than what you think went wrong. "The button does
+        nothing" and "the button shows a spinner forever" are different bugs with different
+        causes, and only one of them is a network problem.
+      placeholder: |
+        I opened File Splitter, chose a 40 MB file, pressed Split, and the progress bar went
+        to 100% and then the whole kitchen reloaded itself back to the cupboard shelf.
+        Nothing was downloaded. It did the same thing twice.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected instead
+      description: One line is enough. If you are not sure what should have happened, say that — it is still useful.
+      placeholder: Three files in my downloads folder, and a line saying how big each one is.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where it happened
+      description: |
+        The utility, the cupboard, or the place in the kitchen. Name it the way the screen
+        names it, because that is what gets searched for.
+      placeholder: Text & Files → File Splitter
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of thing is broken
+      description: |
+        This decides where the bug is looked for. An AI model that will not load has its own
+        two forms — a text one and an image one — which ask about quants, context lengths and
+        WebGPU adapters, and those are better than this form for that job.
+      multiple: false
+      options:
+        - "A utility does not open, or opens blank"
+        - "A utility opens but gives a wrong answer"
+        - "A utility opens but crashes or freezes the tab"
+        - "The kitchen itself: shelves, settings, themes, search or navigation"
+        - "Games & Fun: a game will not start or will not play"
+        - "A downloaded or standalone copy of the kitchen"
+        - "Something else"
+    validations:
+      required: true
+  - type: textarea
+    id: error_text
+    attributes:
+      label: The exact words on screen
+      description: |
+        Copy them, and keep the line breaks. If you reached the on-screen log, **Copy all**
+        and paste the lot — the interesting line is usually near the end, and a truncated
+        paste loses it. If there were no words at all, say "nothing on screen": a silent
+        failure is a different bug from a reported one.
+      placeholder: |
+        split.file.done count=3 total=41943040
+        uncaught RangeError: Array buffer allocation failed
+        (then the page reloaded)
+    validations:
+      required: false
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      description: |
+        Numbered, from the moment the kitchen was open. Say whether it happens every time or
+        only sometimes — a bug that reproduces on the first try is worth several that do not,
+        because it can be checked rather than guessed at.
+      placeholder: |
+        1. Open the kitchen fresh, no other tabs.
+        2. Text & Files → File Splitter.
+        3. Choose a 40 MB zip.
+        4. Press Split.
+        Happens every time with that file. A 4 MB file works fine.
+    validations:
+      required: false
+  - type: input
+    id: device
+    attributes:
+      label: This device, as the kitchen described it
+      description: |
+        The device pill, or the first line under **📟 Device details & full warning**. Copy it
+        rather than describing your hardware — the kitchen's own words name the adapter and
+        the browser, which is what a fix has to be aimed at.
+      placeholder: Android · WebGPU available · WLlama
+    validations:
+      required: false
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      description: |
+        From the browser's own About page if you can reach it. If you cannot — an embedded
+        browser on a tablet often has no About page — say which app or launcher you opened
+        the kitchen from instead.
+      placeholder: Chrome 143 on Android 15
+    validations:
+      required: false
+  - type: input
+    id: kitchen
+    attributes:
+      label: Which kitchen, which release
+      description: |
+        The main kitchen or the backup one, and the version number in its changelog. The
+        backup kitchen reports its own label — something like 1.5S4 — and that difference
+        matters, because the two builds are not the same build.
+      placeholder: Main kitchen · 1.4.7.5
+    validations:
+      required: false
+  - type: checkboxes
+    id: tried
+    attributes:
+      label: Before you send this
+      description: These rule out the four things that look like a broken kitchen and are not.
+      options:
+        - label: I reloaded the page once, because a first load can be killed by the browser.
+          required: false
+        - label: I am not on a downloaded or standalone copy — those cannot reach the AI, the code runtimes or Games & Fun, and say so in their own note.
+          required: false
+        - label: This is not an AI model that will not load or will not answer — those have their own two forms, which ask the questions that matter for a model.
+          required: false
+        - label: I have not pasted a conversation, a key of my own, or the contents of a file.
+          required: true

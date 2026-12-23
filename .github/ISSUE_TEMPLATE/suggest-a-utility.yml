@@ -1,0 +1,146 @@
+name: Suggest a utility
+description: A tool you want on one of the nine cupboards, or a change to one already there.
+title: "Utility suggestion: "
+labels: ["enhancement", "utility-suggestion"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This kitchen holds 136 utilities across nine cupboards and a shelf of games. They
+        are small on purpose: a utility here is one thing that works, opens instantly, and
+        does not need an account, a server or a subscription.
+
+        Two things are worth knowing before you write, because they decide whether a
+        suggestion can be built at all:
+
+        - **Everything runs in your browser.** Nothing is uploaded to be processed, and
+          there is no backend to do work in. A utility that needs a server to function is
+          a different kind of thing from the ones on these shelves.
+        - **A cupboard answers "what kind of utility is this?"** The one experiment that
+          was tried and then deleted — a place to build your own tool — failed three
+          times over for exactly this reason: it was not a utility, so it had no cupboard
+          to belong to. Naming the cupboard is naming the thing.
+
+        If you got here from the **Suggest a utility** button in Settings, this device and
+        this release are already filled in from what was on your screen.
+  - type: input
+    id: utility_name
+    attributes:
+      label: What would you call it
+      description: |
+        The name on the tile. Short enough to read at a glance, and a verb or a noun
+        rather than a sentence — the shelf reads "File Splitter", not "Split a file into
+        smaller pieces for me".
+      placeholder: Colour Contrast Checker
+    validations:
+      required: true
+  - type: dropdown
+    id: cupboard
+    attributes:
+      label: Which cupboard does it belong on
+      description: |
+        Pick the one it fits best, not the one with the most room on it. If it genuinely
+        belongs on two, say which in the box below and pick the stronger of them here.
+      multiple: false
+      options:
+        - "Math & Numbers"
+        - "Coding & Developing"
+        - "Text & Files"
+        - "Art & Coloring"
+        - "Science & Physics"
+        - "English & Languages"
+        - "Music & Composing"
+        - "Videography & Editing"
+        - "Fidgets & Gimmicks"
+        - "Games & Fun"
+        - "I do not know which one it belongs on"
+    validations:
+      required: true
+  - type: textarea
+    id: what_it_does
+    attributes:
+      label: What it does
+      description: |
+        One paragraph. The useful version names the thing that goes in and the thing that
+        comes out, because that is the part that decides whether it can run in a browser
+        with no server behind it.
+      placeholder: |
+        Two colour pickers and a contrast ratio between them, with the WCAG AA and AAA
+        thresholds marked. In: two hex colours. Out: a ratio, a pass or fail at each
+        threshold, and which of the two would need to move to pass.
+    validations:
+      required: true
+  - type: textarea
+    id: why_not_existing
+    attributes:
+      label: What is already here that nearly does it
+      description: |
+        This is the most useful box on the form, and the one most often left empty. A
+        suggestion that says "nothing on the Text shelf does this" tells a maintainer
+        where to look and what to compare against; a suggestion that does not mention the
+        nearest existing utility takes much longer to place.
+      placeholder: |
+        The colour picker on the Art shelf returns a hex value and a palette, but it never
+        compares two colours, and the accessibility cupboard has no contrast tool at all.
+    validations:
+      required: false
+  - type: textarea
+    id: worked_example
+    attributes:
+      label: One real use of it
+      description: |
+        The thing you would actually type into it, and what you would want back. Concrete
+        beats general here: an example is how a maintainer finds out the suggestion means
+        something different from what the words said.
+      placeholder: |
+        #d7b5eb on #2b1d33 — I want the ratio, and I want to know whether it passes AA for
+        body text at this size, because that pair is a theme in this kitchen already.
+    validations:
+      required: false
+  - type: dropdown
+    id: needs_ai
+    attributes:
+      label: Does it need an AI model to work
+      description: |
+        A utility that answers through a local model runs at whatever speed this device
+        can manage, on a model somebody downloaded, and it inherits every warning the AI
+        panel already carries. That is a real cost, so it is asked about separately rather
+        than discovered later. A utility that does not need one is a much easier yes.
+      multiple: false
+      options:
+        - "No — it is arithmetic, text, files, drawing or timing"
+        - "It could work without one, but it would be better with one"
+        - "Yes — it only makes sense with a model answering"
+        - "I do not know"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: This device, as the kitchen described it
+      description: |
+        The button in Settings fills in your browser and this release, but it does not
+        guess at your hardware — the AI panel's own pill does that better. Settings →
+        📟 Device details & full warning has it, if it matters to the suggestion.
+      placeholder: Android · WebGPU available · WLlama
+    validations:
+      required: false
+  - type: input
+    id: kitchen
+    attributes:
+      label: Which kitchen, which release
+      description: The main kitchen or the backup one, and the version number in its changelog.
+      placeholder: Main kitchen · 1.4.7.5
+    validations:
+      required: false
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Before you send this
+      options:
+        - label: I searched the cupboards and it is not already here under a different name.
+          required: false
+        - label: I understand it has to run in the browser with no server and no account.
+          required: true
+        - label: This is a new utility or a change to one, not a utility that is broken — a broken one is a bug report.
+          required: false

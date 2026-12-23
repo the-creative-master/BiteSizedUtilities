@@ -64,11 +64,38 @@ export function reportKind(name) {
 /**
  * Trim one field to what a URL can carry, and say so in the text rather than
  * cutting a sentence in half and leaving it looking complete.
+ *
+ * The bound is soft, and that is deliberate for a body field: the sentence appended
+ * here is worth more than the few characters it overshoots by, and a body has
+ * thousands of them to spare. A title does not — see `clipTitle`.
  */
 export function clipReportField(value, max = REPORT_MAX_CHARS) {
   const text = String(value ?? '').trim();
   if (text.length <= max) return text;
   return `${text.slice(0, max - 1).replace(/\s+\S*$/, '')} … [cut here: the report is longer than a URL can carry]`;
+}
+
+/**
+ * Clip a title to a bound it cannot pass.
+ *
+ * `clipReportField` cuts at a word boundary and then says so in words, which is right
+ * for a body field and wrong for a title. The saying-so is fifty-four characters, so a
+ * field clipped "to 140" comes back at 194 whenever the text has no space inside the
+ * bound to retreat to — and the host then truncates it at a place nobody chose, which
+ * is the one outcome a prefilled title exists to avoid.
+ *
+ * So a title is cut hard: at a word boundary where one sits far enough into the bound
+ * to be worth retreating to, and mid-word where it does not. A repository id has no
+ * spaces in it at all, and `bartowski/Llama-3.2-1B-Instru…` still says which model the
+ * issue is about, where the word-boundary retreat left only the words around it.
+ */
+export function clipTitle(value, max = 140) {
+  const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  const atWord = cut.lastIndexOf(' ');
+  const keep = atWord > max * 0.6 ? cut.slice(0, atWord) : cut;
+  return `${keep.replace(/[\s…]+$/, '')}…`;
 }
 
 /**
@@ -97,7 +124,7 @@ export function issueUrlFor({
   const title = repo
     ? `${k === 'image' ? 'Image' : 'Text'} model does not work here: ${repo}`
     : `${k === 'image' ? 'Image' : 'Text'} model does not work here, and I do not know which one it was`;
-  params.set('title', clipReportField(title, 140));
+  params.set('title', clipTitle(title, 140));
   params.set('labels', ISSUE_LABELS[k]);
   if (repo) params.set('model_repo', clipReportField(repo, 200));
   if (whatHappened) params.set('what_happened', clipReportField(whatHappened));

@@ -51,7 +51,7 @@ import { isBackupBuild } from './build-mode.js';
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.4.7.1';
+export const APP_VERSION = '1.4.7.5';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -78,7 +78,7 @@ export const APP_VERSION = '1.4.7.1';
 // version that does not contain the bug. `appVersionLabel()` below therefore does not ask
 // the counter, and the counter is free to mean only what it has always meant: how many
 // builds of the open cycle there have been.
-export const TVBR = 3;
+export const TVBR = 4;
 
 /**
  * The release line this kitchen's build belongs to.
@@ -110,13 +110,24 @@ export const TVBR = 3;
  * gained nothing and lost nothing of its own, so there is no new instance of it to
  * number, and a release is still not a test build.
  *
+ * 1.4.7.5 is the eleventh case and it is the other one, which is why the counter moves.
+ * It ships three issue forms in the public kitchen, and that half is nothing out of this
+ * cycle — but it also puts a second inference engine behind the door, switched off, for
+ * the devices that have no WebGPU and only a WebGL 2 context to run on. That is the door
+ * build gaining something of its own, so there is a new instance of it to number and the
+ * counter goes to 4. Nothing about the rule changed between the two releases: a counter
+ * that counts test builds moves when the build behind the door moves, and stays where a
+ * release left it when only the public kitchen did.
+ *
  * 1.4 was the first release to close one, and 1.4.5 closed it again: through five
  * releases the constant named the release this build sat *on*, because there was nothing
  * it came before. It names a release that does not exist again, which is the older meaning
  * and the one the constant was written for. The two meanings were the same number for
- * five releases and are not now: the build behind the door is 1.4.7.1 plus a console log,
- * four device-fact lines in the AI bubble that the public kitchen does not print, and an
- * experimental row of loader knobs in Settings. Until 1.4.7 it was also a studio layout, a
+ * five releases and are not now: the build behind the door is 1.4.7.5 plus a console log,
+ * four device-fact lines in the AI bubble that the public kitchen does not print, an
+ * experimental row of loader knobs in Settings, and since this build a second inference
+ * engine — WebGL 2, for the devices that have nothing else — behind a switch that starts
+ * off and is not drawn at all in the public kitchen. Until 1.4.7 it was also a studio layout, a
  * library of project files and nine language functions, and those were what 1.5 was being
  * tried on — before the studio was judged to need more building than it was worth, and
  * deleted instead of carried.
@@ -124,7 +135,11 @@ export const TVBR = 3;
 export const TVBR_CYCLE = '1.5';
 
 /**
- * `1.5S1` — the label the backup kitchen reports for itself.
+ * The label the backup kitchen reports for itself — derived, and deliberately not written
+ * down here as a literal. This comment opened with `1.5S1` for several releases after the
+ * value had moved past it, because nothing keeps a spelling in a comment true about a
+ * spelling in a template. The line at the bottom of this block is the one that reaches the
+ * screen, and a test reads the value rather than the prose.
  *
  * Five spellings exist, and each answers a different question rather than being a
  * different way to write one answer: TVBR says "before the release it is testing
@@ -175,6 +190,58 @@ export function appVersionLabel() {
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: '1.5S4',
+    date: 'December 22, 2026',
+    title: 'A second engine behind a switch, for the devices that have no WebGPU',
+    tvbr: true,
+    groups: [
+      {
+        label: '🎛 A second engine, switched off by default',
+        items: [
+          'webgllm sits beside WLlama in this build and nowhere else. It is drawn in the door kitchen only, behind one switch that starts off, and in the public kitchen the row is not hidden but absent — a switch for a runtime that build does not carry is a control that cannot do what it says. Turned off, nothing about any model changes: the ladder is byte-identical to the one 1.5S3 built, and two existing suites pin those exact orders and still pass unedited.',
+          'The engine is two megabytes of JavaScript and no WebAssembly at all, which is the part that makes it interesting here. It writes its own kernels — GLSL ES 3.00, translated to WGSL where a browser has WebGPU — rather than compiling anybody else\u2019s, so it needs no cross-origin isolation and no SharedArrayBuffer. Those two headers are what this repository measured and rolled back, and every other candidate engine that could run an arbitrary published model turned out to require them.',
+          'The import is inside the function that runs a turn and nowhere else in the repository, which is asserted rather than intended. A module-level import would be fetched by every page including the public kitchen that can never call it, so two megabytes would arrive on a phone for a rung that is off. The gate that refuses a model webgllm cannot run is checked before that import, so a refusal costs nothing and is not a download.',
+          "The switch reads 'true' rather than \"!== 'false'\", which is the opposite of the smart-prompt switch beside it. That one is on unless somebody turned it off; this one is off unless somebody turned it on, so a value an older build wrote, or a hand edited one, falls on the off side. It is also the reason the earlier decision to delete a switch rather than default it does not apply here: that switch defaulted a behaviour everybody should have had, and this one gates a thing that is not finished."
+        ]
+      },
+      {
+        label: '⚠️ Why it is narrow, said plainly',
+        items: [
+          'It runs twenty models and not one of them is on the menu. webgllm takes a repository id from its own closed list — the LiquidAI LFM2, LFM2.5 and LFM3 families, one Qwen 3.5 2B, and their ONNX mirrors — and refuses anything else before a byte is downloaded. All eighteen rows in the shipped table were checked against that list and none is on it, so the rung fires for a model somebody searched for and never for one they picked. That is asserted as a test, not left as a comment, because the day it stops being true is the day the note beside the switch starts lying.',
+          'The reason is not effort and it is worth understanding rather than resenting. WebGL 2 is OpenGL ES 3.0 and has no compute shaders — compute arrived in ES 3.1, and the proposal to backport it was abandoned in favour of WebGPU. So a WebGL 2 engine has to hand-write fragment shaders per architecture, one output texel per fragment, and that is a fixed cost per model family rather than per release. An engine that compiles kernels for any published model needs a compute API, which is exactly what these devices do not have.',
+          'What that buys, on the hardware it is for, is not nothing. The engine\u2019s own published numbers on a flagship phone through a translation layer over a mobile GPU are 121 tokens a second on the prompt and 13.1 on the decode for a 1.7B model, with no numerical drift against its WebGPU path and no frame over a hundred milliseconds. Read against a single-threaded WASM heap — which is what a device with no WebGPU and no isolation headers gets from this kitchen today, and which a third party measured at 13.9 tokens a second for a model twelve times smaller — that is the size of the gap this rung is standing in.',
+          'None of those numbers were produced here and none of them can be. There is no browser in the sandbox this was written in, so no WebGL context has ever been created by this code, no shader has compiled and no token has come out of it. The 466-tokens-a-second figure that circulates for this engine is a native Metal backend on a tablet, which is a different engine entirely and does not transfer to a browser.'
+        ]
+      },
+      {
+        label: '🪜 Where the rung sits, and why there',
+        items: [
+          'Ahead of the CPU rungs and behind the WebGPU ones, and the placement is the whole feature. On a device with no adapter, `gpuPreferred` is false, so a step ordered by that flag lands last — behind single-threaded WASM, with a working GPU sitting unused. Ahead of the CPU steps it is tried first on exactly the hardware it exists for, while a device that does have WebGPU still reaches the compiling engine before it, because that one covers every published model and this one covers twenty.',
+          'The step is labelled for the log and the attempt list but is deliberately absent from the pinnable list, so the fallback-order row cannot offer it. That row is drawn in both kitchens, and a rung the public one can never reach would be a control that lies about what it controls. The label exists anyway because a step with no label prints as its id.',
+          'The attempt is reported as forced, and that is the honest reading rather than a pessimistic one. Forced means a step is in the chain because somebody put it there and not because the hardware said it could run, and this kitchen never asks a device whether it has WebGL 2 or the float-render-target extension that a WebGL 2 engine actually needs. A probe that read both is what would turn this into a measurement; until one exists, claiming availability would be a guess wearing a measurement\u2019s clothes.',
+          'A wedged attempt discards this engine and not the one beside it. The teardown that runs when an inference stops answering had two branches and a fallthrough, so an unknown kind disposed the ONNX models — which on a webgllm stall is the one engine that was still working, and the ladder would then have failed a second time for a reason nobody could see. Discarding the wrong runtime is worse than discarding none.'
+        ]
+      },
+      {
+        label: '🧪 Tested, and not witnessed',
+        items: [
+          'Twenty-three tests, and the one worth naming is the drift guard. The list of twenty models is a copy, made because reading the package at runtime means importing two megabytes to decide whether to import two megabytes — and a copy is a copy until something checks it against the original. A test imports the installed package and compares the two. It caught four mistyped entries while this was being written, all of them a vision variant attributed to the wrong publisher, which is precisely the error a copy makes and a reader does not see.',
+          'The rest pins the gate, the order on both kinds of device, the switch\u2019s default and its behaviour with a stored value it did not write, the refusal before the import, the single dynamic import in the whole repository, the row being drawn only behind the door, and the two sentences on screen being read out of the module rather than written into the markup. A switch whose explanation lives in the markup drifts from the switch whose behaviour lives in the module, and only the person holding the device notices.',
+          'The prompt goes through the same token fitter as the other two local paths, with the same arithmetic: the window, minus the reply that was asked for, minus the margin. That is the part easiest to get quietly wrong, because a second engine with its own idea of how much history to send answers a different question from the one the visitor can see on screen. Reasoning is counted and not shown, for the reason the browser path already has — and one of the twenty models is a Thinking build, so it is not a hypothetical.',
+          'What is not tested is the inference, and it cannot be from here. The gate, the order, the switch and the bundle boundary are all verified; the turn is written and reviewed and not witnessed. The window is set to a sixteenth of what these models support, because a key-value cache is allocated rather than paged on a phone and the engine\u2019s own measured peak on a flagship was 1403 MiB of retained textures at its default budget. That number is a judgement and not a measurement, and it is the first thing to revisit on a device.'
+        ]
+      },
+      {
+        label: '🔮 One runtime, not two',
+        items: [
+          'The row says where this is going, in the interface and not only in these notes, because two runtimes behind a switch reads as a choice somebody has to make — and the reason it reads that way is that this is the first step of one thing rather than two features. One engine that runs whatever either of them can, and picks per device, is the intention. A visitor who turns the switch on is helping find out what that takes rather than choosing a side.',
+          'What a combined runtime actually needs is not a merger of two APIs. It is a decision procedure: which engine can run this model on this device, asked before anything is downloaded, answered from facts this kitchen does not currently gather. The missing fact is the one named above — whether WebGL 2 is present and whether it can render to a float target — and gathering it is a smaller piece of work than the switch was, and is the thing that would make the switch unnecessary.',
+          'Until then the honest description is a second engine beside the first, narrow, unrun, and off. The alternative would have been to ship nothing because the coverage is twenty models, and the devices this is for have no other GPU path at all — which is not a reason to accept the narrowness, but it is a reason to put it behind a door where somebody can find out what it is worth.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.5S3',
     date: 'December 22, 2026',
@@ -1801,6 +1868,49 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.4.7.5',
+    date: 'December 22, 2026',
+    title: 'Three more ways to tell somebody something',
+    groups: [
+      {
+        label: '📮 Three new ways to say something',
+        items: [
+          'The kitchen could already tell you what it was doing, and it could already tell somebody about a model that did not work. It had no way for you to tell it anything else. There are three more doors now — a game you want, a utility you want, and something that is broken — which with the two model forms makes five issue forms waiting at the other end.',
+          'Three forms rather than one because the questions differ, and one form asking all three sets gets a third of each answered. A game suggestion has a licence and a touchscreen answer and nowhere to put steps to reproduce; a bug report has steps to reproduce and no licence to declare. The two model forms already worked this way for the same reason, and this follows them.',
+          'Each one opens with what it costs to say yes. The game form says up front that the shelf is offline single files with no server, no login and nothing fetched from another origin at runtime, because that constraint is the first thing a suggestion runs into and it is kinder to read it before writing than after. The utility form says everything runs in your browser with no backend to do work in, and asks which cupboard the thing belongs on.',
+          'Asking which cupboard is not tidiness. A cupboard answers "what kind of utility is this?", and the one experiment this kitchen tried and then deleted failed three times over for exactly that reason: it was not a utility, so there was no cupboard to put it on. The form also asks separately whether the thing needs an AI model to work, because one that does inherits every warning the AI panel already carries and answers at whatever speed this device can manage.'
+        ]
+      },
+      {
+        label: '🔗 The buttons, and what they carry',
+        items: [
+          'A "Suggest a game" button sits in the arcade cabinet beside the credits link, where the games already are rather than in a page about them. "Suggest a utility" and "Report a bug" sit in Settings under their own heading. All three open in a new tab and hand that tab no reference back to this one.',
+          'Each button fills in what the screen already knows and nothing else: which form, a title, the labels it should arrive with, your browser\u2019s own name and version, and which kitchen and which release travelling as one field. Those are the facts worth having and the ones a phone makes hard to look up. The device line is left for you, because a guess built out of a user agent would be a measurement wearing a costume — the pill that names your adapter properly is under Device details, and the forms say so.',
+          'Nothing you typed anywhere else travels. Not a chat message, not a key of your own, not the contents of a file, not what you played in the arcade. This is not a sentence printed beside a button and left at that: the URL builder sets six parameters and a test asserts the exact six, so a seventh is a failing test rather than a leak. A URL goes through a browser history, a proxy and a public issue tracker, and none of those is a place to put somebody\u2019s work.',
+          'The bug button\u2019s tooltip names the on-screen log, but only where one exists — the line reads "on the backup kitchen", and on this page there is no log button to point at. That is deliberate rather than a hedge: the interesting line in a failure is usually the last one, and a form that asks for a description gets a story while a form that asks for a paste gets the error. Where a build does carry the log, the button that puts its last eighty lines on the clipboard is named so the story arrives with the error in it.'
+        ]
+      },
+      {
+        label: '🏷 Two labels, and a form that is checked',
+        items: [
+          'Two new labels — one for a game asked for, one for a utility asked for — so a list of suggestions can be read without opening it. They were created on the repository before the forms named them, because a form that names a label which does not exist arrives with that label silently dropped, which is the same as arriving where nobody can find it.',
+          'The five forms have no parser in this repository and adding one to check five files is a dependency for a lint, so they are checked as text against the shapes an issue form actually needs: a top-level name, description, labels and body; every field carrying a label, because a field without one renders nothing; a dropdown carrying options, because one without them renders an empty box; no repeated field id, because two fields sharing one means the second silently never arrives; no tabs; and no line indented an odd number of spaces, which is the way a form breaks that no key check catches.',
+          'One more check keeps two copies of the same fact honest. Each form declares its labels in its own front matter and the module that builds the URL declares them too, and only the module\u2019s copy reaches GitHub — so a drift means reports arriving unlabelled. A test reads both and compares, and a second test compares every label named anywhere against the set that exists.'
+        ]
+      },
+      {
+        label: '🧪 A title that did not fit its own limit',
+        items: [
+          'Writing the new doors broke one of the old ones, and the break was worth having. Both build a prefilled title and both were clipping it with a helper meant for a body field: it cuts at a word boundary and then appends fifty-six characters saying it did. For a paragraph that is the right trade, because the sentence explaining the cut is worth more than the few characters it overshoots by. For a title it is not, and what it did was quieter than an overshoot and worse.',
+          'Measured rather than reasoned about: a 159-character title went in and an 87-character one came out, reading "Image model does not work here:" followed by the cut notice — under its bound, and naming no model at all. The retreat to a word boundary is a retreat to the last space, and in a title the last space before a repository id is the one that separates the id from the sentence, so the whole subject left and the stem stayed. A title whose job is to be readable in a list of thirty was arriving as thirty identical ones.',
+          'The helper can also pass the bound it is given, but only when there is no whitespace anywhere to retreat to: three hundred characters of one token comes back at 195 against a limit of 140. A title never reaches that regime, because it always starts with a stem and a space — which is exactly why the failure that did happen was the invisible one. Two wrong answers from one helper, and the loud one was not the one this code could produce.',
+          'Titles are now cut hard, at a word boundary where one sits far enough in to be worth retreating to and mid-token where none does, and the result cannot pass the limit it was given. A long repository id keeps enough of itself to be recognised, and the cut is marked at the end rather than explained in a sentence that costs more than the field can spare. Body fields keep the old helper and the old behaviour, unchanged.',
+          'The assertion that should have caught this was already in the suite and passed throughout: it fed in a sixty-two-character repository id, which makes a ninety-five-character title, and ninety-five is under one hundred and forty — so the clipping code never ran. A bound test that does not reach the bound is a test agreeing with itself. The new ones reach it, on five shapes of input across three limits, including the one with no spaces in it and the real shape of words followed by one long token.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.7.1',
     date: 'December 22, 2026',

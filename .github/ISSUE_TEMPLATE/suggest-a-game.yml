@@ -1,0 +1,126 @@
+name: Suggest a game
+description: A game you want on the Games & Fun shelf, or a change to one already there.
+title: "Game suggestion: "
+labels: ["enhancement", "game-suggestion"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Games & Fun is a shelf of offline arcade games. Every one of them is a single
+        standalone HTML file that runs with no network, no account and nothing
+        cross-origin — which is why the shelf works in a downloaded copy of the kitchen
+        and on a plane.
+
+        That constraint is the first thing a suggestion runs into, so it is worth saying
+        up front: a game that needs a server, a login, or a CDN it fetches from at
+        runtime cannot go on this shelf as it is. A game that is one file, or that can be
+        exported as one, can.
+
+        If you got here from the **Suggest a game** button in the cabinet, this device and
+        this release are already filled in from what was on your screen.
+  - type: input
+    id: game_name
+    attributes:
+      label: The game
+      description: Its name, and the author or publisher if you know it.
+      placeholder: Big Flappy Tower VS Tiny Square, by KAYKIT
+    validations:
+      required: true
+  - type: input
+    id: game_url
+    attributes:
+      label: Where it can be played or found
+      description: |
+        A link to the publisher page, an itch.io or a store listing, or the file itself.
+        This is where the licence gets checked, so a page that states the terms is worth
+        more than a page that only shows the game.
+      placeholder: https://kaylousberg.itch.io/big-flappy-tower
+    validations:
+      required: false
+  - type: dropdown
+    id: licence
+    attributes:
+      label: What do you know about its licence?
+      description: |
+        Every game on the shelf carries a mark in the attribution table: † for one with a
+        permission or a licence behind it, ⚠ for one with no licence found anywhere. An
+        unlicensed game can still be listed — the fifth tower game is — but the table says
+        so out loud rather than pretending a permission exists.
+      multiple: false
+      options:
+        - "It says it is free to use or redistribute"
+        - "It has an open-source licence (MIT, Apache, CC and so on)"
+        - "It is mine, and I am happy for it to be here"
+        - "I could not find any licence at all"
+        - "I do not know"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why this one
+      description: |
+        What it does that the shelf does not already do. "It is fun" is a fine answer, and
+        so is "the maze cupboard has nothing with a two-player mode".
+      placeholder: The maze shelf has four games and none of them are playable one-handed on a phone in portrait.
+    validations:
+      required: true
+  - type: dropdown
+    id: touch
+    attributes:
+      label: How does it play on a touchscreen?
+      description: |
+        Most of this kitchen is opened on a phone or a tablet, so a game that needs a
+        keyboard is a game most visitors cannot play. The cabinet already marks the ones
+        that work under a finger.
+      multiple: false
+      options:
+        - "Fully playable with a finger"
+        - "Playable, but awkward without a keyboard"
+        - "Needs a keyboard or a mouse"
+        - "I have not tried it on a touchscreen"
+    validations:
+      required: false
+  - type: input
+    id: size
+    attributes:
+      label: How big is the file, if you know
+      description: |
+        Standalone game files here run from a few hundred kilobytes to 20.88 MB. Size is
+        not a refusal — the biggest game on the shelf is the biggest file in the
+        repository — but it decides whether the game is fetched at build time or shipped
+        in the bundle.
+      placeholder: about 4 MB, one HTML file with the assets inlined
+    validations:
+      required: false
+  - type: input
+    id: device
+    attributes:
+      label: This device, as the kitchen described it
+      description: |
+        The button in the cabinet fills in your browser and this release, but the cabinet
+        cannot see the device pill the AI panel draws, so this one is yours to add if you
+        want it. Settings → 📟 Device details & full warning has it.
+      placeholder: Android · WebGPU available · WLlama
+    validations:
+      required: false
+  - type: input
+    id: kitchen
+    attributes:
+      label: Which kitchen, which release
+      description: The main kitchen or the backup one, and the version number in its changelog.
+      placeholder: Main kitchen · 1.4.7.5
+    validations:
+      required: false
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Before you send this
+      description: Three things that look like a missing game and are not.
+      options:
+        - label: I checked the cabinet's genre chips and the game is not already there under a different name.
+          required: false
+        - label: I understand it has to run offline as one file, with no server and no login.
+          required: true
+        - label: I am not asking for a game that is already on the shelf to be changed into something else — that is a bug report or its own suggestion.
+          required: false

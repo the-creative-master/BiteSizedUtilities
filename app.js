@@ -24,13 +24,13 @@ import {
   setConsoleLogShipped, consoleLogShipped
 } from './waffle-telemetry.js';
 import { openChangelog, appVersionLabel } from './changelog.js';
-import { feedbackUrlFor, kitchenFactsFor } from './kitchen-feedback.js';
 import { WEBGLLM_COMBINED_RUNTIME_NOTE, webgllmShipped, webgllmSwitchNote } from './waffle-webgllm.js';
 import {
   STANDALONE_CLASS, readStandaloneTarget, buildStandaloneFile,
   saveStandaloneFile, describeStandaloneBuild
 } from './standalone.js';
 import { windowsAppOverlay, mountWindowsApp } from './windows-app.js';
+import { feedbackOverlay, mountFeedbackWindow } from './feedback-window.js';
 import { APP_LANGUAGES, getAppLanguage, setAppLanguage, initAppI18n } from './i18n.js';
 import { gameSlider, copyToClipboard } from './ui-kit.js';
 import {
@@ -270,6 +270,16 @@ app.innerHTML = `
           <span class="gnav-icon">${uiIconSVG('scroll')}</span>
           <span class="gnav-label">What&rsquo;s New</span>
         </button>
+        <!-- Between What's New and Settings rather than inside either. These are the
+             three doors out of the kitchen — a game you want, a utility you want,
+             something broken — and for one release they were a row in Settings, which
+             is where this repository already decided things go to be forgotten. A
+             person who has just hit a bug is not opening a modal of toggles to find
+             the way out of it. -->
+        <button type="button" class="gbtn gnav-btn feedback-nav-btn" id="feedback-toggle" aria-label="Tell somebody about this" title="Tell somebody about this">
+          <span class="gnav-icon">${uiIconSVG('mail')}</span>
+          <span class="gnav-label">Tell Somebody</span>
+        </button>
         <button type="button" class="gbtn gnav-btn settings-nav-btn" id="settings-toggle" aria-label="Open Settings" title="Settings">
           <span class="gnav-icon">${uiIconSVG('gear')}</span>
           <span class="gnav-label">Settings</span>
@@ -320,21 +330,14 @@ app.innerHTML = `
           <span class="gfield-label">Language</span>
           <div class="gtabs settings-lang-grid" id="settings-lang-list"></div>
         </div>
-        <!-- Two doors out of the kitchen, here rather than in a footer nobody scrolls
-             to: a utility you want, and something that is broken. Both open an issue
-             form with the browser and this release already in it, because those are the
-             two facts a maintainer needs and the two a phone makes hard to look up.
-             Neither carries anything typed anywhere else in the app — the href is built
-             by kitchen-feedback.js, which sets six parameters and no others, and a test
-             pins the six. -->
-        <div class="gfield" id="settings-feedback-field">
-          <span class="gfield-label">Tell Somebody About This</span>
-          <p class="settings-sub-note">A utility you want, or something that is broken. Both open an issue with your browser and this release already filled in. Nothing you typed anywhere in this kitchen is sent — not a chat, not a key of your own, not a file.</p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-            <a class="gbtn gbtn-chip" id="settings-suggest-utility" href="${esc(feedbackUrlFor({ kind: 'utility', ...kitchenFactsFor({ appVersionLabel, isBackupBuild }) }))}" target="_blank" rel="noopener noreferrer" title="Opens a GitHub issue form asking what the utility does and which cupboard it belongs on">🛠 Suggest a utility</a>
-            <a class="gbtn gbtn-chip" id="settings-report-bug" href="${esc(feedbackUrlFor({ kind: 'bug', ...kitchenFactsFor({ appVersionLabel, isBackupBuild }) }))}" target="_blank" rel="noopener noreferrer" title="Opens a GitHub issue form. On the backup kitchen, 📟 Show the log has the last 80 lines to paste into it.">🐞 Report a bug</a>
-          </div>
-        </div>
+        <!-- There was a "Tell Somebody About This" row here, holding the utility and
+             bug doors. Both moved to a window in the nav at 1.4.7.6, beside What's New
+             and the Windows app, because a settings row is where things go to be
+             forgotten — the reason this repository put the Windows download in the nav
+             rather than down here in the first place. Settings is for configuring the
+             kitchen you are standing in; telling somebody something configures nothing,
+             and nobody who has just hit a bug wants to hunt through a modal of toggles
+             for the door out of it. -->
         <!-- Rendered in both kitchens since 1.2: this is where the model menu,
              the device pill and the pre-cache panel live, so AI in the main
              kitchen without it would be AI nobody could point at another model. -->
@@ -356,23 +359,17 @@ app.innerHTML = `
           <div class="waffle-pill-grid" id="settings-ai-image-list"></div>
           <div class="settings-sub-label" data-local-only>Fallback / Runtime Mode</div>
           <div class="waffle-pill-grid" id="settings-ai-exec-list" data-local-only></div>
-          <div class="settings-sub-label" data-local-only>Quantization / File Size</div>
-          <div class="waffle-pill-grid" id="settings-ai-quant-list" data-local-only></div>
-          <div class="settings-sub-label" data-local-only>Pre-cache Models On This Device</div>
-          <div class="waffle-precache" id="settings-ai-precache" data-local-only></div>
-          <div class="settings-sub-label">Temperature (Experienced Users Only)</div>
-          <div id="settings-temp-wrap"></div>
-          <div class="settings-sub-label">Power Controls (Experienced Users Only)</div>
-          <div id="settings-power-wrap"></div>
-          <div class="settings-sub-label">Fallback Order (Experienced Users Only)</div>
-          <div id="settings-fallback-wrap"></div>
           ${webgllmShipped() ? `
           <!-- The second engine, in the backup kitchen only, and drawn from here rather
                than always present and hidden: a switch in the public kitchen for a
                runtime the public kitchen does not carry is a control that cannot do what
-               it says. Placed after the fallback row rather than inside it, because a test
-               pins that row's label and its wrap as adjacent siblings with nothing
-               between them. -->
+               it says. Directly under Fallback / Runtime Mode, because that row answers
+               "which engine runs this model" and this switch adds a second engine to the
+               same question — not after the three Experienced Users Only rows, where a
+               release put it for one build and where it read as the last item in a modal
+               rather than as part of the runtime controls. Kept outside that row's own
+               two lines, because a test pins the label and its pill grid as adjacent
+               siblings with nothing between them. -->
           <div class="settings-sub-label" data-no-i18n>Second Runtime · webgllm</div>
           <div class="gfield" id="settings-webgllm-field" data-no-i18n>
             <div>
@@ -385,6 +382,16 @@ app.innerHTML = `
             <p class="settings-sub-note"><strong>Where this is going:</strong> ${esc(WEBGLLM_COMBINED_RUNTIME_NOTE)}</p>
           </div>
           ` : ''}
+          <div class="settings-sub-label" data-local-only>Quantization / File Size</div>
+          <div class="waffle-pill-grid" id="settings-ai-quant-list" data-local-only></div>
+          <div class="settings-sub-label" data-local-only>Pre-cache Models On This Device</div>
+          <div class="waffle-precache" id="settings-ai-precache" data-local-only></div>
+          <div class="settings-sub-label">Temperature (Experienced Users Only)</div>
+          <div id="settings-temp-wrap"></div>
+          <div class="settings-sub-label">Power Controls (Experienced Users Only)</div>
+          <div id="settings-power-wrap"></div>
+          <div class="settings-sub-label">Fallback Order (Experienced Users Only)</div>
+          <div id="settings-fallback-wrap"></div>
           <!-- There was an "Experimental WLlama Optimizations" row here, holding one
                switch for a bigger prompt batch. The batch is what everybody gets now and
                the switch is gone, so the row went with it: a heading with nothing under
@@ -394,6 +401,8 @@ app.innerHTML = `
     </div>
 
     ${windowsAppOverlay()}
+
+    ${feedbackOverlay({ appVersionLabel, isBackupBuild })}
 
     <div class="settings-overlay" id="english-warning-overlay" hidden>
       <div class="settings-card warning-popup-card" role="dialog" aria-modal="true" aria-labelledby="eng-warn-title" data-no-i18n>
@@ -2398,6 +2407,13 @@ $('#settings-toggle').addEventListener('click', () => openSettingsModal());
  * once is exactly how many times anybody reads a warning. */
 const windowsApp = mountWindowsApp($('#windows-app-overlay'), { sound: playPop });
 $('#windows-app-toggle')?.addEventListener('click', () => { playPop(600); windowsApp?.open(); });
+
+/* The three doors out of the kitchen, mounted the same way and beside it: same overlay
+ * classes, same click-outside-to-close, same pop. There is no gate on this one like the
+ * Windows app's three warnings, because nothing in it can hurt anybody — a door opens a
+ * tab and the tab does the work. */
+const feedbackWindow = mountFeedbackWindow($('#feedback-overlay'), { sound: playPop });
+$('#feedback-toggle')?.addEventListener('click', () => { playPop(600); feedbackWindow?.open(); });
 $('#changelog-toggle')?.addEventListener('click', () => {
   playPop(600);
   openChangelog();

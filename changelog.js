@@ -51,7 +51,7 @@ import { isBackupBuild } from './build-mode.js';
  * visitors on GitHub Pages never see repo files, and the release notes belong
  * where the kitchen is.
  */
-export const APP_VERSION = '1.4.7.5';
+export const APP_VERSION = '1.4.7.6';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -78,7 +78,7 @@ export const APP_VERSION = '1.4.7.5';
 // version that does not contain the bug. `appVersionLabel()` below therefore does not ask
 // the counter, and the counter is free to mean only what it has always meant: how many
 // builds of the open cycle there have been.
-export const TVBR = 4;
+export const TVBR = 5;
 
 /**
  * The release line this kitchen's build belongs to.
@@ -119,11 +119,21 @@ export const TVBR = 4;
  * that counts test builds moves when the build behind the door moves, and stays where a
  * release left it when only the public kitchen did.
  *
+ * 1.4.7.6 is the twelfth, and it is the same case again with less in it. It moves three
+ * buttons: two out of Settings into a window in the nav, which both kitchens have, and
+ * one out of the arcade footer into the top of the cabinet, which both kitchens also
+ * have. Neither is content out of this cycle. But the row for the second engine moved
+ * with them, from the bottom of Settings to directly under the row that already answers
+ * which engine runs — and that row exists only behind the door, so the build behind the
+ * door changed underneath the cycle and there is a new instance of it to number. The
+ * counter goes to 5. A move is a change: what 1.4.7.1 established is that the counter
+ * stays put only when nothing behind the door gained or lost *or moved*.
+ *
  * 1.4 was the first release to close one, and 1.4.5 closed it again: through five
  * releases the constant named the release this build sat *on*, because there was nothing
  * it came before. It names a release that does not exist again, which is the older meaning
  * and the one the constant was written for. The two meanings were the same number for
- * five releases and are not now: the build behind the door is 1.4.7.5 plus a console log,
+ * five releases and are not now: the build behind the door is 1.4.7.6 plus a console log,
  * four device-fact lines in the AI bubble that the public kitchen does not print, an
  * experimental row of loader knobs in Settings, and since this build a second inference
  * engine — WebGL 2, for the devices that have nothing else — behind a switch that starts
@@ -190,6 +200,40 @@ export function appVersionLabel() {
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: '1.5S5',
+    date: 'December 23, 2026',
+    title: 'The second engine moved up beside the row it answers, and the doors left Settings',
+    tvbr: true,
+    groups: [
+      {
+        label: '⚙️ The switch is where the question is',
+        items: [
+          'The row for webgllm sat at the very bottom of Settings, after Fallback Order, which is the last of the three Experienced Users Only rows. Reading top to bottom, the second engine arrived as the final item in a long modal — after temperature, after power controls, after the ladder — which is a place nothing gets read. It is now directly under Fallback / Runtime Mode.',
+          'That row answers one question: which engine runs this model on this device. The switch adds an engine to the same answer, so it belongs inside the same question rather than three sections below it. The category was already on screen and the control was not in it.',
+          'It is placed after that row\u2019s own two lines rather than between them, because a test in the BYOK suite pins the sub-label and its pill grid as adjacent siblings with nothing between them — the check that proved the AI section survived the build split. Moving a row into a pinned pair would have broken an assertion about something else entirely, and the failure would have read like a regression in the BYOK work.',
+          'The hiding rule follows the row unchanged, and needed no edit: it walks to the previous element sibling and checks it is a sub-label rather than counting positions, so a row that moves keeps its own heading hidden with it. A rule written against structure survives a move; a rule written against an index does not.'
+        ]
+      },
+      {
+        label: '🚪 What this build gained from a public change',
+        items: [
+          'The three doors are a window in the nav of both kitchens, so this build has the window too — and lost the Settings row it had for one release. Nothing about the doors is behind-door content, which is why they are in both; the reason the counter still moves is the row above.',
+          'One door behaves differently here and only here. The bug door gains a line naming the on-screen log and the button that puts its last eighty lines on the clipboard, because that log exists behind the door and not in public. A line pointing at a button that is not there is worse than no line, so it is drawn from the same build check that draws the rest of the door-only surface, and a test asserts it is absent in public.',
+          'The window reaches the log by asking, not by being told. `consoleLogShipped()` is the same question the AI panel asks before drawing the button, so the two cannot disagree — which is the failure worth avoiding, because a note promising a button the panel decided not to draw is a note about a different build than the one on screen.'
+        ]
+      },
+      {
+        label: '🧪 Placement is asserted, not remembered',
+        items: [
+          'The row\u2019s new position is pinned by four index comparisons rather than by one existence check: under Fallback / Runtime Mode, above Temperature, above Fallback Order specifically, and after the runtime row\u2019s pill grid. An existence check would have passed at the bottom of the modal, which is where it was, and would pass again the next time somebody appends a row.',
+          'That is the shape of the mistake this release is about. Both the Settings row and the arcade footer link existed, worked, and were in the wrong place, and every test that covered them passed — because each asserted that the thing was there and none asserted where. The new tests assert order in the document and absence by id.',
+          'Nothing here was witnessed in a browser and nothing here needed to be. The window is markup and a mount function, driven against a real DOM in the tests: three doors in the order the data gives them, each href opening the form for its own kind with the six parameters and no device invented, the promise above the buttons, the doors last in the card, and a click on a door that leaves the window open.',
+          'The second engine is still unrun, and moving its row does not change that. No WebGL context has been created by this code, no shader has compiled and no token has come out of it; what moved is where the switch sits, and the switch still starts off in both kitchens that have it.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.5S4',
     date: 'December 22, 2026',
@@ -1868,6 +1912,50 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.4.7.6',
+    date: 'December 23, 2026',
+    title: 'The doors are in the nav, and nothing is at the bottom',
+    groups: [
+      {
+        label: '🚪 Out of Settings, into the nav',
+        items: [
+          'Two of the three doors out of the kitchen — a utility you want, and something that is broken — were a row in Settings for one release. They are a button in the nav now, between What\u2019s New and Settings, opening a window that holds all three. The third door, for a game, keeps its own place in the arcade and is dealt with below.',
+          'This repository had already written the rule down. When the Windows download went into the nav at 1.4.6.5, the comment beside it said why: a download nobody finds is no good, and a settings row is where things go to be forgotten. The same reasoning applies to a bug report with more force, because the person who needs it is having a worse minute than the person who wanted a download.',
+          'Settings is for configuring the kitchen you are standing in — sound, language, mood, which model runs and how hard it is allowed to work. Telling somebody something configures nothing, and it does not belong in a list of toggles however tidily it fits between two of them. It went there because Settings was the largest container with room, which is not a reason.',
+          'The argument that settled it is about the moment the button is needed rather than about tidiness: a person who has just hit a bug is not going to open a modal of toggles and scroll it to find the one row that gets them out. They are looking at whatever broke, and the way out should be where they are already looking, which is the top of the screen.'
+        ]
+      },
+      {
+        label: '🕹 Out of the footer, into the top bar',
+        items: [
+          'The suggest-a-game link sat in the arcade footer, beside the credits, which put the one thing a cabinet cannot do for itself below seventy-five cartridges. It can show every game it has and it cannot want another one, so the door for wanting one is now in the top bar beside Surprise Game, where the shelf is being looked at rather than after it has been scrolled past.',
+          'The footer keeps the credits and nothing else. Attribution is what you read after browsing rather than something you need before it, so it stays where it always was — moving it up would have been the same mistake in the other direction.',
+          'The play-history row stays at the bottom as well, and that is not the same mistake. It describes what the shelf does with your stars and play counts, it is the end of the content it describes, and the thing being disclosed happens on the shelf above it. A note at the bottom of the thing it explains is where a note belongs; a way out of the room is not.',
+          'The distinction worth keeping is between something you read after and something you go looking for. Both were at the bottom, and only one of them should have been.'
+        ]
+      },
+      {
+        label: '✉️ What the window is',
+        items: [
+          'Its own module, shaped like the Windows app window beside it: the same overlay and card classes, the same click-on-the-dark-to-close, the same pop on the way out, and the same division of labour in which the module owns the markup and the shell only draws it. A third window added later has something to copy rather than something to invent.',
+          'The three doors are data before they are markup — a kind, a name, the sentence that decides whether the suggestion can be built at all, and the button. Data because a test can then read what a visitor is being offered without parsing HTML for it, and because the copy for all three lives in one place instead of interleaved with class names.',
+          'Each door opens its own form with what it costs to say yes written above the button: the game door says the shelf is offline single files with no server and nothing fetched at runtime, the utility door says everything runs in your browser and a cupboard has to exist for it, and the bug door asks for the exact words on screen because a description arrives as a story and a paste arrives as the error.',
+          'The two lines about what travels sit above the doors and not below them, because a promise under three buttons is a promise nobody reads. They say what each door carries — your browser, this kitchen, this release — and what none of them carries: not a chat message, not a key of your own, not the contents of a file, not what you played. The device line is left blank for you rather than guessed from a user agent.',
+          'Clicking a door leaves the window open. A door opens in a new tab and the tab does the work, so somebody who comes back finds the other two where they left them instead of finding the window closed on them mid-thought.'
+        ]
+      },
+      {
+        label: '🧪 Pinned so it cannot quietly move back',
+        items: [
+          'The tests assert order and absence rather than existence, because a thing moved back to the bottom looks identical to a thing that was never moved if all you check is that it is there. The Settings row, the utility button in it and the bug button in it are each asserted *gone* by id, and the shell is asserted to build no feedback URL of its own.',
+          'The order claims are document order, not source order: the promise above the doors, the doors the last element in the window, the top bar drawn before the shelf and the shelf before the footer. A fourth row appended after the doors is a failing test, which is exactly how the row in Settings and the link in the footer got to where they were.',
+          'The nav region between What\u2019s New and the Windows app is scanned for a build conditional, so the button cannot be quietly gated to one kitchen by somebody tidying the nav. Both kitchens get it, because a bug is not a build-specific event.',
+          'The icon is drawn for it rather than borrowed: an envelope in the house style at the house size, on the same paper and ink weight as the scroll beside it, and a test checks it is not the fallback icon wearing a new name — which is what an unrecognised icon name silently becomes in this kitchen.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.7.5',
     date: 'December 22, 2026',

@@ -186,7 +186,7 @@ test('the URL sets only the fields this module knows, and never a conversation',
     summary: 'File Splitter reloads the page',
     device: 'Android · WebGPU available · WLlama',
     browser: 'Chrome 143 on Android 15',
-    appVersion: '1.4.7.5',
+    appVersion: '1.4.7.6',
     kitchen: 'Main kitchen'
   });
   const keys = [...new URL(url).searchParams.keys()].sort();
@@ -195,7 +195,7 @@ test('the URL sets only the fields this module knows, and never a conversation',
   const params = new URL(url).searchParams;
   assert.equal(params.get('device'), 'Android · WebGPU available · WLlama');
   assert.equal(params.get('browser'), 'Chrome 143 on Android 15');
-  assert.equal(params.get('kitchen'), 'Main kitchen · 1.4.7.5', 'the kitchen and the release travel as one field');
+  assert.equal(params.get('kitchen'), 'Main kitchen · 1.4.7.6', 'the kitchen and the release travel as one field');
 });
 
 test('a field this module was not given is absent rather than empty', () => {
@@ -223,18 +223,18 @@ test('isFeedbackUrl recognises these three doors and nothing else', () => {
 
 test('kitchenFactsFor reports which kitchen and which release, and invents no device', () => {
   const backup = kitchenFactsFor({
-    appVersionLabel: () => '1.5S4',
+    appVersionLabel: () => '1.5S5',
     isBackupBuild: () => true
   });
   assert.equal(backup.kitchen, 'Backup kitchen');
-  assert.equal(backup.appVersion, '1.5S4', 'the backup kitchen reports its own label, not the release');
+  assert.equal(backup.appVersion, '1.5S5', 'the backup kitchen reports its own label, not the release');
 
   const main = kitchenFactsFor({
-    appVersionLabel: () => '1.4.7.5',
+    appVersionLabel: () => '1.4.7.6',
     isBackupBuild: () => false
   });
   assert.equal(main.kitchen, 'Main kitchen');
-  assert.equal(main.appVersion, '1.4.7.5');
+  assert.equal(main.appVersion, '1.4.7.6');
 
   // The three facts a caller can hand straight to feedbackUrlFor, and no fourth.
   assert.deepEqual(Object.keys(backup).sort(), ['appVersion', 'browser', 'kitchen']);
@@ -261,40 +261,38 @@ test('a door and a model report can both be built from one failure without colli
 
 /* ------------------------------ the buttons that open them ------------------------------ */
 
-// app.js and games.js cannot be imported here — app.js reaches for a stylesheet at
-// module scope and games.js builds DOM — so the buttons are pinned as text. That is
-// weaker than driving them and it is the same trade the rest of this repository makes
-// about its markup. What makes it worth making is that the sentence printed beside the
-// buttons is a claim about the code, and the code is importable: the exact set of
-// parameters is pinned above, so "nothing you typed is sent" is checked against the
-// module that builds the URL rather than against the sentence next to it.
+// The doors moved out of Settings, and the game door out of the cabinet footer, at
+// 1.4.7.6: a window in the nav now holds all three, and the cabinet keeps its own in the
+// top bar, where the shelf is being looked at rather than below seventy-five cartridges.
+// Where they sit, in what order, and what is no longer in Settings is pinned in
+// tests/feedback-window.test.js, which drives the real window rather than reading markup
+// for it.
+//
+// What stays here is the part about this module rather than about placement: that
+// whoever builds a door builds it through `feedbackUrlFor`, and that a promise printed
+// beside a door is checked against the URL rather than against the sentence. app.js and
+// games.js cannot be imported here — app.js reaches for a stylesheet at module scope and
+// games.js builds DOM — so those two are read as text.
 const appSrc = readFileSync(join(process.cwd(), 'app.js'), 'utf8');
 const gamesSrc = readFileSync(join(process.cwd(), 'games.js'), 'utf8');
 
-test('Settings carries both doors, and each is built by the module rather than written out', () => {
-  for (const [id, kind] of [['settings-suggest-utility', 'utility'], ['settings-report-bug', 'bug']]) {
-    assert.ok(appSrc.includes(`id="${id}"`), `Settings has no #${id}`);
-    const line = appSrc.split('\n').find(l => l.includes(`id="${id}"`));
-    assert.match(line, /feedbackUrlFor\(\{ kind: '.*'\s*,\s*\.\.\.kitchenFactsFor/,
-      `#${id} builds its href with feedbackUrlFor and the shared facts`);
-    assert.ok(line.includes(`kind: '${kind}'`), `#${id} opens the ${kind} form`);
-    assert.match(line, /href="\$\{esc\(/, `#${id} escapes its href, because a URL in an attribute carries &`);
-    assert.match(line, /target="_blank"/, `#${id} opens in a tab`);
-    assert.match(line, /rel="noopener noreferrer"/, `#${id} does not hand the new tab a reference to this one`);
-  }
+test('every door in the app is built by this module, and none is written out by hand', () => {
+  // The shell builds no door of its own any more. A hand-written href in the shell is how
+  // the six parameters grow a seventh, because the shell is not what the test above reads.
+  assert.ok(!appSrc.includes('feedbackUrlFor'), 'app.js inlines no feedback URL');
+
+  const windowSrc = readFileSync(join(process.cwd(), 'feedback-window.js'), 'utf8');
+  assert.match(windowSrc, /feedbackUrlFor\(\{ kind: d\.kind, \.\.\.facts \}\)/,
+    'the window builds all three doors from one call, with the shared facts');
+  assert.match(windowSrc, /kitchenFactsFor\(\{ appVersionLabel, isBackupBuild, doc \}\)/,
+    'and takes those facts from the same helper the cabinet uses');
+  assert.match(gamesSrc,
+    /feedbackUrlFor\(\{ kind: 'game', \.\.\.kitchenFactsFor\(\{ appVersionLabel, isBackupBuild \}\) \}\)/,
+    'the cabinet builds its own game door the same way, because it is a different surface');
+  assert.match(windowSrc, /esc\(feedbackUrlFor/, 'escaped, because a URL in an attribute carries &');
 });
 
-test('the games cabinet carries the third door, beside the credits', () => {
-  assert.ok(gamesSrc.includes('arcade-suggest-game'), 'the cabinet has a suggest-a-game link');
-  assert.match(gamesSrc, /feedbackUrlFor\(\{ kind: 'game'/, 'and it opens the game form');
-  assert.match(gamesSrc, /kitchenFactsFor\(\{ appVersionLabel, isBackupBuild \}\)/,
-    'with the same three facts Settings uses, from the same helper');
-  assert.match(gamesSrc, /suggest\.rel = 'noopener noreferrer'/);
-  // Both links out of the cabinet sit together, so neither is a line on its own at the
-  // bottom of seventy-five cartridges.
-  assert.match(gamesSrc, /cabinetFoot\.append\(credits, suggest\)/);
-  assert.match(gamesSrc, /shell\.append\([^)]*cabinetFoot\)/, 'and the row is what the shell gets');
-});
+
 
 test("the cabinet's own promise about the play history is kept by what the URL carries", () => {
   // The comment beside the button says the play history does not travel, and the row
@@ -305,7 +303,7 @@ test("the cabinet's own promise about the play history is kept by what the URL c
     kind: 'game',
     device: 'a device',
     browser: 'a browser',
-    appVersion: '1.4.7.5',
+    appVersion: '1.4.7.6',
     kitchen: 'Main kitchen'
   });
   const keys = [...new URL(url).searchParams.keys()];
@@ -316,11 +314,11 @@ test("the cabinet's own promise about the play history is kept by what the URL c
   assert.deepEqual(keys.sort(), ['browser', 'device', 'kitchen', 'labels', 'template', 'title']);
 });
 
-test('the bug door points at the log, because that is the part a phone cannot reach otherwise', () => {
-  const bugLine = appSrc.split('\n').find(l => l.includes('id="settings-report-bug"'));
-  assert.match(bugLine, /Show the log/, 'the button says where the useful text is');
+test('the bug form asks for the log by the name the button uses', () => {
   const form = formText(FEEDBACK_TEMPLATES.bug);
-  assert.match(form, /📟 Show the log/, 'and the form asks for it by the same name');
+  assert.match(form, /📟 Show the log/, 'the form asks for it by the name on the button');
   assert.match(form, /Copy all/, 'with the button that puts it on the clipboard');
+  // The window adds the line pointing at that button only behind the door, where the log
+  // exists. That is a placement claim, and it is pinned in tests/feedback-window.test.js.
 });
 

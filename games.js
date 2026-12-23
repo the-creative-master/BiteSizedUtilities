@@ -197,7 +197,26 @@ export async function mountGames(root) {
 
   const random = make('button', '✦ Surprise Game', 'gbtn gbtn-primary');
   random.type = 'button';
-  topBar.append(searchWrap, sortTray, random);
+
+  // A door out of the cabinet, for the one thing a cabinet cannot do for itself: it can
+  // show seventy-five games, but it cannot want another one. In the top bar beside
+  // Surprise Game rather than down in the footer, because the footer sits below
+  // seventy-five cartridges and a person who wants another game is looking at the shelf
+  // and not at the end of it. The suggestion opens an issue form with the browser and the
+  // release already in it, because those are two facts a maintainer needs and two a
+  // visitor on a phone has no easy way to look up.
+  //
+  // What does not travel: the play history. It is kept in this browser under one key and
+  // the row near the bottom of the cabinet says so, which is a reason for a URL built up
+  // here not to carry it — a URL goes through a browser history, a proxy and a public
+  // issue tracker, and what somebody played at midnight is none of those places' business.
+  const suggest = make('a', '✉ Suggest a game', 'gbtn gbtn-chip arcade-suggest-game');
+  suggest.href = feedbackUrlFor({ kind: 'game', ...kitchenFactsFor({ appVersionLabel, isBackupBuild }) });
+  suggest.target = '_blank';
+  suggest.rel = 'noopener noreferrer';
+  suggest.title = 'Opens a GitHub issue with your browser and this release filled in. Nothing about what you played is sent.';
+
+  topBar.append(searchWrap, sortTray, random, suggest);
 
   const filterBar = make('div', '', 'gtabs arcade-filters');
   const status = make('p', 'Loading the offline arcade…', 'arcade-status');
@@ -236,26 +255,14 @@ export async function mountGames(root) {
   const credits = make('a', 'Game credits & catalog list', 'gbtn gbtn-chip');
   credits.href = assetURL('games/ATTRIBUTION.md');
 
-  // A door out of the cabinet, for the one thing a cabinet cannot do for itself: it can
-  // show seventy-five games, but it cannot want another one. The suggestion opens an
-  // issue form with the browser and the release already in it, because those are two
-  // facts a maintainer needs and two a visitor on a phone has no easy way to look up.
-  //
-  // What does not travel: the play history. It is kept in this browser under one key and
-  // the row above says so, so a URL built two lines below it had better not carry it — a
-  // URL goes through a browser history, a proxy and a public issue tracker, and what
-  // somebody played at midnight is none of those places' business.
-  const suggest = make('a', '✉ Suggest a game', 'gbtn gbtn-chip arcade-suggest-game');
-  suggest.href = feedbackUrlFor({ kind: 'game', ...kitchenFactsFor({ appVersionLabel, isBackupBuild }) });
-  suggest.target = '_blank';
-  suggest.rel = 'noopener noreferrer';
-  suggest.title = 'Opens a GitHub issue with your browser and this release filled in. Nothing about what you played is sent.';
-
-  // Beside the credits rather than under it: both are links out of the cabinet that are
-  // not a game, and a shelf of cartridges is a long way to scroll past to find either.
+  // The footer keeps the credits and nothing else. The suggest-a-game door used to sit
+  // here beside them, which put the one thing a cabinet cannot do for itself below
+  // seventy-five cartridges — a long way to scroll for the thing most worth finding. It
+  // is in the top bar now. Credits stay down here, because attribution is what you read
+  // after browsing rather than something you need before it.
   const cabinetFoot = make('div', '', 'arcade-foot-row');
   cabinetFoot.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px';
-  cabinetFoot.append(credits, suggest);
+  cabinetFoot.append(credits);
 
   shell.append(topBar, filterBar, status, player, shelvesHost, historyRow, cabinetFoot);
 

@@ -293,6 +293,26 @@ test('app.js draws the switch in the backup kitchen only, and takes the words fr
     'the explanation is read out of the module rather than written into the markup');
   assert.match(row, /WEBGLLM_COMBINED_RUNTIME_NOTE/, 'and so is the sentence about where this is going');
   assert.match(row, /Second Runtime · webgllm/);
+
+  // Where in the modal, which is the part a release got wrong once. The row sat after
+  // Fallback Order — the last of the three Experienced Users Only rows — so the second
+  // engine read as the final item in a long modal rather than as one of the runtime
+  // controls. It belongs under "Fallback / Runtime Mode", because that row answers
+  // "which engine runs this model" and this switch adds an engine to the same answer.
+  const at = needle => appSrc.indexOf(needle);
+  const runtimeMode = at('data-local-only>Fallback / Runtime Mode');
+  const webgllmRow = at('Second Runtime · webgllm');
+  const temperature = at('Temperature (Experienced Users Only)');
+  const fallbackOrder = at('Fallback Order (Experienced Users Only)');
+  assert.ok(runtimeMode > 0 && webgllmRow > runtimeMode,
+    'under the row that already answers which engine runs');
+  assert.ok(webgllmRow < temperature,
+    'and above the Experienced Users Only rows, not appended after the last of them');
+  assert.ok(webgllmRow < fallbackOrder, 'specifically not below Fallback Order, where it was');
+  // The label and the pill grid of that row stay adjacent, which is why the switch sits
+  // after the grid rather than between the two: a test in the BYOK suite pins them.
+  assert.ok(at('id="settings-ai-exec-list"') < webgllmRow,
+    'inserted after the runtime row\'s own two lines, not inside them');
 });
 
 test('the switch is patched in place, because the shell template was evaluated at boot', () => {

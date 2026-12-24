@@ -465,11 +465,14 @@ export function attachWaffleAiMiddleware(middlewares) {
         }
 
         session.setChatHistory(history);
-        const promptForModel = (targetCfg.id === 'qwen3-0.6b' && !/\/(think|no_think)\b/.test(userText))
-          ? `${userText} /no_think`
-          : userText;
+        // Nothing is appended to the prompt here any more. This path used to ask Qwen3
+        // 0.6B not to think, because the reader in the browser took only the answer and
+        // the thinking had nowhere to go; that reader now splits the tags out of the text
+        // and the overlay shows them, so what the visitor typed is what the model gets —
+        // including their own `/think` or `/no_think`, which this file no longer has to
+        // second-guess on their behalf.
         let fullText = '';
-        const reply = await session.prompt(promptForModel, {
+        const reply = await session.prompt(userText, {
           maxTokens,
           temperature,
           signal: abortController.signal,

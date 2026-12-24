@@ -53,9 +53,12 @@
  * because a JSON file on a disk is where a key goes to leak. `redactSecrets`
  * scrubs anything that reaches a screen or a log, and a test holds it to that.
  *
- * DOM-free and Node-free, like `waffle-persona.js` and `waffle-agents.js` beside
- * it, so every rule here is run rather than read.
+ * DOM-free, like `waffle-persona.js` and `waffle-agents.js` beside
+ * it, so every rule here is run rather than read — and it borrows its one import from
+ * that same module, because a provider that thinks in tags deserves the same read of them
+ * as an engine that runs on this device, and not a second set of rules that can drift.
  */
+import { splitReasoning } from './waffle-persona.js';
 
 /** Where the config lives. Versioned in the key, not in the value. */
 export const BYOK_LS_KEY = 'waffle-ai-byok-v1';
@@ -840,7 +843,7 @@ function attachPhotos(turns, parts) {
 export async function streamByokChat({
   baseUrl, apiKey, model, wire = BYOK_WIRE_OPENAI,
   messages = [], systemPrompt, maxTokens = 800, temperature = 0.7,
-  imageUrls = [], signal, onStatus, onToken, fetchImpl = fetch
+  imageUrls = [], signal, onStatus, onToken, onReasoning, fetchImpl = fetch
 } = {}) {
   const url = checkBaseUrl(baseUrl);
   if (!url.ok) throw new Error(url.reason);
@@ -945,16 +948,51 @@ export async function streamByokChat({
     // No stream to read. Some proxies buffer the whole answer and hand it back with
     // no body, which is still an answer, so it is read rather than reported broken.
     const doc = await res.json().catch(() => null);
+    const blocks = Array.isArray(doc?.content) ? doc.content : [];
     const whole = isAnthropic
-      ? (doc?.content || []).map(c => c?.text || '').join('')
+      ? blocks.map(c => c?.text || '').join('')
       : doc?.choices?.[0]?.message?.content || '';
-    if (!whole) throw new Error('The provider answered with nothing readable in it.');
+    // A buffered answer carries the thinking in the same place the streamed one does:
+    // Anthropic as a block of its own type, an OpenAI-shaped relay as a sibling of
+    // `content`. Read here too, or a provider that thinks and buffers hands back an
+    // answer with the reasoning dropped on the floor and nobody told.
+    let thought = isAnthropic
+      ? blocks.filter(c => c?.type === 'thinking').map(c => String(c?.thinking || '')).join('\n\n')
+      : String(doc?.choices?.[0]?.message?.reasoning_content
+        || doc?.choices?.[0]?.message?.reasoning || '');
+    // Buffered answers get the same look for tags as streamed ones: a gateway that does not
+    // stream still thinks in the one content field, and the whole answer is in hand here,
+    // so a trailing tag fragment is nothing to hold back.
+    if (whole && whole.includes('<think>')) {
+      const parts = splitReasoning(whole);
+      if (parts.thought) thought = thought ? thought + '\n\n' + parts.thought : parts.thought;
+      whole = parts.said;
+    }
+    if (thought.trim()) onReasoning?.(thought.trim(), { open: false });
+    if (!whole) {
+      throw new Error(thought.trim()
+        ? `The provider thought for ${thought.trim().length} characters and no text came with it.`
+        : 'The provider answered with nothing readable in it.');
+    }
     onToken?.(whole, whole);
     return whole;
   }
 
   let full = '';
+  // Everything the provider put on the wire, tags and all. `full` is the same text with the
+  // thinking taken off, and it has to be rebuilt from this accumulator on every piece
+  // rather than grown from what was last shown: holding a half-arrived tag off the screen
+  // works only if the raw text is still there to find it in next time.
+  let raw = '';
   let sawAny = false;
+  // The provider's own reasoning, in the field its wire format puts it in. This is the
+  // one door where nothing is appended to the prompt and nothing is suppressed: it is
+  // somebody else's key and somebody else's model, and whether that model thinks is not
+  // a choice this kitchen gets to make. What it does get to do is show the thinking
+  // instead of counting it and throwing it away — a reasoning model behind a key of your
+  // own is the slowest wait in the building, and it is the one that used to look most
+  // like a hang.
+  let thought = '';
   for await (const data of readSseData(res.body, signal)) {
     const chunk = parseChunk(data);
     if (!chunk) continue;
@@ -966,11 +1004,40 @@ export async function streamByokChat({
       ? null
       : chunk.choices?.[0]?.delta?.refusal || chunk.choices?.[0]?.message?.refusal;
     if (refusal) throw new Error(redactSecrets(`The provider declined to answer: ${refusal}`, [key.key]));
-    const piece = isAnthropic
+    const thoughtPiece = isAnthropic
+      ? (chunk.type === 'content_block_delta' && chunk.delta?.type === 'thinking_delta'
+        ? chunk.delta?.thinking || '' : '')
+      : chunk.choices?.[0]?.delta?.reasoning_content ?? chunk.choices?.[0]?.message?.reasoning_content ?? '';
+    if (thoughtPiece) {
+      thought += String(thoughtPiece);
+      onReasoning?.(thought, { open: true });
+    } else if (!isAnthropic) {
+      // Some relays spell the reasoning field `reasoning` rather than
+      // `reasoning_content`, and a field nobody reads is a provider that thinks for a
+      // minute and appears to hang for one.
+      const alt = chunk.choices?.[0]?.delta?.reasoning ?? '';
+      if (alt) {
+        thought += String(alt);
+        onReasoning?.(thought, { open: true });
+      }
+    }
+    let piece = isAnthropic
       ? (chunk.type === 'content_block_delta' ? chunk.delta?.text || '' : '')
       : chunk.choices?.[0]?.delta?.content ?? chunk.choices?.[0]?.message?.content ?? '';
     if (piece) {
-      full += piece;
+      // A relay that puts the reasoning in a field of its own has already been read above.
+      // This is the other spelling, which is what a self-hosted gateway running a Qwen or
+      // a DeepSeek thinks in: tags, inline, in the one content field, because
+      // node-llama.cpp and llama.cpp's server decode text and hand the whole of it over.
+      // Nothing is appended to a prompt behind a key of somebody else's, so nothing here
+      // can stop it — the only choice left is to show it or to paint raw markup on screen.
+      raw += String(piece);
+      const parts = splitReasoning(raw);
+      if (parts.thought) onReasoning?.(parts.thought, { open: parts.open });
+      // Rebuilt whole, never appended to, so a tag the decoder split in two is on the
+      // screen for no token at all: the held-back characters come back as soon as the
+      // rest of the tag does, and if they never were a tag they reappear as text.
+      full = parts.said;
       onToken?.(piece, full);
     }
     if (isAnthropic && chunk.type === 'error') {
@@ -979,7 +1046,9 @@ export async function streamByokChat({
   }
   if (!full) {
     throw new Error(sawAny
-      ? 'The provider streamed something, but no text came with it — a reasoning-only model will do that, and this kitchen has nowhere to put the reasoning.'
+      ? (thought.trim()
+        ? `The provider streamed ${thought.trim().length} characters of reasoning and no text came with it — the thinking is on screen, and the reply budget may have run out inside it.`
+        : 'The provider streamed something, but no text came with it, and nothing in it was recognisable as reasoning either.')
       : 'The provider closed the stream without sending anything.');
   }
   return full;

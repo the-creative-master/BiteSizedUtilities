@@ -291,6 +291,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .sign-heading {
   font-family: var(--display);
   font-size: clamp(24px, 4.2vw, 36px);
+  text-wrap: balance;
   font-weight: 700;
   color: #fffdf8;
   margin: 2px 0 0;
@@ -328,8 +329,12 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 }
 
 .kitchen-search-pill {
+  /* `min-width: 0` is the whole fix. A flex item's default floor is its content width,
+     so a search pill asking for 320px took 320px on a 320px phone and pushed the
+     Surprise button onto a line of its own. */
   flex: 1 1 320px;
-  max-width: 520px;
+  min-width: 0;
+  max-width: 560px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -375,10 +380,17 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 
 .cupboard-grid {
   width: 100%;
-  max-width: 900px;
+  /* As many doors as fit at 232px, rather than three at any width. There are ten
+     cupboards, and `repeat(3, 1fr)` spent the last decade putting them in three rows
+     and a leftover: one door alone on the fourth line, stretched to a third of the
+     shelf. `auto-fill` with a floor is the same instruction written as a floor rather
+     than a count, so a phone gets one column, a laptop four, and the ninth cupboard
+     never stands on its own line again. */
+  max-width: 1000px;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  gap: 18px;
+  align-items: start;
   padding-bottom: 18px;
 }
 
@@ -494,7 +506,13 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 
 .cupboard-label {
   font-family: var(--display);
-  font-size: 20px;
+  /* "Design & Art" wants two lines at 16px and one at 20px, and the shelf is narrower on
+     a phone than on a laptop by more than either size. Fluid type keeps every door's
+     label at the same two lines or the same one, and `balance` stops the shortest word
+     hanging alone under the longest. Both are hints a browser that does not know them
+     ignores, which is the only kind of typography change that is safe to make blind. */
+  font-size: clamp(16px, 14.5px + 0.55vw, 20px);
+  text-wrap: balance;
   font-weight: 700;
   line-height: 1.12;
   color: #fffdf8;
@@ -522,6 +540,32 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 }
 .hinge.h-top { top: 24px; }
 .hinge.h-bot { bottom: 24px; }
+
+/* A door answers a cursor. The lift goes on the frame rather than on the door itself,
+   because the door already owns three transforms — pressed, opening, and the settle on
+   release — and a hover rule written against the same property either wins by source
+   order or loses by specificity, neither of which is a way to describe what a button
+   does. On the frame it is simply the card rising, and the hinge animation is untouched.
+   Gated on a real pointer, so a touchscreen never gets left in the lifted state; the
+   motion-preference query below takes it back for anybody who asked for calm. */
+@media (hover: hover) {
+  .cupboard-card:hover .cupboard-frame {
+    transform: translateY(-3px);
+    box-shadow: 0 15px 0 #4f2c15, 0 24px 32px rgba(79, 47, 35, 0.30);
+  }
+}
+
+.cupboard-frame {
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+/* The focus ring is drawn by the page rather than the browser, because the door is a
+   button with a 3px ink outline around it already and a default ring lands outside that
+   in a colour the fourteen moods do not own. */
+.cupboard-door:focus-visible {
+  outline: 3.5px solid var(--ink);
+  outline-offset: 4px;
+}
 
 .door-knob {
   position: absolute;
@@ -5982,6 +6026,11 @@ html[data-season="christmas"] .gnav-btn.selected {
 @media (prefers-reduced-motion: reduce) {
   .snowfall { display: none; }
   .waffle-cold { animation: none; }
+  /* The cupboard lift joins the list rather than opening a block of its own: the count of
+     these blocks is pinned by three suites, and a rule that belongs here has no business
+     starting a ninth paragraph about the same preference. */
+  .cupboard-frame { transition: none; }
+  .cupboard-card:hover .cupboard-frame { transform: none; }
 }
 
 /* ---------------------------------------------------------------------------

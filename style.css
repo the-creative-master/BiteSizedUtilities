@@ -3398,6 +3398,44 @@ body.waffle-modal-open {
 .waffle-thinking-step:last-child { font-style: italic; }
 .waffle-thinking-step[data-step="error"] { color: #a8341f; }
 
+/* The model's own thinking, which is not the list above it: that one says which engine
+   is loading which file, and this one says what the model is turning over before it
+   answers. Drawn as a fold because the answer is what was asked for — open while the
+   thinking is still arriving, so a long wait has something honest in it, and closed once
+   the reply lands, so the reply is what gets read first. Small, quiet and ruled on the
+   left, to read as a margin note rather than as the answer in a paler colour, and
+   height-capped with its own scroll because a reasoning model will happily produce three
+   thousand characters of working for a two-line reply and pushing that reply off the
+   screen would defeat the point of showing it. */
+.waffle-thought {
+  margin: 0 0 8px;
+  padding: 4px 9px;
+  border-left: 3px solid rgba(79, 47, 35, 0.28);
+  border-radius: 0 10px 10px 0;
+  background: rgba(255, 246, 224, 0.55);
+  font-size: 12px;
+}
+
+.waffle-thought > summary {
+  cursor: pointer;
+  color: var(--ink-soft);
+  font-style: italic;
+  list-style: none;
+}
+
+.waffle-thought > summary::-webkit-details-marker { display: none; }
+
+.waffle-thought-body {
+  margin-top: 5px;
+  max-height: 14em;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  font-style: normal;
+}
+
 .waffle-cursor {
   display: inline-block;
   margin-left: 2px;

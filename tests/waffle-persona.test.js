@@ -204,13 +204,16 @@ test('all three engines clean through the one helper', () => {
   // ONNX (streaming + three returns), WLlama (streaming + return): seven.
   assert.ok(browser.split('stripModelScaffolding(').length - 1 >= 7,
     'both in-browser engines clean what they stream and what they return');
-  assert.match(ui, /onToken\?\.\(payload\.text, stripModelScaffolding\(finalText, \{ streaming: true \}\)\);/,
+  assert.match(ui, /onToken\?\.\(payload\.text, stripModelScaffolding\(parts\.said, \{ streaming: true \}\)\);/,
     'the server path cleans tokens as they arrive, which it never used to');
+  assert.match(ui, /const parts = splitReasoning\(finalText\);/,
+    'and splits the thinking off them first, because node-llama.cpp hands over text with the tags still in it');
   assert.match(server, /stripModelScaffolding\(reply \|\| fullText \|\| ''\)/, 'and the server cleans its final text');
 
-  assert.match(browser, /import \{ stripModelScaffolding \} from '\.\/waffle-persona\.js';/);
-  assert.equal(fs.readFileSync('waffle-persona.js', 'utf8').split('export function').length - 1, 4,
-    'the module exports the builder, the recogniser, the cleaner and the agent block');
+  assert.match(browser, /import \{ splitReasoning, stripModelScaffolding \} from '\.\/waffle-persona\.js';/);
+  assert.match(ui, /import \{ buildWaffleSystemPrompt, splitReasoning, stripModelScaffolding \} from '\.\/waffle-persona\.js';/);
+  assert.equal(fs.readFileSync('waffle-persona.js', 'utf8').split('export function').length - 1, 5,
+    'the module exports the builder, the recogniser, the cleaner, the splitter and the agent block');
 });
 
 test('the chat persona is built, not inlined, and the narrow tools get no biography', () => {

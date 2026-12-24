@@ -1,5 +1,5 @@
 import { isBackupBuild } from './build-mode.js';
-import { stripModelScaffolding } from './waffle-persona.js';
+import { splitReasoning, stripModelScaffolding } from './waffle-persona.js';
 import { disposeWebgllm, streamWebgllmChat, webgllmCanRun, webgllmRungAllowed, webgllmShipped } from './waffle-webgllm.js';
 import {
   telNow, elapsedMs, telLog, logAiTurn, logAiDeviceFacts, resetAiTurnLedger, aiTurnLedger
@@ -3600,7 +3600,7 @@ async function getBrowserGenerator(modelCfg, preferredDevice, onStatus, withVisi
   }
 }
 
-/** The models in the table that answer in a field this kitchen's reader does not show. */
+/** The models in the table that think before they answer. */
 const REASONING_MODEL_IDS = ['qwen3-0.6b'];
 
 /**
@@ -3608,59 +3608,74 @@ const REASONING_MODEL_IDS = ['qwen3-0.6b'];
  *
  * The table id is not enough on its own, and the reason is the search: a Qwen 3
  * repository picked in Waffle AI or pasted into the box in Settings becomes a row with
- * the id `custom-gguf`, so the model the kitchen asks not to think by default would
- * think invisibly the moment somebody chose it by hand — and choosing by hand is now
- * the main way to choose at all. The Qwen3 family are hybrid reasoners with the same
- * soft switch in their chat template, so the name is the reliable part.
+ * the id `custom-gguf`, so a model the kitchen only knew by its table row would start
+ * thinking the moment somebody chose it by hand — and choosing by hand is now the main
+ * way to choose at all. The Qwen3 family are hybrid reasoners with the same soft switch
+ * in their chat template, so the name is the reliable part.
  *
- * A false positive costs one word appended to a prompt of a model that ignores it. A
- * false negative costs an answer nobody can see, which is the failure this exists for.
+ * A false positive costs a thinking block on a model that produces none anyway. A false
+ * negative costs thinking that arrives and is not recognised as thinking, which is the
+ * failure this exists for.
  */
 export function repoIsReasoning(repo) {
   return /qwen3/i.test(String(repo ?? ''));
 }
 
 /**
- * The message list to hand a local engine, with Qwen3's soft switch applied.
+ * Whether a model thinks before it answers, given the id in the table and the
+ * repository it came from.
  *
- * A reasoning model puts its thinking in `reasoning_content` and its answer in
- * `content`, and the stream reader in `streamWllamaChat` has only ever taken the second
- * one — it counts the first so a log can tell "answered with nothing" from "thought for
- * half a minute and the thinking was discarded", and counting is all it does. That is
- * how the only real device log this kitchen has ever been given came back with 34
- * chunks and 0 reply characters, and with 97 and 28: nothing failed to load, the answer
- * was in a field nobody sent anywhere.
+ * This is what is left of `promptListForModel`, which appended Qwen3's soft `/no_think`
+ * switch to the last user message so that the answer would arrive in the field the
+ * reader took. The reason it existed is gone: the readers now have somewhere to put the
+ * thinking, so a model that thinks is a model whose thinking gets shown rather than one
+ * that has to be talked out of it. Nothing is appended to a visitor's message any more —
+ * `/think` and `/no_think` typed in the box still mean what they say, and a message that
+ * says neither gets the model's own default, which for this family is to think.
  *
- * So the engine that produced that log is the GGUF one, and this is applied to both
- * browser engines rather than to the one it was noticed in. The server path has asked
- * this model not to think since then, by appending the same soft switch to the prompt;
- * this is that switch on the paths that run in the browser, and it is the difference
- * between a default model that answers and one that thinks at you invisibly. Four
- * things it deliberately does not do:
- *
- *  - It does not touch a model that is not a reasoner, so every other row in the
- *    table and every other repository the search can return are passed through
- *    unchanged. It is keyed on the table id *and* on the repository, because a model
- *    picked in the search has neither the default's id nor a row in the table.
- *  - It does not override a visitor who asked for thinking in their own words —
- *    `/think` or `/no_think` already in the message means the switch is theirs.
- *  - It never sees a key of your own: BYOK goes down its own branch with its own
- *    model, and that text is not ours to edit.
+ * Keyed on the table id *and* on the repository for the reason the search forces: a
+ * model picked by hand has neither the default's id nor a row in the table.
  */
-export function promptListForModel(modelId, messages, repo = '') {
+export function modelThinksByDefault(modelId, repo = '') {
+  return REASONING_MODEL_IDS.includes(modelId) || repoIsReasoning(repo);
+}
+
+/**
+ * Whether the visitor asked this turn not to think, in their own words.
+ *
+ * Read off the newest user message and nothing else: a `/no_think` three turns back was
+ * a choice about that turn, and carrying it forward would let one word in one message
+ * decide the rest of the conversation.
+ */
+export function askedNotToThink(messages) {
   const list = Array.isArray(messages) ? messages : [];
-  if (!REASONING_MODEL_IDS.includes(modelId) && !repoIsReasoning(repo)) return list;
-  const at = list.map(m => m?.role).lastIndexOf('user');
-  if (at < 0) return list;
-  // Only a plain string is edited. A turn that carries an image can hand an engine a
-  // content that is not one, and `String()` on it would flatten a structure into the
-  // words "[object Object]" and send that as the prompt.
-  if (typeof list[at]?.content !== 'string') return list;
-  const text = list[at].content;
-  if (/\/(think|no_think)\b/.test(text)) return list;
-  const next = list.slice();
-  next[at] = { ...next[at], content: `${text} /no_think` };
-  return next;
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i]?.role !== 'user') continue;
+    const content = list[i]?.content;
+    // Only a plain string can carry the switch. A turn with an image in it hands this a
+    // content that is not one, and `String()` on it would flatten a structure into the
+    // words "[object Object]" and then search that for something nobody typed.
+    if (typeof content !== 'string') return false;
+    return /\/no_think\b/.test(content);
+  }
+  return false;
+}
+
+/** Whether this turn is to be given the room to think: the model does, and nobody said not to. */
+export function thinkingWantedFor(modelId, repo, messages) {
+  return modelThinksByDefault(modelId, repo) && !askedNotToThink(messages);
+}
+
+/**
+ * The thinking of one turn, whichever spelling it arrived in.
+ *
+ * An engine that separates reasoning into a field of its own and one that leaves the
+ * tags inside the text produce the same thing to look at, and a model does not use both
+ * spellings in one reply — so this is a join that in practice picks one of the two, and
+ * the other is empty.
+ */
+function reasoningText(...parts) {
+  return parts.map(p => String(p ?? '').trim()).filter(Boolean).join('\n\n');
 }
 
 export async function streamBrowserChat({
@@ -3673,7 +3688,8 @@ export async function streamBrowserChat({
   preferredDevice,
   signal,
   onStatus,
-  onToken
+  onToken,
+  onReasoning
 }) {
   const cfg = TEXT_MODELS.find(m => m.id === modelId);
   if (!cfg || !cfg.hfId) throw new Error(`No browser ONNX model configured for: ${modelId}`);
@@ -3718,6 +3734,22 @@ export async function streamBrowserChat({
   }
 
   let acc = '';
+  let thoughtSoFar = '';
+  // This engine decodes tokens, so a model that thinks hands its thinking over as text
+  // with the tags still on it — the same tags `stripModelScaffolding` has always taken
+  // off the answer. Split first, then clean: the answer half is what gets rendered, and
+  // the thinking half is what gets shown as thinking. The caller is handed the whole of
+  // it each time rather than a slice, because a block arrives interleaved with the reply
+  // and a slice appended at the wrong end is a sentence in the wrong order on screen.
+  const showThinking = thinkingWantedFor(modelId, cfg.hfId, messages);
+  const noteThinking = whole => {
+    const parts = splitReasoning(whole);
+    if (showThinking && parts.thought && parts.thought !== thoughtSoFar) {
+      thoughtSoFar = parts.thought;
+      onReasoning?.(thoughtSoFar, { open: parts.open });
+    }
+    return parts;
+  };
   const tokenizer = (loaded.kind === 'qwen3_5' || loaded.kind === 'qwen3_5_vision')
     ? loaded.tokenizer
     : loaded.gen.tokenizer;
@@ -3728,7 +3760,7 @@ export async function streamBrowserChat({
       markInferenceToken();
       if (signal?.aborted) return;
       acc += text;
-      const cleaned = stripModelScaffolding(acc, { streaming: true });
+      const cleaned = stripModelScaffolding(noteThinking(acc).said, { streaming: true });
       onToken?.(text, cleaned);
     }
   });
@@ -3738,7 +3770,7 @@ export async function streamBrowserChat({
     const promptStr = loaded.processor.apply_chat_template(chat, {
       tokenize: false,
       add_generation_prompt: true,
-      enable_thinking: false
+      enable_thinking: showThinking
     });
     const inputs = await loaded.processor(promptStr, rawImgs);
     if (!inputs?.pixel_values) {
@@ -3757,7 +3789,7 @@ export async function streamBrowserChat({
       const inputLen = inputs.input_ids?.dims?.[1] || 0;
       const decoded = loaded.processor.batch_decode(out.slice(null, [inputLen, null]), { skip_special_tokens: true })?.[0] || '';
       acc = decoded;
-      onToken?.(decoded, acc);
+      onToken?.(decoded, noteThinking(acc).said);
     }
     return stripModelScaffolding(acc).trim();
   }
@@ -3766,7 +3798,7 @@ export async function streamBrowserChat({
     const promptStr = tokenizer.apply_chat_template(chat, {
       tokenize: false,
       add_generation_prompt: true,
-      enable_thinking: false
+      enable_thinking: showThinking
     });
     const inputs = tokenizer(promptStr);
     const out = await loaded.model.generate({
@@ -3779,7 +3811,7 @@ export async function streamBrowserChat({
       const inputLen = inputs.input_ids?.dims?.[1] || 0;
       const decoded = tokenizer.decode(out[0].slice(inputLen), { skip_special_tokens: true });
       acc = decoded;
-      onToken?.(decoded, acc);
+      onToken?.(decoded, noteThinking(acc).said);
     }
     return stripModelScaffolding(acc).trim();
   }
@@ -3794,7 +3826,7 @@ export async function streamBrowserChat({
     const last = out[0].generated_text;
     const text = Array.isArray(last) ? (last[last.length - 1]?.content || '') : String(last);
     acc = text;
-    onToken?.(text, stripModelScaffolding(acc, { streaming: true }));
+    onToken?.(text, stripModelScaffolding(noteThinking(acc).said, { streaming: true }));
   }
   return stripModelScaffolding(acc, { dropUnclosedThink: true }).trim();
 }
@@ -4393,7 +4425,8 @@ export async function streamWebgllmTurn({
   temperature,
   signal,
   onStatus,
-  onToken
+  onToken,
+  onReasoning
 }) {
   if (!webgllmCanRun({ hfGgufRepo: hfRepo })) {
     throw new Error(`webgllm has no shaders for ${hfRepo || 'a model with no repository id'}.`);
@@ -4441,15 +4474,32 @@ export async function streamWebgllmTurn({
 
   let acc = '';
   let reasoningChars = 0;
+  // Both spellings, because which one arrives depends on the model and its template: a
+  // `reasoning_content` field of its own, or the tags still inside `content`. Counting
+  // stays — it is what tells "answered with nothing" from "thought and the thinking went
+  // nowhere" — and showing is new.
+  let fieldThought = '';
+  let tagThought = '';
+  const showThinking = thinkingWantedFor('', hfRepo, messages);
   for await (const chunk of stream) {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const delta = chunk?.choices?.[0]?.delta;
     if (!delta) continue;
-    if (delta.reasoning_content) reasoningChars += String(delta.reasoning_content).length;
+    if (delta.reasoning_content) {
+      fieldThought += String(delta.reasoning_content);
+      reasoningChars = fieldThought.length;
+      if (showThinking) onReasoning?.(reasoningText(fieldThought, tagThought), { open: true });
+    }
     const piece = delta.content ? String(delta.content) : '';
     if (!piece) continue;
     acc += piece;
-    onToken?.(piece, acc);
+    const parts = splitReasoning(acc);
+    if (parts.thought && parts.thought !== tagThought) {
+      tagThought = parts.thought;
+      reasoningChars = Math.max(reasoningChars, fieldThought.length + tagThought.length);
+      if (showThinking) onReasoning?.(reasoningText(fieldThought, tagThought), { open: parts.open });
+    }
+    onToken?.(piece, parts.said);
   }
 
   // An empty reply is a failure and not an answer. The difference matters at the caller:
@@ -4478,7 +4528,8 @@ export async function streamWllamaChat({
   useWebGPU = false,
   signal,
   onStatus,
-  onToken
+  onToken,
+  onReasoning
 }) {
   const { Wllama } = await import('@wllama/wllama');
   const diag = await detectDeviceDiagnostics().catch(() => null);
@@ -4878,6 +4929,9 @@ export async function streamWllamaChat({
   let firstTokenAt = null;
   let firstChunkAt = null;
   let reasoningChars = 0;
+  let fieldThought = '';
+  let tagThought = '';
+  const showThinking = thinkingWantedFor('', hfRepo, messages);
   const tGen = telNow();
   const nCtx = useGpu ? WLAMA_CTX_GPU : WLAMA_CTX_CPU;
 
@@ -4994,20 +5048,32 @@ export async function streamWllamaChat({
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
       const delta = chunk?.choices?.[0]?.delta;
       // A reasoning model puts its thinking in `reasoning_content` and its answer
-      // in `content`, and this reader has only ever taken the second one. That is
-      // how Qwen3 0.6B came back on a real device with 34 chunks and 0 reply
-      // characters, and with 97 chunks and 28: nothing failed to load, the reply
-      // was in a field nobody counted. Counting it does not change what the model
-      // is asked for — it makes "answered with nothing" and "thought for half a
-      // minute and the thinking was discarded" two different log lines instead of
-      // one indistinguishable failure.
+      // in `content`, and this reader used to count the first and take only the
+      // second. That is how Qwen3 0.6B came back on a real device with 34 chunks
+      // and 0 reply characters, and with 97 chunks and 28: nothing failed to load,
+      // the reply was in a field nobody counted. It is counted still, so
+      // "answered with nothing" and "thought for half a minute" stay two different
+      // log lines — and it is now handed to the caller as well, because a kitchen
+      // that shows the thinking has somewhere to put it.
       const thought = delta?.reasoning_content || '';
-      if (thought) reasoningChars += thought.length;
+      if (thought) {
+        fieldThought += thought;
+        reasoningChars = fieldThought.length;
+        if (showThinking) onReasoning?.(reasoningText(fieldThought, tagThought), { open: true });
+      }
       const piece = delta?.content || '';
       if (piece) {
         if (firstTokenAt === null) firstTokenAt = telNow();
         acc += piece;
-        const cleaned = stripModelScaffolding(acc, { streaming: true });
+        // And the other spelling, for a GGUF whose chat template leaves the tags
+        // in the text instead of moving them into a field.
+        const parts = splitReasoning(acc);
+        if (parts.thought && parts.thought !== tagThought) {
+          tagThought = parts.thought;
+          reasoningChars = Math.max(reasoningChars, fieldThought.length + tagThought.length);
+          if (showThinking) onReasoning?.(reasoningText(fieldThought, tagThought), { open: parts.open });
+        }
+        const cleaned = stripModelScaffolding(parts.said, { streaming: true });
         onToken?.(piece, cleaned);
       }
     }

@@ -1,6 +1,6 @@
 import { backupDoorMatches, openBackupKitchenDoor, BACKUP_DOOR_FILE } from './backup-door.js';
 import { appVersionLabel } from './app-version.js';
-import { buildWaffleSystemPrompt, stripModelScaffolding } from './waffle-persona.js';
+import { buildWaffleSystemPrompt, splitReasoning, stripModelScaffolding } from './waffle-persona.js';
 import { waffleMascotSVG } from './icons-25d.js';
 import { playPop, playBoing, playSquish, playSparkle } from './sfx.js';
 import { copyToClipboard } from './ui-kit.js';
@@ -29,7 +29,6 @@ import {
   streamWllamaChat,
   streamWebgllmTurn,
   getSelectedTextModel,
-  promptListForModel,
   setSelectedTextModel,
   setCustomTextModel,
   getCustomTextModel,
@@ -571,7 +570,7 @@ export function formatWaffleMarkdown(raw, streaming = false) {
   }).join('');
 }
 
-async function streamServerChat({ modelId, messages: msgList, systemPrompt, maxTokens = 520, temperature = 0.7, signal, onStatus, onToken }) {
+async function streamServerChat({ modelId, messages: msgList, systemPrompt, maxTokens = 520, temperature = 0.7, signal, onStatus, onToken, onReasoning }) {
   const res = await fetch('./api/waffle-ai/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -586,6 +585,7 @@ async function streamServerChat({ modelId, messages: msgList, systemPrompt, maxT
   const decoder = new TextDecoder();
   let buffer = '';
   let finalText = '';
+  let thoughtSoFar = '';
 
   while (true) {
     const { value, done } = await reader.read();
@@ -609,7 +609,16 @@ async function streamServerChat({ modelId, messages: msgList, systemPrompt, maxT
         // The server streams raw chunks, so the cleaning happens here: the second
         // argument is what gets rendered, and it is the accumulated text with the
         // scaffolding taken off, exactly like the in-browser engines hand over.
-        onToken?.(payload.text, stripModelScaffolding(finalText, { streaming: true }));
+        // Split first, because node-llama.cpp decodes tokens and hands over text, so a
+        // model that thinks sends the tags with it and the answer is the other half. The
+        // server is given the visitor's words untouched now, which is what makes this
+        // half of the job necessary rather than belt-and-braces.
+        const parts = splitReasoning(finalText);
+        if (parts.thought && parts.thought !== thoughtSoFar) {
+          thoughtSoFar = parts.thought;
+          onReasoning?.(thoughtSoFar, { open: parts.open });
+        }
+        onToken?.(payload.text, stripModelScaffolding(parts.said, { streaming: true }));
       } else if (evName === 'done' && typeof payload.text === 'string') {
         finalText = payload.text || finalText;
       } else if (evName === 'error') {
@@ -658,7 +667,7 @@ function renderModelSourceReport(facts, classified) {
     (fix ? `\n- **Fix:** ${fix}` : '');
 }
 
-export async function streamWaffleChat({ modelId, messages: msgList, imageUrls = [], systemPrompt, maxTokens = 520, temperature = 0.7, signal, onStatus, onToken, onRuntime, preferKey = '' }) {
+export async function streamWaffleChat({ modelId, messages: msgList, imageUrls = [], systemPrompt, maxTokens = 520, temperature = 0.7, signal, onStatus, onToken, onReasoning, onRuntime, preferKey = '' }) {
   // One gate for every caller: the Sir Waffle chat, CodeHub's AI Error
   // Diagnostics and the English tools' AI writing all come through here, so
   // pausing the feature cannot leave a tool half-working.
@@ -1043,6 +1052,10 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     // and "still writing" both count as alive.
     const beatStatus = payload => { markInferenceBeat(); onStatus?.(payload); };
     const beatToken = (chunk, acc) => { markInferenceToken(); onToken?.(chunk, acc); };
+    // Fed the watchdog too, and that is not a detail: a model can think for forty seconds
+    // before its first answer token, and a guard that only counts answer tokens calls
+    // that a stall and kills a turn that was working.
+    const beatReasoning = (thought, meta) => { markInferenceBeat(); onReasoning?.(thought, meta); };
     const engineName = step.kind === 'byok'
       ? `${step.providerLabel} · your key`
       : step.kind === 'server' ? 'node-llama.cpp' : step.kind === 'wllama' ? 'WLlama' : step.kind === 'webgllm' ? 'webgllm' : 'ONNX Runtime Web';
@@ -1088,24 +1101,27 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
             temperature,
             signal,
             onStatus: beatStatus,
-            onToken: beatToken
+            onToken: beatToken,
+            onReasoning: beatReasoning
           });
         }
         if (step.kind === 'server') {
-          return streamServerChat({ modelId: step.id, messages: msgList, systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken });
+          return streamServerChat({ modelId: step.id, messages: msgList, systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
         }
         if (step.kind === 'wllama') {
-          return streamWllamaChat({ ggufFile: step.gguf, ggufUrl: step.ggufUrl || null, hfRepo: step.hfRepo, hfQuant: step.hfQuant, ggufQuants: step.ggufQuants, mmprojFile: step.mmprojFile || null, imageUrls: step.vision ? imageUrls : [], messages: promptListForModel(step.id, msgList, step.hfRepo), systemPrompt, maxTokens, temperature, useWebGPU: step.webgpu, signal, onStatus: beatStatus, onToken: beatToken });
+          // The message list goes to every engine exactly as the visitor wrote it. It used
+          // to be shaped per model here, to ask a reasoner not to reason; the readers now
+          // show the reasoning, so the switch belongs to whoever typed `/think` or
+          // `/no_think` and to the model's own default.
+          return streamWllamaChat({ ggufFile: step.gguf, ggufUrl: step.ggufUrl || null, hfRepo: step.hfRepo, hfQuant: step.hfQuant, ggufQuants: step.ggufQuants, mmprojFile: step.mmprojFile || null, imageUrls: step.vision ? imageUrls : [], messages: msgList, systemPrompt, maxTokens, temperature, useWebGPU: step.webgpu, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
         }
         if (step.kind === 'webgllm') {
-          // The prompt goes through the same per-model shaping the WLlama path uses, and
-          // keyed on the repository for the same reason: a reasoning model answers in a
-          // field the reader counts and does not show, and one of the twenty models
-          // webgllm can run is a Thinking build. A second engine with its own prompt rules
+          // One of the twenty models webgllm can run is a Thinking build, and it is handed
+          // the same list as every other engine: a second engine with its own prompt rules
           // is a second engine that answers a different question than the one on screen.
-          return streamWebgllmTurn({ hfRepo: step.hfRepo, messages: promptListForModel(step.id, msgList, step.hfRepo), systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken });
+          return streamWebgllmTurn({ hfRepo: step.hfRepo, messages: msgList, systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
         }
-        return streamBrowserChat({ modelId: step.id, messages: promptListForModel(step.id, msgList), imageUrls: step.vision ? imageUrls : [], systemPrompt, maxTokens, temperature, preferredDevice: step.dev, signal, onStatus: beatStatus, onToken: beatToken });
+        return streamBrowserChat({ modelId: step.id, messages: msgList, imageUrls: step.vision ? imageUrls : [], systemPrompt, maxTokens, temperature, preferredDevice: step.dev, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
       }, { kind: step.kind, signal });
       telLog('ai', 'fallback attempt answered', {
         step: step.step || step.kind,
@@ -1903,7 +1919,8 @@ function paintStreamingMessage(idx) {
   // the formatter rebuild them from the same base is what keeps every earlier
   // bubble's buttons pointing at the entries they were rendered with.
   codeArtifacts.length = base;
-  body.innerHTML = (m.content ? formatWaffleMarkdown(m.content, true) : thinkingHtml(true))
+  body.innerHTML = reasoningHtml(m, true)
+    + (m.content ? formatWaffleMarkdown(m.content, true) : thinkingHtml(true))
     + '<span class="waffle-cursor" aria-hidden="true">\u258c</span>';
   wireArtifactButtons(bubble);
   feed.scrollTop = feed.scrollHeight;
@@ -1991,7 +2008,8 @@ function renderMessages() {
         </div>
       `;
     } else {
-      bodyHtml = m.content ? formatWaffleMarkdown(m.content, streamingNow) : thinkingHtml(streamingNow);
+      bodyHtml = reasoningHtml(m, streamingNow)
+        + (m.content ? formatWaffleMarkdown(m.content, streamingNow) : thinkingHtml(streamingNow));
     }
 
     const webSourcesBar = !isUser && m.webSources?.length
@@ -2656,6 +2674,16 @@ async function sendMessage(rawText) {
         // nothing is lost by showing it at the rate a screen can.
         scheduleFeedRender(assistantIdx);
       },
+      onReasoning(thought) {
+        const text = String(thought ?? '');
+        if (!text) return;
+        // The steps list is the kitchen's working — which engine, which file, what
+        // percentage. This is the one entry in it that is the model's own, and it is
+        // recorded once, at the first word of thinking rather than at every one.
+        if (!messages[assistantIdx].reasoning) recordStep('reasoning', `${answering} is thinking`);
+        messages[assistantIdx].reasoning = text;
+        scheduleFeedRender(assistantIdx);
+      },
       onRuntime(rt) {
         // Never pretend a fallback answered as the model the user picked.
         const engineLabel = rt.engine === 'WLlama'
@@ -3021,6 +3049,31 @@ function thinkingHtml(live) {
 }
 
 /**
+ * The model's own thinking, as markup, or an empty string when it produced none.
+ *
+ * A different thing from `thinkingHtml` above it, and the two are deliberately not one
+ * string: that one is the kitchen's working — which engine is loading which file, to
+ * what percentage — and this is what the model turned over before it answered. A
+ * reasoning model that is not allowed to show that is indistinguishable from one that
+ * has stalled, and the wait is precisely the part a visitor cannot judge for themselves.
+ *
+ * A fold rather than a second bubble, because the answer is what was asked for: open
+ * while the thinking is still arriving, so the wait has something honest in it, and
+ * closed once the reply is there, so the reply is what gets read first. Escaped and left
+ * alone rather than run through the formatter — reasoning is prose with newlines in it,
+ * and a fold that could grow a download button for a half-formed code fence is a fold
+ * that has started inventing artifacts.
+ */
+function reasoningHtml(m, live) {
+  const thought = String(m?.reasoning ?? '').trim();
+  if (!thought) return '';
+  return `<details class="waffle-thought"${live ? ' open' : ''}>`
+    + `<summary>\ud83d\udcad ${live ? 'Thinking\u2026' : 'What it thought first'}</summary>`
+    + `<div class="waffle-thought-body">${esc(thought)}</div>`
+    + '</details>';
+}
+
+/**
  * The greeting, which is the first thing anybody reads in a new conversation and
  * therefore the first place a wrong name would show.
  *
@@ -3174,7 +3227,16 @@ function persistThread(immediate = false) {
     updateSavingPill();
     const next = {
       ...chatThread,
-      messages: messages.slice(),
+      // Reasoning runs to thousands of characters a turn and the store is this browser's
+      // own, so the thinking is kept for as long as the tab holds the conversation and
+      // not written down. The answer is the part worth the bytes. Stripped here rather
+      // than in the store, which saves what it is handed.
+      messages: messages.map(m => {
+        if (!m || !m.reasoning) return m;
+        const kept = { ...m };
+        delete kept.reasoning;
+        return kept;
+      }),
       updatedAt: Date.now(),
       // A thread is named once, from the first thing said, and then left alone:
       // renaming it later would make the rail shift under your cursor.

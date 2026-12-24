@@ -3218,6 +3218,34 @@ function updateSavingPill() {
  * half-streamed reply is never what gets remembered, and debounced so a burst
  * of repaints costs one write.
  */
+/**
+ * How much of a model's thinking a saved thread keeps, in characters.
+ *
+ * A number chosen from the shape of the problem rather than from a round digit: a
+ * reasoning model's working runs to one to three thousand characters for a short answer,
+ * and the store is a browser's localStorage, which hands one origin something around five
+ * megabytes and shares it with sixty threads, every pasted key and every chat in the rail.
+ * Four thousand keeps a whole thought from a normal turn and puts a ceiling on the ones
+ * that ramble, so no single reply can be the reason a visitor's saved conversations stop
+ * saving.
+ */
+const REASONING_STORE_MAX = 4000;
+
+/**
+ * The message as it goes to the store: unchanged, except that an overlong thought is
+ * trimmed and an ellipsis says so.
+ *
+ * Returning the same object when there is nothing to do is deliberate. A map that copies
+ * every message every save would churn sixty arrays on a keystroke-throttled timer for no
+ * reason, and `sanitizeMessage` in the store already spreads what it is given.
+ */
+function keepReasoningForStore(m) {
+  if (!m || typeof m !== 'object' || !m.reasoning) return m;
+  const thought = String(m.reasoning);
+  if (thought.length <= REASONING_STORE_MAX) return m;
+  return { ...m, reasoning: thought.slice(0, REASONING_STORE_MAX) + '…' };
+}
+
 function persistThread(immediate = false) {
   if (!chatStore || !chatThread || isGenerating) return;
   if (!messages.some(m => m.role === 'user')) return;   // nothing worth keeping yet
@@ -3227,16 +3255,16 @@ function persistThread(immediate = false) {
     updateSavingPill();
     const next = {
       ...chatThread,
-      // Reasoning runs to thousands of characters a turn and the store is this browser's
-      // own, so the thinking is kept for as long as the tab holds the conversation and
-      // not written down. The answer is the part worth the bytes. Stripped here rather
-      // than in the store, which saves what it is handed.
-      messages: messages.map(m => {
-        if (!m || !m.reasoning) return m;
-        const kept = { ...m };
-        delete kept.reasoning;
-        return kept;
-      }),
+      // The thinking is kept, and capped. Dropping it here was the wrong half of a
+      // correct instinct: the reason to be careful is real — a reasoning model writes
+      // three thousand characters before it says anything, and a thread store is one
+      // origin's localStorage quota — but a memory that evaporates on refresh is not a
+      // memory, and the fold is the part of the bubble that explains a long wait to
+      // somebody reading the conversation a week later. So it travels with the thread,
+      // trimmed to a length a full conversation of them still fits inside, and a thread
+      // that reaches the quota already falls back to dropping its images rather than
+      // failing outright.
+      messages: messages.map(keepReasoningForStore),
       updatedAt: Date.now(),
       // A thread is named once, from the first thing said, and then left alone:
       // renaming it later would make the rail shift under your cursor.

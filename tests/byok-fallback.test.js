@@ -296,14 +296,21 @@ test('a key of your own goes at the front of the existing chain, not in place of
   assert.ok(aiSrc.includes('pushBrowserChain();'), 'the browser chain is still pushed');
   assert.ok(aiSrc.includes('pushChromiumSafetyNet();'), 'and so is the safety net behind it');
 
-  // An image turn does not go to a text endpoint, and a provider that could see a
-  // photo would still be shown none, so the attempt is not built for one at all.
-  // Both halves now, because there are two ways a key can join the chain: one the
-  // visitor chose, and one an agent's turn is routed to. An image turn must offer
-  // neither, so the slice starts at the chosen key and runs to the unshift.
-  const skip = aiSrc.slice(aiSrc.lastIndexOf('const selectedKey', pushedAt), pushedAt);
-  assert.match(skip, /const selectedKey = hasImages \? null :/, 'a turn carrying an image does not offer the key you chose');
-  assert.match(skip, /hasImages \|\| !preferKey \? null :/, 'nor one it was routed to');
+  // An image turn offers the key as well, and the photo goes with the request. Both
+  // halves, because there are two ways a key can join the chain: one the visitor chose,
+  // and one an agent's turn is routed to. A gate on either half leaves the turn on this
+  // device, where the only way to look at a photo is to download a vision model — which
+  // is what six releases of `hasImages ? null :` cost every visitor on every photo.
+  const gate = aiSrc.slice(aiSrc.lastIndexOf('const selectedKey', pushedAt), pushedAt);
+  assert.match(gate, /const selectedKey = resolveByokSelection\(byokConfig\);/,
+    'a turn carrying an image still offers the key you chose');
+  assert.match(gate, /preferKey \? resolveByokSelection\(byokConfig, preferKey\) : null/,
+    'and still offers one an agent routed it to');
+  // Not in the slice above, which stops where the unshift begins: the flag is inside it.
+  assert.match(aiSrc.slice(pushedAt, pushedAt + 700), /vision: hasImages/,
+    'the attempt records that it is carrying a photo, which is what the request is given');
+  assert.doesNotMatch(gate, /hasImages \?/,
+    'and whether the key is in the chain is no longer decided by the turn having a photo in it');
 });
 
 test('the attempt that gets logged holds no key', () => {

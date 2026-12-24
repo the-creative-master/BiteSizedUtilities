@@ -143,8 +143,14 @@ test('the projector model is found in the table rather than named beside the rou
   assert.match(uiSrc, /vision \?\s*imageUrls : \[\]/, 'and only a vision step is handed the photos');
   assert.match(uiSrc, /mmprojFile: step\.mmprojFile \|\| null, imageUrls: step\.vision \? imageUrls : \[\]/,
     'both reach the loader that needs them');
-  assert.match(uiSrc, /MiniCPM-V 4\.6 with its projector, or Qwen 3\.5 0\.8B Vision/,
-    'the message a visitor reads when neither could run names both, not just the old one');
+  // The message used to name both vision models in a sentence of its own. It names the
+  // attempts now, each by the label it ran under, because a key of your own can be in
+  // this chain too and a hardcoded pair of model names would have left it out — the
+  // same mistake as a hardcoded projector id, one level up.
+  assert.ok(!/MiniCPM-V 4\.6 with its projector/.test(uiSrc),
+    'no pair of model names is written into the failure a second time');
+  assert.match(uiSrc, /failures\.map\(f => `• \$\{f\.step\} → \$\{f\.message\}`\)/,
+    'the message a visitor reads when nothing could run lists what was tried, by its own label');
   assert.ok(!/const onnxVisionId =/.test(uiSrc),
     'the id is not declared a second time in the routing, where it could drift from the table');
 });

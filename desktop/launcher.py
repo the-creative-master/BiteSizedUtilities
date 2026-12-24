@@ -18,8 +18,8 @@ if "--enable-unsafe-webgpu" not in _qt_flags:
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = f"{_qt_flags} --enable-unsafe-webgpu".strip()
 
 from PySide6.QtCore import QThread, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QIcon
-from PySide6.QtWebEngineCore import QWebEnginePage
+from PySide6.QtGui import QColor, QDesktopServices, QIcon
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QStatusBar
 
@@ -30,6 +30,46 @@ GITHUB_REPO = "the-creative-master/BiteSizedUtilities"
 EXE_ASSET_NAME = "BiteSizedUtilities.exe"
 USER_AGENT = "BiteSizedUtilities-Desktop-Updater"
 MAX_UPDATE_BYTES = 600_000_000
+PROFILE_NAME = "BiteSizedUtilities"
+# The kitchen's own body colour, taken from index.html. A webview paints white before
+# the page has painted anything, and on a wrapper whose whole job is showing one page
+# that white frame is the first thing anybody sees on every launch.
+PAGE_BACKGROUND = "#eccd8f"
+
+
+def storage_root() -> Path:
+    """The folder this wrapper keeps the page's own data in, between launches."""
+    base = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".local" / "share")
+    return Path(base) / PROFILE_NAME
+
+
+def build_profile() -> QWebEngineProfile:
+    """A profile with a name and a folder of its own, instead of the built-in default.
+
+    This is the difference between a second launch and a first one. The kitchen is not
+    bundled into the exe — the window loads it from the hosted site — so everything it
+    needs to start is fetched: the stylesheet, the fonts, and a JavaScript bundle of
+    over a megabyte. Persisted, those are revalidated instead of downloaded again, and
+    the storage behind the page survives being closed, which is where the settings, the
+    saved threads, the keys somebody pasted in and the service worker's own copy of the
+    kitchen all live.
+
+    The paths are set explicitly rather than left to a location Qt derives, because
+    there is nothing here that can measure what it derives for a PyInstaller one-file
+    exe: no Windows machine exists within reach of this repository, so a wrapper that
+    depended on a default would be depending on an unmeasured one. Named profiles and
+    explicit paths are the documented way to keep data, and they keep it the same way
+    whatever the default would have done.
+    """
+    profile = QWebEngineProfile(PROFILE_NAME)
+    root = storage_root()
+    profile.setPersistentStoragePath(str(root / "storage"))
+    profile.setCachePath(str(root / "cache"))
+    profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.DiskHttpCache)
+    profile.setPersistentCookiesPolicy(
+        QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies
+    )
+    return profile
 
 
 def version_tuple(value: str) -> tuple[int, ...] | None:
@@ -126,18 +166,41 @@ class MainWindow(QMainWindow):
         if icon_path.exists():
             self.setWindowIcon(QIcon(str(icon_path)))
 
+        self.profile = build_profile()
         self.web = QWebEngineView(self)
-        self.web.setPage(AppPage(self.web))
+        # Held on self for as long as the window lives: a page whose profile is
+        # collected underneath it has no storage and no cache to read from.
+        page = AppPage(self.profile, self.web)
+        page.setBackgroundColor(QColor(PAGE_BACKGROUND))
+        self.web.setPage(page)
         self.setCentralWidget(self.web)
         self.setStatusBar(QStatusBar(self))
         self.statusBar().showMessage(f"Desktop v{VERSION} · Loading BiteSized Utilities…")
+        self.web.loadFinished.connect(self.page_is_up)
         self.web.load(QUrl(APP_URL))
 
         self.checker = UpdateChecker(self)
         self.checker.update_found.connect(self.offer_update)
         self.checker.status.connect(self.statusBar().showMessage)
-        self.checker.start()
+        self.checker_asked = False
         self.downloader: UpdateDownloader | None = None
+
+    def page_is_up(self, _ok: bool) -> None:
+        """Start the update check once the kitchen is on screen, not before it.
+
+        The check is one HTTPS request to api.github.com and it used to be started in
+        `__init__`, which means it ran while the page itself was still being fetched:
+        two requests down one connection, on the machine that is waiting, at the exact
+        moment the wait is being felt. Whether a newer wrapper exists is not urgent and
+        the first paint is, so the check now waits for the paint. It is still asked
+        exactly once — `loadFinished` also fires for a failed load and for every
+        navigation the window makes afterwards, and a modal offer on the third one
+        would be a wrapper interrupting the kitchen it exists to show.
+        """
+        if self.checker_asked:
+            return
+        self.checker_asked = True
+        self.checker.start()
 
     def offer_update(self, version: str, url: str, digest: object):
         answer = QMessageBox.question(

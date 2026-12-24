@@ -15,7 +15,7 @@ import {
   recentKnown, favouritesKnown, distinctPlays
 } from './games-play-history.js';
 import { feedbackUrlFor, kitchenFactsFor } from './kitchen-feedback.js';
-import { appVersionLabel } from './changelog.js';
+import { appVersionLabel } from './app-version.js';
 import { isBackupBuild } from './build-mode.js';
 
 /**

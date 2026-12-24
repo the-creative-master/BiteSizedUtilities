@@ -53,9 +53,12 @@
  * because a JSON file on a disk is where a key goes to leak. `redactSecrets`
  * scrubs anything that reaches a screen or a log, and a test holds it to that.
  *
- * DOM-free and Node-free, like `waffle-persona.js` and `waffle-agents.js` beside
- * it, so every rule here is run rather than read.
+ * DOM-free, like `waffle-persona.js` and `waffle-agents.js` beside
+ * it, so every rule here is run rather than read — and it borrows its one import from
+ * that same module, because a provider that thinks in tags deserves the same read of them
+ * as an engine that runs on this device, and not a second set of rules that can drift.
  */
+import { splitReasoning } from './waffle-persona.js';
 
 /** Where the config lives. Versioned in the key, not in the value. */
 export const BYOK_LS_KEY = 'waffle-ai-byok-v1';
@@ -761,10 +764,86 @@ export async function listByokModels({ baseUrl, apiKey, wire = BYOK_WIRE_OPENAI,
  * cleanup, the same watchdog and the same failure reporting as a local one, and
  * nothing downstream has to know which it got.
  */
+/* ------------------------------------------------------------------ *
+ * Photos on the wire
+ * ------------------------------------------------------------------ */
+
+/**
+ * Splits a `data:` URL into the two halves the Anthropic wire asks for.
+ *
+ * The OpenAI wire takes a data URL whole inside one `image_url` field, which is why
+ * only one side of the fork needs this. Anything that is not a data URL carrying an
+ * image comes back as null: a `blob:` URL cannot be encoded from here without reading
+ * it back through a fetch, and a provider handed one answers with a 400 that reads as
+ * a mystery about a picture the visitor can still see on their own screen.
+ */
+export function imageDataUrlParts(url) {
+  const text = String(url ?? '').trim();
+  const m = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i.exec(text);
+  if (!m) return null;
+  return { mediaType: m[1].toLowerCase(), data: m[2] };
+}
+
+/**
+ * The photos a turn is carrying, as the content blocks the named wire format wants.
+ *
+ * Exported and pure for the reason `visionRoutes` is: the body is assembled inside an
+ * async function that is awkward to reach from a test, and the part that gets wire
+ * formats wrong is this mapping rather than the fetching around it.
+ *
+ * The rule this implements is the one the kitchen used to refuse, and the refusal was
+ * the bug. A provider of your own is asked about the photo whether or not anybody here
+ * knows if its model can see, because the alternative was a 1.5 GB download on this
+ * device on every single image turn, for everybody, forever, including the visitors
+ * whose key points at a model that sees perfectly well. A provider that cannot see
+ * says so in its own error, and `classifyByokFailure` turns that into a door to a bug
+ * report — which is a worse answer than the picture being described and a far better
+ * one than the kitchen deciding on your behalf that your own key was not allowed to
+ * try.
+ *
+ * `skipped` counts photos that could not be encoded for this wire at all, so the
+ * caller can say so rather than quietly sending fewer pictures than were attached.
+ */
+export function byokImageParts(imageUrls, wire = BYOK_WIRE_OPENAI) {
+  const urls = (Array.isArray(imageUrls) ? imageUrls : [])
+    .filter(u => typeof u === 'string' && u.trim());
+  const parts = [];
+  let skipped = 0;
+  for (const raw of urls) {
+    const u = raw.trim();
+    if (wire === BYOK_WIRE_ANTHROPIC) {
+      const p = imageDataUrlParts(u);
+      if (!p) { skipped += 1; continue; }
+      parts.push({ type: 'image', source: { type: 'base64', media_type: p.mediaType, data: p.data } });
+    } else {
+      if (!/^(data:image\/|https?:\/\/)/i.test(u)) { skipped += 1; continue; }
+      parts.push({ type: 'image_url', image_url: { url: u } });
+    }
+  }
+  return { parts, skipped, sent: parts.length };
+}
+
+/**
+ * Puts the photo blocks on the last thing the visitor said, leaving every earlier turn
+ * exactly as it was.
+ *
+ * Only the newest user turn carries them. A thread that has already been through one
+ * image turn would otherwise re-send every photo in the history on every reply, and a
+ * provider bills and rejects on the size of the body it is handed.
+ */
+function attachPhotos(turns, parts) {
+  if (!parts?.length) return turns;
+  const at = turns.map(t => t.role).lastIndexOf('user');
+  if (at < 0) return turns;
+  const next = turns.slice();
+  next[at] = { ...next[at], content: [{ type: 'text', text: next[at].content }, ...parts] };
+  return next;
+}
+
 export async function streamByokChat({
   baseUrl, apiKey, model, wire = BYOK_WIRE_OPENAI,
   messages = [], systemPrompt, maxTokens = 800, temperature = 0.7,
-  signal, onStatus, onToken, fetchImpl = fetch
+  imageUrls = [], signal, onStatus, onToken, onReasoning, fetchImpl = fetch
 } = {}) {
   const url = checkBaseUrl(baseUrl);
   if (!url.ok) throw new Error(url.reason);
@@ -779,6 +858,9 @@ export async function streamByokChat({
   if (!turns.length) throw new Error('There was nothing to send.');
 
   const isAnthropic = wire === BYOK_WIRE_ANTHROPIC;
+  // Built before either body, because the two wire formats want the same photos in
+  // two different shapes and neither one wants them twice.
+  const photos = byokImageParts(imageUrls, wire);
   let endpoint;
   let headers;
   let body;
@@ -803,7 +885,10 @@ export async function streamByokChat({
       temperature: Number.isFinite(temperature) ? temperature : 0.7,
       stream: true,
       ...(system ? { system } : {}),
-      messages: turns.filter(t => t.role !== 'system').map(t => ({ role: t.role === 'assistant' ? 'assistant' : 'user', content: t.content }))
+      messages: attachPhotos(
+        turns.filter(t => t.role !== 'system').map(t => ({ role: t.role === 'assistant' ? 'assistant' : 'user', content: t.content })),
+        photos.parts
+      )
     };
   } else {
     endpoint = `${url.url}/chat/completions`;
@@ -815,12 +900,17 @@ export async function streamByokChat({
       temperature: Number.isFinite(temperature) ? temperature : 0.7,
       messages: [
         ...(typeof systemPrompt === 'string' && systemPrompt.trim() ? [{ role: 'system', content: systemPrompt }] : []),
-        ...turns
+        ...attachPhotos(turns, photos.parts)
       ]
     };
   }
 
-  onStatus?.({ state: 'loading', detail: `Asking ${modelId}…` });
+  onStatus?.({
+    state: 'loading',
+    detail: photos.sent
+      ? `Asking ${modelId} with ${photos.sent} photo${photos.sent === 1 ? '' : 's'}…${photos.skipped ? ` (${photos.skipped} could not be encoded for this provider and was left out)` : ''}`
+      : `Asking ${modelId}…`
+  });
   let res = await fetchImpl(endpoint, {
     method: 'POST',
     headers,
@@ -858,16 +948,51 @@ export async function streamByokChat({
     // No stream to read. Some proxies buffer the whole answer and hand it back with
     // no body, which is still an answer, so it is read rather than reported broken.
     const doc = await res.json().catch(() => null);
+    const blocks = Array.isArray(doc?.content) ? doc.content : [];
     const whole = isAnthropic
-      ? (doc?.content || []).map(c => c?.text || '').join('')
+      ? blocks.map(c => c?.text || '').join('')
       : doc?.choices?.[0]?.message?.content || '';
-    if (!whole) throw new Error('The provider answered with nothing readable in it.');
+    // A buffered answer carries the thinking in the same place the streamed one does:
+    // Anthropic as a block of its own type, an OpenAI-shaped relay as a sibling of
+    // `content`. Read here too, or a provider that thinks and buffers hands back an
+    // answer with the reasoning dropped on the floor and nobody told.
+    let thought = isAnthropic
+      ? blocks.filter(c => c?.type === 'thinking').map(c => String(c?.thinking || '')).join('\n\n')
+      : String(doc?.choices?.[0]?.message?.reasoning_content
+        || doc?.choices?.[0]?.message?.reasoning || '');
+    // Buffered answers get the same look for tags as streamed ones: a gateway that does not
+    // stream still thinks in the one content field, and the whole answer is in hand here,
+    // so a trailing tag fragment is nothing to hold back.
+    if (whole && whole.includes('<think>')) {
+      const parts = splitReasoning(whole);
+      if (parts.thought) thought = thought ? thought + '\n\n' + parts.thought : parts.thought;
+      whole = parts.said;
+    }
+    if (thought.trim()) onReasoning?.(thought.trim(), { open: false });
+    if (!whole) {
+      throw new Error(thought.trim()
+        ? `The provider thought for ${thought.trim().length} characters and no text came with it.`
+        : 'The provider answered with nothing readable in it.');
+    }
     onToken?.(whole, whole);
     return whole;
   }
 
   let full = '';
+  // Everything the provider put on the wire, tags and all. `full` is the same text with the
+  // thinking taken off, and it has to be rebuilt from this accumulator on every piece
+  // rather than grown from what was last shown: holding a half-arrived tag off the screen
+  // works only if the raw text is still there to find it in next time.
+  let raw = '';
   let sawAny = false;
+  // The provider's own reasoning, in the field its wire format puts it in. This is the
+  // one door where nothing is appended to the prompt and nothing is suppressed: it is
+  // somebody else's key and somebody else's model, and whether that model thinks is not
+  // a choice this kitchen gets to make. What it does get to do is show the thinking
+  // instead of counting it and throwing it away — a reasoning model behind a key of your
+  // own is the slowest wait in the building, and it is the one that used to look most
+  // like a hang.
+  let thought = '';
   for await (const data of readSseData(res.body, signal)) {
     const chunk = parseChunk(data);
     if (!chunk) continue;
@@ -879,11 +1004,40 @@ export async function streamByokChat({
       ? null
       : chunk.choices?.[0]?.delta?.refusal || chunk.choices?.[0]?.message?.refusal;
     if (refusal) throw new Error(redactSecrets(`The provider declined to answer: ${refusal}`, [key.key]));
-    const piece = isAnthropic
+    const thoughtPiece = isAnthropic
+      ? (chunk.type === 'content_block_delta' && chunk.delta?.type === 'thinking_delta'
+        ? chunk.delta?.thinking || '' : '')
+      : chunk.choices?.[0]?.delta?.reasoning_content ?? chunk.choices?.[0]?.message?.reasoning_content ?? '';
+    if (thoughtPiece) {
+      thought += String(thoughtPiece);
+      onReasoning?.(thought, { open: true });
+    } else if (!isAnthropic) {
+      // Some relays spell the reasoning field `reasoning` rather than
+      // `reasoning_content`, and a field nobody reads is a provider that thinks for a
+      // minute and appears to hang for one.
+      const alt = chunk.choices?.[0]?.delta?.reasoning ?? '';
+      if (alt) {
+        thought += String(alt);
+        onReasoning?.(thought, { open: true });
+      }
+    }
+    let piece = isAnthropic
       ? (chunk.type === 'content_block_delta' ? chunk.delta?.text || '' : '')
       : chunk.choices?.[0]?.delta?.content ?? chunk.choices?.[0]?.message?.content ?? '';
     if (piece) {
-      full += piece;
+      // A relay that puts the reasoning in a field of its own has already been read above.
+      // This is the other spelling, which is what a self-hosted gateway running a Qwen or
+      // a DeepSeek thinks in: tags, inline, in the one content field, because
+      // node-llama.cpp and llama.cpp's server decode text and hand the whole of it over.
+      // Nothing is appended to a prompt behind a key of somebody else's, so nothing here
+      // can stop it — the only choice left is to show it or to paint raw markup on screen.
+      raw += String(piece);
+      const parts = splitReasoning(raw);
+      if (parts.thought) onReasoning?.(parts.thought, { open: parts.open });
+      // Rebuilt whole, never appended to, so a tag the decoder split in two is on the
+      // screen for no token at all: the held-back characters come back as soon as the
+      // rest of the tag does, and if they never were a tag they reappear as text.
+      full = parts.said;
       onToken?.(piece, full);
     }
     if (isAnthropic && chunk.type === 'error') {
@@ -892,7 +1046,9 @@ export async function streamByokChat({
   }
   if (!full) {
     throw new Error(sawAny
-      ? 'The provider streamed something, but no text came with it — a reasoning-only model will do that, and this kitchen has nowhere to put the reasoning.'
+      ? (thought.trim()
+        ? `The provider streamed ${thought.trim().length} characters of reasoning and no text came with it — the thinking is on screen, and the reply budget may have run out inside it.`
+        : 'The provider streamed something, but no text came with it, and nothing in it was recognisable as reasoning either.')
       : 'The provider closed the stream without sending anything.');
   }
   return full;
@@ -925,6 +1081,16 @@ export function classifyByokFailure(message) {
   }
   if (/declined|content.{0,12}(filter|policy)/i.test(text)) {
     return { kind: 'refused', hint: 'The provider declined the request under its own content policy. Nothing here can override that.' };
+  }
+  // Reached only when none of the classes above matched, so this is a residual and not
+  // a first guess: a provider that rejects a picture says "image" and says "not
+  // supported" in the same sentence, and it says it in forty different phrasings across
+  // twenty providers. That is exactly the case the kitchen now sends anyway, because
+  // the alternative was never asking, so the answer to it is a door to a bug report
+  // rather than a hint that pretends to know which model was too small to see.
+  if (/\b(images?|vision|multimodal|base64|media_type|picture|photo)\b/i.test(text)
+    && /(not support|unsupported|does ?n'?t support|cannot|can'?t|unable|invalid|reject|refus|unexpected|error)/i.test(text)) {
+    return { kind: 'no-vision', hint: 'That model may not take pictures on this provider. The photo was sent anyway rather than assumed — worth a bug report so the kitchen can learn which keys see and which do not.' };
   }
   return { kind: 'unknown', hint: 'The provider did not say why. Its own message is above.' };
 }

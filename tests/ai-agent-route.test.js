@@ -201,8 +201,10 @@ test('the bubble is attributed to the model the route picked, not to the one on 
     'the routed key is what the reply is authored as');
   assert.notEqual(routeRig.answeringLabel(false, route), routeRig.localLabel, 'and not the model on this device');
   assert.equal(routeRig.answeringLabel(false, ''), routeRig.localLabel, 'with no route, the device model, as before');
-  assert.equal(routeRig.answeringLabel(true, route), routeRig.localLabel,
-    'an image turn still names the device: a key is text, and /imagine runs here whatever else is answering');
+  assert.equal(routeRig.answeringLabel(true, route), snapshotLabel(id),
+    'an image turn names the routed key too, because the photo travels with the request now');
+  assert.notEqual(routeRig.answeringLabel(true, route), routeRig.localLabel,
+    'and not the model on this device, which did not answer it');
 });
 
 /** The label the same id gets when it *is* the selection, taken from the snapshot. */
@@ -216,8 +218,10 @@ function snapshotLabel(id) {
 /* ----------------------------------- the chain, by shape ----------------------------------- */
 
 test('the routed key joins the chain the same way a chosen one does, and says it was routed', () => {
-  assert.match(aiSrc, /const selectedKey = hasImages \? null : resolveByokSelection\(byokConfig\);\n\s*const byokSelection = selectedKey \|\| \(hasImages \|\| !preferKey \? null : resolveByokSelection\(byokConfig, preferKey\)\);/,
-    'a key that was chosen wins; a routed one is only used when nothing was, and never for an image turn');
+  assert.match(aiSrc, /const selectedKey = resolveByokSelection\(byokConfig\);\n\s*const byokSelection = selectedKey \|\| \(preferKey \? resolveByokSelection\(byokConfig, preferKey\) : null\);/,
+    'a key that was chosen wins, and a routed one is only used when nothing was');
+  assert.doesNotMatch(aiSrc, /hasImages \? null :/,
+    'no turn is kept off the key for carrying a photo');
   assert.match(aiSrc, /agentRouted: !selectedKey,/, 'and the attempt records which of the two it was');
   assert.match(aiSrc, /agentRouted: attempts\.some\(a => a\.agentRouted\) \? 'yes' : 'no',/,
     'written into the chain log, so "why did that leave my device" is answerable from a report');

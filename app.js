@@ -16,6 +16,7 @@ import {
 } from './waffle-ai.js';
 import { isBackupBuild } from './build-mode.js';
 import { applyPotatoMode, getPotatoMode, isPotatoMode, setPotatoMode } from './potato-mode.js';
+import { applyKitchenDesign, CUPBOARD_WALL, getKitchenDesign, isCupboardWall, kitchenDesignLabel, setKitchenDesign } from './kitchen-design.js';
 import { mountWaffleCountdown } from './waffle-countdown.js';
 import { mountGiftTree } from './event-gifts.js';
 import { attachToolProgress } from './tool-progress.js';
@@ -23,7 +24,7 @@ import {
   traceToolMount, formatTelemetryLog, telemetryCount, clearTelemetry, subscribeTelemetry,
   setConsoleLogShipped, consoleLogShipped
 } from './waffle-telemetry.js';
-import { openChangelog, appVersionLabel } from './changelog.js';
+import { appVersionLabel } from './app-version.js';
 import { WEBGLLM_COMBINED_RUNTIME_NOTE, webgllmShipped, webgllmSwitchNote } from './waffle-webgllm.js';
 import {
   STANDALONE_CLASS, readStandaloneTarget, buildStandaloneFile,
@@ -172,6 +173,11 @@ document.documentElement.dataset.season = 'christmas';
 // snow and then takes it away has already paid for the snow, and paying is the
 // whole thing this switch exists to stop.
 applyPotatoMode(document);
+// The kitchen design too, and for the same reason. It is ON by default, which is
+// unusual in this building and was asked for in as many words: the wall this skin puts
+// up is the look the old site was liked for, and somebody who never opens Settings
+// should still get it.
+applyKitchenDesign(document);
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -320,6 +326,16 @@ app.innerHTML = `
               <span id="settings-potato-label">${getPotatoMode() ? 'Effects Off' : 'All The Effects'}</span>
             </button>
             <p class="settings-sub-note">For a device that cannot hold a frame while the snow falls, a tap on Sir Waffle builds six sparks, and every tile on the shelf carries a glow. Turns the motion and the particles off and leaves the drawing alone: the borders, the colours and all fourteen moods stay.</p>
+          </div>
+        </div>
+        <div class="gfield">
+          <span class="gfield-label">Kitchen Design</span>
+          <div>
+            <button type="button" class="gtoggle ${isCupboardWall() ? 'is-on' : ''}" id="settings-design-toggle" aria-pressed="${isCupboardWall()}">
+              <span class="gtoggle-knob" aria-hidden="true"></span>
+              <span id="settings-design-label">${kitchenDesignLabel()}</span>
+            </button>
+            <p class="settings-sub-note">The tan quilted wall, the hanging signboard with its gold second line, and the cupboard doors with grain in them and a brass knob each one stands on — the look of the old Bite Sized Utilities, rebuilt as a skin over this kitchen. It changes the drawing and nothing else: every tool, every cupboard and all fourteen moods stay where they are. On unless you turn it off.</p>
           </div>
         </div>
         <div class="gfield">
@@ -653,7 +669,7 @@ function updateNav() {
   $('#fav-count').textContent = favorites.size;
 }
 
-function woodenSignboardHTML({ kicker, title, leftDoodle = '', rightDoodle = '', rivets = false }) {
+function woodenSignboardHTML({ kicker, title, leftDoodle = '', rightDoodle = '', rivets = false, accent = false }) {
   return `
     <div class="wood-sign-wrap">
       <div class="hanging-ropes" aria-hidden="true"><span></span><span></span></div>
@@ -664,13 +680,35 @@ function woodenSignboardHTML({ kicker, title, leftDoodle = '', rightDoodle = '',
         ${rivets ? `<span class="brass-bolt" aria-hidden="true"></span>` : ''}
         <div class="sign-center">
           <span class="sign-kicker">${esc(kicker)}</span>
-          <h1 class="sign-heading">${esc(title)}</h1>
+          <h1 class="sign-heading">${signHeadingHTML(title, accent)}</h1>
         </div>
         ${rivets ? `<span class="brass-bolt" aria-hidden="true"></span>` : ''}
         ${rightDoodle ? `<span class="sign-doodle" aria-hidden="true">${rightDoodle}</span>` : ''}
       </div>
     </div>
   `;
+}
+
+/**
+ * The heading on the signboard, with its last word in a span of its own.
+ *
+ * The old kitchen set its second line in gold, and CSS cannot split a word out of a text
+ * node, so the markup has to carry the seam. `accent` is only passed by the home page: a
+ * utility's own signboard shows a tool's name, and painting the last word of "Base64
+ * Encoder" gold would be a decoration nobody asked for.
+ *
+ * The element still says exactly the title. The span adds no text of its own, so a
+ * `textContent` read, a screen reader, the translated page and the browser tab all see one
+ * phrase; a title with no space in it gets no span at all.
+ */
+function signHeadingHTML(title, accent) {
+  const whole = String(title ?? '');
+  if (!accent) return esc(whole);
+  const at = whole.lastIndexOf(' ');
+  if (at <= 0) return esc(whole);
+  // The space before the last word belongs to the first line, so it goes back in:
+  // an element that gains a span must still say exactly the phrase it said without one.
+  return esc(whole.slice(0, at + 1)) + '<span class="sign-heading-accent">' + esc(whole.slice(at + 1)) + '</span>';
 }
 
 function cupboardCard(c) {
@@ -693,7 +731,7 @@ function cupboardCard(c) {
           <span class="hinge h-bot" aria-hidden="true"></span>
           <div class="door-molding">
             <div class="door-icon-wrap">${cupboardIconSVG(c.id)}</div>
-            <span class="cupboard-label">${esc(c.name)}</span>
+            <span class="cupboard-label">${cupboardLabelHTML(c.name)}</span>
             <span class="cupboard-count">${countText}</span>
           </div>
           <span class="door-knob" aria-hidden="true"></span>
@@ -701,6 +739,23 @@ function cupboardCard(c) {
       </div>
     </article>
   `;
+}
+
+/**
+ * A cupboard's name, with any "&" kept in a span so the skin can set it gold.
+ *
+ * Escaped first and split after, which is the only safe order here: the ampersand arrives
+ * as the entity `&amp;`, so replacing on the escaped string cannot cut a real one in half
+ * and cannot invent one. Read back as text it is still the name, and the `aria-label` on
+ * the door carries the plain one, so nothing outside the stylesheet knows the span exists.
+ */
+function cupboardLabelHTML(name) {
+  const escaped = esc(name);
+  const at = escaped.indexOf('&amp;');
+  if (at < 0) return escaped;
+  return escaped.slice(0, at)
+    + '<span class="cupboard-amp">' + escaped.slice(at, at + 5) + '</span>'
+    + escaped.slice(at + 5);
 }
 
 function shelfItemCard(t) {
@@ -805,7 +860,7 @@ function home() {
 
   $('#main').innerHTML = `
     <section class="kitchen-home" aria-label="Cozy 2.5D Utility Kitchen">
-      ${woodenSignboardHTML({ kicker: 'WELCOME TO THE TINY UTILITY KITCHEN', title: 'Bite Sized Utilities', rivets: true })}
+      ${woodenSignboardHTML({ kicker: 'WELCOME TO THE TINY UTILITY KITCHEN', title: 'Bite Sized Utilities', rivets: true, accent: true })}
       <div class="choose-pill-wrap">
         <span class="choose-pill">CHOOSE A CUPBOARD</span>
       </div>
@@ -1151,6 +1206,22 @@ window.addEventListener('waffle-open-art-studio', e => {
  * the markup is written once with whatever the switch was at boot, and this is what
  * makes it say the truth after somebody flips it.
  */
+/**
+ * The design row, kept in step with the preference the way the potato row is and by the
+ * same route: the markup is written once from what was stored at boot, and this is what
+ * makes it tell the truth after somebody flips it.
+ */
+function syncKitchenDesignUI() {
+  const on = isCupboardWall(getKitchenDesign());
+  const btn = $('#settings-design-toggle');
+  if (btn) {
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', String(on));
+  }
+  const label = $('#settings-design-label');
+  if (label) label.textContent = kitchenDesignLabel();
+}
+
 function syncPotatoUI() {
   const on = getPotatoMode();
   const btn = $('#settings-potato-toggle');
@@ -2414,8 +2485,17 @@ $('#windows-app-toggle')?.addEventListener('click', () => { playPop(600); window
  * tab and the tab does the work. */
 const feedbackWindow = mountFeedbackWindow($('#feedback-overlay'), { sound: playPop });
 $('#feedback-toggle')?.addEventListener('click', () => { playPop(600); feedbackWindow?.open(); });
-$('#changelog-toggle')?.addEventListener('click', () => {
+$('#changelog-toggle')?.addEventListener('click', async () => {
   playPop(600);
+  // Loaded here rather than imported at the top of this file, and the reason is a
+  // measurement rather than a taste: the release notes are over half a megabyte of
+  // prose, and nothing on the boot path has any use for them until somebody presses
+  // this button. A static import put all of it in the entry chunk, so every launch of
+  // the kitchen downloaded and parsed every release note ever written before it could
+  // paint a single tile — and the Windows app pays that over the network, because it
+  // carries no kitchen of its own. The version the nav stamps comes from
+  // app-version.js, which is a few hundred bytes and stays where it was.
+  const { openChangelog } = await import('./changelog.js');
   openChangelog();
 });
 window.addEventListener('bite-open-settings', e => openSettingsModal(e?.detail?.section || ''));
@@ -2446,6 +2526,16 @@ $('#settings-webgllm-toggle')?.addEventListener('click', () => {
   const note = $('#settings-webgllm-note');
   if (note) note.textContent = webgllmSwitchNote({ shipped: webgllmShipped(), enabled: on });
   playPop(on ? 620 : 400);
+});
+$('#settings-design-toggle')?.addEventListener('click', () => {
+  // One attribute, and the stylesheet does the rest — including the re-drawing of a
+  // kitchen that is already on screen, which is why this needs neither a reload nor a
+  // re-render. The id goes through `setKitchenDesign`, which refuses one this module does
+  // not know, so nothing here can put the page into a third state.
+  const next = isCupboardWall(getKitchenDesign()) ? 'as-shipped' : CUPBOARD_WALL;
+  applyKitchenDesign(document, setKitchenDesign(next));
+  syncKitchenDesignUI();
+  playPop(next === CUPBOARD_WALL ? 620 : 400);
 });
 $('#settings-potato-toggle')?.addEventListener('click', () => {
   const on = setPotatoMode(!getPotatoMode());

@@ -1,6 +1,6 @@
 import { backupDoorMatches, openBackupKitchenDoor, BACKUP_DOOR_FILE } from './backup-door.js';
-import { appVersionLabel } from './changelog.js';
-import { buildWaffleSystemPrompt, stripModelScaffolding } from './waffle-persona.js';
+import { appVersionLabel } from './app-version.js';
+import { buildWaffleSystemPrompt, splitReasoning, stripModelScaffolding } from './waffle-persona.js';
 import { waffleMascotSVG } from './icons-25d.js';
 import { playPop, playBoing, playSquish, playSparkle } from './sfx.js';
 import { copyToClipboard } from './ui-kit.js';
@@ -29,7 +29,6 @@ import {
   streamWllamaChat,
   streamWebgllmTurn,
   getSelectedTextModel,
-  promptListForModel,
   setSelectedTextModel,
   setCustomTextModel,
   getCustomTextModel,
@@ -271,6 +270,7 @@ export const WAFFLE_AI_LOCK_MESSAGE = 'I apologize for the inconvenience but Waf
 // module, and isWaffleAiLocked() below reads it.
 import { isBackupBuild } from './build-mode.js';
 export { isBackupBuild };
+import { feedbackUrlFor, kitchenFactsFor } from './kitchen-feedback.js';
 
 /**
  * 1.2 put Waffle AI back in the main kitchen. The pause was never about the
@@ -570,7 +570,7 @@ export function formatWaffleMarkdown(raw, streaming = false) {
   }).join('');
 }
 
-async function streamServerChat({ modelId, messages: msgList, systemPrompt, maxTokens = 520, temperature = 0.7, signal, onStatus, onToken }) {
+async function streamServerChat({ modelId, messages: msgList, systemPrompt, maxTokens = 520, temperature = 0.7, signal, onStatus, onToken, onReasoning }) {
   const res = await fetch('./api/waffle-ai/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -585,6 +585,7 @@ async function streamServerChat({ modelId, messages: msgList, systemPrompt, maxT
   const decoder = new TextDecoder();
   let buffer = '';
   let finalText = '';
+  let thoughtSoFar = '';
 
   while (true) {
     const { value, done } = await reader.read();
@@ -608,7 +609,16 @@ async function streamServerChat({ modelId, messages: msgList, systemPrompt, maxT
         // The server streams raw chunks, so the cleaning happens here: the second
         // argument is what gets rendered, and it is the accumulated text with the
         // scaffolding taken off, exactly like the in-browser engines hand over.
-        onToken?.(payload.text, stripModelScaffolding(finalText, { streaming: true }));
+        // Split first, because node-llama.cpp decodes tokens and hands over text, so a
+        // model that thinks sends the tags with it and the answer is the other half. The
+        // server is given the visitor's words untouched now, which is what makes this
+        // half of the job necessary rather than belt-and-braces.
+        const parts = splitReasoning(finalText);
+        if (parts.thought && parts.thought !== thoughtSoFar) {
+          thoughtSoFar = parts.thought;
+          onReasoning?.(thoughtSoFar, { open: parts.open });
+        }
+        onToken?.(payload.text, stripModelScaffolding(parts.said, { streaming: true }));
       } else if (evName === 'done' && typeof payload.text === 'string') {
         finalText = payload.text || finalText;
       } else if (evName === 'error') {
@@ -657,7 +667,7 @@ function renderModelSourceReport(facts, classified) {
     (fix ? `\n- **Fix:** ${fix}` : '');
 }
 
-export async function streamWaffleChat({ modelId, messages: msgList, imageUrls = [], systemPrompt, maxTokens = 520, temperature = 0.7, signal, onStatus, onToken, onRuntime, preferKey = '' }) {
+export async function streamWaffleChat({ modelId, messages: msgList, imageUrls = [], systemPrompt, maxTokens = 520, temperature = 0.7, signal, onStatus, onToken, onReasoning, onRuntime, preferKey = '' }) {
   // One gate for every caller: the Sir Waffle chat, CodeHub's AI Error
   // Diagnostics and the English tools' AI writing all come through here, so
   // pausing the feature cannot leave a tool half-working.
@@ -896,17 +906,27 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
   // it. That is the whole design decision: when the key is out of credit, the host
   // is down, or the model name is wrong, the browser engines still answer behind
   // it, so a key that stops working costs you the bigger answer and not the
-  // feature. It is skipped for an image turn, because the request this sends
-  // carries text — a provider that could see the picture would still be shown
-  // nothing, and describing nothing confidently is the one failure this kitchen
-  // refuses to have.
+  // feature.
+  //
+  // An image turn is not an exception to it, and for six releases it was one. The
+  // reason written here at the time was that the request carried text only, so a
+  // provider that could see the picture would have been shown nothing and described
+  // nothing confidently. That reasoning was sound about the request and wrong about
+  // the fix: the answer was to put the photo in the request, which both wire formats
+  // have had a field for all along, and not to take the key off the chain — because
+  // taking it off the chain meant every image turn, for every visitor, downloaded
+  // 1.5 GB of somebody else's vision model on this device instead of asking the key
+  // they had already pasted in. A provider whose model cannot see says so in its own
+  // error, `classifyByokFailure` names that class, and the failure message carries a
+  // door to a bug report. Being told "that one cannot see" is a worse answer than the
+  // photo described and a far better one than never asking.
   const byokConfig = loadByok();
   // A key of your own, or the one an agent's turn is routed to. `agentRouted` says which
   // of the two it was, and it is carried on the attempt rather than recomputed: the status
   // line has to be able to say why the request is leaving the device, and by the time it
   // is written the chain has already been built.
-  const selectedKey = hasImages ? null : resolveByokSelection(byokConfig);
-  const byokSelection = selectedKey || (hasImages || !preferKey ? null : resolveByokSelection(byokConfig, preferKey));
+  const selectedKey = resolveByokSelection(byokConfig);
+  const byokSelection = selectedKey || (preferKey ? resolveByokSelection(byokConfig, preferKey) : null);
   if (byokSelection) {
     attempts.unshift({
       kind: 'byok',
@@ -914,7 +934,11 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
       id: byokSelection.id,
       label: byokSelection.label,
       providerLabel: byokSelection.provider.label,
-      wire: byokSelection.provider.wire
+      wire: byokSelection.provider.wire,
+      // Carried on the attempt rather than read off `hasImages` at the moment the
+      // status line is written, for the same reason `agentRouted` is: by then the
+      // chain has been built and the line has to say what this request is doing.
+      vision: hasImages
       // No key in here, deliberately. This object is written to the telemetry log,
       // rendered into the failure list, and passed through a report callback; the
       // key is read at the moment it is used instead, so none of those three is
@@ -1028,6 +1052,10 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     // and "still writing" both count as alive.
     const beatStatus = payload => { markInferenceBeat(); onStatus?.(payload); };
     const beatToken = (chunk, acc) => { markInferenceToken(); onToken?.(chunk, acc); };
+    // Fed the watchdog too, and that is not a detail: a model can think for forty seconds
+    // before its first answer token, and a guard that only counts answer tokens calls
+    // that a stall and kills a turn that was working.
+    const beatReasoning = (thought, meta) => { markInferenceBeat(); onReasoning?.(thought, meta); };
     const engineName = step.kind === 'byok'
       ? `${step.providerLabel} · your key`
       : step.kind === 'server' ? 'node-llama.cpp' : step.kind === 'wllama' ? 'WLlama' : step.kind === 'webgllm' ? 'webgllm' : 'ONNX Runtime Web';
@@ -1058,6 +1086,11 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
             wire: sel.provider.wire,
             messages: msgList,
             systemPrompt,
+            // The photo travels with the request, in the shape the provider's own wire
+            // format wants. `step.vision` is the same flag the local engines are handed
+            // theirs behind, so an attempt that is not carrying one cannot be given one
+            // by accident if this chain grows another kind.
+            imageUrls: step.vision ? imageUrls : [],
             // `defaultReplyTokens` is the same call every local engine makes: it
             // returns the budget from Settings if somebody moved it, and the
             // argument only when nobody has. So a deliberate 200 is still 200 here,
@@ -1068,24 +1101,27 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
             temperature,
             signal,
             onStatus: beatStatus,
-            onToken: beatToken
+            onToken: beatToken,
+            onReasoning: beatReasoning
           });
         }
         if (step.kind === 'server') {
-          return streamServerChat({ modelId: step.id, messages: msgList, systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken });
+          return streamServerChat({ modelId: step.id, messages: msgList, systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
         }
         if (step.kind === 'wllama') {
-          return streamWllamaChat({ ggufFile: step.gguf, ggufUrl: step.ggufUrl || null, hfRepo: step.hfRepo, hfQuant: step.hfQuant, ggufQuants: step.ggufQuants, mmprojFile: step.mmprojFile || null, imageUrls: step.vision ? imageUrls : [], messages: promptListForModel(step.id, msgList, step.hfRepo), systemPrompt, maxTokens, temperature, useWebGPU: step.webgpu, signal, onStatus: beatStatus, onToken: beatToken });
+          // The message list goes to every engine exactly as the visitor wrote it. It used
+          // to be shaped per model here, to ask a reasoner not to reason; the readers now
+          // show the reasoning, so the switch belongs to whoever typed `/think` or
+          // `/no_think` and to the model's own default.
+          return streamWllamaChat({ ggufFile: step.gguf, ggufUrl: step.ggufUrl || null, hfRepo: step.hfRepo, hfQuant: step.hfQuant, ggufQuants: step.ggufQuants, mmprojFile: step.mmprojFile || null, imageUrls: step.vision ? imageUrls : [], messages: msgList, systemPrompt, maxTokens, temperature, useWebGPU: step.webgpu, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
         }
         if (step.kind === 'webgllm') {
-          // The prompt goes through the same per-model shaping the WLlama path uses, and
-          // keyed on the repository for the same reason: a reasoning model answers in a
-          // field the reader counts and does not show, and one of the twenty models
-          // webgllm can run is a Thinking build. A second engine with its own prompt rules
+          // One of the twenty models webgllm can run is a Thinking build, and it is handed
+          // the same list as every other engine: a second engine with its own prompt rules
           // is a second engine that answers a different question than the one on screen.
-          return streamWebgllmTurn({ hfRepo: step.hfRepo, messages: promptListForModel(step.id, msgList, step.hfRepo), systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken });
+          return streamWebgllmTurn({ hfRepo: step.hfRepo, messages: msgList, systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
         }
-        return streamBrowserChat({ modelId: step.id, messages: promptListForModel(step.id, msgList), imageUrls: step.vision ? imageUrls : [], systemPrompt, maxTokens, temperature, preferredDevice: step.dev, signal, onStatus: beatStatus, onToken: beatToken });
+        return streamBrowserChat({ modelId: step.id, messages: msgList, imageUrls: step.vision ? imageUrls : [], systemPrompt, maxTokens, temperature, preferredDevice: step.dev, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
       }, { kind: step.kind, signal });
       telLog('ai', 'fallback attempt answered', {
         step: step.step || step.kind,
@@ -1123,7 +1159,34 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     }
   }
   if (hasImages) {
-    throw new Error(`Image vision needs MiniCPM-V 4.6 with its projector, or Qwen 3.5 0.8B Vision in the browser, and neither could run (${failures.at(-1)?.message || 'vision model unavailable'}). Text-only fallback is disabled for images so the AI won’t guess.`);
+    // The key is named in the sentence when a key was asked, because "nothing could
+    // see it" reads as an excuse when the thing tried first is missing from it.
+    const askedKey = attempts.find(a => a.kind === 'byok');
+    const refusedPhoto = failures.some(f => f.cls?.kind === 'no-vision');
+    // The door goes in the message and not only behind the report button in the model
+    // panel. The person is reading the chat, and a failure that cannot be reported
+    // from where it is read is a failure that goes unreported — which is the whole
+    // reason a provider that cannot see is now asked anyway: the kitchen does not know
+    // which keys see, and the only way it ever learns is somebody pressing this.
+    const door = feedbackUrlFor({
+      kind: 'bug',
+      summary: refusedPhoto
+        ? 'a provider refused the photo I attached'
+        : 'nothing could look at the photo I attached',
+      ...kitchenFactsFor({ appVersionLabel, isBackupBuild })
+    });
+    const said = [
+      askedKey
+        ? `Nothing on the chain could look at that photo. ${askedKey.label} was asked first on your own key, and the vision engines on this device could not run behind it.`
+        : 'Nothing on this device could look at that photo: the vision engines did not run.',
+      refusedPhoto
+        ? 'A provider said it would not take the picture. That is worth telling us about — which keys see and which do not is not something this kitchen can know in advance, and one report is what makes the next answer better.'
+        : 'A text-only model is still not offered the turn, so it cannot describe a photo it was never shown.',
+      failures.length ? failures.map(f => `• ${f.step} → ${f.message}`).join('\n') : '',
+      `[Report a bug](${door})`
+    ].filter(Boolean).join('\n\n');
+    noteModelFailure('text', said);
+    throw new Error(said);
   }
 
   // Lead with the *cause*. A chain where all six runtimes died with the same
@@ -1856,7 +1919,8 @@ function paintStreamingMessage(idx) {
   // the formatter rebuild them from the same base is what keeps every earlier
   // bubble's buttons pointing at the entries they were rendered with.
   codeArtifacts.length = base;
-  body.innerHTML = (m.content ? formatWaffleMarkdown(m.content, true) : thinkingHtml(true))
+  body.innerHTML = reasoningHtml(m, true)
+    + (m.content ? formatWaffleMarkdown(m.content, true) : thinkingHtml(true))
     + '<span class="waffle-cursor" aria-hidden="true">\u258c</span>';
   wireArtifactButtons(bubble);
   feed.scrollTop = feed.scrollHeight;
@@ -1944,7 +2008,8 @@ function renderMessages() {
         </div>
       `;
     } else {
-      bodyHtml = m.content ? formatWaffleMarkdown(m.content, streamingNow) : thinkingHtml(streamingNow);
+      bodyHtml = reasoningHtml(m, streamingNow)
+        + (m.content ? formatWaffleMarkdown(m.content, streamingNow) : thinkingHtml(streamingNow));
     }
 
     const webSourcesBar = !isUser && m.webSources?.length
@@ -2609,6 +2674,16 @@ async function sendMessage(rawText) {
         // nothing is lost by showing it at the rate a screen can.
         scheduleFeedRender(assistantIdx);
       },
+      onReasoning(thought) {
+        const text = String(thought ?? '');
+        if (!text) return;
+        // The steps list is the kitchen's working — which engine, which file, what
+        // percentage. This is the one entry in it that is the model's own, and it is
+        // recorded once, at the first word of thinking rather than at every one.
+        if (!messages[assistantIdx].reasoning) recordStep('reasoning', `${answering} is thinking`);
+        messages[assistantIdx].reasoning = text;
+        scheduleFeedRender(assistantIdx);
+      },
       onRuntime(rt) {
         // Never pretend a fallback answered as the model the user picked.
         const engineLabel = rt.engine === 'WLlama'
@@ -2889,10 +2964,13 @@ function assistantSignature() {
  * thing answering, which is the same mistake `updateStatusBadge` was already fixed for
  * and the reason its fix is spelled out in a comment there.
  *
- * One function, so the two cannot drift. `hasImages` mirrors the condition the chain
- * itself uses to decide whether a key is in it at all: a key is text, so an image turn
- * runs on this device whatever else is answering, and naming the key there would
- * promise a provider a picture it is never shown.
+ * One function, so the two cannot drift. `hasImages` is still taken, and it no longer
+ * changes the answer: an image turn used to be kept off a key entirely, on the reasoning
+ * that a key is text and would be promised a picture it was never shown. The photo goes
+ * with the request now, so the old short-circuit would have named an on-device model
+ * above an answer a provider wrote — the same wrong attribution, reached from the other
+ * direction. Keeping the parameter means every caller and every test that passes it is
+ * still passing a true statement about the turn rather than a stale one about the chain.
  */
 /**
  * The key an agent's turn is routed to, as a model id, or `''` for none.
@@ -2921,11 +2999,16 @@ function agentRouteId(agent = promptAgent()) {
 }
 
 function answeringLabel(hasImages = false, preferKey = '') {
-  if (hasImages) return activeTextCfg().label;
   const config = loadByok();
   // The selected key first, then the one an agent's turn is routed to. Both are read from
   // the same storage in the same order the chain reads them, which is the only reason the
   // label and the answer cannot come apart.
+  //
+  // `hasImages` used to short-circuit this to the model on the device, on the reasoning
+  // that a key is text and would never be shown the picture. It is shown the picture now,
+  // and a short-circuit left here would name an on-device model above an answer a
+  // provider wrote — the same wrong attribution, arrived at from the other direction.
+  // The parameter stays so every caller and every test that passes it keeps working.
   const keySel = resolveByokSelection(config)
     || (preferKey ? resolveByokSelection(config, preferKey) : null);
   return keySel ? keySel.label : activeTextCfg().label;
@@ -2963,6 +3046,31 @@ function stepsHtml(live) {
 function thinkingHtml(live) {
   const said = live && liveThinking ? liveThinking : 'Thinking\u2026';
   return `<span class="waffle-thinking">${esc(said)}</span>${stepsHtml(live)}`;
+}
+
+/**
+ * The model's own thinking, as markup, or an empty string when it produced none.
+ *
+ * A different thing from `thinkingHtml` above it, and the two are deliberately not one
+ * string: that one is the kitchen's working — which engine is loading which file, to
+ * what percentage — and this is what the model turned over before it answered. A
+ * reasoning model that is not allowed to show that is indistinguishable from one that
+ * has stalled, and the wait is precisely the part a visitor cannot judge for themselves.
+ *
+ * A fold rather than a second bubble, because the answer is what was asked for: open
+ * while the thinking is still arriving, so the wait has something honest in it, and
+ * closed once the reply is there, so the reply is what gets read first. Escaped and left
+ * alone rather than run through the formatter — reasoning is prose with newlines in it,
+ * and a fold that could grow a download button for a half-formed code fence is a fold
+ * that has started inventing artifacts.
+ */
+function reasoningHtml(m, live) {
+  const thought = String(m?.reasoning ?? '').trim();
+  if (!thought) return '';
+  return `<details class="waffle-thought"${live ? ' open' : ''}>`
+    + `<summary>\ud83d\udcad ${live ? 'Thinking\u2026' : 'What it thought first'}</summary>`
+    + `<div class="waffle-thought-body">${esc(thought)}</div>`
+    + '</details>';
 }
 
 /**
@@ -3119,7 +3227,16 @@ function persistThread(immediate = false) {
     updateSavingPill();
     const next = {
       ...chatThread,
-      messages: messages.slice(),
+      // Reasoning runs to thousands of characters a turn and the store is this browser's
+      // own, so the thinking is kept for as long as the tab holds the conversation and
+      // not written down. The answer is the part worth the bytes. Stripped here rather
+      // than in the store, which saves what it is handed.
+      messages: messages.map(m => {
+        if (!m || !m.reasoning) return m;
+        const kept = { ...m };
+        delete kept.reasoning;
+        return kept;
+      }),
       updatedAt: Date.now(),
       // A thread is named once, from the first thing said, and then left alone:
       // renaming it later would make the rail shift under your cursor.

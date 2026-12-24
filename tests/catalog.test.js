@@ -179,7 +179,17 @@ test('CodeHub runtimes (Luau, Haskell, Ruby, PHP, SQL, C++, Clojure, Prolog, Was
     'CodeHub diagnoses with the kitchen\u2019s coder, or with Falcon 3 on a device that cannot carry it');
   assert.ok(!codeSrc.includes("'granite-4.0-h-350m'"), 'and no longer asks a 350M model to explain a stack trace');
   assert.ok(!codeSrc.includes("'granite-code-0.5b'"), 'nor the 0.5B that was never released');
-  assert.ok(!appSrc.includes('await import('), 'app.js uses static imports for instant loading');
+  // Instant loading is still the rule, and this is the rule stated precisely: no tool
+  // waits on a fetch. Every mounter is a static import, so opening a cupboard or a game
+  // costs nothing that was not already paid at boot. The one thing app.js loads on demand
+  // is the release notes, which are over half a megabyte of prose that used to sit in the
+  // entry chunk and be parsed on every launch before the kitchen could paint a tile —
+  // 512,678 of the 1,469,838 bytes the entry was, measured. A window nobody has opened
+  // yet is not a tool somebody is waiting on, and the notes arrive from cache after the
+  // first press.
+  assert.deepEqual([...appSrc.matchAll(/await import\('([^']+)'\)/g)].map(m => m[1]), ['./changelog.js'],
+    'the release notes are the only module app.js loads on demand');
+  assert.ok(!/await import\('\.\/(tools-|games)/.test(appSrc), 'no tool mounter is behind one');
 });
 
 test('Waffle AI chatbot, streaming code boxes, DOCX creation/parsing, single Waffle button, and AI wall bounce are wired', async () => {
@@ -331,7 +341,7 @@ test('Waffle AI chatbot, streaming code boxes, DOCX creation/parsing, single Waf
   assert.ok(!serverSrc.includes('BEGIN FILE'), 'the standing server persona no longer describes markers on every turn');
   const { WAFFLE_SYSTEM_PROMPT } = await import('../waffle-ai-server.js');
   assert.ok(!/maple syrup|crispy waffle|golden waffle/i.test(WAFFLE_SYSTEM_PROMPT), 'System prompt does not bias models with waffle/syrup roleplay');
-  assert.ok(uiSrc.includes('!m.isWelcome') && uiSrc.includes('Text-only fallback is disabled for images'), 'Welcome message is excluded from LLM history and images never fall back to blind text models');
+  assert.ok(uiSrc.includes('!m.isWelcome') && uiSrc.includes('A text-only model is still not offered the turn'), 'Welcome message is excluded from LLM history and images never fall back to blind text models');
 
   assert.ok(serverSrc.includes('/api/waffle-ai/web-search') && uiSrc.includes('waffle-ai-web-toggle'), 'Web Search Mode is wired on server and UI');
   assert.ok(appSrc.includes('english-warning-overlay') && appSrc.includes('showEnglishEntryWarning'), 'English warning appears as cupboard-entry popup');

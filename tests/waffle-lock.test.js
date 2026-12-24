@@ -167,7 +167,7 @@ test('the way in is a string typed at Waffle AI, and nothing in the UI explains 
     .includes('messages.push'), 'the string is never pushed into the transcript');
 
   // Neither the string nor a tap count is printed anywhere a visitor can read.
-  for (const [name, src] of [['app.js', appSrc], ['waffle-ai.js', aiSrc], ['changelog.js', fs.readFileSync('changelog.js', 'utf8')],
+  for (const [name, src] of [['app.js', appSrc], ['waffle-ai.js', aiSrc], ['changelog.js', fs.readFileSync('changelog.js', 'utf8')], ['app-version.js', fs.readFileSync('app-version.js', 'utf8')],
     ['backup-door.js', doorSrc], ['index.html', fs.readFileSync('index.html', 'utf8')]]) {
     assert.ok(!/ten times|ten taps|tap him ten|10 taps/i.test(src), `${name} does not print the old recipe`);
     assert.ok(!src.includes('BACKUPKITCHEN'), `${name} does not print the string`);
@@ -208,10 +208,10 @@ test('the paused dialog is still dismissible, and counts nothing', () => {
   assert.ok(!css.includes('waffle-ai-locked-tap-hint'), 'the hint styling went with the hint');
 });
 
-test('the changelog puts 1.4.7.7 above 1.4.7.6 above 1.4.7.5 above 1.4.7.1 above 1.4.7 above 1.4.6.5 above 1.4.6 above 1.4.5 above 1.4.2 above 1.4.1.1 above 1.4.1 above 1.4 above 1.3.11 above 1.3.10 above 1.3.5 above 1.3.2 above 1.3.1 above 1.3 above 1.2.12 above 1.2.11 above 1.2.10 above 1.2.8 above 1.2.7 above 1.2.6 above 1.2.5 above 1.2.1 above 1.2 above 1.1.1 above 1.1 above 1.0.1 above the original 1.0 release', () => {
-  assert.equal(APP_VERSION, '1.4.7.7');
-  assert.equal(CHANGELOG.length, 31, 'every release is documented');
-  assert.deepEqual(CHANGELOG.map(e => e.version), ['1.4.7.7', '1.4.7.6', '1.4.7.5', '1.4.7.1', '1.4.7', '1.4.6.5', '1.4.6', '1.4.5', '1.4.2', '1.4.1.1', '1.4.1', '1.4', '1.3.11', '1.3.10', '1.3.5', '1.3.2', '1.3.1', '1.3', '1.2.12', '1.2.11', '1.2.10', '1.2.8', '1.2.7', '1.2.6', '1.2.5', '1.2.1', '1.2', '1.1.1', '1.1', '1.0.1', '1.0'], 'newest release is listed first');
+test('the changelog puts 1.4.8 above 1.4.7.7 above 1.4.7.6 above 1.4.7.5 above 1.4.7.1 above 1.4.7 above 1.4.6.5 above 1.4.6 above 1.4.5 above 1.4.2 above 1.4.1.1 above 1.4.1 above 1.4 above 1.3.11 above 1.3.10 above 1.3.5 above 1.3.2 above 1.3.1 above 1.3 above 1.2.12 above 1.2.11 above 1.2.10 above 1.2.8 above 1.2.7 above 1.2.6 above 1.2.5 above 1.2.1 above 1.2 above 1.1.1 above 1.1 above 1.0.1 above the original 1.0 release', () => {
+  assert.equal(APP_VERSION, '1.4.8');
+  assert.equal(CHANGELOG.length, 32, 'every release is documented');
+  assert.deepEqual(CHANGELOG.map(e => e.version), ['1.4.8', '1.4.7.7', '1.4.7.6', '1.4.7.5', '1.4.7.1', '1.4.7', '1.4.6.5', '1.4.6', '1.4.5', '1.4.2', '1.4.1.1', '1.4.1', '1.4', '1.3.11', '1.3.10', '1.3.5', '1.3.2', '1.3.1', '1.3', '1.2.12', '1.2.11', '1.2.10', '1.2.8', '1.2.7', '1.2.6', '1.2.5', '1.2.1', '1.2', '1.1.1', '1.1', '1.0.1', '1.0'], 'newest release is listed first');
   // There is no 1.2.9: the star utilities were the whole of what that release
   // carried, and a version is not a queue to be filled in.
   assert.ok(!CHANGELOG.some(e => e.version === '1.2.9'), 'and nothing was invented to fill the gap');
@@ -310,8 +310,12 @@ test('the changelog puts 1.4.7.7 above 1.4.7.6 above 1.4.7.5 above 1.4.7.1 above
 test('the changelog is reachable from the kitchen header and styled like the rest of the site', () => {
   const appSrc = fs.readFileSync('app.js', 'utf8');
   // The specifier list is not pinned exactly, because other imports have since
-  // joined it. What has to hold is that openChangelog comes from changelog.js.
-  assert.match(appSrc, /import \{[^}]*\bopenChangelog\b[^}]*\} from '\.\/changelog\.js';/);
+  // joined it. What has to hold is that openChangelog comes from changelog.js — reached
+  // with a dynamic import from the button that opens the window, since 1.4.8, so that
+  // the notes are not part of what every launch parses before it can paint.
+  assert.match(appSrc, /const \{ openChangelog \} = await import\('\.\/changelog\.js'\);/);
+  assert.match(appSrc, /import \{ appVersionLabel \} from '\.\/app-version\.js';/,
+    'and the version the nav stamps comes from the small module, which is what keeps the notes out of the boot path');
   assert.match(appSrc, /id="changelog-toggle"/, 'a What\u2019s New button sits in the kitchen header');
   assert.match(appSrc, /uiIconSVG\('scroll'\)/, 'the button uses a hand-drawn 2.5D icon');
 
@@ -372,7 +376,11 @@ test('Sir Waffle stops advertising Waffle AI while the feature is paused', () =>
   assert.ok(appSrc.includes('/api/waffle-ai/wall-quip'), 'the backup build still calls the quip endpoint');
   assert.ok(appSrc.includes('openWaffleAI'), 'Sir Waffle still opens the AI surface');
   assert.ok(!appSrc.includes('waffle-hud-btn'), 'still exactly one Waffle button');
-  assert.ok(!appSrc.includes('await import('), 'app.js keeps static imports');
+  // Static imports are still the rule for everything the visitor can open. The single
+  // dynamic one is the release notes, deferred because they were half a megabyte of the
+  // entry chunk that every launch parsed before first paint.
+  assert.deepEqual([...appSrc.matchAll(/await import\('([^']+)'\)/g)].map(m => m[1]), ['./changelog.js'],
+    'app.js keeps static imports, except for the notes');
 });
 
 test('every AI feature inside tools is gated, not silently broken', () => {

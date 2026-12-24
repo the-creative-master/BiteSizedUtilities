@@ -148,8 +148,18 @@ const FENCE_OPENERS = [
 const COMPLETE_FENCE =
   /^[ \t]*-{2,}[ \t]*(?:BEGIN[ \t]+FILE|END[ \t]+FILE|BEGIN[ \t]+WEB[ \t]+SEARCH[ \t]+RESULTS|END[ \t]+WEB[ \t]+SEARCH[ \t]+RESULTS|WEB[ \t]+SEARCH[ \t]+RESULTS)(?:[ \t]*:[^\n\r]*?)?[ \t]*-{0,3}[ \t]*$\r?\n?/gim;
 
-const CLOSED_THINK = /<think>[\s\S]*?<\/think>\s*/g;
-const OPEN_THINK = /<think>[\s\S]*$/;
+/**
+ * The reasoning tags, in both spellings in the wild.
+ *
+ * `<think>` is what Qwen3 emits, and what a model served by node-llama.cpp or the webgllm
+ * rung puts in the one text field. `<thinking>` is what Claude writes into a content stream
+ * and what some relays re-emit after unpacking their own thinking block. Both are
+ * scaffolding rather than an answer, so both come off here: a tag the cleaner does not know
+ * is a tag the visitor reads on screen, which is the whole difference between a fold they
+ * can open and raw markup left in their reply.
+ */
+const CLOSED_THINK = /<(think|thinking)>[\s\S]*?\<\/(think|thinking)>[\s]*/g;
+const OPEN_THINK = /<(think|thinking)>[\s\S]*$/;
 
 /**
  * Take the model's scaffolding off its answer: reasoning blocks it was not asked
@@ -157,10 +167,10 @@ const OPEN_THINK = /<think>[\s\S]*$/;
  *
  * @param {string} text        everything generated so far
  * @param {boolean} streaming  mid-reply. Holds back a tail that is still being
- *   written — an unclosed <think>, or half a fence such as `--- BE` — so it never
+ *   written — an unclosed reasoning tag, or half a fence such as `--- BE` — so it never
  *   flashes at the reader. Both come back on the next token if they turn out to
  *   be ordinary text.
- * @param {boolean} dropUnclosedThink  also remove a <think> that was never
+ * @param {boolean} dropUnclosedThink  also remove a reasoning tag that was never
  *   closed, which is what a model that ran out of tokens mid-reasoning leaves
  *   behind. Defaults to whatever `streaming` is; the paths that commit a final
  *   message pass it explicitly, because two of them have always dropped it and
@@ -172,6 +182,104 @@ export function stripModelScaffolding(text, { streaming = false, dropUnclosedThi
   if (dropUnclosedThink) out = out.replace(OPEN_THINK, '');
   out = out.replace(COMPLETE_FENCE, '');
   if (streaming) out = holdBackPartialFence(out);
+  return out;
+}
+
+/**
+ * The two halves of one generation: what the model thought, and what it said.
+ *
+ * `stripModelScaffolding` has always taken the thinking *off* an answer. This is the
+ * same read with the other half kept, for the kitchens that now show it: a reasoning
+ * model that is not allowed to show its working is indistinguishable from one that is
+ * stuck, and the wait is exactly the part a visitor cannot judge for themselves.
+ *
+ * Whole-string rather than incremental on purpose. Every caller already holds the
+ * accumulator and already runs `stripModelScaffolding` over all of it once per token, so
+ * this is the same shape of pass at the same cost, and it cannot disagree with itself
+ * about where a block started the way a slicer that only ever sees the newest piece can.
+ *
+ * A trailing partial tag is held back from `said` exactly the way a half-formed code
+ * fence is held back by the cleaner below: a decoder splits text where it likes, and the
+ * first characters of a tag must not be painted as an answer. Nothing is lost by it,
+ * because every caller rebuilds the whole display text from the accumulator on the next
+ * token, and if the tail turns out to be ordinary it appears then.
+ *
+ * @param {string} text everything generated so far, tags and all
+ * @returns {{thought: string, said: string, open: boolean}} `thought` is every closed
+ *   block joined, plus an unclosed one's contents while it is still being written;
+ *   `said` is the rest, in order, untrimmed, minus a tag that has only half arrived;
+ *   `open` is true while a block has been started and not finished, which is how a
+ *   caller tells "still thinking" from "thought, and then answered".
+ */
+export function splitReasoning(text) {
+  const raw = String(text ?? '');
+  const thought = [];
+  let said = '';
+  let rest = raw;
+  // Which block is currently open: -1 for none, otherwise an index into REASON_OPENER,
+  // because the closer that ends it has to be the one that matches the tag that started it.
+  let open = -1;
+  for (;;) {
+    if (open < 0) {
+      let at = -1;
+      let which = -1;
+      for (let i = 0; i < REASON_OPENER.length; i++) {
+        const found = rest.indexOf(REASON_OPENER[i]);
+        if (found >= 0 && (at < 0 || found < at)) { at = found; which = i; }
+      }
+      if (at < 0) {
+        said += rest;
+        break;
+      }
+      said += rest.slice(0, at);
+      rest = rest.slice(at + REASON_OPENER[which].length);
+      open = which;
+      continue;
+    }
+    const closer = REASON_CLOSER[open];
+    const end = rest.indexOf(closer);
+    if (end < 0) {
+      // Never closed: a model that ran out of tokens mid-reasoning leaves this, and the
+      // honest reading of it is thinking that is still going rather than an answer.
+      thought.push(holdBackPartialTag(rest, closer));
+      break;
+    }
+    thought.push(rest.slice(0, end));
+    rest = rest.slice(end + closer.length);
+    open = -1;
+  }
+  return {
+    thought: thought.join('\n\n').trim(),
+    said: open >= 0 ? said : holdBackAnyOpener(said),
+    open: open >= 0
+  };
+}
+
+/**
+ * The reasoning tags a text stream can think in, opener and closer kept in step:
+ * Qwen3's `<think>`, and the `<thinking>` Claude and several relays use. The same
+ * two spellings the cleaner above takes off an answer, listed once here so the read
+ * cannot drift from the removal.
+ */
+const REASON_OPENER = ['<think>', '<thinking>'];
+const REASON_CLOSER = ['</think>', '</thinking>'];
+
+/** Drop a trailing fragment that could still grow into `tag`, the way a fence is held. */
+function holdBackPartialTag(text, tag) {
+  for (let len = Math.min(tag.length - 1, text.length); len > 0; len--) {
+    if (text.endsWith(tag.slice(0, len))) return text.slice(0, -len);
+  }
+  return text;
+}
+
+/** The same hold-back, for a tail that could be the beginning of any tag we know. */
+function holdBackAnyOpener(text) {
+  let out = text;
+  for (const tag of REASON_OPENER) {
+    for (let len = Math.min(tag.length - 1, out.length); len > 0; len--) {
+      if (out.endsWith(tag.slice(0, len))) { out = out.slice(0, -len); break; }
+    }
+  }
   return out;
 }
 

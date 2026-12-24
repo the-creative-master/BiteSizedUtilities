@@ -55,7 +55,7 @@ import { isBackupBuild } from './build-mode.js';
  *              one above them. The list itself is named for the label the open
  *              build carries, and it holds every kind.
  */
-export const APP_VERSION = '1.4.8';
+export const APP_VERSION = '1.4.8.1';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -156,6 +156,13 @@ export const TVBR = 5;
  * demand, which changes how both kitchens reach the same list rather than what is in it:
  * a load order is not door content. Nothing behind the door gained, lost or moved, so the
  * counter stays at 5 and the label stays 1.5S5 for a second release running.
+ *
+ * 1.4.8.1 is the fifteenth, and it is the same case as the fourteenth with one thing in
+ * it. A model that reasons now shows what it reasoned about, in every way of answering, and
+ * the fold survives a refresh. That is a bubble both kitchens draw, an engine both kitchens
+ * run, and a field in a thread store neither kitchen shares with a server. Nothing behind
+ * the door gained, lost or moved of its own, so the counter stays at 5 and the label stays
+ * 1.5S5 for a third release running.
  *
  * 1.4 was the first release to close one, and 1.4.5 closed it again: through five
  * releases the constant named the release this build sat *on*, because there was nothing

@@ -1743,9 +1743,43 @@ export const TVBR_LOG = [
 
 export const CHANGELOG = [
   {
+    version: '1.4.8.1',
+    date: 'December 24, 2026',
+    title: 'A model that thinks says what it thought, and the thinking survives a refresh',
+    groups: [
+      {
+        label: '\u{1F9E0} A model that thinks says what it thought',
+        items: [
+          'Every engine in this kitchen could already tell that a reasoning model was reasoning. The GGUF reader counted the characters, the webgllm rung counted them too, and a turn that came back with 34 chunks and no reply at all was reported honestly as one that had thought and not answered. What none of them could do was show it, so a Qwen3 turn on a phone was an empty bubble for half a minute with a spinner in it, and the only cure this building had ever offered was to stop the model thinking.',
+          'The fix is one splitter in waffle-persona.js, `splitReasoning`, which hands back the thinking, the answer, and whether the block is still open. It runs on the accumulated text in every way of answering: the two in-browser engines, the webgllm rung, the local server, the server path, and a key of your own. Both tag spellings are read — the short one Qwen3 writes and the longer one Claude and several relays write — because a tag this kitchen does not know is a tag that ends up on your screen, which is the difference between a fold you can open and raw markup in your reply.',
+          'What arrives is a fold inside the bubble, open while the thinking is still coming and closed once the answer lands, so the wait has something honest in it and the answer is still the thing you read first. It is not saved: reasoning runs to thousands of characters a turn, the thread store is this browser\u2019s own disk, and the reply is the part worth the bytes. And thinking counts as life to the watchdog, which is the same failure seen from the other end — a model that reasons for forty seconds before its first word was, until now, a model that got killed for stalling.',
+          'The suppression is gone rather than parked as an option. The soft switch that both browser paths and the server used to append to your message is no longer appended anywhere, and the message list every engine receives is the one you typed. The switch still works if you type it yourself: `/no_think` on a Qwen turn asks its chat template to skip the thinking and stops the readers looking for it. What changed is whose choice it is.',
+          'Nothing is asked of a provider you pay. The key door sends exactly your text and requests no reasoning budget, because somebody else\u2019s bill is not this kitchen\u2019s to spend; what it does is read whatever comes back, in either of the two shapes a provider uses. A provider that thought and never answered now says that, and says the thinking is on screen above the sentence, instead of claiming this kitchen had nowhere to put it.'
+        ]
+      },
+      {
+        label: '\u{1F501} And it is still there when you come back',
+        items: [
+          'The first build of this wrote the thread without its thinking, on the argument that a model\u2019s working is not worth the bytes. That was wrong in the only way a reload finds: the fold vanished with the tab, so the conversation kept an answer whose reasoning nobody could read again. The working is the half that explains a long wait, which is the reason to show it in the first place.',
+          'A saved thread keeps it now, trimmed to four thousand characters so a model that rambles cannot be the reason a visitor\u2019s conversations stop saving. The store already falls back to dropping photos before it gives up on a write, and that path is unchanged: the cap is set so the fallback is rarely what does the saving.',
+          'The trim happens on the way to the store and nowhere else, so the live bubble still holds the whole thought. Reading a saved conversation back shows the same fold it showed while it was being written, collapsed, with the reply on top of it.',
+          'One thing this does not do: an exported chat file is still the conversation as it was answered. The reasoning of a turn a week old is the model\u2019s working, not yours, and `waffle-chat-export.js` has never claimed otherwise.'
+        ]
+      },
+      {
+        label: '\u{1F4DD} Why this is 1.4.8.1 and not another edit to 1.4.8',
+        items: [
+          'The reasoning display arrived inside 1.4.8, in the same commit as a whole layout skin that switched itself on by default. The skin broke the shelf, and the only way to take the skin back quickly enough was to revert the commit, which took the thinking with it. Two features that shipped as one were reverted as one; landing the surviving half as its own release is the same decision made the other way, and this entry is where that is written down rather than left in a commit message.',
+          'It is not folded back into 1.4.8 because that number has been on a live page and reported back by a person using it. A version somebody quotes in a bug report has to mean one body of code, and 1.4.8 has now meant two.',
+          'The counter of test builds behind the door stays where 1.4.7.7 left it, for the fourth release running: a fold in a bubble, an engine both kitchens already run and a field in a thread store neither kitchen shares with a server is shared code, and shared code is not a new instance of the build behind the door.'
+        ]
+      }
+    ]
+  },
+  {
     version: '1.4.8',
     date: 'December 23, 2026',
-    title: 'Your own key sees the photo, a model shows its working, and the kitchen starts a third smaller',
+    title: 'Your own key sees the photo, and the kitchen starts a third smaller',
     groups: [
       {
         label: '🔑 A photo used to take your own key off the chain',
@@ -1780,16 +1814,6 @@ export const CHANGELOG = [
           'A static import does not care how little of a module you asked for; it puts the module in the chunk. So every launch of the kitchen downloaded and parsed every release note ever written before it could draw a single tile — and the Windows app paid that over the network, because it carries no kitchen of its own.',
           'The version lives in app-version.js now, which is 15,345 bytes, and the notes load when somebody presses What\'s New. changelog.js still exports everything it ever did, so no caller and no test that read the version from there had to move, and the entry chunk in the built site no longer mentions a single release note.',
           'Every tool mounter is still a static import, and a test says so by name. Deferring one of those would trade a visible wait — a cupboard that opens after a fetch — for an invisible one, which is the opposite of the trade this is. The one thing loaded on demand is a window of prose nobody has opened yet.'
-        ]
-      },
-      {
-        label: '\u{1F9E0} A model that thinks says what it thought',
-        items: [
-          'Every engine in this kitchen could already tell that a reasoning model was reasoning. The GGUF reader counted the characters, the webgllm rung counted them too, and a turn that came back with 34 chunks and no reply at all was reported honestly as one that had thought and not answered. What none of them could do was show it, so a Qwen3 turn on a phone was an empty bubble for half a minute with a spinner in it, and the only cure this building had ever offered was to stop the model thinking.',
-          'The fix is one splitter in waffle-persona.js, `splitReasoning`, which hands back the thinking, the answer, and whether the block is still open. It runs on the accumulated text in every way of answering: the two in-browser engines, the webgllm rung, the local server, the server path, and a key of your own. Both tag spellings are read — the short one Qwen3 writes and the longer one Claude and several relays write — because a tag this kitchen does not know is a tag that ends up on your screen, which is the difference between a fold you can open and raw markup in your reply.',
-          'What arrives is a fold inside the bubble, open while the thinking is still coming and closed once the answer lands, so the wait has something honest in it and the answer is still the thing you read first. It is not saved: reasoning runs to thousands of characters a turn, the thread store is this browser\u2019s own disk, and the reply is the part worth the bytes. And thinking counts as life to the watchdog, which is the same failure seen from the other end — a model that reasons for forty seconds before its first word was, until now, a model that got killed for stalling.',
-          'The suppression is gone rather than parked as an option. The soft switch that both browser paths and the server used to append to your message is no longer appended anywhere, and the message list every engine receives is the one you typed. The switch still works if you type it yourself: `/no_think` on a Qwen turn asks its chat template to skip the thinking and stops the readers looking for it. What changed is whose choice it is.',
-          'Nothing is asked of a provider you pay. The key door sends exactly your text and requests no reasoning budget, because somebody else\u2019s bill is not this kitchen\u2019s to spend; what it does is read whatever comes back, in either of the two shapes a provider uses. A provider that thought and never answered now says that, and says the thinking is on screen above the sentence, instead of claiming this kitchen had nowhere to put it.'
         ]
       },
       {

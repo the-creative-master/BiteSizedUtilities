@@ -269,6 +269,49 @@ test('the key door still sends the prompt it was handed', async () => {
     'and no thinking is asked for on a budget that is not ours to spend');
 });
 
+/* --------------------------- the thread, and a refresh --------------------------- */
+
+test('a saved thread keeps the thinking, so a refresh brings the fold back', async () => {
+  // The first cut of this dropped `reasoning` on the way to the store, on the argument that
+  // a thought is not worth the bytes. That was wrong in a way only a reload shows: the fold
+  // vanished with the tab, leaving an answer whose working nobody could read again — and the
+  // working is the half that explains a long wait to somebody revisiting the chat a week on.
+  assert.match(uiSrc, /messages: messages\.map\(keepReasoningForStore\),/,
+    'the thread is written with its thinking on it');
+  assert.ok(!/delete kept\.reasoning/.test(uiSrc),
+    'and the strip that made a refresh forget is gone rather than left behind as dead code');
+
+  // The store is asked, not assumed: a save path that whitelisted message fields would
+  // drop the reasoning no matter what this file does on the way in.
+  const store = await import('../waffle-chat-store.js');
+  const kept = store.sanitizeMessage({ role: 'assistant', content: 'ok', reasoning: 'because' });
+  assert.equal(kept.reasoning, 'because', 'sanitizeMessage spreads what it does not know about');
+  const thread = store.sanitizeThread({
+    id: 't', messages: [{ role: 'assistant', content: 'ok', reasoning: 'because' }]
+  });
+  assert.equal(thread.messages[0].reasoning, 'because', 'and so does the thread it builds');
+});
+
+test('the cap is a ceiling on bytes, not a reason to lose the thread', () => {
+  // Run the shipped trimmer rather than describe it.
+  const at = uiSrc.indexOf('function keepReasoningForStore(');
+  assert.ok(at > 0, 'the trimmer is a top-level function in waffle-ai.js');
+  const body = uiSrc.slice(at, uiSrc.indexOf(NL + '}', at) + 2);
+  const cap = Number(uiSrc.match(/const REASONING_STORE_MAX = (\d+);/)[1]);
+  const trim = new Function(`const REASONING_STORE_MAX = ${cap};${NL}${body}return keepReasoningForStore;`)();
+
+  const short = { role: 'assistant', content: 'ok', reasoning: 'a thought' };
+  assert.equal(trim(short), short, 'under the cap the message is handed back untouched, not copied');
+  assert.equal(trim({ role: 'user', content: 'hi' }).content, 'hi', 'a message with no thinking is passed through');
+  assert.equal(trim(null), null, 'and a hole in an array survives the map');
+
+  const long = { role: 'assistant', content: 'ok', reasoning: 'x'.repeat(cap + 900) };
+  const kept = trim(long);
+  assert.equal(kept.reasoning.length, cap + 1, 'the saved thinking is capped, with one character to say so');
+  assert.ok(kept.reasoning.endsWith('…'), 'and the ellipsis is the marker, so a trimmed thought looks trimmed');
+  assert.equal(long.reasoning.length, cap + 900, 'while the live message on screen keeps all of it');
+});
+
 /* -------------------------- the engines, pinned in source -------------------------- */
 
 const browserSrc = fs.readFileSync('waffle-browser-ai.js', 'utf8');
@@ -286,15 +329,12 @@ test('both in-browser engines read the thinking in whichever spelling they get i
     'the server path, which decodes text with the tags still in it, splits the same way');
 });
 
-test('the overlay shows what the model thought, and does not save it', () => {
+test('the overlay shows what the model thought, as a fold', () => {
   assert.match(uiSrc, /messages\[assistantIdx\]\.reasoning = text;/,
     'the thinking lands on the message that is being written, beside its steps');
   assert.equal(uiSrc.split('reasoningHtml(').length - 1, 3,
     'defined once and drawn in both paint paths, the fast one while streaming and the full one after');
   assert.match(uiSrc, /<details class="waffle-thought"\$?/, 'as a fold, so the answer stays what gets read first');
-  assert.match(uiSrc, /if \(!m \|\| !m\.reasoning\) return m;/, 'and a saved thread is handed the message without it');
-  assert.match(uiSrc, /delete kept\.reasoning;/,
-    'deleted on a copy, so the live thread keeps what is on screen');
   assert.match(cssSrc, /\.waffle-thought \{/, 'with its own rules, beside the kitchen steps it is not');
   assert.match(cssSrc, /\.waffle-thought-body \{[^}]*max-height/s,
     'height-capped, because three thousand characters of working must not push the answer off the screen');

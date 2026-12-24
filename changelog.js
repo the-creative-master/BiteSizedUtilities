@@ -1774,6 +1774,16 @@ export const CHANGELOG = [
           'The counter of test builds behind the door stays where 1.4.7.7 left it, for the fourth release running: a fold in a bubble, an engine both kitchens already run and a field in a thread store neither kitchen shares with a server is shared code, and shared code is not a new instance of the build behind the door.'
         ]
       }
+      ,
+      {
+        label: '\u{1F9ED} A name selects a keyword, never what you see',
+        items: [
+          'Reported the day this shipped: thinking appeared for Qwen 3 0.6B and not for `bartowski/Reasoning-0.5b-GGUF`. The cause was a regular expression on a repository name, `/qwen3/i`, and the same predicate that asked it also decided whether the readers looked for reasoning at all. A reasoner with a name the kitchen had not been told about streamed its working past code that had been instructed not to notice.',
+          'That is the shape of a bug this repository has now been told about twice, and the name is not the fix. The look is unconditional: every engine splits the reasoning tags out of what it is given and forwards whatever reasoning field arrives, whoever the model is called. A model that does not think produces nothing to show and the fold is simply not drawn, which is the same result the gate was trying to buy at the cost of hiding every model it did not recognise.',
+          'What the name still decides is one keyword in one call: whether to offer `enable_thinking` to a chat template that is known to read it. The predicate is renamed to say so — `templateOffersThinkingSwitch`, from `modelThinksByDefault` — because the old name described a fact about models that nobody in this file can know, and a function called that gets asked the old question by whoever reads it next.',
+          'The cost of getting the keyword wrong is a template ignoring an argument. The cost of getting a capability question wrong from a name is a feature that works on the model everybody starts with and silently does not work on the one you chose by hand, which is the failure that was reported.'
+        ]
+      },
     ]
   },
   {

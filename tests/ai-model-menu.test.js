@@ -659,7 +659,7 @@ test('the search results are their own scroll region, and the scroll stops there
   assert.match(card.slice(0, 220), /overflow-y: auto/, 'so the report button at the bottom is reachable');
 });
 
-test('the default is a reasoning model, so the browser path shows what it thinks', async () => {
+test('the default model is a Qwen 3, so the switch is offered and the thinking is shown', async () => {
   // The reason this test exists is a device log: two turns on this model came back with
   // 34 chunks and 0 reply characters, and one with 97 and 28. Nothing failed to load.
   // The answer was in a field the reader did not show, and the model that did it is the
@@ -667,19 +667,19 @@ test('the default is a reasoning model, so the browser path shows what it thinks
   // this one reads the thinking and puts it on screen, which leaves the switch where it
   // belongs — with whoever typed it.
   const {
-    modelThinksByDefault, askedNotToThink, thinkingWantedFor, DEFAULT_TEXT_MODEL_ID: def
+    templateOffersThinkingSwitch, askedNotToThink, sendThinkingSwitch, DEFAULT_TEXT_MODEL_ID: def
   } = await import('../waffle-browser-ai.js');
   const asked = [{ role: 'system', content: 'Be brief.' }, { role: 'user', content: 'Say hello' }];
 
-  assert.equal(modelThinksByDefault(def), true, 'the default model is a reasoner');
-  assert.equal(modelThinksByDefault('qwen2.5-0.5b'), false, 'and one that is not, is not');
-  assert.equal(thinkingWantedFor(def, '', asked), true,
+  assert.equal(templateOffersThinkingSwitch(def), true, 'the default model is on the keyword list');
+  assert.equal(templateOffersThinkingSwitch('qwen2.5-0.5b'), false, 'and a row whose template is not known is not');
+  assert.equal(sendThinkingSwitch(def, '', asked), true,
     'so a turn on it is given the room to think');
   assert.equal(
-    thinkingWantedFor(def, '', [{ role: 'user', content: 'Explain this /no_think' }]), false,
+    sendThinkingSwitch(def, '', [{ role: 'user', content: 'Explain this /no_think' }]), false,
     'unless the visitor asked it not to, in their own words');
   assert.equal(
-    thinkingWantedFor(def, '', [{ role: 'user', content: 'Explain this /think' }]), true,
+    sendThinkingSwitch(def, '', [{ role: 'user', content: 'Explain this /think' }]), true,
     'and an explicit /think lands where the default already was, only said out loud');
   assert.equal(askedNotToThink([
     { role: 'user', content: 'Say hello /no_think' },
@@ -705,9 +705,9 @@ test('the default is a reasoning model, so the browser path shows what it thinks
   }
 
   const browserSrc = fs.readFileSync('waffle-browser-ai.js', 'utf8');
-  assert.equal(browserSrc.split('enable_thinking: showThinking').length - 1, 2,
-    'both ONNX templates are asked for the thinking instead of being told to skip it');
-  assert.match(browserSrc, /const showThinking = thinkingWantedFor\(modelId, cfg\.hfId, messages\);/,
+  assert.equal(browserSrc.split('enable_thinking: offerThinking').length - 1, 2,
+    'both ONNX templates are offered the keyword instead of being told to skip the thinking');
+  assert.match(browserSrc, /const offerThinking = sendThinkingSwitch\(modelId, cfg\.hfId, messages\);/,
     'and the answer is keyed on the model and on what the visitor typed');
 
   const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
@@ -729,7 +729,7 @@ test('every way of answering shows the thinking, because the log came from one o
   // many message lists it hands over, and which one — rather than counting how often a
   // string appears in the file.
   const {
-    modelThinksByDefault, repoIsReasoning, DEFAULT_TEXT_MODEL_ID: def
+    templateOffersThinkingSwitch, repoTakesThinkingSwitch, DEFAULT_TEXT_MODEL_ID: def
   } = await import('../waffle-browser-ai.js');
   const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
 
@@ -771,17 +771,31 @@ test('every way of answering shows the thinking, because the log came from one o
   // `custom-gguf`, so keying on the id alone would switch the default model and not the
   // same model chosen by hand — which is now the main way to choose.
   const asked = [{ role: 'user', content: 'Say hello' }];
-  assert.equal(repoIsReasoning('unsloth/Qwen3-0.6B-GGUF'), true, 'the repository the search returns is recognised');
-  assert.equal(repoIsReasoning('Qwen/Qwen3-8B'), true, 'and so is the rest of the family');
-  assert.equal(repoIsReasoning('bartowski/Llama-3.2-1B-Instruct-GGUF'), false, 'while another family is not');
-  assert.equal(repoIsReasoning(''), false);
-  assert.equal(repoIsReasoning(null), false);
-  assert.equal(modelThinksByDefault('custom-gguf', 'unsloth/Qwen3-0.6B-GGUF'), true,
-    'so a picked Qwen 3 is recognised as a reasoner by the repository it came from');
-  assert.equal(modelThinksByDefault('custom-gguf', 'bartowski/Llama-3.2-1B-Instruct-GGUF'), false,
-    'while a picked repository that is not one is not');
-  assert.equal(modelThinksByDefault('custom-gguf', ''), false,
-    'and a pick with no repository at all is left to whatever the model does');
-  assert.equal(modelThinksByDefault(def), true,
+  assert.equal(repoTakesThinkingSwitch('unsloth/Qwen3-0.6B-GGUF'), true, 'the repository the search returns is recognised');
+  assert.equal(repoTakesThinkingSwitch('Qwen/Qwen3-8B'), true, 'and so is the rest of the family');
+  assert.equal(repoTakesThinkingSwitch('bartowski/Llama-3.2-1B-Instruct-GGUF'), false, 'while another family is not');
+  assert.equal(repoTakesThinkingSwitch(''), false);
+  assert.equal(repoTakesThinkingSwitch(null), false);
+  assert.equal(templateOffersThinkingSwitch('custom-gguf', 'unsloth/Qwen3-0.6B-GGUF'), true,
+    'so a picked Qwen 3 gets its keyword by the repository it came from');
+  assert.equal(templateOffersThinkingSwitch('custom-gguf', 'bartowski/Llama-3.2-1B-Instruct-GGUF'), false,
+    'while a picked repository whose template is unknown gets no keyword');
+  assert.equal(templateOffersThinkingSwitch('custom-gguf', ''), false,
+    'and a pick with no repository at is left with the template default');
+  assert.equal(templateOffersThinkingSwitch(def), true,
     'the default needs no repository, because its id is on the list');
+  const browserSrc = fs.readFileSync('waffle-browser-ai.js', 'utf8');
+
+  // The bug this whole block used to cause, kept out by name. A reasoner whose repository
+  // is not on the keyword list returns FALSE above — and that is correct, because the
+  // question is whether a template reads `enable_thinking`, not whether a model reasons.
+  // What made it a bug was that this same predicate also gated what the readers displayed,
+  // so `bartowski/Reasoning-0.5b-GGUF` streamed its working past a kitchen that had been
+  // told by a regular expression not to look for one.
+  assert.equal(templateOffersThinkingSwitch('custom-gguf', 'bartowski/Reasoning-0.5b-GGUF'), false,
+    'an unknown reasoner is off the keyword list, which is all the list has ever been');
+  assert.ok(!/showThinking/.test(browserSrc),
+    'and no display decision is keyed on it any more: the word is gone from the file');
+  assert.equal(browserSrc.split('enable_thinking: offerThinking').length - 1, 2,
+    'the one surviving use is the two template calls that take the keyword');
 });

@@ -321,12 +321,26 @@ const cssSrc = fs.readFileSync('style.css', 'utf8');
 test('both in-browser engines read the thinking in whichever spelling they get it', () => {
   assert.equal(browserSrc.split('onReasoning?.(reasoningText(fieldThought, tagThought)').length - 1, 4,
     'the field and the tags, in each of the two engines — a fix to one reader used to leave the other silent');
-  assert.equal(browserSrc.split('const showThinking = thinkingWantedFor').length - 1, 3,
-    'and each engine decides once per turn, keyed on the repository where the row has no id to key on');
+  assert.ok(!/showThinking/.test(browserSrc),
+    'and no engine asks a name first: a reasoner this kitchen has never heard of is still read');
   assert.match(browserSrc, /reasoningChars/,
     'the counter stays, because it is what a log reports when a turn comes back with only thinking');
   assert.match(uiSrc, /const parts = splitReasoning\(finalText\);\s*\n\s*if \(parts\.thought && parts\.thought !== thoughtSoFar\) \{\s*\n\s*thoughtSoFar = parts\.thought;\s*\n\s*onReasoning\?\.\(thoughtSoFar, \{ open: parts\.open \}\);/,
     'the server path, which decodes text with the tags still in it, splits the same way');
+});
+
+test('a reasoner with a name this kitchen has never heard of is still read', () => {
+  // The report: thinking was pinned to Qwen 3 0.6B, so `bartowski/Reasoning-0.5b-GGUF`
+  // streamed its working past readers that a regular expression had told not to look. The
+  // fix is not a longer list of names — it is that the look is unconditional. That cannot be
+  // driven without weights here, so it is pinned as the shape of the file: no reasoning call
+  // in any engine sits behind a condition about what the model is called.
+  const guarded = (browserSrc.match(/if \([^)]*\)\s*onReasoning\?\.\(/g) || []);
+  assert.deepEqual(guarded, [], 'no onReasoning call is conditional on a name, a row or a flag');
+  assert.equal((browserSrc.match(/onReasoning\?\.\(/g) || []).length, 5,
+    'five emit sites, two per GGUF-shaped engine and one for the ONNX accumulator');
+  assert.ok(!/REASONING_MODEL_IDS/.test(browserSrc),
+    'and the roster that used to answer "does this model think" is gone by name, not just narrowed');
 });
 
 test('the overlay shows what the model thought, as a fold', () => {

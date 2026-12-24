@@ -3600,44 +3600,51 @@ async function getBrowserGenerator(modelCfg, preferredDevice, onStatus, withVisi
   }
 }
 
-/** The models in the table that think before they answer. */
-const REASONING_MODEL_IDS = ['qwen3-0.6b'];
+/**
+ * The rows whose chat template is known to read an `enable_thinking` keyword.
+ *
+ * Read that line again before using this function to answer anything else, because the
+ * bug this file has had twice is exactly the mistake of letting it. This is not a list of
+ * models that reason — nobody can know that from an identifier, and `bartowski/Reasoning-0.5b-GGUF`,
+ * `deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B` and a quantise-your-own QwQ are all reasoners
+ * that do not appear here. It is a list of templates that accept one optional keyword and
+ * ignore it harmlessly when they do not recognise it, which is a claim about a file inside a
+ * repository rather than about what a model does.
+ *
+ * What a model actually emits is read unconditionally, by every engine, whoever it is called.
+ */
+const THINKING_SWITCH_MODEL_IDS = ['qwen3-0.6b'];
 
 /**
- * Whether a repository id names a model that reasons by default.
+ * Whether a repository's chat template is known to take the switch, guessed from its name.
  *
- * The table id is not enough on its own, and the reason is the search: a Qwen 3
- * repository picked in Waffle AI or pasted into the box in Settings becomes a row with
- * the id `custom-gguf`, so a model the kitchen only knew by its table row would start
- * thinking the moment somebody chose it by hand — and choosing by hand is now the main
- * way to choose at all. The Qwen3 family are hybrid reasoners with the same soft switch
- * in their chat template, so the name is the reliable part.
+ * The Qwen3 family are hybrid reasoners that all ship the same template with the same
+ * keyword, so for *that* question the name is genuinely the reliable part — and the table id
+ * alone would miss it, because a Qwen 3 repository picked in the search or pasted into
+ * Settings arrives as the row `custom-gguf`. Choosing by hand is now the main way to choose.
  *
- * A false positive costs a thinking block on a model that produces none anyway. A false
- * negative costs thinking that arrives and is not recognised as thinking, which is the
- * failure this exists for.
+ * The cost of getting this wrong is one ignored keyword in a template call. It used to be
+ * much higher than that, because this predicate also decided whether the readers looked for
+ * thinking at all, and a reasoner with a name that did not match had its working streamed
+ * past them and thrown away. That gate is gone: a name selects a keyword, never what you see.
  */
-export function repoIsReasoning(repo) {
+export function repoTakesThinkingSwitch(repo) {
   return /qwen3/i.test(String(repo ?? ''));
 }
 
 /**
- * Whether a model thinks before it answers, given the id in the table and the
- * repository it came from.
+ * Whether to pass `enable_thinking` to this template, given the table id and the repository.
  *
- * This is what is left of `promptListForModel`, which appended Qwen3's soft `/no_think`
- * switch to the last user message so that the answer would arrive in the field the
- * reader took. The reason it existed is gone: the readers now have somewhere to put the
- * thinking, so a model that thinks is a model whose thinking gets shown rather than one
- * that has to be talked out of it. Nothing is appended to a visitor's message any more —
- * `/think` and `/no_think` typed in the box still mean what they say, and a message that
- * says neither gets the model's own default, which for this family is to think.
- *
- * Keyed on the table id *and* on the repository for the reason the search forces: a
- * model picked by hand has neither the default's id nor a row in the table.
+ * What is left of `promptListForModel`, which appended Qwen3's soft `/no_think` to the last
+ * user message so the answer would arrive in the field the reader took. Nothing is appended
+ * to a visitor's message any more: `/think` and `/no_think` typed in the box still mean what
+ * they say, and every other message gets the model's own default. The one thing still worth
+ * asking a template politely is whether it would rather not spend tokens on reasoning,
+ * because that changes what the device has to compute — and that question only makes sense
+ * of a template that has the keyword to answer it.
  */
-export function modelThinksByDefault(modelId, repo = '') {
-  return REASONING_MODEL_IDS.includes(modelId) || repoIsReasoning(repo);
+export function templateOffersThinkingSwitch(modelId, repo = '') {
+  return THINKING_SWITCH_MODEL_IDS.includes(modelId) || repoTakesThinkingSwitch(repo);
 }
 
 /**
@@ -3661,10 +3668,20 @@ export function askedNotToThink(messages) {
   return false;
 }
 
-/** Whether this turn is to be given the room to think: the model does, and nobody said not to. */
-export function thinkingWantedFor(modelId, repo, messages) {
-  return modelThinksByDefault(modelId, repo) && !askedNotToThink(messages);
+/**
+ * Whether to send the keyword on this turn: the template offers it, and nobody said not to.
+ *
+ * Scope it here, in the name, because the last function that answered this question was
+ * written to decide what the readers displayed, and that was wrong. Every engine splits the
+ * tags out of what it is given and forwards whatever reasoning field arrives, whatever the
+ * model is called; this predicate reaches one argument of `apply_chat_template` and nowhere
+ * else. Renamed at the same time as it was narrowed, so a future reader cannot pick the old
+ * name up and mean the old question by it.
+ */
+export function sendThinkingSwitch(modelId, repo, messages) {
+  return templateOffersThinkingSwitch(modelId, repo) && !askedNotToThink(messages);
 }
+
 
 /**
  * The thinking of one turn, whichever spelling it arrived in.
@@ -3741,10 +3758,13 @@ export async function streamBrowserChat({
   // the thinking half is what gets shown as thinking. The caller is handed the whole of
   // it each time rather than a slice, because a block arrives interleaved with the reply
   // and a slice appended at the wrong end is a sentence in the wrong order on screen.
-  const showThinking = thinkingWantedFor(modelId, cfg.hfId, messages);
+  // One use, and one only: whether to ask the template not to spend compute on reasoning.
+  // Whether the thinking is *shown* is not this predicate's business — it is decided by
+  // whether there is any, which is a fact about the stream rather than about the name.
+  const offerThinking = sendThinkingSwitch(modelId, cfg.hfId, messages);
   const noteThinking = whole => {
     const parts = splitReasoning(whole);
-    if (showThinking && parts.thought && parts.thought !== thoughtSoFar) {
+    if (parts.thought && parts.thought !== thoughtSoFar) {
       thoughtSoFar = parts.thought;
       onReasoning?.(thoughtSoFar, { open: parts.open });
     }
@@ -3770,7 +3790,7 @@ export async function streamBrowserChat({
     const promptStr = loaded.processor.apply_chat_template(chat, {
       tokenize: false,
       add_generation_prompt: true,
-      enable_thinking: showThinking
+      enable_thinking: offerThinking
     });
     const inputs = await loaded.processor(promptStr, rawImgs);
     if (!inputs?.pixel_values) {
@@ -3798,7 +3818,7 @@ export async function streamBrowserChat({
     const promptStr = tokenizer.apply_chat_template(chat, {
       tokenize: false,
       add_generation_prompt: true,
-      enable_thinking: showThinking
+      enable_thinking: offerThinking
     });
     const inputs = tokenizer(promptStr);
     const out = await loaded.model.generate({
@@ -4480,7 +4500,8 @@ export async function streamWebgllmTurn({
   // nowhere" — and showing is new.
   let fieldThought = '';
   let tagThought = '';
-  const showThinking = thinkingWantedFor('', hfRepo, messages);
+  // No name check here at all: whatever the rungs produce is read. A repository with a
+  // name this kitchen has never heard of is still allowed to show its working.
   for await (const chunk of stream) {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const delta = chunk?.choices?.[0]?.delta;
@@ -4488,7 +4509,7 @@ export async function streamWebgllmTurn({
     if (delta.reasoning_content) {
       fieldThought += String(delta.reasoning_content);
       reasoningChars = fieldThought.length;
-      if (showThinking) onReasoning?.(reasoningText(fieldThought, tagThought), { open: true });
+      onReasoning?.(reasoningText(fieldThought, tagThought), { open: true });
     }
     const piece = delta.content ? String(delta.content) : '';
     if (!piece) continue;
@@ -4497,7 +4518,7 @@ export async function streamWebgllmTurn({
     if (parts.thought && parts.thought !== tagThought) {
       tagThought = parts.thought;
       reasoningChars = Math.max(reasoningChars, fieldThought.length + tagThought.length);
-      if (showThinking) onReasoning?.(reasoningText(fieldThought, tagThought), { open: parts.open });
+      onReasoning?.(reasoningText(fieldThought, tagThought), { open: parts.open });
     }
     onToken?.(piece, parts.said);
   }
@@ -4931,7 +4952,6 @@ export async function streamWllamaChat({
   let reasoningChars = 0;
   let fieldThought = '';
   let tagThought = '';
-  const showThinking = thinkingWantedFor('', hfRepo, messages);
   const tGen = telNow();
   const nCtx = useGpu ? WLAMA_CTX_GPU : WLAMA_CTX_CPU;
 
@@ -5059,7 +5079,7 @@ export async function streamWllamaChat({
       if (thought) {
         fieldThought += thought;
         reasoningChars = fieldThought.length;
-        if (showThinking) onReasoning?.(reasoningText(fieldThought, tagThought), { open: true });
+        onReasoning?.(reasoningText(fieldThought, tagThought), { open: true });
       }
       const piece = delta?.content || '';
       if (piece) {
@@ -5071,7 +5091,7 @@ export async function streamWllamaChat({
         if (parts.thought && parts.thought !== tagThought) {
           tagThought = parts.thought;
           reasoningChars = Math.max(reasoningChars, fieldThought.length + tagThought.length);
-          if (showThinking) onReasoning?.(reasoningText(fieldThought, tagThought), { open: parts.open });
+          onReasoning?.(reasoningText(fieldThought, tagThought), { open: parts.open });
         }
         const cleaned = stripModelScaffolding(parts.said, { streaming: true });
         onToken?.(piece, cleaned);

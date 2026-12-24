@@ -248,10 +248,13 @@ test('webgllm gets the same list and the same place to put its thinking as every
   // The switch lives in the engine now rather than in the prompt: this rung decides per
   // repository, so a Thinking build picked by hand thinks and shows it, and a model that
   // does not reason is not searched for tags it will never produce.
-  assert.match(browserSrc, /const showThinking = thinkingWantedFor\('', hfRepo, messages\);/,
-    'keyed on the repository, which is the only thing this rung is told about the model');
-  assert.equal(browserSrc.split('const showThinking = thinkingWantedFor').length - 1, 3,
-    'and the two in-browser engines decide it the same way, once each');
+  // This rung used to ask a name before it looked for reasoning, and the name won:
+  // a repository that reasoned without being called Qwen had its working read out of the
+  // stream and dropped. There is no question left for it to ask, so the assertion is that
+  // the question is not in the file.
+  assert.ok(!/showThinking/.test(browserSrc), 'webgllm reads whatever the repository emits');
+  assert.equal(browserSrc.split('onReasoning?.(reasoningText(fieldThought, tagThought)').length - 1, 4,
+    'the field and the tags, in each of the two in-browser engines, with nothing in front of them');
 });
 
 test('a wedged webgllm discards webgllm, and not the ONNX models that were still working', () => {

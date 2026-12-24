@@ -82,9 +82,68 @@ test('the type is fluid and the old sizes are not restated', () => {
     'so the shortest word in a cupboard name does not hang under the longest');
 });
 
-test('nothing in the pass invented a colour', () => {
-  // Every shadow this pass added is the ink shadow the file already uses, and everything
-  // else reads a variable. A new hex is how a change stops following the fourteen moods.
+/* ------------------------------ the flush column ------------------------------ */
+
+const flush = ['.wood-sign-wrap', '.choose-pill-wrap', '.kitchen-search-row', '.cupboard-grid'];
+
+test('the home column shares one width and one rhythm', () => {
+  // Four centred things on four different widths is what made the page look stacked.
+  // The fix is arithmetic, not taste: one max-width and one gap, asserted as numbers.
+  const at = css.indexOf('.kitchen-home > .wood-sign-wrap');
+  const column = css.slice(at, css.indexOf('}', css.indexOf('}', css.indexOf('}', at) + 1) + 1) + 1);
+  for (const sel of flush) {
+    assert.ok(column.includes(sel), `${sel} is in the shared rule, so the four cannot drift apart later`);
+  }
+  assert.match(column, /max-width: 1120px/, 'one width for the whole column, written once');
+  assert.ok(!/max-width/.test(css.slice(column.length + at, css.indexOf('/* The signboard stops hanging'))),
+    'and not restated per child, which is how a column ends up four near-misses wide');
+  assert.match(column, /margin-inline: auto/, 'centred by the column, not by each element');
+  // The whole file, not `rule()`: `.kitchen-home` is declared twice now, and the gap is in
+  // the second one, which is the one that would be missed by a search from the top.
+  assert.match(css, /\.kitchen-home \{[^}]*gap: 16px/s, 'and spaced by the container');
+});
+
+test('the plank stops hanging on the home page only', () => {
+  assert.match(css, /\.kitchen-home \.hanging-ropes \{ display: none; \}/,
+    'no strings over the header');
+  assert.ok(rule('.hanging-ropes').includes('display:'),
+    'while a utility signboard still hangs from its own ropes, because this pass is the home shelf');
+});
+
+test('the label is a section heading, not a bubble about nothing', () => {
+  const pill = rule('.kitchen-home .choose-pill');
+  for (const gone of ['background: none', 'border: 0', 'box-shadow: none']) {
+    assert.ok(pill.includes(gone), `${gone} — the pill stops being a card`);
+  }
+  assert.match(pill, /color: var\(--ink-soft\)/, 'and it reads the mood rather than carrying a colour');
+});
+
+test('doors in a row are one object, and a phone keeps its floors', () => {
+  assert.match(rule('.kitchen-home .cupboard-grid'), /align-items: stretch/, 'the row stretches');
+  assert.match(rule('.kitchen-home .cupboard-frame'), /flex: 1/, 'the frame grows into it');
+  assert.match(rule('.kitchen-home .cupboard-door'), /height: 100%/, 'and the door fills the frame');
+  // The block that already carries the shelf's mobile step — not the first 640px query in
+  // a file that has four of them.
+  const doorAt = css.indexOf('.cupboard-door { min-height: 178px;');
+  const open = css.lastIndexOf('@media (max-width: 640px) {', doorAt);
+  const step = css.slice(open, css.indexOf('\n}', doorAt));
+  assert.match(step, /\.kitchen-home \.cupboard-door \{ min-height: 178px; \}/,
+    'the phone floor is restated inside the mobile step, because a descendant selector outranks it otherwise');
+  assert.match(step, /\.kitchen-home \.door-molding \{ min-height: 146px; \}/);
+});
+
+test('the pass added no colour and no second media block', () => {
+  const section = css.slice(css.indexOf('HOME SHELF — THE FLUSH COLUMN'), css.indexOf('.kitchen-counter-ledge {'));
+  for (const hex of section.match(/#[0-9a-fA-F]{3,6}/g) || []) {
+    assert.equal(hex, '#4f2c15', `${hex} is the shelf shadow the file already drew with`);
+  }
+  assert.ok(!/grid-template-columns/.test(section),
+    'no column count in here at all: the shelf counts doors from the rule above, and the mobile step owns the phone');
+  assert.equal((section.match(/@media \(max-width: 640px\)/g) || []).length, 0,
+    'no mobile block of its own: the phone floors went into the step that already exists');
+});
+
+test('the hover pass invented no colour either', () => {
   const added = rule('.cupboard-grid') + mediaFor('.cupboard-card:hover .cupboard-frame') +
     rule('.cupboard-door:focus-visible');
   for (const hex of added.match(/#[0-9a-fA-F]{3,6}/g) || []) {

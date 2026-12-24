@@ -580,6 +580,140 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   box-shadow: 0 3px 0 #a37424;
 }
 
+/* ==========================================================================
+   HOME SHELF — THE FLUSH COLUMN  (layout overhaul, 1.4.8)
+   ==========================================================================
+   The home page was built as a stack of centred things: a hanging signboard
+   centred, a bubble centred, a search pill centred, a grid centred, and every
+   one of them on a different width. Centred stacks are how a layout looks
+   hand-stacked rather than designed — nothing shares a left edge, so nothing
+   reads as one column. This puts the signboard, the label, the search and the
+   shelf on one width, with one gap between them, and lets the doors be the
+   same height in a row.
+
+   It sits here, in the middle of the file, on purpose: the responsive steps at
+   the bottom of the stylesheet are `@media` blocks at the same specificity, and
+   a rule wins a media query by being later in the file, not by being newer in
+   time. Written after them, this section would have quietly decided what a
+   phone does, which is how the last attempt at this ended in a revert.
+
+   Nothing here invents a colour. Every value reads a variable the fourteen
+   kitchen moods already set, or reuses an ink the file already drew with. */
+
+.kitchen-home {
+  /* One rhythm, held by the container instead of by a margin on each child. */
+  gap: 16px;
+}
+
+.kitchen-home > .wood-sign-wrap,
+.kitchen-home > .choose-pill-wrap,
+.kitchen-home > .kitchen-search-row,
+.kitchen-home > .cupboard-grid {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+}
+
+/* The signboard stops hanging. Two strings and a plank with rivets is a
+   decoration the page does not need twice, and as a header it reads better
+   flush with the column it introduces than swinging in the middle of one. */
+.kitchen-home .hanging-ropes { display: none; }
+
+.kitchen-home .wood-sign-wrap {
+  max-width: 1120px;
+  margin-bottom: 0;
+}
+
+.kitchen-home .wood-signboard {
+  width: 100%;
+  padding: 14px 22px;
+  border-radius: 20px;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.kitchen-home .sign-center {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.kitchen-home .sign-heading {
+  font-size: clamp(26px, 1.4rem + 1.1vw, 40px);
+}
+
+/* The label stops being a bubble talking to itself and becomes what it is:
+   the name of the section under it. Same words, no tail, smaller. */
+.kitchen-home .choose-pill-wrap {
+  margin-bottom: 0;
+}
+
+.kitchen-home .choose-pill {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0 0 0 2px;
+  font-size: 12px;
+  letter-spacing: 1.6px;
+  color: var(--ink-soft);
+}
+
+.kitchen-home .kitchen-search-row {
+  margin-bottom: 0;
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+.kitchen-home .kitchen-search-pill {
+  flex: 1 1 320px;
+  max-width: none;
+}
+
+/* The shelf. Doors in a row are one object, so they are the same height and
+   their labels sit on the same line regardless of how many words a cupboard is
+   called. `align-items: stretch` is the default and is written out because the
+   frame has to grow to it, which is the half people leave out. */
+.kitchen-home .cupboard-grid {
+  gap: 18px;
+  align-items: stretch;
+}
+
+.kitchen-home .cupboard-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.kitchen-home .cupboard-crown {
+  height: 8px;
+  margin: 0 12px -2px;
+  border-radius: 12px 12px 0 0;
+}
+
+.kitchen-home .cupboard-frame {
+  flex: 1;
+  border-radius: 20px;
+  box-shadow: 0 8px 0 #4f2c15, 0 16px 26px rgba(79, 47, 35, 0.22);
+}
+
+.kitchen-home .cupboard-door {
+  min-height: 0;
+  height: 100%;
+  border-radius: 14px;
+}
+
+.kitchen-home .door-molding {
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.kitchen-home .cupboard-label {
+  text-align: center;
+}
+
 .kitchen-counter-ledge {
   width: 100%;
   max-width: 920px;
@@ -4971,6 +5105,15 @@ html[data-kitchen-theme="sesame"] .waffle-countdown {
   }
   .cupboard-door { min-height: 178px; padding: 10px 8px; }
   .door-molding { min-height: 146px; padding: 10px 6px; }
+  /* The shelf overhaul above sets `height: 100%` on a door so a row of them is one
+     object, and a descendant selector outranks the two lines just above it at any
+     width — so the phone's floor is repeated here rather than left to the rule that
+     can no longer reach. Written inside this block and not in one of its own, because
+     a test reads the file from the first `max-width: 640px` in it, and opening a second
+     one earlier would move the whole mobile step somewhere else for everybody. */
+  .kitchen-home .cupboard-door { min-height: 178px; }
+  .kitchen-home .door-molding { min-height: 146px; }
+  .kitchen-home .wood-signboard { padding: 12px 14px; }
   .door-icon-wrap { width: 64px; height: 64px; }
   .door-icon-wrap svg { width: 60px; height: 60px; }
   .cupboard-label { font-size: 16px; }

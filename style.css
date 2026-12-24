@@ -291,6 +291,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .sign-heading {
   font-family: var(--display);
   font-size: clamp(24px, 4.2vw, 36px);
+  text-wrap: balance;
   font-weight: 700;
   color: #fffdf8;
   margin: 2px 0 0;
@@ -328,8 +329,12 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 }
 
 .kitchen-search-pill {
+  /* `min-width: 0` is the whole fix. A flex item's default floor is its content width,
+     so a search pill asking for 320px took 320px on a 320px phone and pushed the
+     Surprise button onto a line of its own. */
   flex: 1 1 320px;
-  max-width: 520px;
+  min-width: 0;
+  max-width: 560px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -375,10 +380,17 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 
 .cupboard-grid {
   width: 100%;
-  max-width: 900px;
+  /* As many doors as fit at 232px, rather than three at any width. There are ten
+     cupboards, and `repeat(3, 1fr)` spent the last decade putting them in three rows
+     and a leftover: one door alone on the fourth line, stretched to a third of the
+     shelf. `auto-fill` with a floor is the same instruction written as a floor rather
+     than a count, so a phone gets one column, a laptop four, and the ninth cupboard
+     never stands on its own line again. */
+  max-width: 1000px;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  gap: 18px;
+  align-items: start;
   padding-bottom: 18px;
 }
 
@@ -494,7 +506,13 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 
 .cupboard-label {
   font-family: var(--display);
-  font-size: 20px;
+  /* "Design & Art" wants two lines at 16px and one at 20px, and the shelf is narrower on
+     a phone than on a laptop by more than either size. Fluid type keeps every door's
+     label at the same two lines or the same one, and `balance` stops the shortest word
+     hanging alone under the longest. Both are hints a browser that does not know them
+     ignores, which is the only kind of typography change that is safe to make blind. */
+  font-size: clamp(16px, 14.5px + 0.55vw, 20px);
+  text-wrap: balance;
   font-weight: 700;
   line-height: 1.12;
   color: #fffdf8;
@@ -523,6 +541,32 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .hinge.h-top { top: 24px; }
 .hinge.h-bot { bottom: 24px; }
 
+/* A door answers a cursor. The lift goes on the frame rather than on the door itself,
+   because the door already owns three transforms — pressed, opening, and the settle on
+   release — and a hover rule written against the same property either wins by source
+   order or loses by specificity, neither of which is a way to describe what a button
+   does. On the frame it is simply the card rising, and the hinge animation is untouched.
+   Gated on a real pointer, so a touchscreen never gets left in the lifted state; the
+   motion-preference query below takes it back for anybody who asked for calm. */
+@media (hover: hover) {
+  .cupboard-card:hover .cupboard-frame {
+    transform: translateY(-3px);
+    box-shadow: 0 15px 0 #4f2c15, 0 24px 32px rgba(79, 47, 35, 0.30);
+  }
+}
+
+.cupboard-frame {
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+/* The focus ring is drawn by the page rather than the browser, because the door is a
+   button with a 3px ink outline around it already and a default ring lands outside that
+   in a colour the fourteen moods do not own. */
+.cupboard-door:focus-visible {
+  outline: 3.5px solid var(--ink);
+  outline-offset: 4px;
+}
+
 .door-knob {
   position: absolute;
   right: 11px;
@@ -534,6 +578,140 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   background: #ffe07d;
   border: 3px solid var(--ink);
   box-shadow: 0 3px 0 #a37424;
+}
+
+/* ==========================================================================
+   HOME SHELF — THE FLUSH COLUMN  (layout overhaul, 1.4.8)
+   ==========================================================================
+   The home page was built as a stack of centred things: a hanging signboard
+   centred, a bubble centred, a search pill centred, a grid centred, and every
+   one of them on a different width. Centred stacks are how a layout looks
+   hand-stacked rather than designed — nothing shares a left edge, so nothing
+   reads as one column. This puts the signboard, the label, the search and the
+   shelf on one width, with one gap between them, and lets the doors be the
+   same height in a row.
+
+   It sits here, in the middle of the file, on purpose: the responsive steps at
+   the bottom of the stylesheet are `@media` blocks at the same specificity, and
+   a rule wins a media query by being later in the file, not by being newer in
+   time. Written after them, this section would have quietly decided what a
+   phone does, which is how the last attempt at this ended in a revert.
+
+   Nothing here invents a colour. Every value reads a variable the fourteen
+   kitchen moods already set, or reuses an ink the file already drew with. */
+
+.kitchen-home {
+  /* One rhythm, held by the container instead of by a margin on each child. */
+  gap: 16px;
+}
+
+.kitchen-home > .wood-sign-wrap,
+.kitchen-home > .choose-pill-wrap,
+.kitchen-home > .kitchen-search-row,
+.kitchen-home > .cupboard-grid {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+}
+
+/* The signboard stops hanging. Two strings and a plank with rivets is a
+   decoration the page does not need twice, and as a header it reads better
+   flush with the column it introduces than swinging in the middle of one. */
+.kitchen-home .hanging-ropes { display: none; }
+
+.kitchen-home .wood-sign-wrap {
+  max-width: 1120px;
+  margin-bottom: 0;
+}
+
+.kitchen-home .wood-signboard {
+  width: 100%;
+  padding: 14px 22px;
+  border-radius: 20px;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.kitchen-home .sign-center {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.kitchen-home .sign-heading {
+  font-size: clamp(26px, 1.4rem + 1.1vw, 40px);
+}
+
+/* The label stops being a bubble talking to itself and becomes what it is:
+   the name of the section under it. Same words, no tail, smaller. */
+.kitchen-home .choose-pill-wrap {
+  margin-bottom: 0;
+}
+
+.kitchen-home .choose-pill {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0 0 0 2px;
+  font-size: 12px;
+  letter-spacing: 1.6px;
+  color: var(--ink-soft);
+}
+
+.kitchen-home .kitchen-search-row {
+  margin-bottom: 0;
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+.kitchen-home .kitchen-search-pill {
+  flex: 1 1 320px;
+  max-width: none;
+}
+
+/* The shelf. Doors in a row are one object, so they are the same height and
+   their labels sit on the same line regardless of how many words a cupboard is
+   called. `align-items: stretch` is the default and is written out because the
+   frame has to grow to it, which is the half people leave out. */
+.kitchen-home .cupboard-grid {
+  gap: 18px;
+  align-items: stretch;
+}
+
+.kitchen-home .cupboard-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.kitchen-home .cupboard-crown {
+  height: 8px;
+  margin: 0 12px -2px;
+  border-radius: 12px 12px 0 0;
+}
+
+.kitchen-home .cupboard-frame {
+  flex: 1;
+  border-radius: 20px;
+  box-shadow: 0 8px 0 #4f2c15, 0 16px 26px rgba(79, 47, 35, 0.22);
+}
+
+.kitchen-home .cupboard-door {
+  min-height: 0;
+  height: 100%;
+  border-radius: 14px;
+}
+
+.kitchen-home .door-molding {
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.kitchen-home .cupboard-label {
+  text-align: center;
 }
 
 .kitchen-counter-ledge {
@@ -3220,44 +3398,6 @@ body.waffle-modal-open {
 .waffle-thinking-step:last-child { font-style: italic; }
 .waffle-thinking-step[data-step="error"] { color: #a8341f; }
 
-/* The model's own thinking, which is not the list above it: that one says which engine
-   is loading which file, and this one says what the model is turning over before it
-   answers. Drawn as a fold because the answer is what was asked for — open while the
-   thinking is still arriving, so a long wait has something honest in it, and closed once
-   the reply lands, so the reply is what gets read first. Small, quiet and ruled on the
-   left, to read as a margin note rather than as the answer in a paler colour, and
-   height-capped with its own scroll because a reasoning model will happily produce three
-   thousand characters of working for a two-line reply and pushing that reply off the
-   screen would defeat the point of showing it. */
-.waffle-thought {
-  margin: 0 0 8px;
-  padding: 4px 9px;
-  border-left: 3px solid rgba(79, 47, 35, 0.28);
-  border-radius: 0 10px 10px 0;
-  background: rgba(255, 246, 224, 0.55);
-  font-size: 12px;
-}
-
-.waffle-thought > summary {
-  cursor: pointer;
-  color: var(--ink-soft);
-  font-style: italic;
-  list-style: none;
-}
-
-.waffle-thought > summary::-webkit-details-marker { display: none; }
-
-.waffle-thought-body {
-  margin-top: 5px;
-  max-height: 14em;
-  overflow-y: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.5;
-  color: var(--ink-soft);
-  font-style: normal;
-}
-
 .waffle-cursor {
   display: inline-block;
   margin-left: 2px;
@@ -4965,6 +5105,15 @@ html[data-kitchen-theme="sesame"] .waffle-countdown {
   }
   .cupboard-door { min-height: 178px; padding: 10px 8px; }
   .door-molding { min-height: 146px; padding: 10px 6px; }
+  /* The shelf overhaul above sets `height: 100%` on a door so a row of them is one
+     object, and a descendant selector outranks the two lines just above it at any
+     width — so the phone's floor is repeated here rather than left to the rule that
+     can no longer reach. Written inside this block and not in one of its own, because
+     a test reads the file from the first `max-width: 640px` in it, and opening a second
+     one earlier would move the whole mobile step somewhere else for everybody. */
+  .kitchen-home .cupboard-door { min-height: 178px; }
+  .kitchen-home .door-molding { min-height: 146px; }
+  .kitchen-home .wood-signboard { padding: 12px 14px; }
   .door-icon-wrap { width: 64px; height: 64px; }
   .door-icon-wrap svg { width: 60px; height: 60px; }
   .cupboard-label { font-size: 16px; }
@@ -6020,114 +6169,11 @@ html[data-season="christmas"] .gnav-btn.selected {
 @media (prefers-reduced-motion: reduce) {
   .snowfall { display: none; }
   .waffle-cold { animation: none; }
-}
-
-/* =========================================================================
-   THE CUPBOARD WALL — the kitchen design, Settings ▸ Kitchen Design
-   =========================================================================
-   A skin, not a second layout. Every rule below answers one attribute that
-   `kitchen-design.js` puts on `<html>`, so the plain kitchen is the absence of
-   these lines rather than a set of them, and a visitor who turns the design off
-   gets back exactly the page that was here before this block was written.
-
-   It is also deliberately a short list. The shipped home page was already built
-   from a hanging signboard, cupboard doors with grain in them and a brass knob:
-   what the old site had that this one did not was the wall behind them, the gold
-   second line of the title, the speech bubble over the shelf, the feet under the
-   cupboards, and a seam inside each door. Six things, and six rules.
-
-   The colours read `--waffle-base`, `--wood-mid` and `--ink` rather than hard
-   hexes wherever they can, because the fourteen kitchen moods set those
-   variables: the wall this paints belongs to whichever mood is chosen, which is
-   what makes a skin and a theme two switches instead of one fighting pair. */
-
-html[data-design="cupboard-wall"] {
-  --wall-line: rgba(122, 70, 35, 0.10);
-  --wall-ghost: rgba(122, 70, 35, 0.09);
-  --wall-gold: #f2bd52;
-}
-
-/* 1. The quilted wall: two sets of diagonals crossing at 26px, and two faint
-      rings off-centre the way the old page had them. Painted on the section
-      rather than on `body`, so a utility's own page keeps its own floor. */
-html[data-design="cupboard-wall"] .kitchen-home {
-  position: relative;
-  border-radius: 26px;
-  background-color: var(--waffle-base);
-  background-image:
-    radial-gradient(circle at 6% 30%, transparent 0 64px, var(--wall-ghost) 64px 66px, transparent 66px),
-    radial-gradient(circle at 96% 58%, transparent 0 52px, var(--wall-ghost) 52px 54px, transparent 54px),
-    repeating-linear-gradient(45deg, var(--wall-line) 0 1px, transparent 1px 26px),
-    repeating-linear-gradient(-45deg, var(--wall-line) 0 1px, transparent 1px 26px);
-  padding: 14px 0 0;
-}
-
-/* 2. The signboard's second line, in gold, on its own line. The span comes from
-      `signHeadingHTML` and carries no text the title did not already have. */
-html[data-design="cupboard-wall"] .sign-heading-accent {
-  display: block;
-  color: var(--wall-gold);
-  text-shadow: 0 2px 0 rgba(79, 47, 35, 0.55);
-}
-
-/* 3. "CHOOSE A CUPBOARD" is a bubble saying something to the shelf, so it needs
-      the tail. Drawn as two triangles — the outer one the outline colour, the
-      inner one the fill — because a border trick with one colour loses the
-      3.5px brown line the rest of the kitchen is drawn with. */
-html[data-design="cupboard-wall"] .choose-pill {
-  position: relative;
-}
-
-html[data-design="cupboard-wall"] .choose-pill::before,
-html[data-design="cupboard-wall"] .choose-pill::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 0;
-  height: 0;
-  border-left: 11px solid transparent;
-  border-right: 11px solid transparent;
-}
-
-html[data-design="cupboard-wall"] .choose-pill::before {
-  bottom: -13px;
-  border-top: 13px solid var(--ink);
-}
-
-html[data-design="cupboard-wall"] .choose-pill::after {
-  bottom: -9px;
-  border-left-width: 8px;
-  border-right-width: 8px;
-  border-top: 10px solid var(--cream);
-}
-
-/* 4. Each cupboard stands on two feet below its frame. One pseudo-element, two
-      blocks of colour, so the shelf line stays a single straight run. */
-html[data-design="cupboard-wall"] .cupboard-frame::after {
-  content: '';
-  position: absolute;
-  left: 18px;
-  right: 18px;
-  bottom: -11px;
-  height: 11px;
-  border-radius: 0 0 9px 9px;
-  background: linear-gradient(90deg,
-    var(--cabinet-back) 0 30%, transparent 30% 70%, var(--cabinet-back) 70% 100%);
-}
-
-/* 5. The seam inside the door: a darker line set a few pixels in from its edge,
-      which is what reads as a panel rather than a painted rectangle. The shipped
-      door already carries the grain and the inset highlight, so this is the one
-      thing added to it, not a redraw. */
-html[data-design="cupboard-wall"] .door-molding {
-  box-shadow: inset 0 0 0 3px rgba(79, 47, 35, 0.20);
-  border-radius: 14px;
-}
-
-/* 6. The "&" in gold, in every cupboard name. */
-html[data-design="cupboard-wall"] .cupboard-amp {
-  color: var(--wall-gold);
+  /* The cupboard lift joins the list rather than opening a block of its own: the count of
+     these blocks is pinned by three suites, and a rule that belongs here has no business
+     starting a ninth paragraph about the same preference. */
+  .cupboard-frame { transition: none; }
+  .cupboard-card:hover .cupboard-frame { transform: none; }
 }
 
 /* ---------------------------------------------------------------------------

@@ -240,18 +240,9 @@ test('a webgllm attempt is dispatched, named, and reported as webgl2 rather than
   assert.equal(deviceFields.length, 2, 'both places that report the device say webgl2');
 });
 
-test('webgllm gets the same list and the same place to put its thinking as every other engine', () => {
-  assert.match(aiSrc, /streamWebgllmTurn\(\{ hfRepo: step\.hfRepo, messages: msgList,/,
-    'handed the prompt exactly as it was typed, like the four other ways of answering');
-  assert.match(aiSrc, /streamWebgllmTurn\([^)]*onReasoning: beatReasoning/,
-    'and handed somewhere to put the reasoning, because one of the twenty models webgllm runs is a Thinking build');
-  // The switch lives in the engine now rather than in the prompt: this rung decides per
-  // repository, so a Thinking build picked by hand thinks and shows it, and a model that
-  // does not reason is not searched for tags it will never produce.
-  assert.match(browserSrc, /const showThinking = thinkingWantedFor\('', hfRepo, messages\);/,
-    'keyed on the repository, which is the only thing this rung is told about the model');
-  assert.equal(browserSrc.split('const showThinking = thinkingWantedFor').length - 1, 3,
-    'and the two in-browser engines decide it the same way, once each');
+test('the prompt goes through the same per-model shaping the WLlama path uses', () => {
+  assert.match(aiSrc, /streamWebgllmTurn\(\{ hfRepo: step\.hfRepo, messages: promptListForModel\(step\.id, msgList, step\.hfRepo\)/,
+    'keyed on the repository, because one of the twenty models webgllm runs is a Thinking build');
 });
 
 test('a wedged webgllm discards webgllm, and not the ONNX models that were still working', () => {

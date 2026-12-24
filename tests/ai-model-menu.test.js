@@ -659,77 +659,52 @@ test('the search results are their own scroll region, and the scroll stops there
   assert.match(card.slice(0, 220), /overflow-y: auto/, 'so the report button at the bottom is reachable');
 });
 
-test('the default is a reasoning model, so the browser path shows what it thinks', async () => {
+test('the default is a reasoning model, so the browser path asks it not to think', async () => {
   // The reason this test exists is a device log: two turns on this model came back with
   // 34 chunks and 0 reply characters, and one with 97 and 28. Nothing failed to load.
-  // The answer was in a field the reader did not show, and the model that did it is the
-  // one every visitor starts on. The first fix for that talked the model out of thinking;
-  // this one reads the thinking and puts it on screen, which leaves the switch where it
-  // belongs — with whoever typed it.
-  const {
-    modelThinksByDefault, askedNotToThink, thinkingWantedFor, DEFAULT_TEXT_MODEL_ID: def
-  } = await import('../waffle-browser-ai.js');
+  // The answer was in a field the reader does not show, and the model that did it is now
+  // the one every visitor starts on — so the switch that keeps it answering is load
+  // bearing rather than tidiness.
+  const { promptListForModel, DEFAULT_TEXT_MODEL_ID: def } = await import('../waffle-browser-ai.js');
   const asked = [{ role: 'system', content: 'Be brief.' }, { role: 'user', content: 'Say hello' }];
 
-  assert.equal(modelThinksByDefault(def), true, 'the default model is a reasoner');
-  assert.equal(modelThinksByDefault('qwen2.5-0.5b'), false, 'and one that is not, is not');
-  assert.equal(thinkingWantedFor(def, '', asked), true,
-    'so a turn on it is given the room to think');
-  assert.equal(
-    thinkingWantedFor(def, '', [{ role: 'user', content: 'Explain this /no_think' }]), false,
-    'unless the visitor asked it not to, in their own words');
-  assert.equal(
-    thinkingWantedFor(def, '', [{ role: 'user', content: 'Explain this /think' }]), true,
-    'and an explicit /think lands where the default already was, only said out loud');
-  assert.equal(askedNotToThink([
-    { role: 'user', content: 'Say hello /no_think' },
-    { role: 'assistant', content: 'Hello.' },
-    { role: 'user', content: 'And again' }
-  ]), false, 'a switch typed three turns back was a choice about that turn, not this one');
-  assert.equal(askedNotToThink([]), false, 'an empty list has nobody in it to have said anything');
-  assert.equal(askedNotToThink([{ role: 'system', content: '/no_think' }]), false,
-    'and the switch is read off a user message, not off the persona');
+  assert.deepEqual(promptListForModel(def, asked).at(-1).content, 'Say hello /no_think',
+    'the default model is asked not to think');
+  assert.deepEqual(promptListForModel(def, asked)[0], asked[0], 'and nothing else in the list is touched');
+  assert.notEqual(promptListForModel(def, asked).at(-1), asked.at(-1),
+    'by copying rather than editing: the caller\'s list is not this function\'s to change');
 
-  // A turn with a picture hands this a content that is not a string, and flattening it
-  // with String() would search "[object Object]" for a word nobody typed.
-  const pictured = [{ role: 'user', content: [{ type: 'text', text: 'What is this' }, { type: 'image_url' }] }];
-  assert.equal(askedNotToThink(pictured), false, 'a message that is not plain text carries no switch');
-
-  // Nothing is appended to a visitor's message anywhere on the path. The pin is the shape
-  // an injection has — a template literal ending in the switch — rather than the word
-  // itself, which now appears in prose and in the regex that reads what was typed.
-  for (const f of ['waffle-browser-ai.js', 'waffle-ai.js', 'waffle-ai-server.js']) {
-    const src = fs.readFileSync(f, 'utf8');
-    assert.ok(!/\$\{[A-Za-z.]+\} \/no_think`/.test(src), `${f} appends no soft switch of its own`);
-    assert.ok(!src.includes('promptListForModel('), `${f} has no prompt shaper left to append one`);
-  }
-
-  const browserSrc = fs.readFileSync('waffle-browser-ai.js', 'utf8');
-  assert.equal(browserSrc.split('enable_thinking: showThinking').length - 1, 2,
-    'both ONNX templates are asked for the thinking instead of being told to skip it');
-  assert.match(browserSrc, /const showThinking = thinkingWantedFor\(modelId, cfg\.hfId, messages\);/,
-    'and the answer is keyed on the model and on what the visitor typed');
+  assert.deepEqual(promptListForModel('qwen2.5-0.5b', asked), asked,
+    'a model that is not a reasoner is passed through unchanged');
+  assert.deepEqual(
+    promptListForModel(def, [{ role: 'user', content: 'Explain this /think' }]).at(-1).content,
+    'Explain this /think',
+    'and a visitor who asked for thinking in their own words keeps it');
+  assert.deepEqual(promptListForModel(def, []).length, 0, 'an empty list stays empty');
+  assert.deepEqual(promptListForModel(def, [{ role: 'system', content: 'x' }]),
+    [{ role: 'system', content: 'x' }], 'and a list with no user message is left alone');
 
   const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
+  assert.match(aiSrc, /messages: promptListForModel\(step\.id, msgList\)/,
+    'the local engines are handed the switched list');
   assert.match(aiSrc, /messages: msgList,\n            systemPrompt,\n/,
-    'a key of your own is handed the text as it was typed, because that model is not this one');
+    'and a key of your own is handed the text as it was typed, because that model is not this one');
 });
 
-test('every way of answering shows the thinking, because the log came from one of them', async () => {
+test('both browser engines get the switch, because the log came from the second one', async () => {
   // The empty-reply device log was produced by the GGUF engine: the reader that counts
-  // `reasoning_content` lives in `streamWllamaChat`, so a fix applied only to the ONNX
-  // path would have fixed the engine that was never seen failing and left the one that
-  // was. Showing the thinking has the same shape of risk — five ways of answering, and a
-  // reasoning model behind any one of them.
+  // `reasoning_content` and shows `content` lives in `streamWllamaChat`, so a switch
+  // applied only to the ONNX path would have fixed the engine that was never seen
+  // failing and left the one that was.
   //
-  // What this checks, and why it checks it this way: the first version of the old fix
-  // added a second `messages:` key to the WLlama call. Duplicate keys in an object literal
-  // are legal, `node --check` passes, the last one wins, and a pin counting occurrences of
-  // an expression still counted two. So the assertions read each call as an object — how
-  // many message lists it hands over, and which one — rather than counting how often a
-  // string appears in the file.
+  // What this checks, and why it checks it this way: the first version of this fix added
+  // a second `messages:` key to the WLlama call. Duplicate keys in an object literal are
+  // legal, `node --check` passes, the last one wins, and a pin counting occurrences of
+  // the switched expression still counted two. So the assertions read each call as an
+  // object — how many message lists it hands over, and which one — rather than counting
+  // how often a string appears in the file.
   const {
-    modelThinksByDefault, repoIsReasoning, DEFAULT_TEXT_MODEL_ID: def
+    promptListForModel, repoIsReasoning, DEFAULT_TEXT_MODEL_ID: def
   } = await import('../waffle-browser-ai.js');
   const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
 
@@ -742,27 +717,23 @@ test('every way of answering shows the thinking, because the log came from one o
     return { body, keys };
   };
 
-  const engines = ['streamWllamaChat', 'streamWebgllmTurn', 'streamBrowserChat', 'streamServerChat', 'streamByokChat'];
-  for (const fn of engines) {
-    const { body, keys } = callTo(fn);
+  for (const fn of ['streamWllamaChat', 'streamBrowserChat', 'streamServerChat', 'streamByokChat']) {
+    const { keys } = callTo(fn);
     assert.equal(keys.filter(k => k === 'messages').length, 1,
       `${fn} is handed one message list: a second key parses cleanly and quietly wins`);
     assert.deepEqual(keys, [...new Set(keys)], `and no other key is duplicated in the ${fn} call either`);
-    assert.equal(keys.filter(k => k === 'onReasoning').length, 1,
-      `${fn} is handed one place to put the thinking, and no key is quietly doubled`);
-    assert.match(body, /messages: msgList[,\s]/, `${fn} is handed the list exactly as it was typed`);
-    assert.match(body, /onReasoning: beatReasoning/, `${fn} hands its thinking to the same beat as its tokens`);
   }
-  assert.equal(aiSrc.split('onReasoning: beatReasoning').length - 1, engines.length,
-    'and there is no sixth way of answering that was left out');
 
-  // Thinking counts as life. A reasoning model can go forty seconds before its first
-  // answer token, and a watchdog that only counts answer tokens calls that a stall and
-  // kills a turn that was working — which is the failure this whole feature is about,
-  // arrived at from the other end.
-  assert.match(aiSrc,
-    /const beatReasoning = \(thought, meta\) => \{ markInferenceBeat\(\); onReasoning\?\.\(thought, meta\); \};/,
-    'the thinking feeds the watchdog the way the tokens and the statuses do');
+  // The two engines that run in this browser get the switched list. The two that do not
+  // get the text as typed: the server appends the switch itself for this model, and a key
+  // of your own belongs to somebody else's model, whose prompt is not ours to edit.
+  assert.match(callTo('streamWllamaChat').body, /messages: promptListForModel\(step\.id, msgList, step\.hfRepo\)/,
+    'the GGUF engine is handed the switched list, with the repository beside it');
+  assert.match(callTo('streamBrowserChat').body, /messages: promptListForModel\(step\.id, msgList\)/,
+    'and so is the ONNX one, which only ever runs a model from the table');
+  for (const fn of ['streamServerChat', 'streamByokChat']) {
+    assert.match(callTo(fn).body, /messages: msgList[,\s]/, `${fn} is handed the text as it was typed`);
+  }
   assert.match(aiSrc, /attempts\.push\(\{ kind: 'wllama', id: m\.id \|\| null,/,
     'a WLlama attempt carries the id of the model it is for, which is one of the two things the switch is keyed on');
 
@@ -776,12 +747,18 @@ test('every way of answering shows the thinking, because the log came from one o
   assert.equal(repoIsReasoning('bartowski/Llama-3.2-1B-Instruct-GGUF'), false, 'while another family is not');
   assert.equal(repoIsReasoning(''), false);
   assert.equal(repoIsReasoning(null), false);
-  assert.equal(modelThinksByDefault('custom-gguf', 'unsloth/Qwen3-0.6B-GGUF'), true,
-    'so a picked Qwen 3 is recognised as a reasoner by the repository it came from');
-  assert.equal(modelThinksByDefault('custom-gguf', 'bartowski/Llama-3.2-1B-Instruct-GGUF'), false,
-    'while a picked repository that is not one is not');
-  assert.equal(modelThinksByDefault('custom-gguf', ''), false,
-    'and a pick with no repository at all is left to whatever the model does');
-  assert.equal(modelThinksByDefault(def), true,
+  assert.deepEqual(promptListForModel('custom-gguf', asked, 'unsloth/Qwen3-0.6B-GGUF').at(-1).content,
+    'Say hello /no_think', 'so a picked Qwen 3 is asked not to think by the repository it came from');
+  assert.deepEqual(promptListForModel('custom-gguf', asked, 'bartowski/Llama-3.2-1B-Instruct-GGUF'), asked,
+    'while a picked repository that is not a reasoner is left alone');
+  assert.deepEqual(promptListForModel('custom-gguf', asked, ''), asked, 'and so is a pick with no repository at all');
+  assert.deepEqual(promptListForModel(def, asked).at(-1).content, 'Say hello /no_think',
     'the default needs no repository, because its id is on the list');
+
+  // A turn with a picture can hand an engine a content that is not a string, and
+  // flattening it with String() would send "[object Object]" as the prompt.
+  const pictured = [{ role: 'user', content: [{ type: 'text', text: 'What is this' }, { type: 'image_url' }] }];
+  assert.deepEqual(promptListForModel(def, pictured), pictured, 'a message that is not plain text is passed through');
+  assert.deepEqual(promptListForModel('custom-gguf', pictured, 'Qwen/Qwen3-8B'), pictured,
+    'for a reasoning model too, which is the case where guessing would have been worst');
 });

@@ -102,36 +102,80 @@ test('the tokens reported are the tokens of the turn that is actually sent', () 
 
 /* --------------------- compressing the history, every chat --------------------- */
 
-test('older turns are shortened before they are sent, every time', () => {
-  const rambling = 'Absolutely, let us roll up our sleeves and hand you a free set of bite-sized utilities.' + NL
-    + '| Category | Function |' + NL + 'x'.repeat(4000);
-  const [only] = buildTurnMessages([
-    { role: 'assistant', content: rambling },
-    { role: 'user', content: 'and what about a dragon' },
-    { role: 'assistant', content: 'Dragons are fictional.' },
-    { role: 'user', content: 'now write the robot story' }
-  ]);
-  assert.ok(only.content.includes('[compressed]'), 'the oldest turn is compressed');
-  assert.ok(!only.content.includes('x'.repeat(200)), 'and the wall of text is not in the prompt');
-  assert.ok(only.content.includes('Absolutely, let us roll up our sleeves'),
-    'what survives is the line where the model said what it was doing');
-  assert.ok(estimateTokens(only.content) < estimateTokens(rambling) / 4,
-    'a four-thousand-token answer does not arrive as four thousand tokens again');
+test('a message the visitor typed is never rewritten', () => {
+  // The regression this file exists for. The shipped version compressed by position, user turns
+  // included, so five lines of code plus the question about them arrived as
+  // `user: Here is my function: [compressed]` — the code gone, the question gone.
+  const mine = ['Here is my function:', 'function roux(butter, flour) {', '  return butter + flour', '}',
+    'Why does it break when butter is cold?'].join(NL);
+  const chat = [
+    { role: 'user', content: mine },
+    { role: 'assistant', content: 'Short answer.' },
+    { role: 'user', content: 'and what if I use oil?' },
+    { role: 'assistant', content: 'Oil works.' },
+    { role: 'user', content: 'back to my original question' }
+  ];
+  const [only] = buildTurnMessages(chat);
+  assert.ok(only.content.includes('function roux(butter, flour) {'), 'the code is still there');
+  assert.ok(only.content.includes('Why does it break when butter is cold?'), 'and so is the question');
+  assert.ok(!/user: [^]*\[compressed\]/.test(only.content.replace(/assistant:[^\n]*/g, '')),
+    'no user turn carries a compression marker');
+
+  // The same through the fitter, which is the path every engine actually takes.
+  const f = fitChatToTokenBudget({ systemPrompt: 's', messages: chat, promptBudget: 4000 });
+  assert.ok(f.messages[0].content.includes('roux(butter, flour)'), 'whole, with room to spare');
+  assert.equal(f.dropped, 0, 'and nothing was thrown away to get there');
 });
 
-test('the newest turns are never compressed', () => {
-  const [only] = buildTurnMessages([
-    { role: 'user', content: 'one' },
-    { role: 'assistant', content: 'two' },
-    { role: 'user', content: 'three' },
-    { role: 'assistant', content: 'four' },
-    { role: 'user', content: 'five' }
-  ]);
-  const history = only.content.split(PREVIOUS)[1];
-  assert.ok(history.includes('assistant: four') && !history.includes('four [compressed]'),
-    'the turn immediately before the question is sent whole, because that is the one being followed');
-  assert.ok(history.includes('user: three') && !history.includes('three [compressed]'), 'and the one before that');
-  assert.ok(history.includes('user: one [compressed]'), 'while the oldest of five is not');
+test('compression is what overflow costs, and only answers pay it', () => {
+  const rambling = {
+    role: 'assistant',
+    content: 'Absolutely, let me lay out the utilities.' + NL + 'x'.repeat(6000) + NL + 'Conclusion: that is the set.'
+  };
+  const chat = [rambling, { role: 'user', content: 'now the robot story' }];
+
+  const roomy = fitChatToTokenBudget({ systemPrompt: 's', messages: chat, promptBudget: 4000 });
+  assert.ok(!roomy.messages[0].content.includes('[compressed]'),
+    'with room, nothing is compressed — the transcript arrives as it was written');
+
+  const tight = fitChatToTokenBudget({ systemPrompt: 's', messages: chat, promptBudget: 400 });
+  assert.ok(tight.messages[0].content.includes('[compressed]'),
+    'when it will not fit, the old answer is digested rather than dropped');
+  assert.ok(tight.messages[0].content.includes('Conclusion: that is the set'),
+    'and the digest keeps the tail, which is the part carrying the answer');
+  assert.ok(tight.messages[0].content.includes('Absolutely, let me lay out'),
+    'as well as the opening line, so the model knows what the middle was');
+  assert.equal(tight.dropped, 0, 'a turn that earned its place by being short was not lost');
+
+  // Overflow never reaches into a user turn: when the choice is between rewriting what somebody
+  // typed and losing it, the honest answer is to lose it and say so in `dropped`.
+  const bigUser = { role: 'user', content: 'y'.repeat(6000) };
+  const squeezed = fitChatToTokenBudget({
+    systemPrompt: 's',
+    messages: [bigUser, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'and now?' }],
+    promptBudget: 60
+  });
+  assert.ok(!squeezed.messages[0].content.includes('[compressed]'),
+    'no compression marker anywhere near a message they typed');
+  const kept = squeezed.messages[0].content;
+  assert.ok(kept.includes('and now?'), 'the turn being answered is always there');
+});
+
+test('the compression is prompt-side, and the transcript is not touched', async () => {
+  // The ask was to compress every chat. What gets compressed is what the model is SHOWN, when it
+  // has to be. The thread on screen and in storage keeps every word, because a visitor who asked
+  // for a story last week is entitled to read the whole of it, and because quietly rewriting
+  // stored history is how a utility loses people's trust in it.
+  const store = await import('../waffle-chat-store.js');
+  const long = { role: 'assistant', content: 'x'.repeat(5000) };
+  assert.equal(store.sanitizeMessage(long).content, long.content, 'the store keeps it verbatim');
+  const kept = fitChatToTokenBudget({
+    systemPrompt: 's',
+    messages: [long, { role: 'user', content: 'more' }, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'hi' }],
+    promptBudget: 400
+  });
+  assert.ok(kept.messages[0].content.length < long.content.length,
+    'while the prompt does not have to, which is the difference between the two');
 });
 
 test('a compressed turn cannot leave a fence open', () => {
@@ -144,28 +188,6 @@ test('a compressed turn cannot leave a fence open', () => {
   assert.ok(!compressHistoryTurn(closed).includes('```'), 'and a finished one is replaced whole');
   assert.match(compressHistoryTurn(closed), /Here is the code/, 'the prose still leads');
   assert.match(compressHistoryTurn(''), /\[compressed\]$/, 'and an empty turn compresses to something inert');
-});
-
-test('the compression is prompt-side, and the transcript is not touched', async () => {
-  // The ask was to compress every chat always. What is compressed is what the model is SHOWN.
-  // The thread on screen and in storage keeps every word, because a visitor who asked for a
-  // story last week is entitled to read the whole of it, and because silently rewriting
-  // stored history is how a utility loses people's trust in it.
-  const store = await import('../waffle-chat-store.js');
-  const long = { role: 'assistant', content: 'x'.repeat(5000) };
-  assert.equal(store.sanitizeMessage(long).content, long.content, 'the store keeps it verbatim');
-  const kept = fitChatToTokenBudget({
-    systemPrompt: 's',
-    messages: [long, { role: 'user', content: 'more' }, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'hi' }],
-    promptBudget: 4000
-  });
-  assert.ok(kept.messages[0].content.length < long.content.length,
-    'while the prompt does not have to, which is the difference between the two');
-  // And the deliberate half: the turn immediately before the question stays whole, because a
-  // model that is asked to continue something needs the thing it is continuing. The window
-  // that number cannot fit is what the token ceiling is for, not a reason to mangle history.
-  assert.ok(kept.messages[0].content.includes('assistant: ok') && !kept.messages[0].content.includes('ok [compressed]'),
-    'the most recent turns are not compressed, only the ones behind them');
 });
 
 test('the shape is stated once, and every local engine gets it', () => {

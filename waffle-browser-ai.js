@@ -3251,34 +3251,29 @@ export function clipToCharBudget(text, maxChars) {
 /** The rule that separates what was just asked from everything before it. */
 const PREVIOUS_MESSAGES_RULE = '___________PREVIOUS MESSAGES________';
 
-/** How many of the older turns are sent whole before the compression starts. */
-const HISTORY_TURNS_WHOLE = 2;
-
-/** How much of a compressed turn survives: its opening line, up to here. */
-const HISTORY_TURN_CHARS = 200;
+/** How much of a digested answer survives, in characters. */
+const HISTORY_TURN_CHARS = 600;
 
 /**
- * One older turn, shortened enough that a long answer cannot eat the window.
+ * Shorten one old ANSWER so it can stay in the window instead of being thrown out of it.
  *
- * Every chat gets this, always, and what it compresses is the history *inside the prompt* —
- * the transcript on screen is untouched, and a visitor who wants their own words back can
- * still read them. The reason is arithmetic rather than tidiness: an answer that ran to four
- * thousand tokens is now possible on this device, and a sub-billion-parameter model handed
- * six of those before its question has its window full and its attention elsewhere.
+ * What survives is the head and the tail, because that is where a reply says what it is doing
+ * and what it concluded. The middle is the cheapest thing to lose, and the part a person
+ * rereading their own transcript least needs the model to still be holding.
  *
- * The opening line is what survives because that is where a model says what it is doing.
- * Code fences are replaced whole, because a compressed half-fence is worse than none: the
- * model reads an unclosed ``` and starts completing it, which is the failure that was
- * reported from the live kitchen.
+ * Code fences are removed before any cutting happens, whole rather than clipped, because an
+ * unclosed fence in front of a small model is not a gap in the history \u2014 it is an instruction to
+ * finish the block, which is one of the ways a story about a robot became a list of utilities.
+ *
+ * It is called on assistant turns only. `fitChatToTokenBudget` is where that rule lives, and the
+ * reason it lives there is written on the line that enforces it.
  */
 export function compressHistoryTurn(content) {
-  const text = String(content ?? '');
-  const stripped = text
+  const stripped = String(content ?? '')
     .replace(/```[\s\S]*?```/g, ' [code omitted] ')
     .replace(/```[\s\S]*$/g, ' [unfinished code omitted] ');
-  const firstLine = stripped.split('\n').map(l => l.trim()).filter(Boolean)[0] || '';
-  const clip = firstLine.length > HISTORY_TURN_CHARS ? `${firstLine.slice(0, HISTORY_TURN_CHARS).trimEnd()}\u2026` : firstLine;
-  return `${clip} [compressed]`;
+  if (stripped.length <= HISTORY_TURN_CHARS) return `${stripped.trim()} [compressed]`;
+  return `${clipToCharBudget(stripped, HISTORY_TURN_CHARS).trim()} [compressed]`;
 }
 
 /**
@@ -3316,10 +3311,9 @@ export function buildTurnMessages(messages) {
   const current = list[newest].content;
   const earlier = list.slice(0, newest).filter(m => typeof m?.content === 'string');
   if (!earlier.length) return list;
-  const from = earlier.length - HISTORY_TURNS_WHOLE;
-  const history = earlier
-    .map((m, i) => `${m.role}: ${i < from ? compressHistoryTurn(m.content) : m.content}`)
-    .join('\n\n');
+  // Verbatim, every turn. Shortening is not this function's decision to make: the fitter below
+  // is where a turn earns its place by being short, and it only ever asks that of an answer.
+  const history = earlier.map(m => `${m.role}: ${m.content}`).join('\n\n');
   return [{
     role: 'user',
     content: `Current Message:\n\n${current}\n\n${PREVIOUS_MESSAGES_RULE}\n\n${history}`
@@ -3366,6 +3360,34 @@ export function fitChatToTokenBudget({ systemPrompt, messages, promptBudget, max
       usedTokens += t;
       continue;
     }
+    // It does not fit whole. If it is an old ANSWER, it can still earn its place by arriving
+    // short: the head of it, the tail of it, its code dropped, and `[compressed]` on the end
+    // saying what happened. The alternative was to lose the turn and everything behind it, which
+    // throws away the one thing a digested answer still carries — what the model concluded. Each
+    // digest is taken only while it fits the room that is left, so this can never spend a window
+    // nobody has.
+    if (m.role === 'assistant') {
+      const digest = compressHistoryTurn(m.content);
+      const dt = estimateTokens(digest);
+      if (dt <= room) {
+        kept.unshift({ role: m.role, content: digest });
+        room -= dt;
+        usedTokens += dt;
+        continue;
+      }
+    }
+
+    // A message the VISITOR typed is never rewritten to make room. Whole, or gone, and the turns
+    // behind it go with it. The version that shipped in 1.4.8.5 compressed by position instead,
+    // user turns included, so a five-line message — a function, and the question about it —
+    // arrived at the model as `user: Here is my function: [compressed]`. The code was gone, the
+    // question was gone, and the bracketed word was the only evidence anything had been taken.
+    // Nobody agreed to that, and a summary of someone's own words they never asked for is not
+    // compression; it is the assistant answering a question they did not ask.
+    //
+    // Dropping is the honest failure beside it. It is counted in `dropped`, it is what the
+    // budget asked for rather than what a guess decided, and the transcript on screen and in
+    // storage keeps every character that was typed.
     if (!kept.length) {
       // The turn being answered is never the thing that does not fit. Room this small used
       // to drop the question outright; it is now clipped to whatever is left, and if that is

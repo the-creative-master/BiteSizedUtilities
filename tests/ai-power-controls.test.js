@@ -64,8 +64,8 @@ test('a control nobody touched sends nothing at all', () => {
   // not a power control any more, it is a settings change nobody asked for.
   const store = shimStorage();
   try {
-    assert.deepEqual(Object.values(getAiSampling()), [null, null, null, null, null, null],
-      'nothing is set to begin with');
+    assert.deepEqual(Object.values(getAiSampling()), SAMPLING_CONTROLS.map(() => null),
+      'nothing is set to begin with, whatever the row has grown to');
     assert.equal(samplingTouchedCount(), 0);
     assert.deepEqual(samplingForWllama(0.7), { temperature: 0.7 },
       'WLlama gets temperature and nothing else');
@@ -139,8 +139,14 @@ test('each control is stored clamped, and the reply budget is the one that moves
     assert.equal(describeSampling(0.7).includes('reply_tokens=640'), true);
     assert.match(aiSrc, /const budgetRequested = defaultReplyTokens\(maxTokens\);/,
       'the WLlama path takes it before fitting the prompt');
-    assert.match(aiSrc, /Math\.min\(budgetRequested, WLAMA_CTX_CPU - usedPromptTokens - CTX_MARGIN_TOKENS\)/,
-      'and the window still clamps it, because a setting cannot make the context bigger');
+    // The clamp is now against `fitWindow`, which is the same number the loader is given,
+    // rather than against a constant the loader might not have used. That is the whole point
+    // of the resolver: a reply cannot be sized against one window and loaded into another.
+    assert.match(aiSrc, /const fitWindow = contextWindowFor\(WLAMA_CTX_CPU/,
+      'the WLlama path resolves one window for the fit');
+    assert.match(aiSrc, /Math\.min\(budgetRequested, fitWindow - usedPromptTokens - CTX_MARGIN_TOKENS\)/,
+      'and the window still clamps the budget, because a setting cannot make the context bigger than the device');
+    assert.match(aiSrc, /n_ctx: loadCtx,/, 'with the same resolved number handed to the loader');
     assert.match(aiSrc, /maxTokens = defaultReplyTokens\(maxTokens\);/,
       'the browser path takes it too');
   } finally {
@@ -149,17 +155,27 @@ test('each control is stored clamped, and the reply budget is the one that moves
 });
 
 test('the controls are described in one place, and the descriptions do not overclaim', () => {
-  assert.equal(SAMPLING_CONTROLS.length, 6);
+  // Seven since 1.4.8.5, when the context window became a control beside the reply budget
+  // it is clamped by. The count is pinned because the row in Settings draws this list
+  // directly: a control added here appears on screen whether or not anything was written for it.
+  assert.equal(SAMPLING_CONTROLS.length, 7);
   for (const c of SAMPLING_CONTROLS) {
     assert.ok(c.label && c.hint, `${c.field} can be drawn with a reason attached`);
     assert.ok(c.min < c.max, `${c.field} has a real range`);
     assert.ok(c.step > 0, `${c.field} has a step`);
-    assert.ok(c.wllamaKey, `${c.field} names the llama.cpp field it becomes`);
+    // A control either becomes a per-request sampling field, or it is marked as one that is
+    // applied when the model is loaded. What may not happen is a control that is neither:
+    // something in Settings that quietly goes nowhere.
+    assert.ok(c.wllamaKey || c.atLoad === true,
+      `${c.field} names the llama.cpp field it becomes, or says it is applied at load`);
     assert.ok(c.onnxKey === null || typeof c.onnxKey === 'string',
       `${c.field} says whether the browser path can take it`);
   }
   assert.equal(SAMPLING_CONTROLS.find(c => c.field === 'minP').onnxKey, null,
     'min-p is the one that cannot, and it says so');
+  const ctxControl = SAMPLING_CONTROLS.find(c => c.field === 'contextTokens');
+  assert.equal(ctxControl.atLoad, true, 'the window is the load-time one');
+  assert.match(ctxControl.hint, /clamped by the device/, 'and its hint says the ceiling is not yours to break');
   assert.match(aiSrc, /no min-p, so min-p is left out of this path rather than mapped onto/,
     'the source states the reason where it is left out');
 });

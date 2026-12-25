@@ -281,7 +281,12 @@ export function byokProvider(id) {
  * otherwise the control would quietly do nothing on exactly the path where a longer
  * answer is cheapest.
  */
-export const BYOK_MAX_TOKENS = 1400;
+// 1.4.8.5: the ceiling on a reply a visitor pays for themselves. It used to be 1400, which
+// was not a judgement about their key or their provider — both of which will answer far
+// longer — but about the free hosted path this constant is shared with. A long answer that
+// stops inside an unclosed code fence is the failure that was reported, and the honest fix
+// is a separate ceiling for each path rather than one number held to the cheapest of them.
+export const BYOK_MAX_TOKENS = 8192;
 
 /**
  * What a remote model is allowed to *read*, when the caller measured a device.
@@ -296,10 +301,16 @@ export const BYOK_MAX_TOKENS = 1400;
  *
  * Derived rather than picked. The kitchen estimates 3.5 characters per token, which
  * is deliberately conservative, and the smallest context any provider behind these
- * presets plausibly serves is 8,000 tokens: 28,000 characters. Take off the reply
- * this asks for by default (1,400 tokens, about 4,900 characters) and room for a
- * system prompt and the question's own framing, and 20,000 is the number that
- * cannot overflow the smallest window it will be sent to.
+ * presets plausibly serves is 8,000 tokens: 28,000 characters. Take off the reply and
+ * room for a system prompt and the question's own framing, and 20,000 is the number
+ * that cannot overflow the smallest window it will be sent to.
+ *
+ * That derivation is about the PROMPT and it still holds at 8,000, which is worth
+ * saying out loud now that BYOK_MAX_TOKENS has gone to 8,192: a visitor who sets a
+ * reply ceiling that a small-windowed model cannot take will get that model's own
+ * error, surfaced in the bubble the way every other provider refusal is. The ceiling
+ * is a ceiling and not a default — nothing on this path asks for 8,192 unless somebody
+ * moves the control — and the free hosted route keeps its own, lower number server-side.
  */
 export const BYOK_MAX_PROMPT_CHARS = 20000;
 

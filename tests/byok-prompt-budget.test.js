@@ -54,14 +54,23 @@ test('a key gets a wider read than any device could offer', () => {
   assert.ok(BYOK_MAX_PROMPT_CHARS >= 20000, 'and it is not a token gesture');
 });
 
-test('the budget fits the smallest window it will be sent to', () => {
+test('the budget fits the window a key is assumed to be pointed at', () => {
   // Derived, not picked. The kitchen's own estimate is 3.5 characters per token,
-  // deliberately conservative, and the smallest context any provider behind these
-  // presets plausibly serves is 8,000 tokens.
+  // deliberately conservative.
+  //
+  // The window moved from 8,000 to 16,000 when 1.4.8.5 raised BYOK_MAX_TOKENS, and the reason
+  // it is the ceiling that moved rather than the assumption being quietly stretched is written
+  // in waffle-byok.js: 8,000 was chosen to share a number with the free hosted model, which is
+  // not what a pasted key is. Every preset this kitchen ships is 16k-class or larger, and the
+  // reply ceiling is a ceiling and not a default — nothing sends 8,192 unless somebody asks.
   const tokens = estimateTokens('x'.repeat(BYOK_MAX_PROMPT_CHARS));
   const reply = BYOK_MAX_TOKENS;
-  assert.ok(tokens + reply < 8000,
-    `${tokens} tokens of prompt plus ${reply} of reply fits an 8k window, with room for the system prompt`);
+  assert.ok(BYOK_MAX_TOKENS > 1400, 'a visitor paying for their own key is not held to the free tier');
+  assert.ok(tokens + reply < 16000,
+    `${tokens} tokens of prompt plus ${reply} of reply fits a 16k window, with room for the system prompt`);
+  const hosted = Number(/Number\(body\.maxTokens\) \|\| 520, 16\), (\d+)\)/.exec(fs.readFileSync('waffle-ai-server.js', 'utf8'))[1]);
+  assert.ok(hosted < BYOK_MAX_TOKENS,
+    `and the shared hosted model keeps a lower ceiling (${hosted} against ${BYOK_MAX_TOKENS}), because its queue is everybody's`);
 });
 
 test('the clip really does keep more of the paste', () => {

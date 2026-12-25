@@ -2643,23 +2643,38 @@ function startGiftTree() {
 function startSnowfall() {
   if (STANDALONE_TOOL) return;
   if (document.documentElement.dataset.season !== 'christmas') return;
-  // Checked here rather than left to the stylesheet hiding the layer: fifty-four
-  // spans that are built, styled and then `display: none` are fifty-four spans a
-  // weak device already paid for, and not paying is the point of the switch.
+  // Checked here rather than left to the stylesheet hiding the layer: two hundred and
+  // eight spans that are built, styled and then `display: none` are two hundred and eight
+  // spans a weak device already paid for, and not paying is the point of the switch.
   if (isPotatoMode()) return;
   const host = $('#snowfall');
   if (!host) return;
   try { if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return; } catch {}
-  const FLAKES = 54;
+  /* Two depths, because a single field of identical flakes reads as a screensaver and
+   * not as weather: the far layer is small, dim and slow, the near layer is large, bright
+   * and falls fast enough to feel like it is passing the window. Christmas Day, and the
+   * ask was for a great deal more of it, so the count went up by a factor of three.
+   *
+   * These are still transforms on still elements — no timer, no canvas, nothing to tear
+   * down — and all of them are gated above this line by potato mode and by the reduced-motion
+   * preference, which is the reason a bigger field is affordable to add here at all. */
+  const FLAKE_LAYERS = [
+    { count: 120, size: [2, 5], fall: [13, 26], drift: 30, opacity: [0.28, 0.55] },   // far
+    { count: 88, size: [6, 16], fall: [6, 14], drift: 90, opacity: [0.6, 1] }          // near
+  ];
   let html = '';
-  for (let i = 0; i < FLAKES; i++) {
-    const left = (Math.random() * 100).toFixed(2);
-    const size = (5 + Math.random() * 9).toFixed(1);        // 5-14px flake
-    const dur = (8 + Math.random() * 10).toFixed(2);        // 8-18s to fall
-    const delay = (-Math.random() * 18).toFixed(2);         // start partway down
-    const drift = (Math.random() * 90 - 45).toFixed(1);     // -45..45px sideways
-    const op = (0.5 + Math.random() * 0.5).toFixed(2);
-    html += `<span class="snowflake" style="left:${left}%;width:${size}px;height:${size}px;opacity:${op};--fall:${dur}s;--delay:${delay}s;--drift:${drift}px"></span>`;
+  for (const layer of FLAKE_LAYERS) {
+    for (let i = 0; i < layer.count; i++) {
+      const left = (Math.random() * 100).toFixed(2);
+      const size = (layer.size[0] + Math.random() * (layer.size[1] - layer.size[0])).toFixed(1);
+      const dur = (layer.fall[0] + Math.random() * (layer.fall[1] - layer.fall[0])).toFixed(2);
+      const delay = (-Math.random() * layer.fall[1]).toFixed(2);   // start partway down
+      const drift = (Math.random() * layer.drift * 2 - layer.drift).toFixed(1);
+      const op = (layer.opacity[0] + Math.random() * (layer.opacity[1] - layer.opacity[0])).toFixed(2);
+      // A third of the near flakes get a longer blur, so the field is not a grid of dots.
+      const blur = Math.random() < 0.34 ? ' snowflake-near' : '';
+      html += `<span class="snowflake${blur}" style="left:${left}%;width:${size}px;height:${size}px;opacity:${op};--fall:${dur}s;--delay:${delay}s;--drift:${drift}px"></span>`;
+    }
   }
   host.innerHTML = html;
 }

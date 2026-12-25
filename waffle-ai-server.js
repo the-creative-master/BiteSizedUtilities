@@ -427,7 +427,10 @@ export function attachWaffleAiMiddleware(middlewares) {
       }
 
       const stream = body.stream !== false;
-      const maxTokens = Math.min(Math.max(Number(body.maxTokens) || 520, 16), 1200);
+      // 4096 rather than the 8192 the key path allows: this is the free hosted model on a
+      // shared quota, where a long reply is somebody else's queue as well as the visitor's
+      // wait. A ceiling is not a default, and the default stays 520.
+      const maxTokens = Math.min(Math.max(Number(body.maxTokens) || 520, 16), 4096);
       const temperature = Math.min(Math.max(Number(body.temperature ?? 0.7), 0), 1.5);
       const abortController = new AbortController();
 

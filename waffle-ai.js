@@ -422,9 +422,308 @@ function splitFencedSegments(raw) {
   return segments;
 }
 
+/**
+ * The chat bubble can read maths.
+ *
+ * A model asked to solve for x answers in LaTeX, because that is what its training data
+ * looks like when nobody tells it otherwise, and the bubble used to print the source:
+ * `\(\begin{aligned} 8x + 3 &= 23 \\ \end{aligned}\)` arrived on screen as exactly that, with
+ * the backslashes, the braces and the ampersands. The complaint was not new.
+ *
+ * So this is a renderer for the subset a chat model actually emits, written here rather than
+ * vendored from KaTeX, for three reasons worth stating: this kitchen runs offline on a phone
+ * and a font package is not a thing it can fetch mid-answer; the entry chunk is measured in
+ * bytes by `tests/boot-path-weight.test.js`, and KaTeX is roughly two hundred and fifty of
+ * them before its CSS; and a chat reply needs 1.4.8.5 — fractions, powers, roots, Greek,
+ * aligned lines and a box around the answer — not a typesetting engine.
+ *
+ * What it does not do is pretend. Anything it does not recognise is left visible in the
+ * markup rather than dropped, so an unsupported construct looks like the source it is, which
+ * is a worse outcome than rendering it and a much better one than silently losing it.
+ */
+const MATH_GREEK = {
+  alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', zeta: 'ζ',
+  eta: 'η', theta: 'θ', vartheta: 'ϑ', iota: 'ι', kappa: 'κ', lambda: 'λ', mu: 'μ',
+  nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ', upsilon: 'υ', phi: 'φ',
+  varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω',
+  Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ',
+  Upsilon: 'Υ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω'
+};
+
+/** Operators, relations and big symbols: the ones a schoolroom answer is made of. */
+const MATH_SYMBOLS = {
+  times: '×', div: '÷', cdot: '·', ast: '∗', star: '⋆', pm: '±', mp: '∓',
+  le: '≤', leq: '≤', ge: '≥', geq: '≥', ne: '≠', neq: '≠', equiv: '≡',
+  approx: '≈', sim: '∼', propto: '∝', ll: '≪', gg: '≫',
+  to: '→', rightarrow: '→', leftarrow: '←', implies: '⟹', iff: '⟺',
+  infty: '∞', partial: '∂', nabla: '∇', forall: '∀', exists: '∃',
+  in: '∈', notin: '∉', subset: '⊂', subseteq: '⊆', cup: '∪', cap: '∩',
+  emptyset: '∅', varnothing: '∅', angle: '∠', perp: '⊥', parallel: '∥',
+  sum: '∑', prod: '∏', int: '∫', oint: '∮', sqrt: '√', ldots: '…', cdots: '⋯', dots: '…',
+  therefore: '∴', because: '∵', degree: '°', prime: '′', hbar: 'ℏ', ell: 'ℓ',
+  Re: 'ℜ', Im: 'ℑ', aleph: 'ℵ', wedge: '∧', vee: '∨', neg: '¬', lnot: '¬'
+};
+
+/** Spacing commands, which are the difference between a wall of glyphs and a line. */
+const MATH_SPACE = { ',': 'thin', ':': 'thin', ';': 'thick', '!': 'neg', quad: 'wide', qquad: 'wider' };
+
+/** Fences that arrive as commands rather than as characters. */
+const MATH_FENCE_OPEN = { left: '', Bigl: '', bigl: '', Biggl: '', biggl: '' };
+const MATH_FENCE_CLOSE = { right: '', Bigr: '', bigr: '', Biggr: '', biggr: '' };
+
+/**
+ * Read one group `{ ... }` from `i`, returning its text and the index after it.
+ * Nested braces are counted, because `\frac{a}{b}` inside `\sqrt{}` is ordinary input.
+ */
+function mathGroup(src, i) {
+  while (i < src.length && src[i] === ' ') i++;
+  if (src[i] !== '{') {
+    // A single token counts as a group: `x^2` and `\sqrt x` are both valid LaTeX.
+    const ch = src[i] ?? '';
+    if (ch === '\\') {
+      const m = /^\\[a-zA-Z]+|\\./.exec(src.slice(i));
+      return m ? { body: m[0], end: i + m[0].length } : { body: ch, end: i + 1 };
+    }
+    return { body: ch, end: i + 1 };
+  }
+  let depth = 0;
+  for (let j = i; j < src.length; j++) {
+    if (src[j] === '{') depth++;
+    else if (src[j] === '}') { depth--; if (!depth) return { body: src.slice(i + 1, j), end: j + 1 }; }
+  }
+  return { body: src.slice(i + 1), end: src.length };
+}
+
+function mathClass(name) {
+  return ` class="waffle-math-${name}"`;
+}
+
+/**
+ * LaTeX to HTML, one construct at a time.
+ *
+ * `mode` carries whether a row is inside an alignment environment, which is the only place
+ * `&` means "new cell" rather than a character nobody typed by accident.
+ */
+function mathToHTML(src, mode = {}) {
+  let out = '';
+  let i = 0;
+  const text = String(src ?? '');
+  while (i < text.length) {
+    const ch = text[i];
+
+    if (ch === '\\') {
+      const m = /^\\([a-zA-Z]+|.)/.exec(text.slice(i));
+      if (!m) { out += esc(ch); i++; continue; }
+      const cmd = m[1];
+      const after = i + m[0].length;
+
+      if (cmd === 'frac' || cmd === 'dfrac' || cmd === 'tfrac') {
+        const a = mathGroup(text, after);
+        const b = mathGroup(text, a.end);
+        out += `<span${mathClass('frac')}><span${mathClass('num')}>${mathToHTML(a.body, mode)}</span>`
+          + `<span${mathClass('den')}>${mathToHTML(b.body, mode)}</span></span>`;
+        i = b.end;
+        continue;
+      }
+      if (cmd === 'binom') {
+        const a = mathGroup(text, after);
+        const b = mathGroup(text, a.end);
+        out += `<span${mathClass('binom')}><span${mathClass('fence')}">(</span>`
+          + `<span${mathClass('stack')}><span>${mathToHTML(a.body, mode)}</span><span>${mathToHTML(b.body, mode)}</span></span>`
+          + `<span${mathClass('fence')}">)</span></span>`;
+        i = b.end;
+        continue;
+      }
+      if (cmd === 'sqrt') {
+        // `\sqrt[3]{x}` — an index, then the radicand.
+        let j = after;
+        let index = '';
+        if (text[j] === '[') { const close = text.indexOf(']', j); index = close > j ? text.slice(j + 1, close) : ''; j = close > j ? close + 1 : j; }
+        const g = mathGroup(text, j);
+        out += `<span${mathClass('sqrt')}>${index ? `<sup${mathClass('index')}>${mathToHTML(index, mode)}</sup>` : ''}`
+          + `<span${mathClass('radic')}>√</span><span${mathClass('under')}>${mathToHTML(g.body, mode)}</span></span>`;
+        i = g.end;
+        continue;
+      }
+      if (cmd === 'text' || cmd === 'textrm' || cmd === 'mathrm' || cmd === 'mbox') {
+        const g = mathGroup(text, after);
+        out += `<span${mathClass('text')}>${esc(g.body)}</span>`;
+        i = g.end;
+        continue;
+      }
+      if (cmd === 'mathbf' || cmd === 'bm' || cmd === 'boldsymbol') {
+        const g = mathGroup(text, after);
+        out += `<span${mathClass('bf')}>${mathToHTML(g.body, mode)}</span>`;
+        i = g.end;
+        continue;
+      }
+      if (cmd === 'boxed') {
+        const g = mathGroup(text, after);
+        out += `<span${mathClass('boxed')}>${mathToHTML(g.body, mode)}</span>`;
+        i = g.end;
+        continue;
+      }
+      if (cmd === 'begin' || cmd === 'end') {
+        // Nested environments are rendered by the caller; here they simply end the run.
+        break;
+      }
+      if (cmd === 'left' || cmd === 'right' || cmd === 'big' || cmd === 'Big' || cmd === 'bigg' || cmd === 'Bigg') {
+        const g = mathGroup(text, after);
+        const ch2 = g.body.trim();
+        if (ch2 && ch2 !== '.') out += `<span${mathClass('fence')}>${esc(ch2)}</span>`;
+        i = g.end;
+        continue;
+      }
+      if (MATH_SPACE[cmd] !== undefined) {
+        out += `<span${mathClass(MATH_SPACE[cmd])}></span>`;
+        i = after;
+        continue;
+      }
+      if (cmd === '\\' || cmd === 'newline') {
+        out += '<br>';
+        i = after;
+        continue;
+      }
+      if (MATH_GREEK[cmd] !== undefined) {
+        out += `<span${mathClass('mi')}>${MATH_GREEK[cmd]}</span>`;
+        i = after;
+        continue;
+      }
+      if (MATH_SYMBOLS[cmd] !== undefined) {
+        out += `<span${mathClass('mo')}>${MATH_SYMBOLS[cmd]}</span>`;
+        i = after;
+        continue;
+      }
+      if (cmd === 'operatorname') {
+        const g = mathGroup(text, after);
+        out += `<span${mathClass('text')}>${esc(g.body)}</span>`;
+        i = g.end;
+        continue;
+      }
+      if (/^[^^_{}\s]$/.test(cmd) && cmd.length === 1) {
+        // `\{`, `\^`, `\_`: a character the author meant literally.
+        out += `<span${mathClass('mo')}>${esc(cmd === '^' ? '^' : cmd)}</span>`;
+        i = after;
+        continue;
+      }
+      // An unknown command: shown as the source, because a silent gap reads as an answer
+      // that was never given, and that is a worse failure than a backslash on screen.
+      out += `<span${mathClass('unknown')}>${esc(m[0])}</span>`;
+      i = after;
+      continue;
+    }
+
+    if (ch === '^' || ch === '_') {
+      const g = mathGroup(text, i + 1);
+      const base = out.match(/<\/span>$/) ? '' : `<span${mathClass('mi')}>${esc(out.slice(-1))}</span>`;
+      if (base) out = out.slice(0, -1);
+      out += `${base}<${ch === '^' ? 'sup' : 'sub'}${mathClass(ch === '^' ? 'sup' : 'sub')}>${mathToHTML(g.body, mode)}</${ch === '^' ? 'sup' : 'sub'}>`;
+      i = g.end;
+      continue;
+    }
+
+    if (ch === '{') {
+      const g = mathGroup(text, i);
+      out += mathToHTML(g.body, mode);
+      i = g.end;
+      continue;
+    }
+
+    if (ch === '&') { out += mode.row ? '<waffle-cell/>' : esc(ch); i++; continue; }
+    if (/[0-9.]/.test(ch)) {
+      const run = /^[0-9.,]+/.exec(text.slice(i))[0];
+      out += `<span${mathClass('mn')}>${run}</span>`;
+      i += run.length;
+      continue;
+    }
+    if (/[a-zA-Z]/.test(ch)) {
+      out += `<span${mathClass('mi')}>${ch}</span>`;
+      i++;
+      continue;
+    }
+    if (/[+\-*/=<>(),|]/.test(ch)) {
+      out += `<span${mathClass('mo')}>${esc(ch === '-' ? '−' : ch)}</span>`;
+      i++;
+      continue;
+    }
+    if (ch === ' ' || ch === '\n' || ch === '\t') { i++; continue; }
+    out += esc(ch);
+    i++;
+  }
+  return out;
+}
+
+/** One alignment row: `8x + 3 &= 23` becomes two cells, split where the `&` was. */
+function mathRowToCells(row) {
+  const parts = row.split('<waffle-cell/>');
+  if (parts.length < 2) return [row, ''];
+  return [parts[0], parts.slice(1).join('')];
+}
+
+/**
+ * A display block, which is where the alignment environments live.
+ *
+ * `aligned`/`align`/`array`/`cases` become a table with the relation column left-aligned and
+ * the answer column left-aligned too — the visual convention a worked solution depends on,
+ * and the reason a plain `<br>` join of the rows would not be good enough.
+ */
+export function renderWaffleMath(tex, display = false) {
+  const src = String(tex ?? '').trim();
+  if (!src) return '';
+  const env = /^\\begin\{([a-zA-Z*]+)\}([\s\S]*?)\\end\{\1\}$/.exec(src);
+  if (!env) return `<span class="waffle-math${display ? ' waffle-math-display' : ''}">${mathToHTML(src, {})}</span>`;
+
+  const name = env[1];
+  const body = env[2];
+  const rows = body.split(/\\\\/).map(r => r.trim()).filter(Boolean);
+  if (/cases/.test(name)) {
+    const cells = rows.map(r => mathRowToCells(mathToHTML(r, { row: true })));
+    return `<span class="waffle-math waffle-math-cases"><span${mathClass('fence')}>{</span><table class="waffle-math-align">${cells.map(c => `<tr><td>${c[0]}</td><td>${c[1]}</td></tr>`).join('')}</table></span>`;
+  }
+  const cells = rows.map(r => mathRowToCells(mathToHTML(r, { row: true })));
+  const needsTable = cells.some(c => c[1]);
+  if (!needsTable) {
+    return `<span class="waffle-math${display ? ' waffle-math-display' : ''}">${cells.map(c => c[0]).join('<br>')}</span>`;
+  }
+  return `<span class="waffle-math${display ? ' waffle-math-display' : ''}"><table class="waffle-math-align">${cells
+    .map(c => `<tr><td class="waffle-math-left">${c[0]}</td><td class="waffle-math-right">${c[1]}</td></tr>`).join('')}</table></span>`;
+}
+
 function formatInlineMarkdown(raw) {
   let s = esc(raw);
   const codeSpans = [];
+  // \( ... \) and $ ... $ stand in for maths the same way a code span stands in for code:
+  // pulled out before anything else can mangle it, put back at the end. The `$` form is
+  // deliberately fussy — it needs a non-space on both sides and no digit after the opener —
+  // because "$5 and $10" is a sentence about money and not a formula, and eating that would
+  // be a worse bug than the one being fixed.
+  const mathSpans = [];
+  const stashMath = (tex, display) => {
+    const idx = mathSpans.length;
+    mathSpans.push(renderWaffleMath(tex, display));
+    return `\u0000MATH${idx}\u0000`;
+  };
+  s = s.replace(/\\\((.+?)\\\)/gs, (_, tex) => stashMath(tex, false));
+  // A model that writes `So \[ x = 2.5 \]` on one line means display maths in the middle of
+  // a sentence, and the paragraph branch above only catches the block form.
+  s = s.replace(/\\\[([\s\S]*?)\\\]/g, (_, tex) => stashMath(tex, true));
+
+  // And the maths that arrives with no delimiters at all, which is most of what a small model
+  // writes when it is not being careful: `x = \frac{20}{8}` and `\sqrt{16}` and `\theta`.
+  // Only a command from the structural set counts, because that shape — a backslash word
+  // immediately followed by a braced group — is not something prose does by accident.
+  // The shape is a command immediately followed by one or more braced groups, and nothing
+  // else. It matters that the braced group is required and adjacent: the first version of this
+  // allowed any text up to a punctuation mark, and it ate the prose between two commands —
+  // `use \frac in latex like \frac{1}{2}` came out as one mashed formula with the words gone.
+  s = s.replace(/(?:\\(?:frac|dfrac|tfrac|binom|sqrt|boxed|text|textrm|mathrm|mbox)\s*(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}))+/g,
+    tex => stashMath(tex, false));
+
+  // A lone symbol command needs no group to be worth translating: \pi is π wherever it appears,
+  // and leaving it as six characters on screen is the complaint this whole block exists to fix.
+  s = s.replace(/\\([a-zA-Z]+)\b/g, (whole, cmd) =>
+    (MATH_GREEK[cmd] || MATH_SYMBOLS[cmd] || whole));
+  s = s.replace(/(?<![\\$])\$([^\s$][^$]*?[^\s$]|[^\s$])\$(?![0-9])/g, (_, tex) => stashMath(tex, false));
   s = s.replace(/`([^`\n]+)`/g, (_, inner) => {
     const idx = codeSpans.length;
     codeSpans.push(`<code class="waffle-inline-code">${inner}</code>`);
@@ -435,6 +734,7 @@ function formatInlineMarkdown(raw) {
   s = s.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
   s = s.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
   s = s.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeSpans[Number(idx)] || '');
+  s = s.replace(/\u0000MATH(\d+)\u0000/g, (_, idx) => mathSpans[Number(idx)] || '');
   return s;
 }
 
@@ -452,6 +752,41 @@ function renderProseMarkdown(text) {
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
       out.push('<hr class="waffle-md-hr">');
       i++; continue;
+    }
+
+    // \[ ... \] and $$ ... $$ are a display block. A reply that runs across lines is the
+    // common case, so the closer is searched forward through the remaining lines; the single
+    // line case is the one that has to be handled explicitly, because nothing in it tells the
+    // loop to move. Every path through here advances `i`.
+    const displayOpen = /^(\$\$|\\\[)\s*([\s\S]*)$/.exec(trimmed);
+    if (displayOpen && (displayOpen[1] === '\\[' || displayOpen[1] === '$$')) {
+      const closer = displayOpen[1] === '\\[' ? '\\]' : '$$';
+      const head = displayOpen[2];
+      let tex = '';
+      const at = head.indexOf(closer);
+      if (at >= 0) {
+        // The whole block, and possibly prose after it, arrived on one line.
+        tex = head.slice(0, at);
+        const rest = head.slice(at + closer.length).trim();
+        if (rest) lines[i] = rest; else i++;
+      } else {
+        const buf = [head];
+        i++;
+        while (i < lines.length) {
+          const cut = lines[i].indexOf(closer);
+          if (cut >= 0) {
+            buf.push(lines[i].slice(0, cut));
+            const rest = lines[i].slice(cut + closer.length).trim();
+            if (rest) lines[i] = rest; else i++;
+            break;
+          }
+          buf.push(lines[i]);
+          i++;
+        }
+        tex = buf.join('\n');
+      }
+      out.push(`<div class="waffle-math-block">${renderWaffleMath(tex, true)}</div>`);
+      continue;
     }
 
     const h = /^(#{1,4})\s+(.*)$/.exec(trimmed);

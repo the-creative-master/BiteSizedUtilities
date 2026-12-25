@@ -208,12 +208,12 @@ test('the paused dialog is still dismissible, and counts nothing', () => {
   assert.ok(!css.includes('waffle-ai-locked-tap-hint'), 'the hint styling went with the hint');
 });
 
-test('the changelog puts 1.4.8.1 above 1.4.8 above 1.4.7.7 above 1.4.7.6 above 1.4.7.5 above 1.4.7.1 above 1.4.7 above 1.4.6.5 above 1.4.6 above 1.4.5 above 1.4.2 above 1.4.1.1 above 1.4.1 above 1.4 above 1.3.11 above 1.3.10 above 1.3.5 above 1.3.2 above 1.3.1 above 1.3 above 1.2.12 above 1.2.11 above 1.2.10 above 1.2.8 above 1.2.7 above 1.2.6 above 1.2.5 above 1.2.1 above 1.2 above 1.1.1 above 1.1 above 1.0.1 above the original 1.0 release', () => {
-  assert.equal(APP_VERSION, '1.4.8.1');
+test('the changelog puts 1.4.8.5 above 1.4.8.1 above 1.4.8 above 1.4.7.7 above 1.4.7.6 above 1.4.7.5 above 1.4.7.1 above 1.4.7 above 1.4.6.5 above 1.4.6 above 1.4.5 above 1.4.2 above 1.4.1.1 above 1.4.1 above 1.4 above 1.3.11 above 1.3.10 above 1.3.5 above 1.3.2 above 1.3.1 above 1.3 above 1.2.12 above 1.2.11 above 1.2.10 above 1.2.8 above 1.2.7 above 1.2.6 above 1.2.5 above 1.2.1 above 1.2 above 1.1.1 above 1.1 above 1.0.1 above the original 1.0 release', () => {
+  assert.equal(APP_VERSION, '1.4.8.5');
   // One entry per public release, newest first — so the count moves exactly when a
   // release ships, which is the point of asserting it at all.
-  assert.equal(CHANGELOG.length, 33, 'every release is documented');
-  assert.deepEqual(CHANGELOG.map(e => e.version), ['1.4.8.1', '1.4.8', '1.4.7.7', '1.4.7.6', '1.4.7.5', '1.4.7.1', '1.4.7', '1.4.6.5', '1.4.6', '1.4.5', '1.4.2', '1.4.1.1', '1.4.1', '1.4', '1.3.11', '1.3.10', '1.3.5', '1.3.2', '1.3.1', '1.3', '1.2.12', '1.2.11', '1.2.10', '1.2.8', '1.2.7', '1.2.6', '1.2.5', '1.2.1', '1.2', '1.1.1', '1.1', '1.0.1', '1.0'], 'newest release is listed first');
+  assert.equal(CHANGELOG.length, 34, 'every release is documented');
+  assert.deepEqual(CHANGELOG.map(e => e.version), ['1.4.8.5', '1.4.8.1', '1.4.8', '1.4.7.7', '1.4.7.6', '1.4.7.5', '1.4.7.1', '1.4.7', '1.4.6.5', '1.4.6', '1.4.5', '1.4.2', '1.4.1.1', '1.4.1', '1.4', '1.3.11', '1.3.10', '1.3.5', '1.3.2', '1.3.1', '1.3', '1.2.12', '1.2.11', '1.2.10', '1.2.8', '1.2.7', '1.2.6', '1.2.5', '1.2.1', '1.2', '1.1.1', '1.1', '1.0.1', '1.0'], 'newest release is listed first');
   // There is no 1.2.9: the star utilities were the whole of what that release
   // carried, and a version is not a queue to be filled in.
   assert.ok(!CHANGELOG.some(e => e.version === '1.2.9'), 'and nothing was invented to fill the gap');

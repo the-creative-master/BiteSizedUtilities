@@ -240,7 +240,11 @@ test('the warmup does not POST to a server that provably is not there', () => {
 test('the context fitting is actually wired into both runtimes', () => {
   const src = fs.readFileSync('waffle-browser-ai.js', 'utf8');
   assert.ok(!src.includes('messages.slice(-8)'), 'no path still counts messages instead of tokens');
-  assert.match(src, /n_ctx: gpu \? WLAMA_CTX_GPU : WLAMA_CTX_CPU/, 'WLlama sizes its window from the constants');
+  assert.match(src, /n_ctx: loadCtx,/, 'WLlama sizes its window from the resolver, once');
+  assert.match(src, /const loadCtx = contextWindowFor\(gpu \? WLAMA_CTX_GPU : WLAMA_CTX_CPU/,
+    'and the resolver still starts from those constants, so an untouched device gets the window it always had');
+  assert.match(src, /n_batch: Math\.min\(wllamaBatch\(gpu, batchBoost\), loadCtx\)/,
+    'and the batch can never be larger than the window it is processed inside');
   assert.match(src, /max_tokens: effectiveMaxTokens/, 'and shrinks the reply rather than overflowing');
   // The loop is indexed rather than for..of as of 1.3.1, because a photo belongs
   // to the last user message and "last" needs a position. What is pinned here is

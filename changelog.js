@@ -1743,6 +1743,48 @@ export const TVBR_LOG = [
 
 export const CHANGELOG = [
   {
+    version: '1.4.8.5',
+    date: 'December 25, 2026',
+    title: 'The kitchen reads maths, the question goes first, and the ceilings moved',
+    groups: [
+      {
+        label: '\u2744\uFE0F A great deal more snow',
+        items: [
+          'It is Christmas Day, so the fifty-four flakes became two hundred and eight, in two depths: a far layer of small dim slow ones and a near layer of large bright ones that overtake them, with a third of the near flakes blurred so the field reads as distance rather than as size.',
+          'And it lies along the floor of the kitchen now. Snow with nothing accumulating at the bottom is flakes rather than weather, so there are three drifts banked against the foot of the wall. They hang on the snow layer itself, which means both kitchens get them, nothing had to be added to the page, and a downloaded single utility can never be handed a bank of snow with no sky to go with it.',
+          'What did not change: a device in Potato Mode never builds a single flake, and a visitor who asked for reduced motion sees no weather at all, drifts included. The season still ends when the calendar says it does.'
+        ]
+      },
+      {
+        label: '\u{1F522} The answer to a maths question is now an answer',
+        items: [
+          'Ask for the value of x and a model answers in LaTeX, because that is what its training data looks like, and until today the bubble printed the source of it: backslashes, braces, ampersands, and `\\[4pt]` sitting in the middle of your sentence. That was reported more than once and it was never fixed, which is a longer apology than the missing feature deserves.',
+          'The bubble now draws the maths a chat model actually writes: fractions stacked with a rule between them, powers and subscripts, roots with an index, Greek letters, the operators (\u00D7 \u00F7 \u2264 \u2265 \u2248 \u221E), aligned working that keeps its columns, a cases brace, and a box drawn around the final answer. `\\(x\\)`, `$x$`, `\\[ \\]` and `$$ $$` are all read, including one that arrives in the middle of a line.',
+          'It is the kitchen\u2019s own renderer, not a typesetting library. The obvious move was to vendor one, and it is roughly a quarter of a megabyte plus a font package that every visitor would download to render the rare reply containing maths \u2014 on a kitchen that runs offline on a phone, where the download size is measured in tests. A construct it genuinely does not know stays visible as the source it is, rather than disappearing.',
+          'And a formula the reply budget cut in half still renders what arrived. Streaming is the normal case here, not the edge case: every paint of a partial answer runs through this code.'
+        ]
+      },
+      {
+        label: '\u{1F4DD} The message you just typed leads the turn',
+        items: [
+          'Reported twice, and the thinking fold is what proved it. Asked for a story about a robot, a small model opened its own reasoning with: the user says \u201CYou are Sir Waffle, a helper in bitesizedutil\u2026\u201D \u2014 it had read the system prompt as the request, answered that, and never mentioned the robot.',
+          'So the turn is assembled the way a person reads it. Your current message comes first, under `Current Message:`, and everything older follows a rule that says `___________PREVIOUS MESSAGES________`. History under a heading that names it as history cannot be mistaken for an instruction, and the model no longer has to find the actual question at the end of everything.',
+          'The older turns are also compressed, every chat, always: the last two arrive whole, and anything behind them arrives as the line where it said what it was doing, with `[compressed]` on the end and any code block dropped rather than cut in half \u2014 because a model that reads an unclosed fence starts completing it, which is one of the ways this went wrong.',
+          'That compression is what the model is shown, not what you keep. The transcript on screen and in storage still holds every word of every answer, because a story you asked for last week is yours to read in full, and quietly rewriting people\u2019s history is how a utility loses their trust.',
+          'One arithmetic fix came out of the same investigation: when the prompt budget ran short, the code used to drop your newest message and send the rest. A model handed a personality and no question invents a question, and what it invents is its own description. The message you just typed is now the one thing that is never dropped.'
+        ]
+      },
+      {
+        label: '\u{1F50B} The ceilings, raised, and set where you can see them',
+        items: [
+          'An answer that stops in the middle of a code block, with the Copy and Save buttons stranded inside it, is what a limit looks like from the outside. The reply budget control in Settings now goes to 8,192 tokens instead of 1,024, and there is a second control beside it for the context window your prompt and reply share \u2014 up to 16,384.',
+          'A device still gets a say, and the control says so: the window is charged against memory before it is used, roughly a gigabyte per thousand tokens, a machine that declines to report its memory is assumed to hold four gigabytes rather than infinity, and it is never taken below the window the model already ran in. It is applied when a model is next loaded, which the hint tells you rather than leaving you to find out.',
+          'The free hosted kitchen keeps its own, lower ceiling, because a long answer there is somebody else\u2019s queue as well as your wait. A key you pay for is not held to that number \u2014 it goes to 8,192, which is the difference between one ceiling per path and the cheapest path setting the price for all of them.'
+        ]
+      }
+    ]
+  },
+  {
     version: '1.4.8.1',
     date: 'December 24, 2026',
     title: 'A model that thinks says what it thought, and the thinking survives a refresh',

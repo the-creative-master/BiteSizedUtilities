@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { waffleMascotSVG } from '../icons-25d.js';
 
+const NL = String.fromCharCode(10);
 const appSrc = fs.readFileSync('app.js', 'utf8');
 const css = fs.readFileSync('style.css', 'utf8');
 
@@ -118,22 +119,53 @@ test('the snow is markup on an animation, with no clock behind it', () => {
     'called once at boot, gated the same way, and unable to take the kitchen down with it');
 });
 
-test('every flake is its own flake', () => {
+test('the field is two layers deep, and every flake is its own flake', () => {
   const fn = appSrc.slice(appSrc.indexOf('function startSnowfall() {'));
-  const body = fn.slice(0, fn.indexOf('\n}\n'));
-  assert.match(body, /const FLAKES = 54;/, 'a fixed count, said in one place');
-  assert.match(body, /for \(let i = 0; i < FLAKES; i\+\+\) \{/, 'and that many are drawn');
-  // One flake repeated fifty-four times is a strobe, not snow. Each of these is
-  // randomised per flake, and the negative delay is the one that matters most: it
-  // starts each flake partway down, so the sky is already full when the page loads
-  // instead of emptying onto the top edge and filling up over ten seconds.
+  const body = fn.slice(0, fn.indexOf(NL + '}' + NL));
+  // The old shape was one count and one set of ranges, which read as a screensaver: every
+  // flake the same size falling the same speed. The ask was for a great deal more snow, and
+  // more of the same flake is not more snow — so the field is now a far layer and a near
+  // layer, and the count is derived from them rather than written twice.
+  assert.match(body, /const FLAKE_LAYERS = \[/, 'the layers are said once, in one place');
+  assert.match(body, /for \(const layer of FLAKE_LAYERS\) \{/, 'and the whole field is drawn from them');
+  const counts = [...body.matchAll(/count: (\d+)/g)].map(m => Number(m[1]));
+  assert.equal(counts.length, 2, 'two depths, no more');
+  assert.ok(counts.reduce((a, b) => a + b, 0) >= 180,
+    `a great deal more than the fifty-four it shipped with, got ${counts.reduce((a, b) => a + b, 0)}`);
+
+  // Randomised per flake, as before, because one flake repeated two hundred times is a strobe.
   assert.match(body, /Math\.random\(\) \* 100/, 'its own place across the sky');
-  assert.match(body, /5 \+ Math\.random\(\) \* 9/, 'its own size');
-  assert.match(body, /8 \+ Math\.random\(\) \* 10/, 'its own speed');
-  assert.match(body, /-Math\.random\(\) \* 18/, 'and its own place in the fall, already under way');
-  assert.match(body, /Math\.random\(\) \* 90 - 45/, 'its own drift, either side of straight down');
-  assert.match(body, /class="snowflake" style="left:\$\{left\}%;width:\$\{size\}px;height:\$\{size\}px;opacity:\$\{op\};--fall:\$\{dur\}s;--delay:\$\{delay\}s;--drift:\$\{drift\}px"/,
-    'all of it on the element, so the stylesheet stays one rule for all fifty-four');
+  assert.match(body, /layer\.size\[0\] \+ Math\.random\(\) \* \(layer\.size\[1\] - layer\.size\[0\]\)/,
+    'its own size, within its own layer');
+  assert.match(body, /layer\.fall\[0\] \+ Math\.random\(\) \* \(layer\.fall\[1\] - layer\.fall\[0\]\)/,
+    'its own speed, so the near layer overtakes the far one');
+  assert.match(body, /-Math\.random\(\) \* layer\.fall\[1\]/,
+    'and its own place in the fall, already under way, scaled to how long that layer takes');
+  assert.match(body, /Math\.random\(\) \* layer\.drift \* 2 - layer\.drift/,
+    'its own drift, either side of straight down, with the far layer drifting less');
+  assert.match(body, /class="snowflake\$\{blur\}" style="left:\$\{left\}%;width:\$\{size\}px;height:\$\{size\}px;opacity:\$\{op\};--fall:\$\{dur\}s;--delay:\$\{delay\}s;--drift:\$\{drift\}px"/,
+    'all of it on the element, so the stylesheet stays one rule for the whole field');
+
+  // The depth cue is a class, not a second rule per flake.
+  assert.match(body, /' snowflake-near'/, 'a third of the near flakes are marked for blur');
+  assert.match(rule('.snowflake-near'), /filter: blur/, 'and that class is what blurs them');
+});
+
+test('the snow lies along the floor of the kitchen', () => {
+  // More snow is not only more flakes. A field with nothing accumulating at the bottom is
+  // flakes, not weather, and the drift had to be hung on the veil itself rather than added
+  // as markup: `.snowfall` lives inside the world, so a pseudo-element on it needs no new
+  // element in either kitchen and nothing to clean up when the season ends.
+  assert.ok(css.includes('.snowfall::after {'), 'the drift is the veil\u2019s own, not a new element');
+  const drift = rule('.snowfall::after');
+  assert.match(drift, /position: absolute/, 'pinned to the bottom of the world');
+  assert.match(drift, /bottom: 0/);
+  assert.match(drift, /pointer-events: none/, 'and not something a visitor can click');
+  assert.equal((drift.match(/radial-gradient/g) || []).length, 3,
+    'three mounds rather than one even bank, so the line it makes is not a rule');
+  assert.match(drift, /linear-gradient\(to top/, 'with a soft shoulder where the mounds meet');
+  assert.ok(css.indexOf('.snowfall { display: none; }') > css.indexOf('.snowfall::after {'),
+    'and the reduced-motion rule that hides the veil comes after it, so the drift goes with the sky');
 });
 
 test('the stylesheet animates what the markup hands it', () => {

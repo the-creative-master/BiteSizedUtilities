@@ -119,9 +119,9 @@ test('the kitchen reads it before the first paint, not when something asks', () 
 test('the two things that cost frames are gated where they are built', () => {
   const snow = appSrc.indexOf('function startSnowfall() {');
   const gate = appSrc.indexOf('if (isPotatoMode()) return;', snow);
-  const flakes = appSrc.indexOf('const FLAKES = 54;', snow);
+  const flakes = appSrc.indexOf('const FLAKE_LAYERS = [', snow);
   assert.ok(gate > snow && gate < flakes,
-    'the snow returns before its fifty-four spans exist, rather than building them and letting the stylesheet hide them');
+    'the snow returns before its two hundred and eight spans exist, rather than building them and letting the stylesheet hide them');
 
   assert.match(appSrc, /if \(typeof clientX === 'number' && typeof clientY === 'number' && !isPotatoMode\(\)\) \{/,
     'a tap on Sir Waffle builds no ripple and no sparks');

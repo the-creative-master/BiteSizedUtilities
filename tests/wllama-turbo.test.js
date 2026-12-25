@@ -47,14 +47,21 @@ test('the shipped numbers are reachable, because that is what the retry falls ba
   assert.equal(wllamaBatch.length, 1, 'the second argument has a default, so the loader can ask without it');
 });
 
-test('the context window is not part of this, and never was', () => {
-  // `n_ctx` is the number every fit check in the module budgets against, and the
-  // reliability tests prove prompt+reply still fit inside it. Enlarging it here would
-  // quietly invalidate both, so the two numbers are separate constants with separate
-  // meanings and this one has no business moving.
-  assert.match(aiSrc, /n_ctx: gpu \? WLAMA_CTX_GPU : WLAMA_CTX_CPU,/, 'the context window comes from its own constants');
-  assert.match(aiSrc, /n_batch: wllamaBatch\(gpu, batchBoost\),/, 'and the batch comes from this function');
-  assert.ok(!/wllamaBatch\([^)]*WLAMA_CTX/.test(aiSrc), 'with neither fed into the other');
+test('the batch and the window stay separate numbers, whoever is allowed to move them', () => {
+  // This test used to read "the context window is not part of this, and never was", because
+  // `n_ctx` was the number every fit check budgets against and letting a batch control drift
+  // into it would have quietly invalidated the reliability proofs.
+  //
+  // 1.4.8.5 did make the window movable, so the invariant had to move from "these never mix"
+  // to "these never mix *badly*": the window is now resolved once and used by the fit, the
+  // reply clamp and the loader alike, and the batch is taken down with it when the window is
+  // small, because llama.cpp refuses a batch larger than the context it is processed in.
+  assert.match(aiSrc, /n_ctx: loadCtx,/, 'the context window comes from the resolver');
+  assert.match(aiSrc, /const fitWindow = contextWindowFor\(WLAMA_CTX_CPU/,
+    'and the fit asks the same function, not its own copy of the number');
+  assert.match(aiSrc, /n_batch: Math\.min\(wllamaBatch\(gpu, batchBoost\), loadCtx\),/,
+    'the batch comes from this function, capped by the window');
+  assert.ok(!/wllamaBatch\([^)]*WLAMA_CTX/.test(aiSrc), 'but never by reading a context constant directly');
   const ctxGpu = Number(/const WLAMA_CTX_GPU = (\d+);/.exec(aiSrc)[1]);
   const ctxCpu = Number(/const WLAMA_CTX_CPU = (\d+);/.exec(aiSrc)[1]);
   assert.ok(ctxGpu > wllamaBatch(true), 'a batch is still smaller than the window it is processed inside');

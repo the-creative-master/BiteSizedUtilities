@@ -2018,7 +2018,15 @@ const SAMPLING_START = {
   minP: 0.05,
   repeatPenalty: 1.1,
   seed: 1234,
-  replyTokens: 380
+  replyTokens: 380,
+  // Every row in SAMPLING_CONTROLS must appear here. Pressing a toggle that is Off asks for
+  // SAMPLING_START[field], and a field missing from this object hands setAiSamplingField an
+  // undefined, which it reads as "turn it off" and stores an empty preference. So the button
+  // re-renders to Off, and the row cannot be switched on at all. The context window was shipped
+  // for a whole release without this line: the control was on screen, dead, for everyone.
+  // 4096 is the window webgllm already loads with, and a real raise over ONNX's 1536 and
+  // WLlama's 1024/2048, so switching this one on changes something you can notice.
+  contextTokens: 4096
 };
 
 /**

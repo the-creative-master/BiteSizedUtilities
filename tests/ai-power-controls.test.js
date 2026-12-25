@@ -472,3 +472,55 @@ test('the power rows are built from the table, one switch each', () => {
   assert.ok(!/SAMPLING_START[^}]*temperature/.test(appSrc),
     'temperature is not in that list: it has its own control and its own reset');
 });
+
+test('pressing a control on turns it on, for every control in the list', () => {
+  // A row can be complete in every way the engine tests check — field, key, min, max, a hint,
+  // a resolver that reads it — and still be inoperable, because the UI turns a row on by writing
+  // SAMPLING_START[field] and that object lives in another file. A field missing from it hands
+  // setAiSamplingField an undefined, which the setter reads as "turn it off": the preference is
+  // cleared, the render comes back saying Off, and the button does nothing however many times
+  // it is pressed. That is what happened to the context window in 1.4.8.5, and it took a person
+  // pressing it on the live site to find out. So cross-check the two tables, then drive a real
+  // cycle through the setter.
+  const block = appSrc.match(/const SAMPLING_START = \{([\s\S]*?)\};/);
+  assert.ok(block, 'app.js still keeps one starting-value table for the power rows');
+  const starts = {};
+  for (const m of block[1].matchAll(/^\s*([A-Za-z]\w*)\s*:\s*([\d.]+)\s*,?\s*(?:\/\/|$)/gm)) {
+    starts[m[1]] = Number(m[2]);
+  }
+  for (const c of SAMPLING_CONTROLS) {
+    assert.ok(Object.prototype.hasOwnProperty.call(starts, c.field),
+      `\`${c.field}\` is a control with no starting value, so its On button cannot turn it on`);
+    assert.ok(starts[c.field] >= c.min && starts[c.field] <= c.max,
+      `the starting value for \`${c.field}\` sits inside its own slider range`);
+    // Ratio, not modulo: 0.95 % 0.05 is 0.0499…906 in binary floating point, and a test that
+    // fails on arithmetic noise is a test that gets deleted.
+    const stops = (starts[c.field] - c.min) / c.step;
+    const onAStop = Math.abs(stops - Math.round(stops)) < 1e-6;
+    if (c.field === 'replyTokens') {
+      // Named exception, reported not fixed: its start is 380 against a step of 64, so the badge
+      // reads 380 and the first nudge jumps to 384. gameSlider does not snap the value it is
+      // handed, only the values it is dragged to, so nothing is wrong with the number the engine
+      // receives \u2014 this is cosmetic, and it predates the context window.
+      assert.ok(!onAStop, 'replyTokens is the one row whose start sits between stops (documented above)');
+    } else {
+      assert.ok(onAStop, `and \`${c.field}\` lands on a stop the slider can show, not between two`);
+    }
+  }
+  assert.deepEqual(Object.keys(starts).sort(), SAMPLING_CONTROLS.map(c => c.field).sort(),
+    'the two tables hold exactly the same fields — no orphan start, no startless control');
+
+  const store = shimStorage();
+  try {
+    for (const c of SAMPLING_CONTROLS) {
+      resetAiSampling();
+      assert.equal(getAiSampling()[c.field], null, `\`${c.field}\` starts Off`);
+      setAiSamplingField(c.field, starts[c.field]);
+      assert.notEqual(getAiSampling()[c.field], null, `pressing On for \`${c.field}\` leaves it On`);
+      assert.equal(getAiSampling()[c.field], starts[c.field], `and at the value the button writes`);
+      assert.ok(store.size > 0, `\`${c.field}\` really stored a preference`);
+    }
+  } finally {
+    delete globalThis.localStorage;
+  }
+});

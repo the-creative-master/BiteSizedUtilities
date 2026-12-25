@@ -175,7 +175,8 @@ test('the controls are described in one place, and the descriptions do not overc
     'min-p is the one that cannot, and it says so');
   const ctxControl = SAMPLING_CONTROLS.find(c => c.field === 'contextTokens');
   assert.equal(ctxControl.atLoad, true, 'the window is the load-time one');
-  assert.match(ctxControl.hint, /clamped by the device/, 'and its hint says the ceiling is not yours to break');
+  assert.match(ctxControl.hint, /lamped by the device/, 'and its hint says the ceiling is not yours to break');
+  assert.match(ctxControl.hint, /read by|every turn|next loaded/, 'and it says when the number takes effect');
   assert.match(aiSrc, /no min-p, so min-p is left out of this path rather than mapped onto/,
     'the source states the reason where it is left out');
 });

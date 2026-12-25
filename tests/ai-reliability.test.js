@@ -254,7 +254,9 @@ test('the context fitting is actually wired into both runtimes', () => {
   assert.match(src, /for \(let i = 0; i < fittedMsgs\.length; i\+\+\)/,
     'iterated by position, so an attached photo lands on the turn being answered');
   assert.ok(!/for \(const m of messages\)/.test(src), 'and never the raw message list');
-  assert.match(src, /promptBudget: ONNX_PROMPT_BUDGET/, 'the ONNX path fits too');
+  assert.match(src, /const onnxWindow = contextWindowFor\(ONNX_PROMPT_BUDGET, \{ deviceMemoryGB: deviceMemoryGB\(\) \}\);/,
+    'the ONNX path resolves its window instead of reading a constant the control cannot reach');
+  assert.match(src, /promptBudget: onnxWindow/, 'and fits the turn against the number it resolved');
 });
 
 test('models can be self-hosted so no Hugging Face access is needed', () => {

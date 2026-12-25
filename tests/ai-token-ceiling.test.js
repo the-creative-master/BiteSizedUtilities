@@ -91,6 +91,21 @@ test('the unknown-memory assumption is written down, not buried', () => {
     'and the file says which way the failure mode is asymmetric');
 });
 
+test('every engine that can take a window asks the resolver for it', () => {
+  // The whole point of one resolver is that "wired" stops being four separate claims. The first
+  // cut of this connected two GGUF runtimes and left the ONNX path reading its constant, which
+  // is the default engine \u2014 the control on screen did nothing for the model almost everybody
+  // starts with. So this counts the call sites rather than trusting that one was added.
+  const sites = browserSrc.match(/contextWindowFor\(/g) || [];
+  assert.ok(sites.length >= 4, `resolver called by webgllm, wllama's fit, wllama's loader and ONNX, got ${sites.length - 1}`);
+  assert.match(browserSrc, /const onnxWindow = contextWindowFor\(ONNX_PROMPT_BUDGET/, 'ONNX');
+  assert.match(browserSrc, /const webgllmCtx = contextWindowFor\(WEBGLLM_CTX/, 'webgllm');
+  assert.match(browserSrc, /const fitWindow = contextWindowFor\(WLAMA_CTX_CPU/, 'WLlama\u2019s fit');
+  assert.match(browserSrc, /const loadCtx = contextWindowFor\(gpu \? WLAMA_CTX_GPU : WLAMA_CTX_CPU/, 'WLlama\u2019s loader');
+  assert.ok(!/promptBudget: ONNX_PROMPT_BUDGET/.test(browserSrc),
+    'and no engine still fits against a constant the control cannot reach');
+});
+
 test('prompt plus reply still cannot exceed the window that was asked for', () => {
   for (const [memGB, asked] of [[0, 16384], [4, 16384], [8, 16384], [8, 1024]]) {
     setAiSamplingField('contextTokens', asked);

@@ -1255,8 +1255,9 @@ export const SAMPLING_CONTROLS = [
     // loaded with, which is why it says so in the hint rather than pretending otherwise.
     field: 'contextTokens', label: 'Context window', min: 512, max: 16384, step: 512, digits: 0,
     wllamaKey: null, onnxKey: null, atLoad: true,
-    hint: 'Prompt and reply share this. Applied when a model is next loaded, and clamped by the '
-      + 'device \u2014 a big window costs memory before it costs a single token.'
+    hint: 'Prompt and reply share this. WLlama asks for it when a model is next loaded; the other '
+      + 'local engines use it on every turn. Clamped by the device \u2014 a big window costs memory '
+      + 'before it costs a single token.'
   }
 ];
 
@@ -3900,10 +3901,15 @@ export async function streamBrowserChat({
 
   // Fit by tokens, not by message count: eight long turns overflow the window
   // and the model then answers with nothing at all.
+  // The same resolver the GGUF runtimes use, so the Context window control is a control and not
+  // a decoration on two of the three engines. With nothing set this returns ONNX_PROMPT_BUDGET
+  // exactly, which is the number this path has always fitted against; the point of routing it
+  // through one function is that "wired" stops being a claim about each engine separately.
+  const onnxWindow = contextWindowFor(ONNX_PROMPT_BUDGET, { deviceMemoryGB: deviceMemoryGB() });
   const onnxFit = fitChatToTokenBudget({
     systemPrompt,
     messages,
-    promptBudget: ONNX_PROMPT_BUDGET
+    promptBudget: onnxWindow
   });
   const chat = [];
   if (onnxFit.systemPrompt) chat.push({ role: 'system', content: onnxFit.systemPrompt });

@@ -1778,7 +1778,7 @@ export const CHANGELOG = [
       {
         label: '\u{1F50B} The ceilings, raised, and set where you can see them',
         items: [
-          'An answer that stops in the middle of a code block, with the Copy and Save buttons stranded inside it, is what a limit looks like from the outside. The reply budget control in Settings now goes to 8,192 tokens instead of 1,024, and there is a second control beside it for the context window your prompt and reply share \u2014 up to 16,384.',
+          'An answer that stops in the middle of a code block, with the Copy and Save buttons stranded inside it, is what a limit looks like from the outside. The reply budget control in Settings now goes to 8,192 tokens instead of 1,024, and there is a second control beside it for the context window your prompt and reply share \u2014 up to 16,384, read by all three local engines so the control does something whichever model is running.',
           'A device still gets a say, and the control says so: the window is charged against memory before it is used, roughly a gigabyte per thousand tokens, a machine that declines to report its memory is assumed to hold four gigabytes rather than infinity, and it is never taken below the window the model already ran in. It is applied when a model is next loaded, which the hint tells you rather than leaving you to find out.',
           'The free hosted kitchen keeps its own, lower ceiling, because a long answer there is somebody else\u2019s queue as well as your wait. A key you pay for is not held to that number \u2014 it goes to 8,192, which is the difference between one ceiling per path and the cheapest path setting the price for all of them.'
         ]

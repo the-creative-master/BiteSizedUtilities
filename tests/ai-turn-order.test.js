@@ -17,9 +17,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildTurnMessages, fitChatToTokenBudget, estimateTokens } from '../waffle-browser-ai.js';
+import { buildTurnMessages, compressHistoryTurn, fitChatToTokenBudget, estimateTokens } from '../waffle-browser-ai.js';
 
 const NL = String.fromCharCode(10);
+const PREVIOUS = '___________PREVIOUS MESSAGES________';
 const browserSrc = fs.readFileSync('waffle-browser-ai.js', 'utf8');
 
 const ROBOT = 'Make a 10 line story about a robot who is supposed to do silly things like dancing but instead does serious things';
@@ -97,6 +98,74 @@ test('the tokens reported are the tokens of the turn that is actually sent', () 
   const real = f.messages.reduce((n, m) => n + estimateTokens(m.content), 0);
   assert.equal(f.promptTokens, real, 'promptTokens is measured after the collapse');
   assert.ok(f.promptTokens > estimateTokens(ROBOT), 'including the words around it');
+});
+
+/* --------------------- compressing the history, every chat --------------------- */
+
+test('older turns are shortened before they are sent, every time', () => {
+  const rambling = 'Absolutely, let us roll up our sleeves and hand you a free set of bite-sized utilities.' + NL
+    + '| Category | Function |' + NL + 'x'.repeat(4000);
+  const [only] = buildTurnMessages([
+    { role: 'assistant', content: rambling },
+    { role: 'user', content: 'and what about a dragon' },
+    { role: 'assistant', content: 'Dragons are fictional.' },
+    { role: 'user', content: 'now write the robot story' }
+  ]);
+  assert.ok(only.content.includes('[compressed]'), 'the oldest turn is compressed');
+  assert.ok(!only.content.includes('x'.repeat(200)), 'and the wall of text is not in the prompt');
+  assert.ok(only.content.includes('Absolutely, let us roll up our sleeves'),
+    'what survives is the line where the model said what it was doing');
+  assert.ok(estimateTokens(only.content) < estimateTokens(rambling) / 4,
+    'a four-thousand-token answer does not arrive as four thousand tokens again');
+});
+
+test('the newest turns are never compressed', () => {
+  const [only] = buildTurnMessages([
+    { role: 'user', content: 'one' },
+    { role: 'assistant', content: 'two' },
+    { role: 'user', content: 'three' },
+    { role: 'assistant', content: 'four' },
+    { role: 'user', content: 'five' }
+  ]);
+  const history = only.content.split(PREVIOUS)[1];
+  assert.ok(history.includes('assistant: four') && !history.includes('four [compressed]'),
+    'the turn immediately before the question is sent whole, because that is the one being followed');
+  assert.ok(history.includes('user: three') && !history.includes('three [compressed]'), 'and the one before that');
+  assert.ok(history.includes('user: one [compressed]'), 'while the oldest of five is not');
+});
+
+test('a compressed turn cannot leave a fence open', () => {
+  // The reported failure was an answer cut inside an unclosed ```python fence. Compressing
+  // must not manufacture that: a model that reads an open fence starts completing it, which
+  // is how a story about a robot becomes a list of utilities.
+  const open = 'Here is the code:' + NL + '```python' + NL + 'def ' + 'x'.repeat(3000);
+  const closed = 'Here is the code:' + NL + '```python' + NL + 'def f(): return 1' + NL + '```' + NL + 'That is all.';
+  assert.ok(!compressHistoryTurn(open).includes('```'), 'an unfinished block is dropped, not truncated');
+  assert.ok(!compressHistoryTurn(closed).includes('```'), 'and a finished one is replaced whole');
+  assert.match(compressHistoryTurn(closed), /Here is the code/, 'the prose still leads');
+  assert.match(compressHistoryTurn(''), /\[compressed\]$/, 'and an empty turn compresses to something inert');
+});
+
+test('the compression is prompt-side, and the transcript is not touched', async () => {
+  // The ask was to compress every chat always. What is compressed is what the model is SHOWN.
+  // The thread on screen and in storage keeps every word, because a visitor who asked for a
+  // story last week is entitled to read the whole of it, and because silently rewriting
+  // stored history is how a utility loses people's trust in it.
+  const store = await import('../waffle-chat-store.js');
+  const long = { role: 'assistant', content: 'x'.repeat(5000) };
+  assert.equal(store.sanitizeMessage(long).content, long.content, 'the store keeps it verbatim');
+  const kept = fitChatToTokenBudget({
+    systemPrompt: 's',
+    messages: [long, { role: 'user', content: 'more' }, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'hi' }],
+    promptBudget: 4000
+  });
+  assert.ok(kept.messages[0].content.length < long.content.length,
+    'while the prompt does not have to, which is the difference between the two');
+  // And the deliberate half: the turn immediately before the question stays whole, because a
+  // model that is asked to continue something needs the thing it is continuing. The window
+  // that number cannot fit is what the token ceiling is for, not a reason to mangle history.
+  assert.ok(kept.messages[0].content.includes('assistant: ok') && !kept.messages[0].content.includes('ok [compressed]'),
+    'the most recent turns are not compressed, only the ones behind them');
 });
 
 test('the shape is stated once, and every local engine gets it', () => {

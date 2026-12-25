@@ -1111,9 +1111,20 @@ export const WLLAMA_BATCH_TIMES = 4;
  * of anybody. `boosted` is that second attempt, and it is a parameter rather than a
  * preference so that nothing outside the loader can leave it down.
  *
- * `n_ctx` is deliberately not part of this. The context window is the number every fit
- * check in this file budgets against, and the reliability tests prove prompt+reply still
- * fit inside it; enlarging it here would quietly invalidate both.
+ * `n_ctx` was deliberately not part of this, for a good reason: the context window is the
+ * number every fit check in this file budgets against, and the reliability tests prove
+ * prompt+reply still fit inside it, so enlarging it in one place would quietly invalidate
+ * the other. That reason holds and the exception below is written against it — the ceiling
+ * was not a design choice somebody forgot, it was a guard, and the guard is what a visitor
+ * hits when they ask for a long answer.
+ *
+ * What changed is the cost of the guard. A reply cut at 520 tokens does not look like a
+ * limit, it looks like a broken model: the reported turn ended inside an unclosed
+ * ```python fence, with the Copy and Save buttons rendering inside it. So the ceiling moved
+ * and the window moved with it, and both are clamped by the same device memory the loader
+ * already consults, because the KV cache is paid per token of window rather than per token
+ * used — a phone that asked for sixteen thousand tokens is charged for them whether or not
+ * the conversation ever gets that long.
  */
 export function wllamaBatch(gpu, boosted = true) {
   const shipped = gpu ? WLLAMA_SHIPPED_BATCH.gpu : WLLAMA_SHIPPED_BATCH.cpu;
@@ -1189,6 +1200,7 @@ const KEY_MIN_P = 'bite-ai-min-p';
 const KEY_REPEAT_PENALTY = 'bite-ai-repeat-penalty';
 const KEY_SEED = 'bite-ai-seed';
 const KEY_REPLY_TOKENS = 'bite-ai-reply-tokens';
+const KEY_CONTEXT_TOKENS = 'bite-ai-context-tokens';
 
 const SAMPLING_KEYS = {
   topP: KEY_TOP_P,
@@ -1196,7 +1208,8 @@ const SAMPLING_KEYS = {
   minP: KEY_MIN_P,
   repeatPenalty: KEY_REPEAT_PENALTY,
   seed: KEY_SEED,
-  replyTokens: KEY_REPLY_TOKENS
+  replyTokens: KEY_REPLY_TOKENS,
+  contextTokens: KEY_CONTEXT_TOKENS
 };
 
 /**
@@ -1232,11 +1245,61 @@ export const SAMPLING_CONTROLS = [
     hint: 'Same seed, same prompt, same reply — for comparing two settings honestly.'
   },
   {
-    field: 'replyTokens', label: 'Reply token budget', min: 64, max: 1024, step: 16, digits: 0,
+    field: 'replyTokens', label: 'Reply token budget', min: 64, max: 8192, step: 64, digits: 0,
     wllamaKey: 'max_tokens', onnxKey: 'max_new_tokens',
-    hint: 'How long a reply may get before it is cut. The context window still clamps it.'
+    hint: 'How long a reply may get before it is cut. The context window still clamps it \u2014 '
+      + 'raise that too if the answer keeps stopping in the middle.'
+  },
+  {
+    // Not a sampling field: nothing takes it per request. It is the window the weights are
+    // loaded with, which is why it says so in the hint rather than pretending otherwise.
+    field: 'contextTokens', label: 'Context window', min: 512, max: 16384, step: 512, digits: 0,
+    wllamaKey: null, onnxKey: null, atLoad: true,
+    hint: 'Prompt and reply share this. Applied when a model is next loaded, and clamped by the '
+      + 'device \u2014 a big window costs memory before it costs a single token.'
   }
 ];
+
+/** The hardest ceiling this file will accept for a window, whatever a slider says. */
+export const CONTEXT_CEILING_TOKENS = 16384;
+
+/** What a device that declines to say anything about its memory is assumed to hold. */
+export const CONTEXT_UNKNOWN_MEMORY_GB = 4;
+
+/**
+ * The context window to ask a runtime for: the visitor's number, or this engine's shipped one.
+ *
+ * Every fit check in this file budgets against the value this returns, so there is exactly one
+ * place where a window is decided \u2014 which is the opposite of how `n_ctx` used to work, where
+ * two constants were read directly by the loader and by the fitter and no clamp could tell the
+ * difference between them.
+ *
+ * `deviceMemoryGB` is the coarse number `navigator.deviceMemory` reports, capped at 8 and
+ * absent entirely on iOS, Safari and a lot of Huawei devices. Absent is treated as a 4 GB
+ * device rather than as an unlimited one, because the failure mode is asymmetric: guessing low
+ * costs somebody a shorter answer, guessing high costs a WASM heap that dies on load with the
+ * weights already downloaded. A visitor on a desktop who wants the whole ceiling says so in the
+ * same place they said they wanted a long reply, and the hint tells them what the number buys.
+ */
+export function contextWindowFor(shipped, { deviceMemoryGB = 0 } = {}) {
+  const asked = getAiSampling().contextTokens;
+  const base = Math.max(256, Math.floor(Number(shipped) || 1024));
+  let want = asked === null ? base : Math.max(256, Math.min(CONTEXT_CEILING_TOKENS, Math.round(asked)));
+  const memGB = Number(deviceMemoryGB) > 0 ? Number(deviceMemoryGB) : 0;
+  // Roughly one GB of headroom per thousand tokens of window, and never below the engine's
+  // own shipped number: a small device that was fine with 1024 yesterday is not made worse by
+  // a control it never touched.
+  const affordable = Math.max(base, Math.floor(memGB > 0 ? memGB : CONTEXT_UNKNOWN_MEMORY_GB) * 1024);
+  want = Math.min(want, affordable);
+  return want;
+}
+
+/** The coarse memory figure, for the engines that are not handed a diagnostic bundle. */
+function deviceMemoryGB() {
+  return typeof navigator !== 'undefined' && Number(navigator.deviceMemory) > 0
+    ? Number(navigator.deviceMemory)
+    : 0;
+}
 
 function readNumPref(key, lo, hi) {
   const raw = readPref(key, '');
@@ -1323,6 +1386,7 @@ export function describeSampling(temperature) {
   if (s.repeatPenalty !== null) parts.push(`repeat_penalty=${s.repeatPenalty}`);
   if (s.seed !== null) parts.push(`seed=${Math.round(s.seed)}`);
   if (s.replyTokens !== null) parts.push(`reply_tokens=${s.replyTokens}`);
+  if (s.contextTokens !== null) parts.push(`n_ctx=${s.contextTokens}:at_load`);
   if (!parts.length) return 'defaults';
   const greedy = !(temperature > 0.15);
   const dead = greedy && (s.topP !== null || s.topK !== null || s.minP !== null);
@@ -3187,6 +3251,36 @@ export function clipToCharBudget(text, maxChars) {
 /** The rule that separates what was just asked from everything before it. */
 const PREVIOUS_MESSAGES_RULE = '___________PREVIOUS MESSAGES________';
 
+/** How many of the older turns are sent whole before the compression starts. */
+const HISTORY_TURNS_WHOLE = 2;
+
+/** How much of a compressed turn survives: its opening line, up to here. */
+const HISTORY_TURN_CHARS = 200;
+
+/**
+ * One older turn, shortened enough that a long answer cannot eat the window.
+ *
+ * Every chat gets this, always, and what it compresses is the history *inside the prompt* —
+ * the transcript on screen is untouched, and a visitor who wants their own words back can
+ * still read them. The reason is arithmetic rather than tidiness: an answer that ran to four
+ * thousand tokens is now possible on this device, and a sub-billion-parameter model handed
+ * six of those before its question has its window full and its attention elsewhere.
+ *
+ * The opening line is what survives because that is where a model says what it is doing.
+ * Code fences are replaced whole, because a compressed half-fence is worse than none: the
+ * model reads an unclosed ``` and starts completing it, which is the failure that was
+ * reported from the live kitchen.
+ */
+export function compressHistoryTurn(content) {
+  const text = String(content ?? '');
+  const stripped = text
+    .replace(/```[\s\S]*?```/g, ' [code omitted] ')
+    .replace(/```[\s\S]*$/g, ' [unfinished code omitted] ');
+  const firstLine = stripped.split('\n').map(l => l.trim()).filter(Boolean)[0] || '';
+  const clip = firstLine.length > HISTORY_TURN_CHARS ? `${firstLine.slice(0, HISTORY_TURN_CHARS).trimEnd()}\u2026` : firstLine;
+  return `${clip} [compressed]`;
+}
+
 /**
  * Lead the turn with what the visitor just typed, and mark the rest as history.
  *
@@ -3222,7 +3316,10 @@ export function buildTurnMessages(messages) {
   const current = list[newest].content;
   const earlier = list.slice(0, newest).filter(m => typeof m?.content === 'string');
   if (!earlier.length) return list;
-  const history = earlier.map(m => `${m.role}: ${m.content}`).join('\n\n');
+  const from = earlier.length - HISTORY_TURNS_WHOLE;
+  const history = earlier
+    .map((m, i) => `${m.role}: ${i < from ? compressHistoryTurn(m.content) : m.content}`)
+    .join('\n\n');
   return [{
     role: 'user',
     content: `Current Message:\n\n${current}\n\n${PREVIOUS_MESSAGES_RULE}\n\n${history}`
@@ -4509,10 +4606,11 @@ export async function streamWebgllmTurn({
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
   const budgetRequested = defaultReplyTokens(maxTokens);
+  const webgllmCtx = contextWindowFor(WEBGLLM_CTX, { deviceMemoryGB: deviceMemoryGB() });
   const fitted = fitChatToTokenBudget({
     systemPrompt,
     messages,
-    promptBudget: Math.max(64, WEBGLLM_CTX - budgetRequested - CTX_MARGIN_TOKENS)
+    promptBudget: Math.max(64, webgllmCtx - budgetRequested - CTX_MARGIN_TOKENS)
   });
 
   const chat = [];
@@ -4533,7 +4631,7 @@ export async function streamWebgllmTurn({
     maxTokens: budgetRequested,
     temperature,
     signal,
-    contextLength: WEBGLLM_CTX,
+    contextLength: webgllmCtx,
     // Download progress is the long part of a first run and the part a visitor has no
     // other way to see: without this the screen says "loading" for as long as a 200 MB
     // file takes to arrive, which on a phone is long enough to look like a hang.
@@ -4647,10 +4745,14 @@ export async function streamWllamaChat({
   // is fitted against the same number, so a larger budget takes room from the
   // history rather than from the window.
   const budgetRequested = defaultReplyTokens(maxTokens);
+  // Budgeted against the CPU window even on a GPU load, as before: the same number is what
+  // the reply clamp below is measured against, and a fit sized for 2048 would not survive a
+  // fallback to CPU mid-turn.
+  const fitWindow = contextWindowFor(WLAMA_CTX_CPU, { deviceMemoryGB: diag?.deviceMemoryGB });
   const fitted = fitChatToTokenBudget({
     systemPrompt,
     messages,
-    promptBudget: Math.max(64, WLAMA_CTX_CPU - budgetRequested - CTX_MARGIN_TOKENS)
+    promptBudget: Math.max(64, fitWindow - budgetRequested - CTX_MARGIN_TOKENS)
   });
   // If the trimmed prompt plus the requested reply still will not fit, shrink
   // the reply rather than overflowing: a short answer beats no answer.
@@ -4659,7 +4761,7 @@ export async function streamWllamaChat({
   const usedPromptTokens = fitted.systemTokens + fitted.promptTokens;
   // The context clamp still wins over any budget: a reply allowance bigger than
   // the window is not something a setting can make true.
-  const effectiveMaxTokens = Math.max(48, Math.min(budgetRequested, WLAMA_CTX_CPU - usedPromptTokens - CTX_MARGIN_TOKENS));
+  const effectiveMaxTokens = Math.max(48, Math.min(budgetRequested, fitWindow - usedPromptTokens - CTX_MARGIN_TOKENS));
 
   // GPU offload aborts the whole WASM module when the adapter has no
   // shader-f16 feature (ngxson/wllama#241), so only ask for it when safe.
@@ -4728,14 +4830,20 @@ export async function streamWllamaChat({
     const threads = diag?.canThread
       ? Math.max(1, Math.min(4, Math.floor((diag.cores || 2) / 2)))
       : 1;
+    // The window is a visitor's setting now, and llama.cpp requires the prompt batch to fit
+    // inside it — a 512-token window asked for on a phone would otherwise be handed a 1024
+    // batch and die at load with the weights already downloaded. So the batch follows the
+    // window down rather than the window being raised to meet the batch: shrinking a batch
+    // costs prompt throughput, and a failed load costs everything.
     // `wantsVision` and `mmprojUrl` are this function's caller's bindings, not
     // its own — see where they are declared, one scope up, for why that matters.
+    const loadCtx = contextWindowFor(gpu ? WLAMA_CTX_GPU : WLAMA_CTX_CPU, { deviceMemoryGB: diag?.deviceMemoryGB });
     const loadParams = {
       ...(mmprojUrl ? { mmprojUrl } : {}),
       // A smaller context keeps the KV cache affordable when everything has
       // to live in one single-threaded WASM heap.
-      n_ctx: gpu ? WLAMA_CTX_GPU : WLAMA_CTX_CPU,
-      n_batch: wllamaBatch(gpu, batchBoost),
+      n_ctx: loadCtx,
+      n_batch: Math.min(wllamaBatch(gpu, batchBoost), loadCtx),
       n_threads: threads,
       n_gpu_layers: gpu ? 99 : 0,
       log_level: 3,

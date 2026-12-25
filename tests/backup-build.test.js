@@ -43,8 +43,8 @@ function tvbr(version) {
 
 test('the public kitchen reports a plain release version and knows nothing about TVBR', () => {
   pageWith({});
-  assert.equal(APP_VERSION, '1.4.8.1');
-  assert.equal(appVersionLabel(), '1.4.8.1', 'a public build reports the release and nothing else with it');
+  assert.equal(APP_VERSION, '1.4.8.5');
+  assert.equal(appVersionLabel(), '1.4.8.5', 'a public build reports the release and nothing else with it');
   assert.equal(isBackupBuild(), false);
   assert.equal(isPublicBuild(), true);
   // Both spellings: the label is TVBR now, but six shipped builds read TVAR, and
@@ -136,7 +136,7 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   // decides whether the two kitchens print the same string.
   assert.equal(TVBR, 5, 'five builds of the open cycle exist now, and this is the fifth');
   assert.equal(TVBR_CYCLE, '1.5', 'and the cycle names a release that does not exist yet, which is what a cycle is for');
-  assert.equal(APP_VERSION, '1.4.8.1', 'while the public kitchen reports the release that just shipped, and the two labels are allowed to disagree');
+  assert.equal(APP_VERSION, '1.4.8.5', 'while the public kitchen reports the release that just shipped, and the two labels are allowed to disagree');
   assert.equal(appVersionLabel(), '1.5S5', 'and this kitchen reports the snapshot, because it is not the same build');
   // The template still owns the spelling, and the spelling is the snapshot one again:
   // BKB was the right label for a build sitting on a release that had shipped, and there
@@ -610,7 +610,14 @@ function retiredWordingIn(rel, src) {
     const at = `${rel}:${i + 1}`;
     const text = line.trim().slice(0, 110);
     if (!isDoc) {
-      if (line.toLowerCase().includes('beta')) out.push(`${at}: the word itself, in source: ${text}`);
+      // 1.4.8.5 exception, written as narrowly as I can make it. `\beta` is a Greek letter, and
+      // that string is LaTeX's name for it, so a table mapping Greek commands to glyphs — which
+      // is what lets the chat bubble read maths — cannot be written without it. What the ban
+      // protects is the retired second build's name as an advertisement; a line that names alpha
+      // or gamma beside it is a piece of the alphabet and carries no badge. Everything else,
+      // including this word anywhere in an identifier, class, file or URL, stays contraband.
+      const greekAlphabet = /\b(?:alpha|gamma|delta)\b/.test(line) && /[\u03B1\u03B2\u03B3\u03B4]/.test(line);
+      if (line.toLowerCase().includes('beta') && !greekAlphabet) out.push(`${at}: the word itself, in source: ${text}`);
       return;
     }
     for (const [shape, what] of RETIRED_SHAPES) {

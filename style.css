@@ -3558,6 +3558,53 @@ body.waffle-modal-open {
 }
 
 /* Markdown & Live Streaming Code/File Boxes inside Waffle AI + English Tools */
+/* Maths a model wrote in LaTeX, drawn as maths. The fractions are a two-row flex column with
+   a rule between them rather than a table, because they nest, and a table cannot be sized
+   inside a line of prose. Everything here inherits the bubble's own typeface: a reply that
+   switched font mid-sentence would read as a different author. */
+.waffle-math {
+  font-size: 1.03em;
+  line-height: 1.5;
+  white-space: normal;
+}
+.waffle-math-display { display: block; margin: 2px 0; }
+.waffle-math-block { margin: 8px 0; overflow-x: auto; text-align: center; }
+.waffle-math-mi { font-style: italic; padding: 0 0.5px; }
+.waffle-math-mn { font-style: normal; padding: 0 0.5px; }
+.waffle-math-mo { padding: 0 3px; }
+.waffle-math-text { font-style: normal; padding: 0 2px; }
+.waffle-math-bf { font-weight: 700; }
+.waffle-math-thin { display: inline-block; width: 0.17em; }
+.waffle-math-thick { display: inline-block; width: 0.28em; }
+.waffle-math-wide { display: inline-block; width: 1em; }
+.waffle-math-wider { display: inline-block; width: 2em; }
+.waffle-math-neg { display: inline-block; width: 0.1em; margin-left: -0.14em; }
+.waffle-math-unknown { font-family: ui-monospace, monospace; font-size: 0.92em; }
+.waffle-math-frac {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: middle;
+  text-align: center;
+  margin: 0 2px;
+  line-height: 1.15;
+}
+.waffle-math-num { border-bottom: 1px solid currentColor; padding: 0 3px; }
+.waffle-math-den { padding: 0 3px; }
+.waffle-math-sqrt { display: inline-flex; align-items: flex-start; }
+.waffle-math-radic { line-height: 1; }
+.waffle-math-under { border-top: 1px solid currentColor; padding: 0 2px; }
+.waffle-math-index { font-size: 0.62em; margin-right: -2px; }
+.waffle-math-boxed { border: 1px solid currentColor; padding: 1px 5px; border-radius: 3px; }
+.waffle-math-fence { font-size: 1.25em; vertical-align: middle; }
+.waffle-math-binom { display: inline-flex; align-items: center; }
+.waffle-math-stack { display: inline-flex; flex-direction: column; text-align: center; line-height: 1.15; padding: 0 2px; }
+.waffle-math-align { border-collapse: collapse; margin: 0 auto; }
+.waffle-math-align td { padding: 1px 6px; vertical-align: middle; }
+.waffle-math-align .waffle-math-left { text-align: right; }
+.waffle-math-align .waffle-math-right { text-align: left; }
+.waffle-math-cases { display: inline-flex; align-items: center; }
+.waffle-math sup, .waffle-math sub { font-size: 0.72em; }
+
 .waffle-md-h {
   margin: 8px 0 4px;
   font-family: var(--display);

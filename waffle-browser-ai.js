@@ -3184,6 +3184,51 @@ export function clipToCharBudget(text, maxChars) {
   return `${s.slice(0, head)}\n\u2026[trimmed to fit the model\u2019s context window]\u2026\n${tail ? s.slice(s.length - tail) : ''}`;
 }
 
+/** The rule that separates what was just asked from everything before it. */
+const PREVIOUS_MESSAGES_RULE = '___________PREVIOUS MESSAGES________';
+
+/**
+ * Lead the turn with what the visitor just typed, and mark the rest as history.
+ *
+ * Two turns in the last week failed the same way, and the fold is what proved it. Asked
+ * for a story about a robot, a small GGUF model opened its reasoning with: *the user says
+ * "You are Sir Waffle, a helper in bitesizedutil…"* — it had read the system prompt as the
+ * request, then answered THAT and never mentioned the robot. The same shape appears in the
+ * fit below when the budget is exhausted and `kept` comes back empty: a model handed a
+ * system prompt and no question will invent a question, and what it invents is its own
+ * description.
+ *
+ * Sending the turns in the order a transcript reads (oldest first) also asks a
+ * sub-two-billion-parameter model to find the live instruction at the *end* of everything,
+ * which is the worst place for attention to put it. So the newest message goes first under
+ * `Current Message:`, and anything older follows the rule, labelled `role:` line by line —
+ * the format the request specified, kept literal because a test pins it and because the
+ * label is doing the work: history under a heading that says history cannot be mistaken for
+ * an instruction.
+ *
+ * Returns the list untouched when there is nothing to lead with, when the newest turn is
+ * not the last one (a continuation rather than a question), or when the newest turn is not
+ * text — a message carrying an image array must keep its structure for the template.
+ */
+export function buildTurnMessages(messages) {
+  const list = Array.isArray(messages) ? messages : [];
+  if (list.length < 2) return list;
+  let newest = -1;
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i]?.role === 'user' && typeof list[i].content === 'string') { newest = i; break; }
+  }
+  if (newest < 0 || newest !== list.length - 1) return list;
+
+  const current = list[newest].content;
+  const earlier = list.slice(0, newest).filter(m => typeof m?.content === 'string');
+  if (!earlier.length) return list;
+  const history = earlier.map(m => `${m.role}: ${m.content}`).join('\n\n');
+  return [{
+    role: 'user',
+    content: `Current Message:\n\n${current}\n\n${PREVIOUS_MESSAGES_RULE}\n\n${history}`
+  }];
+}
+
 /**
  * Fit a conversation into `promptBudget` tokens, newest first.
  *
@@ -3191,6 +3236,12 @@ export function clipToCharBudget(text, maxChars) {
  * generate a reply to nothing, so when the newest one is too big it is clipped
  * instead of discarded. Returns the messages to send and the tokens they cost
  * (excluding the system prompt) so the caller can size the reply.
+ *
+ * That last sentence used to be a lie about the newest message, which is the other half of
+ * the bug above: the clip only ran `if (!kept.length && room > 40)`, so a budget smaller
+ * than forty tokens dropped the visitor's question whole and generated a reply to nothing.
+ * Now the newest turn is always sent, clipped to whatever room is left, because a question
+ * cut in half is still a question and a question absent is a prompt about the prompt.
  */
 export function fitChatToTokenBudget({ systemPrompt, messages, promptBudget, maxMessages = MAX_HISTORY_MESSAGES, systemShare = 0.4 }) {
   const budget = Math.max(0, Math.floor(promptBudget));
@@ -3218,18 +3269,22 @@ export function fitChatToTokenBudget({ systemPrompt, messages, promptBudget, max
       usedTokens += t;
       continue;
     }
-    if (!kept.length && room > 40) {
-      const clipped = clipToCharBudget(m.content, Math.floor(room * 3.5));
+    if (!kept.length) {
+      // The turn being answered is never the thing that does not fit. Room this small used
+      // to drop the question outright; it is now clipped to whatever is left, and if that is
+      // nothing, to the thirty-two tokens that a reply can at least be aimed at.
+      const floor = Math.max(32, room);
+      const clipped = clipToCharBudget(m.content, Math.floor(floor * 3.5));
       kept.unshift({ role: m.role, content: clipped });
-      usedTokens += estimateTokens(clipped);
     }
     // Older history cannot fit either once a newer message did not.
     break;
   }
+  const turn = buildTurnMessages(kept);
   return {
     systemPrompt: sys,
-    messages: kept,
-    promptTokens: usedTokens,
+    messages: turn,
+    promptTokens: turn.reduce((n, m) => n + estimateTokens(m.content), 0),
     systemTokens: sysTokens,
     dropped: usable.length - kept.length
   };

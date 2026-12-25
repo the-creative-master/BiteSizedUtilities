@@ -6170,6 +6170,32 @@ html[data-season="christmas"] .gnav-btn.selected {
   pointer-events: none;
 }
 
+/* The near third of the field, marked in the markup rather than sized here, so the
+   * depth reads as blur and not merely as largeness. */
+.snowflake-near {
+  box-shadow: 0 0 14px 3px rgba(255, 255, 255, 0.75);
+  filter: blur(0.4px);
+}
+
+/* Snow that lies along the bottom of the kitchen, on the veil itself so no markup is
+   needed and a downloaded single utility can never be handed a drift with no sky. The
+   world is already `position: absolute; inset: 0`, so this sits on its floor and stays
+   behind the page. */
+.snowfall::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 74px;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 100% at 12% 130%, rgba(255, 255, 255, 0.92) 0 46%, transparent 47%),
+    radial-gradient(140% 120% at 52% 150%, rgba(255, 255, 255, 0.88) 0 50%, transparent 51%),
+    radial-gradient(120% 110% at 88% 135%, rgba(255, 255, 255, 0.9) 0 47%, transparent 48%),
+    linear-gradient(to top, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0));
+}
+
 .snowflake {
   position: absolute;
   top: 0;
@@ -6205,6 +6231,8 @@ html[data-season="christmas"] .gnav-btn.selected {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Hiding the veil takes the drift with it, since the drift is this layer's own
+     ::after and a page that asked for no weather should not get a bank of it. */
   .snowfall { display: none; }
   .waffle-cold { animation: none; }
   /* The cupboard lift joins the list rather than opening a block of its own: the count of

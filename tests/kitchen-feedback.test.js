@@ -28,9 +28,24 @@ import {
   isFeedbackUrl,
   kitchenFactsFor
 } from '../kitchen-feedback.js';
-import { ISSUE_REPO, ISSUE_TEMPLATES, issueUrlFor, isReportUrl } from '../ai-model-report.js';
+import {
+  ISSUE_REPO, ISSUE_TEMPLATES,
+  RECOMMEND_TEMPLATE, RECOMMEND_LABELS, recommendFormUrl,
+  issueUrlFor, isReportUrl
+} from '../ai-model-report.js';
 
 const TEMPLATE_DIR = join(process.cwd(), '.github', 'ISSUE_TEMPLATE');
+
+/**
+ * Whether the 1.4.9 proposal form is owned by the module that builds model-report URLs.
+ *
+ * Read as a pair of facts rather than as a file scan, because the thing worth catching is the
+ * panel and the form drifting apart: a link that points at a template nobody names is a 404 on
+ * the host, and a template nothing links at is a form that is never filled in.
+ */
+function recommendFormIsOwned() {
+  return RECOMMEND_TEMPLATE === 'recommend-a-model.yml' && RECOMMEND_LABELS.startsWith('ai-model');
+}
 
 /** Every form in the directory, including the two model ones that were here first. */
 const ALL_FORMS = readdirSync(TEMPLATE_DIR).filter(f => f.endsWith('.yml')).sort();
@@ -68,7 +83,14 @@ test('the three doors are three real files in the issue template directory', () 
   for (const [kind, file] of Object.entries(ISSUE_TEMPLATES)) {
     assert.ok(existsSync(join(TEMPLATE_DIR, file)), `the model report's ${kind} form ${file} went missing`);
   }
-  assert.equal(ALL_FORMS.length, 5, 'five forms in total: two about models, three about everything else');
+  assert.equal(ALL_FORMS.length, 6,
+    'six forms in total: two about models, three about everything else, one about adding a model');
+  // A sixth form is allowed only on the same terms as the other five: nothing may sit in the
+  // directory that no surface opens. The doors name three, ai-model-report.js names the two
+  // model forms, and the recommended block in the model picker names this one. The link is
+  // pinned here and in tests/ai-recommended-models.test.js.
+  assert.ok(recommendFormIsOwned(), 'the proposal form is named by the module that owns the issue host');
+  assert.ok(ALL_FORMS.includes(RECOMMEND_TEMPLATE), `${RECOMMEND_TEMPLATE} is not in the template directory`);
 });
 
 test("each form's own labels line and the module's agree", () => {
@@ -90,7 +112,11 @@ test('every label named by a form is a label this repository actually has', () =
   const known = new Set([
     'accessibility', 'bug', 'documentation', 'duplicate', 'enhancement',
     'good first issue', 'help wanted', 'invalid', 'question', 'wontfix',
-    'ai-model', 'image-model', 'text-model', 'game-suggestion', 'utility-suggestion'
+    'ai-model', 'image-model', 'text-model', 'game-suggestion', 'utility-suggestion',
+    // Added with the sixth form, checked against `gh label list` the day it was written. A form
+    // naming a label the repository does not have does not fail loudly, it arrives with the
+    // label quietly dropped, and 'recommendation' was such a string when this form was drafted.
+    'recommended-model'
   ]);
   for (const file of ALL_FORMS) {
     for (const label of (formLabels(formText(file)) || '').split(',')) {
@@ -133,6 +159,24 @@ test('every form is structurally sound as an issue form', () => {
     if (dropdowns) {
       assert.ok(optionBlocks >= dropdowns, `${file} has ${dropdowns} dropdowns and ${optionBlocks} options: blocks`);
     }
+  }
+});
+
+// The sixth form, from the side the app can check without a browser: the URL it builds, and
+// the one thing it must not do. Every other form in this directory arrives prefilled with a
+// failure the kitchen watched happen. A proposal arrives empty, because the model being
+// proposed has not run here and inventing a repository id out of the current selection would
+// be putting words in the reporter's mouth about a model this build never saw.
+test('the recommended-model proposal form is named, labelled and deliberately blank', () => {
+  const url = recommendFormUrl();
+  const params = new URL(url).searchParams;
+  assert.ok(url.startsWith(`https://github.com/${ISSUE_REPO}/issues/new?`),
+    'the same host and repository every other form uses');
+  assert.equal(params.get('template'), RECOMMEND_TEMPLATE, 'and it opens the proposal form');
+  assert.equal(params.get('labels'), RECOMMEND_LABELS, 'arriving with both labels on it');
+  assert.equal(params.get('title'), null, 'no title stem, because nobody here has run it to name one');
+  for (const field of ['model_repo', 'what_happened', 'error_text', 'device', 'browser']) {
+    assert.equal(params.get(field), null, `and nothing on screen is prefilled into ${field}`);
   }
 });
 

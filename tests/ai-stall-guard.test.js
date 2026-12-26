@@ -243,8 +243,16 @@ test('every engine attempt in the chat runs through the queue and the watchdog',
   // vacuously about nothing.
   const chain = src.slice(loopStart, src.indexOf('if (hasImages) {', loopStart));
   assert.ok(chain.length > 500, `the slice really covers the dispatch (${chain.length} chars)`);
-  assert.match(chain, /const text = await runBrowserInference\(stepLabel, \(\) => \{/,
+  // The wrapper is `runTurn` from 1.4.9 on, because the thinking cap needs to be able to run
+  // the same dispatch a second time without anybody having to copy the queue call. The property
+  // this pins is unchanged and is now the stronger one: there is exactly ONE call to
+  // runBrowserInference in the dispatch, so the retry cannot have grown a path around it.
+  assert.match(chain, /const runTurn = \(\) => runBrowserInference\(stepLabel, \(\) => \{/,
     'one wrapper around the whole dispatch');
+  assert.equal(chain.split('runBrowserInference(stepLabel').length - 1, 1,
+    'and there is no second way into the queue for a retry to have taken');
+  assert.equal(chain.split('await runTurn()').length - 1, 2,
+    'called twice from the same place: the turn, and once more if the cap asks');
   assert.match(chain, /\}, \{ kind: step\.kind, signal \}\);/, 'which knows the runtime kind and the abort signal');
   for (const engine of ['streamServerChat', 'streamWllamaChat', 'streamBrowserChat']) {
     const at = chain.indexOf(engine);

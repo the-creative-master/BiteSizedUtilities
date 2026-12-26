@@ -55,7 +55,7 @@ import { isBackupBuild } from './build-mode.js';
  *              one above them. The list itself is named for the label the open
  *              build carries, and it holds every kind.
  */
-export const APP_VERSION = '1.4.8.5';
+export const APP_VERSION = '1.4.9';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -88,7 +88,11 @@ export const APP_VERSION = '1.4.8.5';
 // version that does not contain the bug. `appVersionLabel()` below therefore does not ask
 // the counter, and the counter is free to mean only what it has always meant: how many
 // builds of the open cycle there have been.
-export const TVBR = 5;
+// 1.4.9 is the seventh case and the one the rule was written for: it ships content out of the
+// 1.5 cycle — the recommended-models table, the two notices, the thinking cap, the new context
+// default, a new row in the model table — onto the public kitchen, so the build behind the door
+// gained things of its own and there is a new instance of it to number. It moves to 6.
+export const TVBR = 6;
 
 /**
  * The release line this kitchen's build belongs to.

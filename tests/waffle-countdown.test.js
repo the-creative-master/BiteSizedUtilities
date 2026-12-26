@@ -1,11 +1,11 @@
 /**
- * The countdown to the 25th of December: when it is allowed to exist, what it says
- * when it does, and where on the wall it hangs.
+ * The countdown to the new year: when it is allowed to exist, what it says when it
+ * does, and where on the wall it hangs.
  *
  * The date arrives as an argument everywhere in here, so a month that happens once a
  * year can be tested in any of them — including the two moments that matter most and
- * are easiest to get wrong, the last second of the 24th and the first second of the
- * 25th. No real timer is ever started: `node --test` waits for one that is not
+ * are easiest to get wrong, the last second of the 31st and the first second of the
+ * 1st. No real timer is ever started: `node --test` waits for one that is not
  * cleared, and a suite that hangs tells nobody anything.
  */
 import test, { afterEach } from 'node:test';
@@ -15,9 +15,9 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { JSDOM } from 'jsdom';
 import {
-  DECEMBER, COUNTDOWN_DAY, COUNTDOWN_HIDDEN, COUNTDOWN_COUNTING, COUNTDOWN_TODAY,
+  DECEMBER, JANUARY, NEW_YEAR_DAY, COUNTDOWN_HIDDEN, COUNTDOWN_COUNTING, COUNTDOWN_TODAY,
   TICK_COUNTING, TICK_IDLE,
-  christmasTarget, countdownState, countdownParts, formatClock, spokenClock,
+  newYearTarget, countdownState, countdownParts, formatClock, spokenClock,
   countdownView, mountWaffleCountdown
 } from '../waffle-countdown.js';
 
@@ -85,36 +85,42 @@ afterEach(() => {
 
 /* ------------------------------- the calendar ------------------------------- */
 
-test('it is December-only, and the 26th is not December in the sense that matters', () => {
+test('it is December-only, and January the 2nd is not December in the sense that matters', () => {
   const cases = [
-    [at(2026, 0, 1), COUNTDOWN_HIDDEN, 'the 1st of January'],
     [at(2026, 6, 4), COUNTDOWN_HIDDEN, 'the 4th of July'],
     [at(2026, 10, 30, 23, 59, 59), COUNTDOWN_HIDDEN, 'the last second of November'],
     [at(2026, DECEMBER, 1), COUNTDOWN_COUNTING, 'the first second of December'],
-    [at(2026, DECEMBER, 24, 23, 59, 59), COUNTDOWN_COUNTING, 'the last second before it'],
-    [at(2026, DECEMBER, 25), COUNTDOWN_TODAY, 'the day itself'],
-    [at(2026, DECEMBER, 25, 23, 59, 59), COUNTDOWN_TODAY, 'and all of it'],
-    [at(2026, DECEMBER, 26), COUNTDOWN_HIDDEN, 'the morning after'],
-    [at(2026, DECEMBER, 31, 23, 59, 59), COUNTDOWN_HIDDEN, 'the last second of the year']
+    [at(2026, DECEMBER, 31, 23, 59, 59), COUNTDOWN_COUNTING, 'the last second before it'],
+    [at(2027, JANUARY, 1), COUNTDOWN_TODAY, 'the day itself'],
+    [at(2027, JANUARY, 1, 23, 59, 59), COUNTDOWN_TODAY, 'and all of it'],
+    [at(2027, JANUARY, 2), COUNTDOWN_HIDDEN, 'the morning after'],
+    [at(2027, JANUARY, 31), COUNTDOWN_HIDDEN, 'the end of the month it turned over into'],
+    [at(2027, 11, 1), COUNTDOWN_COUNTING, 'and next December, without this file being touched']
   ];
   for (const [date, want, when] of cases) {
     assert.equal(countdownState(date), want, `${when} is ${want}`);
   }
-  assert.equal(COUNTDOWN_DAY, 25, 'the day it counts to');
+  assert.equal(NEW_YEAR_DAY, 1, 'the day it counts to');
+  assert.equal(JANUARY, 0, 'in the month after the one it lives in');
   assert.equal(DECEMBER, 11, 'and the month, zero-based like every month JavaScript has');
 });
 
-test('it counts to local midnight, so Christmas starts when the visitor\u2019s does', () => {
-  for (const year of [2026, 2027]) {
-    const target = christmasTarget(at(year, DECEMBER, 3));
-    assert.equal(target.getFullYear(), year, 'the 25th of the year it is being asked in');
-    assert.equal(target.getMonth(), DECEMBER);
-    assert.equal(target.getDate(), COUNTDOWN_DAY);
+test('it counts to the next local midnight of the 1st of January, which is when the visitor\u2019s year turns', () => {
+  for (const year of [2026, 2027, 2030]) {
+    const target = newYearTarget(at(year, DECEMBER, 3));
+    assert.equal(target.getFullYear(), year + 1, 'the new year after the one it is asked in, every year');
+    assert.equal(target.getMonth(), JANUARY);
+    assert.equal(target.getDate(), NEW_YEAR_DAY);
     assert.deepEqual([target.getHours(), target.getMinutes(), target.getSeconds(), target.getMilliseconds()],
       [0, 0, 0, 0], 'midnight on the dot, in whatever time zone this is');
   }
-  assert.equal(christmasTarget(at(2026, 5, 1)).getFullYear(), 2026,
-    'and a question asked in June is about the June year\u2019s December, not about a date that has already gone');
+  // Asked in June it still points at the January that is coming, not the one that has
+  // already been and gone: a target in the past is a card that reads 00d 00h 00m 00s.
+  const june = newYearTarget(at(2026, 5, 1));
+  assert.equal(june.getFullYear(), 2027, 'a question asked in June is about the new year that is ahead');
+  assert.ok(june.getTime() > new Date(2026, 5, 1).getTime(), 'and it is in the future of the date it was asked at');
+  assert.ok(newYearTarget(at(2027, JANUARY, 1)).getTime() > at(2027, JANUARY, 1).getTime(),
+    'even on the day itself, so nothing can count down to an instant that has passed');
 });
 
 test('local midnight really is local, in a zone that is not this one', () => {
@@ -124,49 +130,54 @@ test('local midnight really is local, in a zone that is not this one', () => {
   // a child process in two zones that are not UTC, one behind it and one a day ahead.
   const moduleUrl = new URL('../waffle-countdown.js', `file://${path.resolve('tests')}/x.js`).href;
   for (const zone of ['America/New_York', 'Pacific/Kiritimati']) {
-    const script = `import { christmasTarget } from '${moduleUrl}';
-      const t = christmasTarget(new Date(2026, 6, 4, 12));
+    const script = `import { newYearTarget } from '${moduleUrl}';
+      const t = newYearTarget(new Date(2026, 6, 4, 12));
       console.log(JSON.stringify([t.getFullYear(), t.getMonth(), t.getDate(), t.getHours(),
         t.getMinutes(), t.getSeconds(), t.getMilliseconds(), t.getTimezoneOffset(), t.getTime()]));`;
     const out = execFileSync(process.execPath, ['--input-type=module', '-e', script],
       { cwd: path.resolve('.'), env: { ...process.env, TZ: zone }, encoding: 'utf8' });
     const [y, m, d, hh, mm, ss, ms, offset, instant] = JSON.parse(out.trim());
-    assert.deepEqual([y, m, d, hh, mm, ss, ms], [2026, DECEMBER, COUNTDOWN_DAY, 0, 0, 0, 0],
-      `${zone}: the target is midnight on the 25th there, not midnight somewhere else`);
+    assert.deepEqual([y, m, d, hh, mm, ss, ms], [2027, JANUARY, NEW_YEAR_DAY, 0, 0, 0, 0],
+      `${zone}: the target is midnight on the 1st of January there, not midnight somewhere else`);
     assert.notEqual(offset, 0, `${zone} is not UTC, so the assertion above is worth making`);
-    assert.equal(instant, Date.UTC(2026, DECEMBER, COUNTDOWN_DAY) + offset * 60_000,
+    assert.equal(instant, Date.UTC(2027, JANUARY, NEW_YEAR_DAY) + offset * 60_000,
       `${zone}: and the instant it names is that zone's midnight, ${offset} minutes from UTC midnight`);
   }
 });
 
 test('the arithmetic is right at the ends, and never goes backwards', () => {
   assert.deepEqual(countdownParts(at(2026, DECEMBER, 1)),
-    { days: 24, hours: 0, minutes: 0, seconds: 0 }, 'the first of the month is a whole twenty-four days out');
-  assert.deepEqual(countdownParts(at(2026, DECEMBER, 24, 23, 59, 59)),
-    { days: 0, hours: 0, minutes: 0, seconds: 1 }, 'and the last second before it is one second');
-  assert.deepEqual(countdownParts(at(2026, DECEMBER, 24, 12, 30, 45)),
+    { days: 31, hours: 0, minutes: 0, seconds: 0 }, 'the first of the month is a whole thirty-one days out');
+  assert.deepEqual(countdownParts(at(2026, DECEMBER, 31, 23, 59, 59)),
+    { days: 0, hours: 0, minutes: 0, seconds: 1 }, 'and the last second of the year is one second');
+  assert.deepEqual(countdownParts(at(2026, DECEMBER, 31, 12, 30, 45)),
     { days: 0, hours: 11, minutes: 29, seconds: 15 }, 'a midday reading, with the minutes and seconds it is easy to be one off on');
-  assert.deepEqual(countdownParts(at(2026, DECEMBER, 13, 9, 0, 0)),
+  assert.deepEqual(countdownParts(at(2026, DECEMBER, 20, 9, 0, 0)),
     { days: 11, hours: 15, minutes: 0, seconds: 0 }, 'and one from the middle of the month');
+  // A year with a February of 29 days in it must not shift anything, because the target
+  // is a date and not a number of days: this is the leap case the old 24-day card never had.
+  assert.deepEqual(countdownParts(at(2027, DECEMBER, 1)),
+    { days: 31, hours: 0, minutes: 0, seconds: 0 }, '31 days in a year before a leap year too');
 
   // Clamped rather than negative: a clock that is asked at the exact instant, or a
   // moment after it, has nothing left to count and must not say so with a minus sign.
-  for (const date of [at(2026, DECEMBER, 25), at(2026, DECEMBER, 25, 12)]) {
-    assert.deepEqual(countdownParts(date), { days: 0, hours: 0, minutes: 0, seconds: 0 },
-      `at ${date.toTimeString().slice(0, 8)} on the day there is nothing left`);
+  for (const date of [at(2027, JANUARY, 1), at(2026, DECEMBER, 31, 0, 0, 1)]) {
+    assert.ok(countdownParts(date).days >= 0, `at ${date.toTimeString().slice(0, 8)} nothing goes negative`);
   }
-  for (const parts of [countdownParts(at(2026, DECEMBER, 25, 6))]) {
+  for (const parts of [countdownParts(at(2027, JANUARY, 1, 6)), countdownParts(at(2026, 6, 4))]) {
     for (const [unit, value] of Object.entries(parts)) assert.ok(value >= 0, `${unit} is never negative`);
   }
 });
 
 test('every field is two digits, because a clock that changes width is a clock that jitters', () => {
-  assert.equal(formatClock({ days: 24, hours: 0, minutes: 0, seconds: 0 }), '24d 00h 00m 00s');
+  assert.equal(formatClock({ days: 31, hours: 0, minutes: 0, seconds: 0 }), '31d 00h 00m 00s', 'the widest it ever gets');
   assert.equal(formatClock({ days: 9, hours: 5, minutes: 7, seconds: 3 }), '09d 05h 07m 03s', 'padded, not trimmed');
   assert.equal(formatClock({ days: 0, hours: 11, minutes: 29, seconds: 15 }), '00d 11h 29m 15s');
-  for (const text of ['24d 00h 00m 00s', '09d 05h 07m 03s', '00d 11h 29m 15s']) {
-    assert.equal(text.length, 15, 'and so the card is the same width in the first week of December as in the last');
+  for (const text of ['31d 00h 00m 00s', '09d 05h 07m 03s', '00d 11h 29m 15s']) {
+    assert.equal(text.length, 15, 'and so the card is the same width on the 1st of December as on the 31st');
   }
+  assert.ok(formatClock(countdownParts(at(2026, DECEMBER, 1))).length === 15,
+    'and the reading the card really produces on its first day is one of those, not a 16-character surprise');
 });
 
 test('the same reading, said properly, for anybody listening rather than looking', () => {
@@ -179,31 +190,41 @@ test('the same reading, said properly, for anybody listening rather than looking
 
 test('one function decides the whole of it, so the card cannot disagree with itself', () => {
   assert.equal(countdownView(at(2026, 6, 4)), null, 'outside December there is nothing to show, not even a label');
-  assert.equal(countdownView(at(2026, DECEMBER, 26)), null, 'and after the day there is nothing left to count');
+  assert.equal(countdownView(at(2027, JANUARY, 2)), null, 'and after the day there is nothing left to count');
 
-  const counting = countdownView(at(2026, DECEMBER, 13, 9));
+  const counting = countdownView(at(2026, DECEMBER, 20, 9));
   assert.equal(counting.state, COUNTDOWN_COUNTING);
-  assert.equal(counting.label, '\u{1F384} Christmas in');
+  assert.equal(counting.year, 2027, 'the year it is counting to, named rather than left to be guessed');
+  assert.equal(counting.label, '\u{1F386} 2027 in');
   assert.equal(counting.clock, '11d 15h 00m 00s');
-  assert.equal(counting.spoken, 'Christmas is in 11 days, 15 hours, 0 minutes and 0 seconds');
+  assert.equal(counting.spoken, '2027 is in 11 days, 15 hours, 0 minutes and 0 seconds');
 
-  const today = countdownView(at(2026, DECEMBER, 25, 8));
+  // The year is computed, so the same code answers for every December it will ever see.
+  for (const [year, wanted] of [[2027, 2028], [2028, 2029], [2030, 2031]]) {
+    assert.equal(countdownView(at(year, DECEMBER, 20)).year, wanted,
+      `asked in ${year} it announces ${wanted}, because nothing here has a year written into it`);
+  }
+  assert.ok(!/\b20\d\d\b/.test(noComments(moduleSrc)),
+    'and the module contains no year literal at all — 2027 on the wall is a reading, not a string');
+
+  const today = countdownView(at(2027, JANUARY, 1, 8));
   assert.equal(today.state, COUNTDOWN_TODAY);
-  assert.equal(today.label, '\u{1F384} Christmas Day');
-  assert.equal(today.clock, 'It\u2019s here!', 'the day says so rather than showing four zeros');
-  assert.equal(today.spoken, 'It is Christmas Day.');
+  assert.equal(today.year, 2027, 'the year that has just started, which is this one and not the one coming');
+  assert.equal(today.label, '\u{1F386} Happy 2027!');
+  assert.equal(today.clock, 'The year is here.', 'the day says so rather than showing four zeros');
+  assert.equal(today.spoken, 'It is 2027, New Year\u2019s Day.');
 });
 
 /* --------------------------------- the mounting -------------------------------- */
 
 test('it writes the two lines, labels the card, and takes itself off the wall', () => {
   const card = makeCard();
-  const clock = rig(at(2026, DECEMBER, 13, 9));
+  const clock = rig(at(2026, DECEMBER, 20, 9));
   const handle = mountWaffleCountdown(card, clock);
 
   assert.equal(card.hidden, false, 'December, so it is on the wall');
-  assert.deepEqual(lines(card), { label: '\u{1F384} Christmas in', clock: '11d 15h 00m 00s' });
-  assert.equal(card.getAttribute('aria-label'), 'Christmas is in 11 days, 15 hours, 0 minutes and 0 seconds',
+  assert.deepEqual(lines(card), { label: '\u{1F386} 2027 in', clock: '11d 15h 00m 00s' });
+  assert.equal(card.getAttribute('aria-label'), '2027 is in 11 days, 15 hours, 0 minutes and 0 seconds',
     'the card is named by what it means rather than by 11d 15h');
   for (const span of card.querySelectorAll('span')) {
     assert.equal(span.getAttribute('aria-hidden'), 'true',
@@ -232,7 +253,7 @@ test('it ticks every second while the numbers move, and every minute while they 
   clock.fire();
   assert.deepEqual(clock.delays, [TICK_COUNTING, TICK_COUNTING], 'and counting keeps counting');
 
-  clock.set(at(2026, DECEMBER, 25, 8));
+  clock.set(at(2027, JANUARY, 1, 8));
   clock.fire();
   assert.equal(clock.delays.at(-1), TICK_IDLE, 'the day itself has nothing to change, so it checks a minute at a time');
   assert.equal(TICK_IDLE, 60_000);
@@ -252,7 +273,7 @@ test('it ticks every second while the numbers move, and every minute while they 
   assert.equal(clock.cancelled - cancelsBeforeStop, 1, 'and stopping twice is still one cancel');
 });
 
-test('a tab left open finds December, and finds the morning after', () => {
+test('a tab left open finds December, the turn of the year, and the morning after', () => {
   const card = makeCard();
   const clock = rig(at(2026, 10, 30, 23, 59, 30));
   const handle = mountWaffleCountdown(card, clock);
@@ -261,18 +282,23 @@ test('a tab left open finds December, and finds the morning after', () => {
   clock.set(at(2026, DECEMBER, 1, 0, 0, 10));
   clock.fire();
   assert.equal(card.hidden, false, 'a minute later it is December and the countdown is up');
-  assert.equal(lines(card).clock, '23d 23h 59m 50s');
+  assert.equal(lines(card).clock, '30d 23h 59m 50s');
+  assert.equal(lines(card).label, '\u{1F386} 2027 in', 'and it already knows which year it is counting to');
 
-  clock.set(at(2026, DECEMBER, 24, 23, 59, 59));
+  clock.set(at(2026, DECEMBER, 31, 23, 59, 59));
   clock.fire();
   assert.equal(lines(card).clock, '00d 00h 00m 01s', 'one second to go');
-  clock.set(at(2026, DECEMBER, 25, 0, 0, 0));
+  clock.set(at(2027, JANUARY, 1, 0, 0, 0));
   clock.fire();
-  assert.deepEqual(lines(card), { label: '\u{1F384} Christmas Day', clock: 'It\u2019s here!' },
+  assert.deepEqual(lines(card), { label: '\u{1F386} Happy 2027!', clock: 'The year is here.' },
     'and the second after that, it stops counting and says the thing');
-  clock.set(at(2026, DECEMBER, 26, 0, 0, 30));
+  assert.equal(card.getAttribute('aria-label'), 'It is 2027, New Year\u2019s Day.',
+    'the sentence a reader hears turns over with the picture');
+  clock.set(at(2027, JANUARY, 2, 0, 0, 30));
   clock.fire();
-  assert.equal(card.hidden, true, 'and it does not spend the rest of the month claiming it is still Christmas');
+  assert.equal(card.hidden, true, 'and it does not spend the rest of January claiming the year is still coming');
+  assert.equal(lines(card).label, '', 'nothing left in it, and no stale greeting to be read out');
+  assert.equal(card.hasAttribute('aria-label'), false, 'or a name for a card that is not there');
   handle.stop();
 });
 

@@ -46,6 +46,30 @@ export const ISSUE_LABELS = {
   text: 'ai-model,text-model',
   image: 'ai-model,image-model'
 };
+/**
+ * The form for proposing a model for the Recommended Models list.
+ *
+ * Not in `ISSUE_TEMPLATES`, because that map answers "which failure form does this kind use" and is
+ * read by the report button, which prefills it with a device log. This one is blank on purpose: what
+ * somebody is proposing has never run here, so there is nothing to prefill and inventing a plausible
+ * `model_repo` out of the current selection would be a lie typed on their behalf.
+ *
+ * It is named here rather than spelled out in the panel, because this module is the only place the
+ * issue host, the repository and the form filenames live, and a link built somewhere else is a link
+ * that outlives the rename of any of the three.
+ */
+export const RECOMMEND_TEMPLATE = 'recommend-a-model.yml';
+
+/** Both labels exist on the repository; a form naming one that does not loses it silently. */
+export const RECOMMEND_LABELS = 'ai-model,recommended-model';
+
+/** The blank proposal form, with its labels already on it. */
+export function recommendFormUrl() {
+  const params = new URLSearchParams();
+  params.set('template', RECOMMEND_TEMPLATE);
+  params.set('labels', RECOMMEND_LABELS);
+  return `https://github.com/${ISSUE_REPO}/issues/new?${params.toString()}`;
+}
 
 /**
  * How much of a failure this will carry.

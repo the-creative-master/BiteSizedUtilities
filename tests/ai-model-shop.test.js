@@ -386,7 +386,17 @@ test('the panel says what it is before it has been searched', () => {
   assert.match(box.slice(0, 2200), /Hugging Face/, 'the panel names the host it asks');
   assert.match(box.slice(0, 2200), /data-shop-kind="image"/,
     'and it says it searches image models too, because a picker that only found text models is why the image rows were not pickable');
-  assert.match(box.slice(0, 2200), /Open an issue/, 'with the way to report a model that does not work, in the same card as the search');
+  // Measured from the search box rather than from the top of the modal, because 1.4.9 put the
+  // recommended-models block and the two notices above the search and the old window started
+  // counting that as distance. What the assertion is for is unchanged: the way to report a model
+  // that does not work belongs next to the box that finds one, so a visitor who searches, gets
+  // nothing, and gives up is a visitor whose failure is never heard about.
+  const shopAt = box.indexOf('id="waffle-ai-shop-q"');
+  const reportAt = box.indexOf('Open an issue');
+  assert.ok(shopAt > 0 && reportAt > shopAt,
+    'with the way to report a model that does not work, after the search it belongs beside');
+  assert.ok(reportAt - shopAt < 2400,
+    `and near enough to be in the same card as it, not merely later in the file (${reportAt - shopAt} chars)`);
 
   // The caveat about a size is per row rather than a sentence on the card, because a
   // sentence at the top of a long list is read once and forgotten by row twenty. Every

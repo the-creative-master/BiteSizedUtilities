@@ -226,13 +226,15 @@ test('both menus still read cheapest first, and no badge claims a title it can l
     assert.ok(!/biggest/i.test(m.badge), `${m.id} claims no superlative`);
   }
   assert.equal(pub.at(-1), 2414, 'the heaviest thing on the public menu is the 3B');
-  // Twelve rungs since 1.4, which put the four held-back models on the public menu.
+  // Thirteen rungs since 1.4.9 added K2 Horizon at a measured 635 MiB, which is the fifth rung and
+  // lands exactly where its size says it should. Twelve since 1.4, which put the four held-back
+  // models on the public menu.
   // The four it added are 1500, 1800, 1850 and 2400 — the three sizes nobody has
   // measured and the one nobody has run, all table figures. The ladder still ascends
   // with them in it, which is the only thing this test was ever really about: a
   // cost-ordered menu has to stay cost-ordered when a cost-ordered model joins it.
-  assert.deepEqual(pub, [320, 369, 385, 460, 882, 1050, 1500, 1562, 1800, 1850, 2400, 2414],
+  assert.deepEqual(pub, [320, 369, 385, 460, 635, 882, 1050, 1500, 1562, 1800, 1850, 2400, 2414],
     'and every rung is the corrected MiB figure, cheapest download first');
   assert.deepEqual(pub, tvbr,
-    'both kitchens read the same ladder now, because they offer the same twelve models');
+    'both kitchens read the same ladder now, because they offer the same thirteen models');
 });

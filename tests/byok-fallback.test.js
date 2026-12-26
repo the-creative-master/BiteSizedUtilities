@@ -374,7 +374,11 @@ test('a BYOK turn is allowed a longer answer than a local one', () => {
   // telling a 70B to stop at 520 because a 350M needed that leaves the answer short
   // for no reason at all.
   const at = aiSrc.indexOf("if (step.kind === 'byok') {");
-  const use = aiSrc.slice(at, at + 2200);   // the comment above the call is longer than it looks
+  // The call, not a fixed number of characters after it: the comment above the fields is longer
+  // than it looks, and 1.4.9 added two lines to it. A window that ends mid-object reads as a
+  // missing field to whoever has to work out why the test went red.
+  const use = aiSrc.slice(at, aiSrc.indexOf('});', at) + 3);
+  assert.ok(use.length > 400, `and the window covers a real call (${use.length} chars)`);
   assert.match(use, /maxTokens: defaultReplyTokens\(BYOK_MAX_TOKENS\)/,
     'the default is raised through the same helper every local engine uses');
   assert.doesNotMatch(use, /Math\.max\(maxTokens, BYOK_MAX_TOKENS\)/,

@@ -31,7 +31,7 @@ function shimStorage() {
   return store;
 }
 
-test('the menu is the twelve models Waffle AI offers, cheapest download first', () => {
+test('the menu is the thirteen models Waffle AI offers, cheapest download first', () => {
   // 1.3.1 changes three entries at once: Qwen 3.5 0.8B comes off (it stays in
   // the table as the ONNX vision engine), MiniCPM-V 4.6 and SmolLM3 3B go on.
   // 1.3.2 does not add or remove a model — it corrects two sizes, and a
@@ -44,6 +44,11 @@ test('the menu is the twelve models Waffle AI offers, cheapest download first', 
   // comment in the source.
   assert.deepEqual(OFFERED_TEXT_MODEL_IDS, [
     'qwen2.5-0.5b', 'smollm2-360m', 'qwen3-0.6b', 'falcon3-1b',
+    // 1.4.9: K2 Horizon 0.9B at the Q4_K_M read off IFM's own tree, which puts it between
+    // Falcon 3 (460) and Qwen 2.5 1.5B (882). The row carries a measured size rather than a
+    // parameter-count estimate precisely because of that: an estimate would decide where the
+    // menu puts it by arithmetic instead of by the file a device actually has to hold.
+    'k2-horizon-0.9b',
     'qwen2.5-1.5b', 'smollm2-1.7b', 'minicpm-2b', 'minicpm-v-4.6',
     'llama3.2-3b', 'qwen2.5-3b', 'gemma2-2b', 'smollm3-3b'
   ]);
@@ -71,8 +76,8 @@ test('the table keeps the models the menu stopped offering', () => {
     'deepseek-r1-1.5b', 'granite-4.0-h-350m', 'llama3.2-1b',
     'qwen2.5-0.8b-placeholder', 'qwen2.5-coder-1.5b', 'qwen3.5-0.8b', 'smollm2-135m'
   ].filter(x => !x.includes('placeholder')), 'off the public menu, and still readable by id');
-  assert.equal(TEXT_MODELS.length, 18,
-    'the ten 1.2 shipped, plus Falcon 3 1B, the Granite CodeHub waits on, the four the test kitchen grew into, and the two 1.3.1 added');
+  assert.equal(TEXT_MODELS.length, 19,
+    'the ten 1.2 shipped, plus Falcon 3 1B, the Granite CodeHub waits on, the four the test kitchen grew into, the two 1.3.1 added, and K2 Horizon 0.9B in 1.4.9');
   // 1.3.5 replaces an entry rather than adding one, and the count is the proof:
   // the reserved "Granite Code 0.5B" became the real Granite 4.0 H-350M. Nothing
   // grew, so no stored preference, no pre-cache budget and no source report had to
@@ -119,7 +124,7 @@ test('the table keeps the models the menu stopped offering', () => {
     'deepseek-r1-1.5b', 'granite-4.0-h-350m', 'llama3.2-1b', 'qwen2.5-coder-1.5b', 'smollm2-135m'
   ], 'on no menu at all, in either kitchen');
   assert.deepEqual(gone.filter(id => !reserved.includes(id)).sort(), [],
-    'and nothing is on one menu and not the other, because both kitchens offer the same twelve');
+    'and nothing is on one menu and not the other, because both kitchens offer the same thirteen');
   // The reservation is gone, and these four assertions are the apology in the
   // form a test can hold: the model CodeHub waits on has a repository, a size read
   // off that repository, and nothing left that says "later".
@@ -154,10 +159,10 @@ test('the two kitchens offer the same menu, and the seam between them still work
   try {
     assert.equal(offeredModelIds(), TVBR_OFFERED_TEXT_MODEL_IDS, 'the backup build reads its own constant');
     assert.deepEqual(TVBR_OFFERED_TEXT_MODEL_IDS, OFFERED_TEXT_MODEL_IDS,
-      'the test kitchen offers the same twelve, in the same cost order');
+      'the test kitchen offers the same thirteen, in the same cost order');
     const tvbrLadder = offeredTextModels().map(m => m.ggufMB);
     assert.deepEqual(tvbrLadder, [...tvbrLadder].sort((a, b) => a - b),
-      'and its ladder is still cheapest download first, all twelve of them');
+      'and its ladder is still cheapest download first, all thirteen of them');
     assert.deepEqual(TVBR_OFFERED_TEXT_MODEL_IDS.filter(id => !OFFERED_TEXT_MODEL_IDS.includes(id)), [],
       'nothing is held back from the public menu any more');
     assert.ok(TVBR_OFFERED_TEXT_MODEL_IDS !== OFFERED_TEXT_MODEL_IDS,
@@ -205,9 +210,9 @@ test('the two kitchens offer the same menu, and the seam between them still work
   store.clear();
 
   assert.deepEqual(ALL_OFFERED_TEXT_MODEL_IDS, [...TVBR_OFFERED_TEXT_MODEL_IDS],
-    'the union of both menus is twelve, which is either of them while they match');
+    'the union of both menus is thirteen, which is either of them while they match');
   assert.equal(new Set(ALL_OFFERED_TEXT_MODEL_IDS).size, ALL_OFFERED_TEXT_MODEL_IDS.length, 'and it has no duplicates');
-  assert.equal(allOfferedTextModels().length, 12);
+  assert.equal(allOfferedTextModels().length, 13);
   // The invariant the cost-ordered rewrite could have quietly broken: a model
   // must be tryable in the test kitchen before it is served in the public one.
   assert.ok(OFFERED_TEXT_MODEL_IDS.every(id => TVBR_OFFERED_TEXT_MODEL_IDS.includes(id)),
@@ -509,11 +514,11 @@ test('the two new decisions about size say where their numbers came from', () =>
   // number under it is edited. 1.3.5 added a fifth, and 1.3.10 took the diagnostics
   // job off it — so 213 MB stopped being the argument for anything and stayed a
   // measured size on a menu, which is the only claim a number here should make.
-  assert.equal(src.split("sizeSource: 'measured'").length - 1, 5,
-    'and the five that were measured say that in a field');
+  assert.equal(src.split("sizeSource: 'measured'").length - 1, 6,
+    'and the six that were measured say that in a field');
   assert.deepEqual(
     TEXT_MODELS.filter(m => m.sizeSource === 'measured').map(m => m.id).sort(),
-    ['granite-4.0-h-350m', 'minicpm-v-4.6', 'qwen2.5-1.5b', 'smollm2-360m', 'smollm3-3b'],
+    ['granite-4.0-h-350m', 'k2-horizon-0.9b', 'minicpm-v-4.6', 'qwen2.5-1.5b', 'smollm2-360m', 'smollm3-3b'],
     'they are the five whose repositories were read');
   // The newest of the five is also the only one whose size was checked against the
   // runtime that has to load it, not just against the repository that serves it —
@@ -592,7 +597,7 @@ test('a stored choice is honoured against the catalogue, not against this device
   const { menuTextModels, getSelectedTextModel, setSelectedTextModel } = await import('../waffle-browser-ai.js');
   const store = shimStore();
   try {
-    assert.equal(menuTextModels().length, 12, 'the catalogue the runtime validates against is still the twelve');
+    assert.equal(menuTextModels().length, 13, 'the catalogue the runtime validates against is still the thirteen');
     setSelectedTextModel('smollm3-3b');
     assert.equal(getSelectedTextModel(), 'smollm3-3b', 'so a model nobody could have picked here is still honoured');
     // Written into storage directly, because `setSelectedTextModel` refuses an id
@@ -713,6 +718,23 @@ test('the default model is a Qwen 3, so the switch is offered and the thinking i
   const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
   assert.match(aiSrc, /messages: msgList,\n            systemPrompt,\n/,
     'a key of your own is handed the text as it was typed, because that model is not this one');
+
+  // The 1.4.9 cap, pinned from the side that matters: the copy is thrown away and the original
+  // is never touched. An `internal` message that leaks into the stored transcript would be the
+  // exact thing this file has been guarding against since the /no_think reversal, so the guard is
+  // written as absences rather than as a promise in a comment.
+  assert.equal(aiSrc.split('msgList.push(').length - 1, 0, 'nothing is ever appended to the typed list');
+  assert.equal(aiSrc.split('promptMessages = withThinkingCapNudge(msgList)').length - 1, 1,
+    'the capped prompt is built from the typed list, once, and not from itself');
+  assert.equal(aiSrc.split('promptMessages = msgList').length - 1, 2,
+    'and it is reset in the finally and initialised at the top of every attempt');
+  assert.match(aiSrc, /^\s*let promptMessages = msgList;$/m,
+    'so an ordinary turn sends exactly what was typed and never sees the nudge at all');
+  assert.match(aiSrc, /const capped = step\.kind !== 'byok'/,
+    'a hosted key is not asked twice for a transcript this kitchen did not change');
+  const browserSrc2 = fs.readFileSync('waffle-browser-ai.js', 'utf8');
+  assert.match(browserSrc2, /content: THINKING_CAP_NUDGE, internal: true/,
+    'and the instruction is marked internal on the way in, which is what keeps it off the screen');
 });
 
 test('every way of answering shows the thinking, because the log came from one of them', async () => {
@@ -738,7 +760,13 @@ test('every way of answering shows the thinking, because the log came from one o
     const at = aiSrc.indexOf(`return ${fn}({`);
     assert.ok(at > 0, `${fn} is called from the fallback chain`);
     const body = aiSrc.slice(at, aiSrc.indexOf('});', at));
-    const keys = [...body.matchAll(/(?:^|[{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:/g)].map(m => m[1]);
+    // Comment lines are dropped before the keys are read. The extractor used to lean on a
+    // brace or a comma being the last thing before a key, and a `//` line ending in a full
+    // stop is neither, so a comment added inside a call used to read as a missing `messages:`
+    // — a false alarm about a key that was there all along, which is the worst kind of failure
+    // for a test whose whole job is spotting a quietly duplicated key.
+    const code = body.split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
+    const keys = [...code.matchAll(/(?:^|[{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:/g)].map(m => m[1]);
     return { body, keys };
   };
 
@@ -750,7 +778,16 @@ test('every way of answering shows the thinking, because the log came from one o
     assert.deepEqual(keys, [...new Set(keys)], `and no other key is duplicated in the ${fn} call either`);
     assert.equal(keys.filter(k => k === 'onReasoning').length, 1,
       `${fn} is handed one place to put the thinking, and no key is quietly doubled`);
-    assert.match(body, /messages: msgList[,\s]/, `${fn} is handed the list exactly as it was typed`);
+    // 1.4.9 changed this line and the doctrine behind it, so it is worth being exact about
+    // which half survived. What still holds, and what the 1.4.8.5 log was about: nothing is ever
+    // appended *into* a message a visitor typed, and the transcript this kitchen keeps is never
+    // edited. What changed: a local reasoner that spent its whole budget inside the tags is now
+    // asked, once, to answer — and the asking lives in a copy of the list that is thrown away in
+    // the `finally`. A key of your own is deliberately outside all of it, and still gets the
+    // typed list by name, because that model is not this one.
+    const wants = fn === 'streamByokChat' ? 'msgList' : 'promptMessages';
+    assert.match(body, new RegExp('messages: ' + wants + '[,\\s]'),
+      `${fn} is handed ${wants === 'msgList' ? 'the list exactly as it was typed' : 'the typed list, which is the same object until the cap asks once'}`);
     assert.match(body, /onReasoning: beatReasoning/, `${fn} hands its thinking to the same beat as its tokens`);
   }
   assert.equal(aiSrc.split('onReasoning: beatReasoning').length - 1, engines.length,
@@ -760,9 +797,19 @@ test('every way of answering shows the thinking, because the log came from one o
   // answer token, and a watchdog that only counts answer tokens calls that a stall and
   // kills a turn that was working — which is the failure this whole feature is about,
   // arrived at from the other end.
-  assert.match(aiSrc,
-    /const beatReasoning = \(thought, meta\) => \{ markInferenceBeat\(\); onReasoning\?\.\(thought, meta\); \};/,
-    'the thinking feeds the watchdog the way the tokens and the statuses do');
+  // The beat used to be one line. 1.4.9 gave it two things to remember for the thinking cap, so
+  // it is read as the shape it now has: the watchdog is still fed first, before anything that can
+  // throw, and the reasoner's work is still handed straight on to the screen.
+  const beatBody = aiSrc.slice(aiSrc.indexOf('const beatReasoning = '), aiSrc.indexOf('onReasoning?.(thought, meta);'));
+  assert.ok(beatBody.length > 10, 'and the beat is still where the fallback chain reads it from');
+  assert.match(beatBody, /^const beatReasoning = \(thought, meta\) => \{\s*\n\s*markInferenceBeat\(\);/,
+    'the thinking feeds the watchdog the way the tokens and the statuses do, and before anything else does');
+  assert.match(beatBody, /if \(thought\) thoughtSoFar = String\(thought\);/,
+    'and it is counted per attempt, which is what keeps "thought a lot then answered" out of the cap');
+  assert.match(beatBody, /if \(meta\) thoughtOpen = Boolean\(meta\.open\);/,
+    'and an unclosed block is remembered too, because that is the other half of "ran out of budget thinking"');
+  assert.match(aiSrc.slice(aiSrc.indexOf('const beatReasoning = ')), /onReasoning\?\.\(thought, meta\);\s*\n\s*\};/,
+    'and the thinking still reaches the screen through the same callback it always did');
   assert.match(aiSrc, /attempts\.push\(\{ kind: 'wllama', id: m\.id \|\| null,/,
     'a WLlama attempt carries the id of the model it is for, which is one of the two things the switch is keyed on');
 

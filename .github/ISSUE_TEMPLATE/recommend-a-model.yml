@@ -1,0 +1,136 @@
+name: Recommend a model
+description: Propose a model for the Recommended Models list in Waffle AI, with the evidence for it.
+title: "Recommend this model: "
+labels: ["ai-model", "recommended-model"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Waffle AI shows a **Recommended models** list in the model picker: a short set of
+        weights this kitchen points at, each with the job it is pointed at for.
+
+        The list is deliberately not a leaderboard, and it is deliberately not a claim that
+        anything in it is reliable. Two rules govern it, and this form exists so a proposal
+        can be judged against them rather than argued about in a comment thread:
+
+        1. **A row names a job, not a verdict.** "Reading a stack trace" is a recommendation.
+            "The smartest one here" is not, because nobody can test that across the hardware
+            this site runs on.
+        2. **A row says whether it has been run.** Every entry carries `evidence` — `device`
+            means somebody saw it answer on real hardware, `repo` means it was chosen from its
+            repository card. `repo` is an honest label and not a weakness; most of the table is
+            `repo`. But a `repo` model never gets described as tested, seen working, or reliable.
+
+        Anything from Hugging Face can be searched for and used in Waffle AI today, without
+        this list. Being recommended changes two things: it is in the table shipped with the
+        site, and it is pre-cached where the device budget allows.
+  - type: input
+    id: model_repo
+    attributes:
+      label: The Hugging Face repository
+      description: The repository id, exactly as Hugging Face writes it.
+      placeholder: IFM/K2-Horizon-0.9B-GGUF
+    validations:
+      required: true
+  - type: input
+    id: model_file
+    attributes:
+      label: The file, and the quantisation
+      description: |
+        The exact filename this kitchen should fetch, and the quant it leads with. Sizes are
+        read from the repository tree before anything downloads, so a file that is not in the
+        tree is not a candidate — say which quant you want and paste its size in bytes.
+      placeholder: K2-Horizon-1B-Q4_K_M.gguf — 666,184,064 bytes (635 MiB)
+    validations:
+      required: true
+  - type: textarea
+    id: the_job
+    attributes:
+      label: What it is recommended for
+      description: |
+        One line, in the shape the list already uses: what the model is good *at doing here*.
+        Not benchmarks, not a ranking — the job. Numbers belong in "why this model" below.
+      placeholder: Reading a stack trace — it reasons about the trace before it answers.
+    validations:
+      required: true
+  - type: dropdown
+    id: evidence
+    attributes:
+      label: What kind of evidence do you have?
+      description: This decides the badge the row ships with, and nothing else.
+      options:
+        - I have run it in Waffle AI on a real device
+        - I have run it elsewhere (llama.cpp, Ollama, LM Studio, vLLM)
+        - Its repository card, model tree and benchmarks
+        - It is widely used, and I can point at where
+    validations:
+      required: true
+  - type: textarea
+    id: device
+    attributes:
+      label: If you ran it, on what
+      description: |
+        Device, browser, and roughly how much memory. This is the part that turns a `repo` row
+        into a `device` row, which is the only evidence this kitchen treats as a result. The
+        Waffle AI header has a **📟 This device** card that will copy all of it out for you.
+      placeholder: Android phone, Chrome, 8 GB — loaded in about 40 s, answered in about 6 s
+    validations:
+      required: false
+  - type: textarea
+    id: why
+    attributes:
+      label: Why this model, and not the one already in that slot
+      description: |
+        What it does better than the row it would sit beside, and what it costs. A recommendation
+        that does not say what it gives up is not a recommendation, it is an advert.
+    validations:
+      required: true
+  - type: dropdown
+    id: weights
+    attributes:
+      label: Which runtime can load it?
+      multiple: true
+      options:
+        - GGUF (WLlama in the browser, or a local llama.cpp server)
+        - ONNX (transformers.js)
+        - Only a server or desktop runtime, not a browser
+        - I do not know
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        **Why the runtime question is the one that decides whether this can ship.** A model in
+        the table has to be loadable by at least one runtime this site can actually run. ONNX
+        needs a repository that publishes the split `embed_tokens` / `decoder_model_merged`
+        pair; GGUF needs an architecture the vendored llama.cpp build knows, which is checked
+        against the shipped `.wasm` rather than assumed. If both answers are "no", the honest
+        outcome is a row marked *not in the picker* — which is what happened with K2 Horizon
+        until the WASM was checked.
+  - type: textarea
+    id: costs
+    attributes:
+      label: What it costs the visitor
+      description: |
+        Download size, and anything unusual about running it — does it always reason, does it
+        need a projector file for images, does it only answer in English, does it need a newer
+        browser than the rest of the table.
+      placeholder: 635 MB at Q4_K_M. It always thinks before answering, so the first token of the reply is slow.
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before you send it
+      options:
+        - label: The repository is public and the file exists in its tree
+          required: true
+        - label: I have not attached anything from my own chat, and no API key
+          required: true
+        - label: I know a model can be used in Waffle AI today without being on this list
+          required: false
+  - type: markdown
+    attributes:
+      value: |
+        Thanks — the list gets worse when nobody sends anything to it, and every row in it came
+        from somebody checking a repository tree rather than trusting a name.

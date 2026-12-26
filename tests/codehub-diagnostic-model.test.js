@@ -87,25 +87,31 @@ test('the helper runs on two models now, and both are bigger than the 350M they 
     // the larger download of the two, and nothing in the kitchen should offer 700 MB
     // to somebody who opened it to chat.
     const onMenu = allOfferedTextModels().some(m => m.id === id);
-    if (id === ROOMY) {
-      assert.ok(!onMenu,
-        `${which} is on no menu, which is deliberate: ${entry.ggufMB} MB is the larger of the two and nothing offers it to a chat`);
-      assert.match(entry.badge, /Off the menu/,
-        `${which} says so on its badge, like every other row nobody can pick`);
-    } else {
-      assert.ok(onMenu,
-        `${which} is an offered row at ${entry.ggufMB} MB — the smaller of the two, so being on the menu costs this job nothing`);
-    }
+    // 1.4.9 reversed the rule that kept the roomy tier off the menu, and the reversal is what
+    // is asserted now: the picker already offers 2,414 MB (smollm3-3b), so "never offer a big
+    // download to somebody who opened a chat" cannot be the reason to hide 635 MB from a kitchen
+    // that recommends that model by name. A recommendation a visitor cannot act on is a caption.
+    assert.ok(onMenu,
+      `${which} is an offered row at ${entry.ggufMB} MB, since 1.4.9 recommends it and a recommended model has to be pickable`);
+    assert.doesNotMatch(entry.badge, /Off the menu/,
+      `${which} is offered, so its badge may not claim the opposite`);
 
     const params = paramsOf(entry);
-    assert.ok(params >= 1, `${which} is at least a billion parameters, and it is ${params}B`);
+    // The floor is 0.9B, and it moved from "a billion" when K2 Horizon took the job. The number
+    // in that sentence was always a proxy for the thing being forbidden \u2014 which is a 350M model
+    // asked to explain a stack trace \u2014 and K2 Horizon sits under a billion by its name while its
+    // repository reports 1.078B stored parameters. Stating the floor as the size class that is
+    // banned, rather than as a round number the next honest entry happens to miss, is what keeps
+    // this assertion about the failure instead of about arithmetic.
+    assert.ok(params >= 0.9, `${which} is at least 0.9B of model, and it reads ${params}B`);
     assert.ok(params > 0.35, `which is more than the 350M this job used to run on`);
     // A billion parameters at three to four bits a weight is a few hundred MB, so the
     // download is the honest proxy for the capability claim the change is making.
     assert.ok(entry.ggufMB > 213, `${which} is a bigger download than the 213 MB it replaces, which is the point`);
   }
 
-  assert.equal(ROOMY, 'qwen2.5-coder-1.5b', 'a device with room gets the kitchen\u2019s own code model');
+  assert.equal(ROOMY, 'k2-horizon-0.9b',
+    'a device with room gets K2 Horizon: 635 MB read off the repository tree, distilled with code and math teachers, and it reasons before it answers');
   assert.equal(TIGHT, 'falcon3-1b',
     'and a device without gets the largest of the three entries here whose evidence is real hardware rather than a repository page');
 });
@@ -139,7 +145,7 @@ test('no profile at all can put the helper back on a model too small to explain 
     const id = codeDiagnosticModelId(profile);
     const entry = byId(id);
     assert.ok(entry, `${JSON.stringify(profile) ?? String(profile)} still resolves to a model in the registry, and got ${id}`);
-    assert.ok(paramsOf(entry) >= 1, `and never to something under a billion parameters: ${entry.label}`);
+    assert.ok(paramsOf(entry) >= 0.9, `and never to something in the class this job was moved off: ${entry.label}`);
     assert.notEqual(id, 'granite-4.0-h-350m', 'not to the 350M, whatever the device says');
     assert.notEqual(id, DEFAULT_TEXT_MODEL_ID, `and not to the chat's own default either: the helper does not borrow whatever is selected`);
   }
@@ -198,7 +204,7 @@ test('the call site asks the function, and the function is fed real diagnostics'
   assert.ok(before.lastIndexOf('const profile = aiSpeedProfile(diag);') > before.lastIndexOf('const diag = await detectDeviceDiagnostics()'),
     'in that order, so the profile is not built from a stale detection');
 
-  assert.match(codeSrc, /const CODE_DIAGNOSTIC_MODEL_ID = 'qwen2\.5-coder-1\.5b';/, 'both pins are named constants');
+  assert.match(codeSrc, /const CODE_DIAGNOSTIC_MODEL_ID = 'k2-horizon-0\.9b';/, 'both pins are named constants');
   assert.match(codeSrc, /const CODE_DIAGNOSTIC_MODEL_ID_TIGHT = 'falcon3-1b';/, 'rather than strings at the call');
   assert.ok(!codeSrc.includes("'granite-4.0-h-350m'"), 'and nothing in the helper still asks for the 350M');
 });
@@ -210,7 +216,7 @@ test('the registry says who holds the job, and only the two that do', () => {
     const shown = `${m.badge} ${m.desc}`;
     return /CodeHub/i.test(shown) && /diagnostics/i.test(shown);
   });
-  assert.deepEqual(claimsDiagnostics.map(m => m.id).sort(), ['falcon3-1b', 'qwen2.5-coder-1.5b'],
+  assert.deepEqual(claimsDiagnostics.map(m => m.id).sort(), ['falcon3-1b', 'k2-horizon-0.9b'],
     'exactly the two models the helper can run, and no third claiming a job it does not have');
 
   // A badge is read on every open of the picker, so one that names a role the model
@@ -229,7 +235,8 @@ test('the registry says who holds the job, and only the two that do', () => {
   assert.equal(byId('granite-4.0-h-350m').sizeSource, 'measured', 'and still says its size was read off a repository');
   assert.match(registrySrc, /1\.3\.10 moved the helper off it/, 'with the release that moved the job written down beside it');
   assert.match(byId('granite-4.0-h-350m').badge, /Off the menu/, 'and now says where a picker stands, like the others that are not offered');
-  assert.match(byId(ROOMY).badge, /Off the menu/, 'which the model that took the job had to start saying too');
+  assert.ok(byId(ROOMY).badge.includes('not run here yet'),
+    `and the model that took the job says that plainly \u2014 its evidence is a repository tree and a WASM arch table, not a device: ${byId(ROOMY).badge}`);
 });
 
 test('a model pinned by id and offered nowhere still loads, because the ladder reads the table', () => {
@@ -273,10 +280,15 @@ test('a model pinned by id and offered nowhere still loads, because the ladder r
   // row too. Compared by id — `.includes(id)` against an array of rows was always
   // false, so this assertion used to pass whatever the menu said.
   const offeredIds = allOfferedTextModels().map(m => m.id);
-  assert.ok(!offeredIds.includes(ROOMY),
-    `and ${ROOMY} is offered nowhere, so the lookup is the only thing keeping it loadable`);
-  assert.ok(offeredIds.includes(TIGHT),
-    `${TIGHT} is offered as well, so the roomy tier is the case this pin is really about`);
+  // The case this pin is about moved when 1.4.9 put the roomy tier on the menu. What is still
+  // offered nowhere is the coder the helper used to pin: still in the table, still loadable by
+  // id, and the same lookup is the only thing keeping it reachable. So the hazard is tested
+  // against a row that still carries it rather than against one that no longer does.
+  assert.ok(!offeredIds.includes('qwen2.5-coder-1.5b'),
+    'qwen2.5-coder-1.5b is offered nowhere, so the lookup is the only thing keeping it loadable');
+  assert.ok(byId('qwen2.5-coder-1.5b'), 'and it is still in the table, which is the point of the pin');
+  assert.ok(offeredIds.includes(ROOMY) && offeredIds.includes(TIGHT),
+    'both tiers are offered rows now, which is what makes the recommendation something a person can press');
   // The fallback is a real model, which is what makes the failure quiet. Pinning the
   // fact here means the day it changes shape, this suite is the one that notices.
   assert.ok(byId(TEXT_MODELS[0].id), `TEXT_MODELS[0] is ${TEXT_MODELS[0].id} at ${TEXT_MODELS[0].ggufMB} MB — the answer the helper would silently get instead`);

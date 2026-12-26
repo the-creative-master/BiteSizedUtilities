@@ -47,12 +47,16 @@ import { getAppLanguage } from './i18n.js';
  * small does not fail loudly at that, it fails plausibly, which is worse, because
  * the panel renders its answer in the same confident markdown either way.
  *
- * So the default is the kitchen's own dedicated code model, Qwen 2.5 Coder 1.5B, and the
+ * So the default was the kitchen's own dedicated code model, Qwen 2.5 Coder 1.5B, and the
  * reason that model was moved off this job in the first place — ~700 MB on a
  * CPU-only tablet — is answered by a tier rather than by a smaller pin. A device
  * that reports it cannot carry the download gets Falcon 3 1B: three times the
  * parameters of the model this replaces, 460 MB, GGUF-only so there is no wasted
  * ONNX attempt in front of it, and one of the three entries in the registry whose evidence is `device` rather than a repository page — it has been seen running on real hardware here — and the largest of the three, the other two being 0.5B and 0.6B.
+ *
+ * 1.4.9 moved this job to K2 Horizon 0.9B, named below. The coder keeps its row and stays
+ * loadable by id \u2014 nothing here deletes a model, because a stored preference and the source
+ * reports both read the table by id \u2014 it simply no longer leads.
  *
  * The tier is `aiSpeedProfile(diag).tight`, the same flag that already decides how
  * much of the paste to read and how many tokens to answer in. Three budgets chosen
@@ -63,7 +67,16 @@ import { getAppLanguage } from './i18n.js';
  * failure being fixed, and a tier that could reach 350M again would be the old bug
  * with a reason attached to it.
  */
-const CODE_DIAGNOSTIC_MODEL_ID = 'qwen2.5-coder-1.5b';
+// 1.4.9: K2 Horizon 0.9B. 635 MB at Q4_K_M, measured off IFM's own repository tree, against the
+// coder's ~700 \u2014 so the tier this sits in got no heavier. Unlike the coder it was distilled
+// with dedicated math and code teachers and it reasons before it answers, which is the shape the
+// job needs: a stack trace is read, held, and then explained.
+//
+// It is GGUF-only, so this helper now depends on WLlama on both tiers. That was already true of
+// the tier below it \u2014 falcon3-1b has no ONNX route either \u2014 and `aiSpeedProfile` picks the tier
+// from the device's WASM budget, which is the same number that decides whether 635 MB of weights
+// can be carried at all. A device that cannot is `tight`, and gets Falcon 3.
+const CODE_DIAGNOSTIC_MODEL_ID = 'k2-horizon-0.9b';
 const CODE_DIAGNOSTIC_MODEL_ID_TIGHT = 'falcon3-1b';
 
 /**
@@ -389,7 +402,7 @@ export function mountCode(id, root) {
       gEl('p', {}, 'For four releases this helper said “not yet” and stopped. We had pinned it to a model that was announced and never shipped, and the machinery did exactly what it was built to do — refuse to substitute anything, so the testing that chose the model would still mean something. What that added up to was a feature that answered nothing, next to a toggle that stayed switched on. If you made a mistake in a loop here and got a shrug, that was us. It was not your code, and it was not your device.'),
       gEl('p', {}, keyAtMount
         ? `It runs now, and in this browser it is answering from ${keyAtMount.label} on a key you saved. Nothing is downloaded to run it, and the code you paste is sent whole instead of being trimmed down to what this device could have carried.`
-        : 'It runs now, and it runs on a model big enough for the job: Qwen 2.5 Coder 1.5B, the kitchen\u2019s own code model, or Falcon 3 1B if your device reports it cannot carry that download. Both are here already, both are fetched when you ask, and neither is the 350M model this helper has answered with since 1.3.5 \u2014 small enough to load, and too small to explain a stack trace convincingly. There is nothing to buy or install, and a key of your own in Settings is optional: without one this answers on your own hardware, and nothing was ever on you to fix.'),
+        : 'It runs now, and it runs on a model big enough for the job: K2 Horizon 0.9B, which reads a stack trace and reasons about it before answering, or Falcon 3 1B if your device reports it cannot carry that download. Both are here already, both are fetched when you ask, and neither is the 350M model this helper answered with up to 1.3.10 \u2014 small enough to load, and too small to explain a stack trace convincingly. There is nothing to buy or install, and a key of your own in Settings is optional: without one this answers on your own hardware, and nothing was ever on you to fix.'),
       apologyDismiss
     );
 

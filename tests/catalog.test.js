@@ -174,11 +174,20 @@ test('CodeHub runtimes (Luau, Haskell, Ruby, PHP, SQL, C++, Clojure, Prolog, Was
   // 1.3.10 moves the job up to a model that can explain an error rather than only
   // complete a line, and keeps the device-fit problem solved with a tier instead of
   // with a smaller pin — so both ids are here, and the 350M is not.
-  assert.ok(codeSrc.includes("'qwen2.5-coder-1.5b'") && codeSrc.includes("'falcon3-1b'")
+  assert.ok(codeSrc.includes("'k2-horizon-0.9b'") && codeSrc.includes("'falcon3-1b'")
     && codeSrc.includes('AI Error Diagnostics'),
-    'CodeHub diagnoses with the kitchen\u2019s coder, or with Falcon 3 on a device that cannot carry it');
+    'CodeHub diagnoses with K2 Horizon, or with Falcon 3 on a device that cannot carry it');
+  // 1.4.9 moved this job off the coder. The coder stays in TEXT_MODELS and stays loadable by id,
+  // so the pin below is that it was not deleted \u2014 not that it is still what the helper asks for.
   assert.ok(!codeSrc.includes("'granite-4.0-h-350m'"), 'and no longer asks a 350M model to explain a stack trace');
   assert.ok(!codeSrc.includes("'granite-code-0.5b'"), 'nor the 0.5B that was never released');
+  // Read off the table's own source, because this test is synchronous and an import would
+  // not be legal here \\u2014 and because the fact being pinned is "the row was not deleted", which
+  // is a fact about the file. 1.4.9 moved the helper off the coder; nothing here deletes a
+  // model, since a stored preference and the source reports both read the table by id.
+  const tableSrc = fs.readFileSync('waffle-browser-ai.js', 'utf8');
+  assert.ok(tableSrc.includes("id: 'qwen2.5-coder-1.5b'"), 'and the coder the helper used to pin is still in the table, loadable by id');
+  assert.ok(tableSrc.includes("id: 'k2-horizon-0.9b'"), 'and K2 Horizon has a row of its own');
   // Instant loading is still the rule, and this is the rule stated precisely: no tool
   // waits on a fetch. Every mounter is a static import, so opening a cupboard or a game
   // costs nothing that was not already paid at boot. The one thing app.js loads on demand
@@ -250,7 +259,7 @@ test('Waffle AI chatbot, streaming code boxes, DOCX creation/parsing, single Waf
   // one merged model_q4.onnx while this kitchen asks transformers.js for the split
   // embed_tokens / decoder_model_merged pair, so naming it would fail on every
   // device that tried the ONNX steps first.
-  const GGUF_ONLY = new Set(['falcon3-1b', 'granite-4.0-h-350m', 'minicpm-v-4.6', 'smollm3-3b']);
+  const GGUF_ONLY = new Set(['falcon3-1b', 'granite-4.0-h-350m', 'k2-horizon-0.9b', 'minicpm-v-4.6', 'smollm3-3b']);
   for (const m of TEXT_MODELS) {
     // Two kinds of exception, both deliberate and both documented where they are
     // written: the GGUF-only models above, and the reserved entry that used to sit
@@ -264,6 +273,20 @@ test('Waffle AI chatbot, streaming code boxes, DOCX creation/parsing, single Waf
         assert.ok(m.mmprojMB > 0 && m.ggufMB > m.mmprojMB,
           'its budget counts the projector: a vision model priced as its language file alone under-states what the device has to hold');
       }
+      if (m.id === 'k2-horizon-0.9b') {
+        // Added in 1.4.9 as the model CodeHub's error helper asks for. GGUF-only is not a
+        // shortcut here: a repository-API search for a K2 Horizon ONNX build answers with an
+        // empty list, and the upstream weights need trust_remote_code, which a browser cannot
+        // grant. Naming an hfId that does not exist would spend ten seconds of spinner on every
+        // ONNX-first device before the runtime that works is reached.
+        assert.equal(m.hfGgufRepo, 'IFM/K2-Horizon-0.9B-GGUF', 'from IFM, the maker, not a mirror');
+        assert.equal(m.hfGgufQuant, 'Q4_K_M', 'leading with the quant its size is quoted at');
+        assert.equal(m.sizeSource, 'measured', 'read off the repository tree in bytes');
+        assert.deepEqual(m.ggufQuants, ['Q4_K_M', 'Q5_K_M', 'Q6_K'],
+          'and only quants that repository publishes: it has no Q3 of any kind');
+        assert.equal(m.evidence, 'repo', 'not run on a device here yet, and the row says so');
+      }
+
       if (m.id === 'smollm3-3b') {
         assert.equal(m.hfGgufRepo, 'bartowski/HuggingFaceTB_SmolLM3-3B-GGUF', 'imatrix quants of the HuggingFaceTB original');
       }

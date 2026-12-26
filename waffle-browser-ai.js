@@ -52,7 +52,7 @@ export const TEXT_MODELS = [
   {
     id: 'qwen2.5-coder-1.5b',
     label: 'Qwen 2.5 Coder 1.5B',
-    badge: 'Off the menu · CodeHub diagnostics · Q3_K_L / q4',
+    badge: 'Off the menu · code model · job moved in 1.4.9 · Q3_K_L / q4',
     kind: 'server',
     hfId: 'onnx-community/Qwen2.5-Coder-1.5B-Instruct',
     hfIdAlts: ['onnx-community/Qwen2.5-Coder-1.5B-Instruct-ONNX'],
@@ -79,6 +79,50 @@ export const TEXT_MODELS = [
     // waiting: `selectSmallModels` prices only what a menu offers, so nothing pinned
     // by id is ever pre-cached — as was already true of the 213 MB this replaced.
     desc: 'Qwen 2.5 Coder 1.5B for coding & debugging (local server or Q3_K_L / q4 fallback)'
+  },
+  {
+    id: 'k2-horizon-0.9b',
+    label: 'K2 Horizon 0.9B',
+    badge: 'Reasoning \u00b7 CodeHub diagnostics \u00b7 ~635 MB \u00b7 not run here yet',
+    kind: 'browser',
+    evidence: 'repo',
+    sizeSource: 'measured',
+    // The model CodeHub's error helper asks for on a device with room for it, since 1.4.9:
+    // IFM's compact dense reasoning model, distilled from dedicated math and code teachers
+    // under Apache-2.0. Chosen for reading a stack trace rather than for writing code, which
+    // is the job the helper actually has.
+    //
+    // GGUF only, and for the falcon3 reason rather than an assumption: a repository-API search
+    // for K2-Horizon ONNX answers with an empty list, so nobody has published the split
+    // {embed_tokens, decoder_model_merged} pair transformers.js asks for, and the upstream
+    // weights need `trust_remote_code`, which a browser cannot grant. No hfId, and
+    // `pushBrowser` skipping a model without one is the path this table has always had.
+    //
+    // The GGUF route is checked, not assumed. `grep -c k2-horizon` over both WASM builds this
+    // site ships \u2014 dist/wllama/wllama.wasm and dist/wllama-compat/wllama.wasm \u2014 answers 2 each,
+    // with the arch name `k2_horizon` among them. llama.cpp gained the model in October 2026
+    // (ggml-org/llama.cpp#29535) and the vendored runtime is newer than that, which is the
+    // whole reason this row can exist: IFM's own card warns its GGUF needs a llama.cpp build
+    // with K2 Horizon support, and a stock one from before that commit would fail to load.
+    //
+    // What comes with it: the model always reasons. There is no off switch, only an effort
+    // level, and the working arrives wrapped in `<ifm|think` + a variant suffix + `>`. That is
+    // why the tag table in waffle-persona.js and the thinking cap are in this same release \u2014 a
+    // reasoning model whose tags the reader does not know is a long wait and then no answer,
+    // which is the one failure this kitchen has been chasing since 1.4.8.5.
+    hfGgufRepo: 'IFM/K2-Horizon-0.9B-GGUF',
+    hfGgufQuant: 'Q4_K_M',
+    // The repository publishes Q4_K_M, Q5_0, Q5_K_M, Q6_K, Q8_0 and BF16, and no Q3 of any
+    // kind, so the range starts where the tree starts. Asking for a quant that cannot exist
+    // costs a resolver pass and reports back a quant that is not the one that was asked for.
+    ggufQuants: ['Q4_K_M', 'Q5_K_M', 'Q6_K'],
+    ggufFile: 'k2-horizon-0.9b.gguf',
+    // Measured off the repository tree: K2-Horizon-1B-Q4_K_M.gguf is 666,184,064 bytes,
+    // which is 635.3 MiB. The filename says 1B and the repository says 0.9B; Hugging Face
+    // reports 1.078B stored parameters, so both names describe one checkpoint. Beside the
+    // Q4: Q5_K_M is 738 MiB, Q6_K 846, Q8_0 1,095 and BF16 2,059.
+    ggufMB: 635,
+    desc: 'IFM K2 Horizon 0.9B (~635 MB at Q4_K_M) \u2014 GGUF only, it always reasons, and since 1.4.9 CodeHub\u2019s diagnostics on a device with room'
   },
   {
     id: 'qwen3-0.6b',
@@ -614,6 +658,7 @@ export const OFFERED_TEXT_MODEL_IDS = [
   'smollm2-360m',   //  369 MiB  measured
   'qwen3-0.6b',     //  385 MiB  table
   'falcon3-1b',     //  460 MiB  table
+  'k2-horizon-0.9b', //  635 MiB  measured
   'qwen2.5-1.5b',   //  882 MiB  measured
   'smollm2-1.7b',   // 1050 MiB  table
   'minicpm-2b',     // 1500 MiB  table · repo path unverified
@@ -654,6 +699,7 @@ export const TVBR_OFFERED_TEXT_MODEL_IDS = [
   'smollm2-360m',   //  369 MiB  measured
   'qwen3-0.6b',     //  385 MiB  table
   'falcon3-1b',     //  460 MiB  table
+  'k2-horizon-0.9b', //  635 MiB  measured
   'qwen2.5-1.5b',   //  882 MiB  measured
   'smollm2-1.7b',   // 1050 MiB  table
   'minicpm-2b',     // 1500 MiB  table · test kitchen only
@@ -709,6 +755,173 @@ function modelsFromIds(ids, models) {
   });
 }
 
+
+/* ------------------------------------------------------------------ *
+ * Recommended models, and the rule about the word "recommended".
+ * ------------------------------------------------------------------ */
+
+/**
+ * The models this kitchen points at, and the job each one is pointed at for.
+ *
+ * There is already a rule in this file, and it is the reason this list is written the way
+ * it is: "Nothing in the menu may call a model reliable or recommended on evidence weaker
+ * than a run on real hardware." It exists because a badge that outlives the one measurement
+ * anybody took is how a table gets believed over a device \u2014 which is exactly what happened
+ * to the Qwen 3 0.6B row, whose \u201cmost reliable\u201d label survived a device log showing two
+ * turns that came back with chunks and no characters.
+ *
+ * So this list never claims a model is good. Each entry says what the model is FOR \u2014 a job,
+ * not a verdict \u2014 and `recommendedModels()` marks each one `proven`, which is a reading of the
+ * row's own `evidence` field: `device` means this kitchen has seen it answer on real hardware,
+ * `repo` means it was chosen from its repository card and has not been run here. The UI has to
+ * say which of those it is, because \u201crecommended\u201d covering both is how the badge got its
+ * reputation in the first place.
+ *
+ * The ids are into TEXT_MODELS and nowhere else: a recommendation for a model the kitchen
+ * cannot load is worse than no recommendation, so `recommendedModels` throws on one rather
+ * than filtering it, in the same shape `modelsFromIds` already uses.
+ */
+export const RECOMMENDED_MODELS = [
+  { id: 'qwen3-0.6b', for: 'Everyday chat, and the model the kitchen starts with' },
+  { id: 'k2-horizon-0.9b', for: 'Reading a stack trace \u2014 what CodeHub asks for when the device has room' },
+  { id: 'smollm2-360m', for: 'A slow phone that still needs a real answer' },
+  { id: 'falcon3-1b', for: 'The floor: a billion parameters, ~460 MB, seen running here' },
+  { id: 'qwen2.5-1.5b', for: 'Longer answers on a machine with memory to spare' },
+  { id: 'smollm2-1.7b', for: 'The same family, twice the model, when 1.5B is not offered' },
+  { id: 'smollm3-3b', for: 'The heaviest download here, for a desktop with room and a question worth the wait' },
+  { id: 'minicpm-v-4.6', for: 'Attaching a photo, which none of the others can read' },
+  { id: 'qwen2.5-0.5b', for: 'The cheapest download on the menu, for a device with almost nothing' },
+  { id: 'granite-4.0-h-350m', for: 'Code-adjacent reading at ~213 MB, and 28 of its 32 layers are Mamba' }
+];
+
+/**
+ * The recommendations joined to their rows, in the order above.
+ *
+ * `proven` is derived rather than written down, so a recommendation cannot outlive the
+ * evidence underneath it: the day somebody runs K2 Horizon on a real device and sets
+ * `evidence: ${DQ}device${DQ}` on the row, this list starts saying so on its own.
+ */
+export function recommendedModels(models = TEXT_MODELS) {
+  const rows = new Map(models.map(m => [m.id, m]));
+  return RECOMMENDED_MODELS.map(rec => {
+    const m = rows.get(rec.id);
+    if (!m) throw new Error(`the recommended list names ${DQ}{rec.id}${DQ}, which is not in TEXT_MODELS`);
+    return {
+      ...m,
+      for: rec.for,
+      proven: m.evidence === 'device',
+      ggufOnly: !m.hfId,
+      bytes: Number(m.ggufMB) > 0 ? Math.round(Number(m.ggufMB) * 1048576) : 0
+    };
+  });
+}
+
+/* ------------------------------------------------------------------ *
+ * What the kitchen says about the models it offers.
+ * ------------------------------------------------------------------ */
+
+/**
+ * The two notices the model chooser carries.
+ *
+ * Both are true of everything in this table and neither is in the visitor's way: local, small,
+ * open-weights models make mistakes a hosted frontier model would not, and the Hugging Face
+ * hub is a filing cabinet rather than a curated shelf \u2014 anyone can publish a quantisation of
+ * anything, including one that is broken, mislabelled or four bits on a model that needs six.
+ *
+ * The first is dropped when the visitor is bringing their own key. That line is about *these*
+ * models: a person routing the kitchen at an API they pay for is not being handed a 0.9B
+ * checkpoint, and telling them they are is worse than saying nothing \u2014 it reads as a warning
+ * about the thing they deliberately chose. The research warning stays, because a BYOK setup
+ * can still point at any repository on earth.
+ */
+export const AI_OPEN_SOURCE_WARNING =
+  'These are open-source models, more prone to making mistakes than standard AI models. They are small on purpose: check anything that matters.';
+
+export const AI_HF_RESEARCH_WARNING =
+  'Not every model on Hugging Face is good. Sizes, quantisations and names are published by anybody, so research a model before you download it.';
+
+/**
+ * The notices to show, given how the kitchen is answering.
+ *
+ * One function so the rule about BYOK lives in one place and cannot be applied to the modal
+ * and forgotten in Settings, which is how a warning ends up contradicting itself across a UI.
+ */
+export function kitchenModelWarnings({ byok = false } = {}) {
+  return byok ? [AI_HF_RESEARCH_WARNING] : [AI_OPEN_SOURCE_WARNING, AI_HF_RESEARCH_WARNING];
+}
+
+/* ------------------------------------------------------------------ *
+ * The thinking cap.
+ * ------------------------------------------------------------------ */
+
+/**
+ * How much thinking the kitchen will sit through before it asks for the answer.
+ *
+ * A reasoning model that spends its whole budget reasoning produces an empty reply \u2014 which is
+ * the exact complaint that opened 1.4.8.5, and K2 Horizon makes it a daily event rather than an
+ * edge case because it has no way to switch thinking off, only an effort level.
+ *
+ * The cap is in characters because that is what the kitchen already counts, and it is generous:
+ * 2,400 characters is a long working to read past, and a model that answers inside that never
+ * sees this code path at all. It is not a token cap, because the tokenizer is not in scope at
+ * the places that watch the stream.
+ */
+export const THINKING_CAP_CHARS = 2400;
+
+/**
+ * What the kitchen says when it hits the cap, and how it says it.
+ *
+ * It goes to the model as an extra turn in the prompt and nowhere else: not into the stored
+ * transcript, not into the feed, not into the chat export. The visitor asked one question and
+ * the page must keep showing one question. That is what `internal: true` is for, and what it
+ * means is that anything which renders `messages` cannot see this turn at all \u2014 the array the
+ * kitchen holds is never mutated, `withThinkingCapNudge` returns a copy.
+ */
+export const THINKING_CAP_NUDGE = 'You are thinking for too long, please tell me your answer or response';
+
+/**
+ * Whether a finished generation looks like thinking that never got to an answer.
+ *
+ * All three conditions, because any one of them alone is normal: a long `thought` with an
+ * answer after it is a model that thought and then answered; `open` with nothing to show is a
+ * model that got two tokens in; and a short thinking block that ends is a model being careful.
+ */
+export function thinkingCapReached({ thought = '', said = '', open = false, cap = THINKING_CAP_CHARS } = {}) {
+  const worked = String(thought || '');
+  const answer = String(said || '').trim();
+  if (answer) return false;
+  return worked.length >= cap || (open && worked.length >= Math.min(cap, 240));
+}
+
+/**
+ * The turn that asks a reasoner for its answer.
+ *
+ * Written as a copy, and marked `internal`, because both halves of that are load-bearing. The
+ * instruction is this kitchen talking to itself: it is not stored in the transcript, not drawn
+ * in the feed, not part of an exported chat, and not sent again on the next turn, because the
+ * visitor asked one question and the page has to go on showing one question.
+ *
+ * Who does NOT get it, and why: a BYOK step. The cap repairs a shape of local failure — a reasoner that spent its whole reply budget inside tags this kitchen knows how to read — and a key the visitor pasted is not that model. Whatever it points at, it is handed the
+ * transcript exactly as it was typed. Which is also why the retry skips those steps outright
+ * instead of sending them the same bytes twice: a second request to somebody else's endpoint,
+ * for an instruction they never received, would spend the visitor's own quota on a problem
+ * that only exists in the engines this kitchen chose.
+ */
+/** Is this turn prompt-only? `false` for anything a person typed. */
+export function isInternalTurn(message) {
+  return Boolean(message?.internal);
+}
+
+/***
+ * The same conversation, plus the nudge, as a new array.
+ *
+ * Never in place: the caller keeps its own `messages`, which is what the transcript, the
+ * storage layer and the on-screen feed all read. Appending here would put a line in the
+ * visitor's chat that they did not write, and that is the one thing this feature must not do.
+ */
+export function withThinkingCapNudge(messages = []) {
+  return [...messages, { role: 'user', content: THINKING_CAP_NUDGE, internal: true }];
+}
 /**
  * The one ONNX build that carries the vision path.
  *

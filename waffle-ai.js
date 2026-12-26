@@ -7,6 +7,7 @@ import { copyToClipboard } from './ui-kit.js';
 import { createDocxBlob, extractFilePayload, triggerFileDownload } from './file-tools-client.js';
 import { saveStandaloneFile } from './standalone.js';
 import { transcriptBuild, hasTranscript } from './waffle-chat-export.js';
+import { mountRecommendedModels } from './waffle-recommended.js';
 import {
   openChatStore, createChatStore, makeThread, titleFrom, UNTITLED, MAX_THREADS, parseExport, importThreads
 } from './waffle-chat-store.js';
@@ -52,6 +53,10 @@ import {
   clearDeclaredOS,
   AI_DISCLAIMER_TEXT,
   AI_WARNING_SHORT,
+  thinkingCapReached,
+  withThinkingCapNudge,
+  recommendedModels,
+  kitchenModelWarnings,
   classifyAiFailure,
   summarizeAiFailures,
   fetchModelSourceFacts,
@@ -1390,7 +1395,23 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     // Fed the watchdog too, and that is not a detail: a model can think for forty seconds
     // before its first answer token, and a guard that only counts answer tokens calls
     // that a stall and kills a turn that was working.
-    const beatReasoning = (thought, meta) => { markInferenceBeat(); onReasoning?.(thought, meta); };
+    const beatReasoning = (thought, meta) => {
+      markInferenceBeat();
+      // Remembered per attempt, because the cap is a statement about *this* run: a model that
+      // thought for 6,000 characters and then answered is normal, and a model that thought for
+      // 6,000 and answered nothing is the failure. The engine hands the whole thinking block on
+      // every beat rather than a slice, so the last one is the total.
+      if (thought) thoughtSoFar = String(thought);
+      if (meta) thoughtOpen = Boolean(meta.open);
+      onReasoning?.(thought, meta);
+    };
+    // What the engines are pointed at. Normally exactly the list the visitor's transcript made;
+    // on a capped retry it is that list plus one turn that exists only here. Never `msgList`
+    // itself \u2014 the transcript, the storage layer and the feed all read that, and a line the
+    // visitor never typed must not appear in any of them.
+    let promptMessages = msgList;
+    let thoughtSoFar = '';
+    let thoughtOpen = false;
     const engineName = step.kind === 'byok'
       ? `${step.providerLabel} · your key`
       : step.kind === 'server' ? 'node-llama.cpp' : step.kind === 'wllama' ? 'WLlama' : step.kind === 'webgllm' ? 'webgllm' : 'ONNX Runtime Web';
@@ -1407,8 +1428,10 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
       vision: step.vision ? 'yes' : 'no'
     });
     try {
-      const text = await runBrowserInference(stepLabel, () => {
+      const runTurn = () => runBrowserInference(stepLabel, () => {
         if (step.kind === 'byok') {
+          // `msgList`, never `promptMessages`: a key of your own is not this model, and the cap
+          // skips these steps outright. Why, in `withThinkingCapNudge` in waffle-browser-ai.js.
           // Read here, at the moment it is used, and straight from storage rather
           // than from the attempt: a key that was removed in another tab between
           // building the chain and running it is a key that is not ours to send.
@@ -1441,29 +1464,75 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
           });
         }
         if (step.kind === 'server') {
-          return streamServerChat({ modelId: step.id, messages: msgList, systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
+          return streamServerChat({ modelId: step.id, messages: promptMessages, systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
         }
         if (step.kind === 'wllama') {
           // The message list goes to every engine exactly as the visitor wrote it. It used
           // to be shaped per model here, to ask a reasoner not to reason; the readers now
           // show the reasoning, so the switch belongs to whoever typed `/think` or
           // `/no_think` and to the model's own default.
-          return streamWllamaChat({ ggufFile: step.gguf, ggufUrl: step.ggufUrl || null, hfRepo: step.hfRepo, hfQuant: step.hfQuant, ggufQuants: step.ggufQuants, mmprojFile: step.mmprojFile || null, imageUrls: step.vision ? imageUrls : [], messages: msgList, systemPrompt, maxTokens, temperature, useWebGPU: step.webgpu, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
+          return streamWllamaChat({ ggufFile: step.gguf, ggufUrl: step.ggufUrl || null, hfRepo: step.hfRepo, hfQuant: step.hfQuant, ggufQuants: step.ggufQuants, mmprojFile: step.mmprojFile || null, imageUrls: step.vision ? imageUrls : [], messages: promptMessages, systemPrompt, maxTokens, temperature, useWebGPU: step.webgpu, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
         }
         if (step.kind === 'webgllm') {
           // One of the twenty models webgllm can run is a Thinking build, and it is handed
           // the same list as every other engine: a second engine with its own prompt rules
           // is a second engine that answers a different question than the one on screen.
-          return streamWebgllmTurn({ hfRepo: step.hfRepo, messages: msgList, systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
+          return streamWebgllmTurn({ hfRepo: step.hfRepo, messages: promptMessages, systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
         }
-        return streamBrowserChat({ modelId: step.id, messages: msgList, imageUrls: step.vision ? imageUrls : [], systemPrompt, maxTokens, temperature, preferredDevice: step.dev, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
+        return streamBrowserChat({ modelId: step.id, messages: promptMessages, imageUrls: step.vision ? imageUrls : [], systemPrompt, maxTokens, temperature, preferredDevice: step.dev, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
       }, { kind: step.kind, signal });
+      let text = await runTurn();
+      // The thinking cap.
+      //
+      // A reasoning model can spend its entire reply budget on reasoning, and what the visitor
+      // gets for that is a long wait and an empty bubble \u2014 the exact complaint that opened
+      // 1.4.8.5, and now the everyday shape of a model like K2 Horizon, which has no way to stop
+      // thinking, only an effort level. So when a run comes back having thought past the cap
+      // without producing an answer, the kitchen asks it once more, in the same turn, with an
+      // extra instruction appended to the prompt:
+      //
+      //   "You are thinking for too long, please tell me your answer or response"
+      //
+      // That instruction goes to the model and nowhere else. It is not added to `msgList`, so it
+      // is not stored, not drawn in the feed, not exported with the chat, and not sent again on
+      // the next turn; and the retry runs on the same step, so nothing is re-downloaded and the
+      // answer arrives in the same bubble rather than as a second reply.
+      //
+      // Once per attempt only. If a model still refuses to answer after being asked, the second
+      // text is what it gave, and the turn is reported as it was \u2014 looping here would turn a
+      // stalled model into a stall that never ends.
+      // `step.kind !== 'byok'` first, so a hosted key is never asked twice for the same
+      // transcript: the retry would send identical bytes and cost the visitor their own quota.
+      const capped = step.kind !== 'byok'
+        && thinkingCapReached({ thought: thoughtSoFar, said: text, open: thoughtOpen });
+      if (capped && !signal?.aborted) {
+        telLog('ai', 'thinking capped, asking for the answer', {
+          step: step.step || step.kind,
+          engine: engineName,
+          thoughtChars: thoughtSoFar.length,
+          firstReplyChars: String(text || '').trim().length
+        });
+        promptMessages = withThinkingCapNudge(msgList);
+        thoughtSoFar = '';
+        thoughtOpen = false;
+        try {
+          const again = await runTurn();
+          // Only a real answer replaces the empty one. An empty retry is the first result kept,
+          // so the failure the visitor would have seen anyway is never made worse by this path.
+          if (String(again || '').trim()) text = again;
+        } catch (err) {
+          if (err?.name === 'AbortError' || signal?.aborted) throw err;
+        } finally {
+          promptMessages = msgList;
+        }
+      }
       telLog('ai', 'fallback attempt answered', {
         step: step.step || step.kind,
         attempt: i + 1,
         ms: elapsedMs(tAttempt),
         replyChars: String(text || '').length,
-        forced: step.forced ? 'yes' : 'no'
+        forced: step.forced ? 'yes' : 'no',
+        thinkingCap: capped ? 'asked once' : 'no'
       });
       return report(step, engineName, text);
     } catch (err) {
@@ -4318,6 +4387,15 @@ function buildOverlay() {
         <button type="button" class="window-close-x" id="waffle-model-modal-close" aria-label="Close">✕</button>
         <strong id="waffle-ai-model-modal-title">\u{1F916} AI models — search Hugging Face</strong>
         <span class="waffle-os-why" id="waffle-ai-model-now"></span>
+
+        <!-- 1.4.9: what this kitchen recommends, placed before the search that lets anybody name
+             anything. The order is the point: somebody who does not know a model name yet reaches
+             that search with no way to judge what comes back, and the hub is a filing cabinet
+             rather than a shelf. Every word in these two blocks is read from the model table and
+             the notice table in waffle-browser-ai.js, by waffle-recommended.js. -->
+        <div class="waffle-reco" id="waffle-ai-recommended" data-no-i18n></div>
+        <div class="waffle-model-warnings" id="waffle-ai-model-warnings" data-no-i18n></div>
+
         <div class="waffle-os-choices" id="waffle-ai-shop-kind">
           <button type="button" class="gbtn" data-shop-kind="text">Text models</button>
           <button type="button" class="gbtn" data-shop-kind="image">Image models</button>
@@ -4849,6 +4927,29 @@ function openModelPanel(kind) {
   shopState.kind = shopKind(kind ?? shopState.kind);
   box.hidden = false;
   paintModelShop();
+  // Drawn on open rather than once at build, because both the selected model and whether a key is
+  // in use can change while the window sits in the DOM, and a notice that is wrong about the
+  // second one is a notice telling you about weights you are not using.
+  mountRecommendedModels({
+    recoHost: box.querySelector('#waffle-ai-recommended'),
+    warnHost: box.querySelector('#waffle-ai-model-warnings'),
+    byok: Boolean(byokSnapshot().selected),
+    current: getSelectedTextModel(),
+    onPick: id => {
+      setSelectedTextModel(id);
+      lastModelFailure = null;
+      shopState.note = 'That model answers the next turn. If its weights are not on this device yet they stream on the first message, so the first answer waits for the download and the ones after it do not.';
+      playSparkle();
+      paintModelShop();
+      mountRecommendedModels({
+        recoHost: box.querySelector('#waffle-ai-recommended'),
+        warnHost: box.querySelector('#waffle-ai-model-warnings'),
+        byok: Boolean(byokSnapshot().selected),
+        current: getSelectedTextModel()
+      });
+      updateStatusBadge();
+    }
+  });
   // A search that opens on nothing to read is a search nobody presses. The first
   // page of what the host has most is one request, and it is the answer to "what can
   // I run?" for somebody who does not know a model name yet.

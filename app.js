@@ -2024,9 +2024,15 @@ const SAMPLING_START = {
   // undefined, which it reads as "turn it off" and stores an empty preference. So the button
   // re-renders to Off, and the row cannot be switched on at all. The context window was shipped
   // for a whole release without this line: the control was on screen, dead, for everyone.
-  // 4096 is the window webgllm already loads with, and a real raise over ONNX's 1536 and
-  // WLlama's 1024/2048, so switching this one on changes something you can notice.
-  contextTokens: 4096
+  // 8192, the number asked for in 1.4.9. It is a doubling of the 16,384-token ceiling's
+  // half and it is what a modern small model actually has: Qwen3 ships 32K, K2 Horizon ships
+  // 128K, and the window the kitchen loads with is what decides whether a long paste is
+  // answered or silently forgotten. It is still clamped per device by `contextWindowFor`
+  // (roughly a gigabyte of headroom per thousand tokens), so on a 4 GB phone this press
+  // resolves to 4096 rather than to a load that dies. 1.4.8.5 shipped this row with no start
+  // value at all, which made the button dead; it then shipped 4096, which was a safe number
+  // for a control whose whole job is to stop the kitchen forgetting what it was told.
+  contextTokens: 8192
 };
 
 /**

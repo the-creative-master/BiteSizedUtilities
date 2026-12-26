@@ -31,6 +31,41 @@ export { APP_VERSION, TVBR, TVBR_CYCLE, APP_VERSION_EXTENDED, appVersionLabel };
  */
 export const TVBR_LOG = [
   {
+    version: '1.5S6',
+    date: 'December 26, 2026',
+    title: 'A recommended-models table, a reasoner on the menu, and a cap on thinking that never reaches the chat',
+    tvbr: true,
+    groups: [
+      {
+        label: '⭐ What this snapshot carries',
+        items: [
+          'The model table has nineteen rows where it had eighteen: IFM’s K2 Horizon 0.9B is in it, at 635 MB measured off their own repository tree, and CodeHub’s "Why did this break?" helper is now pinned to that row instead of Qwen 2.5 Coder 1.5B. Both kitchens gained it, so the ladder of fallbacks this build works down changed length, the webgllm rung list changed with it, and the picker now offers thirteen models rather than twelve.',
+          'The picker has a recommended block above the search, and two notices under it. It lives in its own module, "waffle-recommended.js", because the alternative was another hundred lines inside a five-thousand-line file that already has more in it than anybody should read in one sitting. It reads the table and renders; it knows nothing about downloading.',
+          'The context window starts at 8,192 tokens instead of 4,096, and the thinking cap exists: a local run that spends 2,400 characters inside the tags without producing an answer is retried once with an instruction appended to a copy of the prompt, and that instruction is not stored, not drawn, not exported, and not sent again.',
+          'The countdown card counts to a year now. It is the one piece of this build with no AI in it, and it is the only one that had to be tested in two time zones that are not this sandbox’s, because a target written as a UTC instant is midnight for nobody.',
+        ]
+      },
+      {
+        label: '🔗 The door is where the new row gets its hardest test',
+        items: [
+          'Behind the door the same row has to survive a different question: not "can it load" but "what happens when the device cannot carry it". K2 Horizon is GGUF-only —·— there is no ONNX build of it anywhere, and the upstream weights need code a browser is not allowed to run ·— so on a device with no WLlama rung the row is simply not offered rather than offered and unable. That is the same declared-GGUF mechanism Falcon 3 and SmolLM3 use, and this build is the first time a model recommended for a specific task has relied on it.',
+          'The webgllm list moved with the table, which is the part of this snapshot that only exists behind the door. The rungs are ordered by measured size, so inserting a 635 MB row renumbers every assertion that names a position rather than a model, and the count that used to read eighteen now reads nineteen. A test that pins a length is a good thing to have when you are about to be wrong about one.',
+          'The two notices and the recommended block are drawn in both kitchens, and the BYOK line reads the same way in both. The kitchen label keeps its own counter for the reason it was given in 1.4.7.5: this build is not the public release, and somebody reporting a bug from behind the door has to be able to say which build they were in.',
+        ]
+      },
+      {
+        label: '⚠ What is still rough here, and what is not claimed',
+        items: [
+          'K2 Horizon 0.9B has never been run by this kitchen on a real device. Its evidence is "repo" and its badge says "not run here yet", and the recommended block prints that rather than hiding it. The loadability check that let it ship is a string check against the shipped WASM: "k2-horizon" appears twice in each of the two files, with the arch name beside it. That is strong evidence the parser is there. It is not a transcript of an answer, and it is not written as one anywhere in this build.',
+          'The thinking cap has a number in it that nobody tuned on a device. 2,400 characters was chosen from the shape of the failure in the 1.4.8.5 log, not from a distribution of K2 Horizon outputs, and a model that thinks for 2,399 characters and then returns nothing is not capped at all. The retry is once, on the same step, and an empty retry never replaces an empty first attempt, so the cost of getting the number wrong is one extra turn rather than a stall.',
+          'The recommended block is drawn when the modal opens, and a row’s download state is not shown in it ·— the size and the file count are, but whether the weights are already on this device is only visible in the shop below. Somebody who reads the block and never scrolls will not know they already have the model.',
+          'The vision gate for the ONNX `qwen3_5` loader is still a name check rather than a capability check, and four attempts in the fallback chain still push a status without a label. Neither is touched by this build and both are still true of it.',
+        ]
+      }
+    ]
+  },
+
+  {
     version: '1.5S5',
     date: 'December 23, 2026',
     title: 'The second engine moved up beside the row it answers, and the doors left Settings',
@@ -1742,6 +1777,67 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.4.9',
+    date: 'December 26, 2026',
+    title: 'A year to count to, a model chosen for reading your code, and a list of what this kitchen actually recommends',
+    groups: [
+      {
+        label: '\u{1F386} The countdown counts to a year now',
+        items: [
+          'The corner card used to run out on the 25th of December and come down the morning after, which left the last six days of a year with nothing on the wall. It now counts to local midnight on the 1st of January: up on the 1st of December, \u201cHappy 2027!\u201d on the day itself, gone on the 2nd. The year in the label is read from the calendar rather than typed into the file, so the same code announces 2028 next December without anybody editing anything, and a test asserts the module contains no year literal at all, because a card that says 2027 in December 2027 is not a countdown, it is a fossil.',
+          'It still counts real elapsed time rather than doing calendar arithmetic, which only differs on the couple of days a year when a clock moves for daylight saving. On those days the numbers stay honest about how much time is left, which is what a countdown is for. And the target is still local midnight, checked in two time zones that are not this sandbox’s: one behind UTC and one a day ahead, because \u201cmidnight\u201d written as a UTC instant is midnight for nobody.',
+          'Nothing else about the card moved: it is the same cream bubble with the same hard offset edge, still tabular-figures so it does not twitch once a second, still hidden outside its month, still `data-no-i18n` because a card rewritten every second is a card that would otherwise wake the translator across fourteen languages, and still a timer rather than an effect, which is why there is nothing for Potato Mode to take away from it.'
+        ]
+      },
+      {
+        label: '\u{1F916} K2 Horizon 0.9B, and the model CodeHub’s error helper runs on',
+        items: [
+          'The helper that explains a stack trace has pinned its own model since 1.3.10, and until today that was Qwen 2.5 Coder 1.5B at roughly 700 MB. It is now  —  **K2 Horizon 0.9B**  — , IFM’s compact dense reasoning model, at 635 MB measured off their own repository tree, so the tier it lives in got no heavier while the model doing the job got a different shape: it is distilled from dedicated maths and code teachers and it thinks before it answers, which is the shape reading a trace needs. On a device that reports it cannot carry that download the helper still falls to Falcon 3 1B, and that tier is unchanged.',
+          'This one nearly did not ship, and the reason is worth having in the open. IFM’s own card warns that its GGUF needs a llama.cpp build with K2 Horizon support, and the runtime here is a WebAssembly build of llama.cpp that could not be asked. So it was checked instead of hoped for: the string "k2-horizon" appears twice in each of the two WASM files this site actually ships, with the arch name alongside it, and llama.cpp took the architecture in October 2026 while the vendored build is newer than that. Without those two matches in the shipped binary the row would not be in the table, because a pinned model that cannot load is worse than an ordinary one that can.',
+          'There is no ONNX route and that is not an oversight: a repository search for a K2 Horizon ONNX build answers with an empty list, and the upstream weights need code a browser is not allowed to run. So the row is GGUF-only, in the same declared way Falcon 3 and SmolLM3 are, which means a device with no WLlama rung will not be offered it rather than being offered something that cannot load. A guessed repository id costs ten seconds of spinner on every phone that tries it first, and this kitchen has already paid that lesson once.',
+          'It is on the menu in both kitchens. That reverses a rule this helper used to depend on, which was that the roomy tier stays off the picker so nobody is offered a huge download while they came here to chat  —  and the rule stopped making sense the moment the menu already offered 2,414 MB. A model recommended by name that a visitor cannot choose is a caption, not a recommendation. The helper still resolves it by id against the whole table, which is the mechanism that kept it loadable when it was off-menu and is tested either way.',
+          'The apology panel inside CodeHub names the model it runs on, so it was rewritten rather than left describing a release from four versions ago.'
+        ]
+      },
+      {
+        label: '\u2b50 Recommended models, and the rule about that word',
+        items: [
+          'The model picker has a block above the search now: ten models, each with the job it is recommended for, its download size, whether it can run as ONNX or only GGUF, and a button that actually selects it. The point of putting it above the search is that the search is honest but unfiltered  —  it lists what Hugging Face has, and Hugging Face has everything, including the broken ones.',
+          'Every row states a job rather than a verdict, because the kitchen already carries a rule that no model may be called reliable or recommended on evidence weaker than a run on real hardware. That rule exists because of a specific mistake: a badge saying "most reliable, tested on real devices" outlived the only device log anybody took, and that log showed turns coming back with chunks of thinking and no answer at all. A friendly word like "recommended" is the same claim wearing better manners, so the list says what a model is *for* and lets the evidence badge speak for how well it is known.',
+          'So each row is labelled either  — **seen answering on a real device** —  or  — **not run here yet, chosen from its repository** — , and that badge is derived from the evidence field on the model row rather than written into the list. The day somebody runs K2 Horizon on a phone and updates the row, this list starts saying so on its own; the day a row is downgraded, it stops. Nothing can be recommended harder than what is known about it.',
+          'Rows for models that are deliberately not in the picker say "not in the picker  —  this is what a helper runs" instead of carrying a button. Selecting a model the page cannot offer is refused on the next load, so the button would store a preference that quietly becomes a different model, and a silent substitution is the exact failure this kitchen has been built to refuse.',
+          'There is a way in for everybody else too: a new **Recommend a model** issue form. It asks for the repository, the exact file and its size in bytes, the job, the runtime that can load it, and what the model costs and gives up, and it states the two rules above on the form itself so a proposal arrives answerable. The first model to be suggested through it does not have to be good; it has to be loadable and honest about what it is.',
+          'One consequence worth naming rather than burying: adding a row to the table moves the menu, and this repository has a lot of tests that pin the menu. Every one of them was re-pinned on purpose, with the reason written next to the number, and one of them  —  the assertion that no badge may claim a superlative  —  is now the reason a badge was rewritten.'
+        ]
+      },
+      {
+        label: '\u26a0 The two notices Waffle AI shows about its own models',
+        items: [
+          'Under the recommended list, in the model picker: \u201cThese are open-source models, more prone to making mistakes than standard AI models\u201d, and \u201cNot every model on Hugging Face is good  —  research a model before you download it\u201d. Both are true of every row in this table and neither of them used to be said anywhere, which is how a kitchen that is honest in its source comments ends up looking like a catalogue of guarantees.',
+          'The first one disappears when you are bringing your own key. That notice is about the small weights this site runs on your hardware; a person who has pointed the kitchen at an API they pay for is not being handed a 0.9B model, and telling them they are is worse than saying nothing, because it reads as a warning about the thing they chose on purpose. The research notice stays in that case, since a key can point at any repository on earth.',
+          'Both strings live in the model table module and the picker reads them, so Settings, the modal and anything added later cannot drift into disagreeing about what the kitchen admits about itself. The recommendation and warning copy is also escaped on the way into the DOM, because model names come from repository pages written by other people.'
+        ]
+      },
+      {
+        label: '\u{1F9E0} The thinking cap, and the instruction that never reaches your screen',
+        items: [
+          'A reasoning model can spend its entire reply budget thinking. What arrives for that is a long wait and an empty bubble  —  and it is the complaint that opened 1.4.8.5, now an everyday shape of a model like K2 Horizon, which has no way to stop reasoning, only an effort level. So the kitchen caps it: when a run comes back having written past 2,400 characters of thinking without producing an answer, the turn is retried once, on the same loaded model, with one extra instruction in the prompt: **\u201cYou are thinking for too long, please tell me your answer or response.\u201d**',
+          'That instruction is internal, and the word means something specific here. It is appended to a copy of the prompt and never to the transcript: it is not stored, not drawn in the chat, not included in an exported HTML of the conversation, and not sent again on the next turn. You asked one question and the page still shows one question. If the retry also fails to answer, the first result is what is kept, so this path can never turn \u201cempty\u201d into \u201ctwo empties and a longer wait\u201d. It runs once per attempt, because a model that will not answer after being asked is a model that should be reported, not one the kitchen should argue with in a loop.',
+          'The cap only makes sense next to a reader that knows what thinking looks like, so the tag table learned K2 Horizon’s family: "<ifm|think>", "<ifm|think_fast>" and "<ifm|think_faster>", the opener chosen by the effort level and the closer mirroring it. Order is load-bearing  —  the plain tag is a literal prefix of the other two, and a reader that opens on the short one then hunts for a closer the model never emits ends up treating the entire answer as thinking. That is an empty reply with extra steps, which is precisely the bug being fixed, so the longest tag wins a tie and any tag in the list is allowed to close a block, matching what the answer cleaner has always done.',
+          'Two things in the same reader changed as a result, both found by running the cases rather than by trusting the code: a partially arrived tag is still held back from the answer so the first characters of a closer are never painted as prose, and a block that never closes is reported as \u201cstill thinking\u201d rather than as an empty answer, which is what the fold on screen keys off.'
+        ]
+      },
+      {
+        label: '\u{1F50B} The context window starts at 8,192',
+        items: [
+          'The control 1.4.8.5 added  —  the one whose button could not turn it on until the fix the same day  —  now switches on at 8,192 tokens instead of 4,096. That is a doubling of what a person gets for one press, and it is the difference between a long paste being answered and being quietly forgotten: Qwen 3 ships 32K of context and K2 Horizon ships 128K, and the window this kitchen loads with was the only thing holding it back.',
+          'It is still a request rather than a promise. The device gets the final say, at roughly a gigabyte of headroom per thousand tokens, so on a 4 GB phone that press resolves to 4,096 and on a device this kitchen cannot size it resolves to 4,096 as well  —  measured, not assumed: untouched 1,536, then 4,096, 8,192 and 8,192 as the reported memory goes from unknown to 1, 4 and 8 GB. A ceiling a slider can reach but a device cannot hold is a load that dies, and the hint on the row says when the number takes effect, because two of the three local engines read it per turn and one reads it at load.',
+          'The hard ceiling stays at 16,384, and the hosted kitchen keeps its own lower one, because a long answer there is somebody else’s queue as well as your wait.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.8.5',
     date: 'December 25, 2026',

@@ -158,8 +158,33 @@ const COMPLETE_FENCE =
  * is a tag the visitor reads on screen, which is the whole difference between a fold they
  * can open and raw markup left in their reply.
  */
-const CLOSED_THINK = /<(think|thinking)>[\s\S]*?\<\/(think|thinking)>[\s]*/g;
-const OPEN_THINK = /<(think|thinking)>[\s\S]*$/;
+/**
+ * Which tags this kitchen reads as "the model is thinking here", longest name first.
+ *
+ * `<think>` and `<thinking>` are what the models already in the table emit. The
+ * `<ifm|think…>` family is K2 Horizon's, added the day that model became CodeHub's
+ * default helper — and it is not one tag but three: `reasoning_effort` picks the opener
+ * (`high` → `<ifm|think>`, `medium` → `<ifm|think_fast>`, `low` → `<ifm|think_faster>`)
+ * and the closer mirrors whichever was opened.
+ *
+ * Order is load-bearing twice over. `<ifm|think>` is a literal prefix of
+ * `<ifm|think_fast>`, so a scanner that takes the first match it finds in array order
+ * opens a block, then looks for `</ifm|think>` — which the model never emits, because it
+ * closed with `</ifm|think_fast>`. An unclosed block reads as "still thinking", the
+ * answer half stays empty, and the visitor gets the exact failure this file exists to
+ * prevent: a reply of nothing at all after a long wait. Longest first is what stops the
+ * short tag winning that tie.
+ */
+const THINK_TAGS = ['ifm|think_faster', 'ifm|think_fast', 'ifm|think', 'thinking', 'think'];
+const THINK_ALT = THINK_TAGS.map(t => t.replace('|', '\\|')).join('|');
+// Not `\1`: any tag in the list may close any other, exactly as this regex did before the K2
+// tags arrived. A decoder that opens one way and closes another is a real thing models do, and
+// reading that as an unclosed block suppresses the answer half of the generation \u2014 the
+// empty-reply failure this file exists to prevent. Pairing is enforced where it matters
+// instead: REASON_OPENER/REASON_CLOSER below take the longest opener at an index, so
+// `<ifm|think>` cannot swallow the `<ifm|think_fast>` that contains it.
+const CLOSED_THINK = new RegExp('<(' + THINK_ALT + ')>' + '[\\s\\S]*?' + '</(?:' + THINK_ALT + ')>' + '[\\s]*', 'g');
+const OPEN_THINK = new RegExp('<(' + THINK_ALT + ')>' + '[\\s\\S]*$');
 
 /**
  * Take the model's scaffolding off its answer: reasoning blocks it was not asked
@@ -217,7 +242,7 @@ export function splitReasoning(text) {
   let said = '';
   let rest = raw;
   // Which block is currently open: -1 for none, otherwise an index into REASON_OPENER,
-  // because the closer that ends it has to be the one that matches the tag that started it.
+  // kept so the opener's length is known and a partial tag can be held back against it.
   let open = -1;
   for (;;) {
     if (open < 0) {
@@ -236,8 +261,21 @@ export function splitReasoning(text) {
       open = which;
       continue;
     }
-    const closer = REASON_CLOSER[open];
-    const end = rest.indexOf(closer);
+    // The earliest closer of ANY name, not only the one that matches the opener.
+    //
+    // K2 Horizon picks its tag pair from `reasoning_effort`, and a decoder that runs out of
+    // tokens or is served a template from a fork can open `<ifm|think_fast>` and close with
+    // the plain `</ifm|think>`. Holding out for the paired name reads that as a block that
+    // never ended, which puts the entire answer inside the thinking fold and shows the
+    // visitor nothing after a long wait \u2014 the empty-reply failure, in a new costume.
+    // `stripModelScaffolding` above has always let any name close any block; the split now
+    // agrees with it, which is what the comment on this function promises.
+    let end = -1;
+    let closer = REASON_CLOSER[open];
+    for (const candidate of REASON_CLOSER) {
+      const found = rest.indexOf(candidate);
+      if (found >= 0 && (end < 0 || found < end)) { end = found; closer = candidate; }
+    }
     if (end < 0) {
       // Never closed: a model that ran out of tokens mid-reasoning leaves this, and the
       // honest reading of it is thinking that is still going rather than an answer.
@@ -261,8 +299,10 @@ export function splitReasoning(text) {
  * two spellings the cleaner above takes off an answer, listed once here so the read
  * cannot drift from the removal.
  */
-const REASON_OPENER = ['<think>', '<thinking>'];
-const REASON_CLOSER = ['</think>', '</thinking>'];
+// Derived from the one list above, so the cleaner and the splitter cannot disagree about
+// which tags exist. Longest first for the reason given at THINK_TAGS.
+const REASON_OPENER = THINK_TAGS.map(t => `<${t}>`);
+const REASON_CLOSER = THINK_TAGS.map(t => `</${t}>`);
 
 /** Drop a trailing fragment that could still grow into `tag`, the way a fence is held. */
 function holdBackPartialTag(text, tag) {

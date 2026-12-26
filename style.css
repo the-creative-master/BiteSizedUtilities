@@ -821,7 +821,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   100% { transform: scale(1); }
 }
 
-/* The countdown to the 25th of December, hanging beside Sir Waffle. Drawn as the
+/* The countdown to the new year, hanging beside Sir Waffle. Drawn as the
    speech bubble is — cream, inked, with the hard offset edge the kitchen is drawn
    with — so it reads as part of the corner rather than as a widget dropped on it.
    It is `hidden` in the other eleven months, and the global `[hidden]` rule above
@@ -2121,6 +2121,87 @@ html[data-kitchen-theme="sesame"] .gift-tree-panel {
    Windows warnings use, which is how this kitchen says "read this" without shouting it
    in red, and the repository id is allowed to break mid-word because an id that cannot
    break is a row that cannot fit a phone. */
+/* 1.4.9 — THE RECOMMENDED MODELS BLOCK, AND THE NOTICES UNDER IT.
+   Drawn in the same ink as the shop it sits above: cream card, hard offset edge,
+   no motion. It is information about what a model is for, which is not something a
+   visitor should have to watch an animation to read, and Potato Mode has nothing here
+   to take away because there is nothing here that moves.
+
+   No media query: the rows are a stack of three short lines each and they wrap on a
+   phone the way they do on a desktop, because a rule the stylesheet only applies
+   above 640px is a rule somebody on a phone never gets. */
+.waffle-reco {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 4px;
+  text-align: left;
+}
+
+.waffle-reco-head {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.waffle-reco-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 7px 9px;
+  background: var(--cream);
+  border: var(--outline-thin);
+  border-radius: 12px;
+  box-shadow: 0 3px 0 rgba(79, 47, 35, 0.12);
+}
+
+.waffle-reco-row.is-current {
+  border-color: var(--trim);
+  box-shadow: 0 3px 0 var(--trim);
+}
+
+.waffle-reco-name { font-size: 13px; font-weight: 700; color: var(--ink); }
+.waffle-reco-why { grid-column: 1; font-size: 12px; color: var(--ink-soft); }
+.waffle-reco-meta { grid-column: 1; font-size: 11px; color: var(--ink-soft); }
+.waffle-reco-note { grid-column: 2; font-size: 11px; color: var(--ink-soft); max-width: 150px; text-align: right; }
+.waffle-reco-row .gbtn-mini { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+
+.waffle-reco-foot {
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.waffle-reco-foot a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+.waffle-reco-row.is-current .waffle-reco-name::after {
+  content: ' \00b7 this one is selected';
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.waffle-model-warnings {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 8px;
+  text-align: left;
+}
+
+.waffle-model-warnings .waffle-model-warning {
+  margin: 0;
+  padding: 6px 9px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink);
+  background: rgba(246, 207, 160, 0.35);
+  border-left: 3px solid var(--trim);
+  border-radius: 6px;
+}
+
 .ai-shop { width: 100%; }
 /* The results are their own scroll region, and the scroll stops there.
 

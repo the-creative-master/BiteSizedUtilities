@@ -246,8 +246,14 @@ test('the attempt says it is carrying a photo, and the request is given one', ()
   assert.match(block, /vision: hasImages/, 'the flag travels on the attempt');
   assert.doesNotMatch(block, /apiKey/, 'and still holds no key');
 
-  const use = aiSrc.slice(aiSrc.indexOf("if (step.kind === 'byok') {"));
-  assert.match(use.slice(0, 1200), /imageUrls: step\.vision \? imageUrls : \[\]/,
+  // Bounded by the call rather than by a byte count. The window used to end at 1,200 characters
+  // — a round number picked when the branch was shorter, and the day a comment was added
+  // inside that branch the assertion started failing on a feature that was still there, two lines
+  // further down. `});` is the boundary the code itself draws.
+  const branch = aiSrc.indexOf("if (step.kind === 'byok') {");
+  const use = aiSrc.slice(branch, aiSrc.indexOf('});', branch) + 3);
+  assert.ok(use.length > 400, `and the window really covers the request (${use.length} chars)`);
+  assert.match(use, /imageUrls: step\.vision \? imageUrls : \[\]/,
     'handed to the request behind the same flag the local engines use');
 });
 

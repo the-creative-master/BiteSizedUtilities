@@ -161,8 +161,8 @@ question is refused by CORS, so a button that hid itself on a failed check would
 the check and not on the answer. What the button does instead is answer 404 on an asset that is
 not there, and the dialog says the file may not be published yet.
 
-The dialog hands over three warnings one click apart, and the download is not on screen until
-all three have been. A warning beside a button gets clicked past; a warning that is the only
+The dialog hands over two warnings one click apart, and the download is not on screen until
+both have been. A warning beside a button gets clicked past; a warning that is the only
 thing on screen gets read. Closing the dialog starts again at warning one:
 
 1. **WebGPU is not supported in it.** The wrapper asks QtWebEngine's Chromium for it at
@@ -175,10 +175,6 @@ thing on screen gets read. Closing the dialog starts again at warning one:
    *Run anyway*; and if the file still will not start, right-click it, open *Properties*, tick
    *Unblock* and press OK. None of those steps make a file safe. They record that you are the
    one vouching for it.
-3. **Downloading a utility as an HTML file does not work inside it.** That button builds a
-   blob and clicks a hidden anchor, and `desktop/launcher.py` wires up no download handler at
-   all, so the click has nowhere to go. Use the website for it; the gift download goes through
-   the same path.
 
 ## What the window keeps
 

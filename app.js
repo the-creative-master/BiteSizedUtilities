@@ -2421,7 +2421,7 @@ $('#windows-app-toggle')?.addEventListener('click', () => { playPop(600); window
 
 /* The three doors out of the kitchen, mounted the same way and beside it: same overlay
  * classes, same click-outside-to-close, same pop. There is no gate on this one like the
- * Windows app's three warnings, because nothing in it can hurt anybody — a door opens a
+ * Windows app's two warnings, because nothing in it can hurt anybody — a door opens a
  * tab and the tab does the work. */
 const feedbackWindow = mountFeedbackWindow($('#feedback-overlay'), { sound: playPop });
 $('#feedback-toggle')?.addEventListener('click', () => { playPop(600); feedbackWindow?.open(); });

@@ -1,11 +1,11 @@
 /**
- * The Windows app button: in the nav of both kitchens, and three warnings deep.
+ * The Windows app button: in the nav of both kitchens, and two warnings deep.
  *
  * Two kinds of assertion live here and the split is deliberate.
  *
  * The sequence is driven, not pinned. `windows-app.js` exists as its own module for one
  * reason: the interesting property of this dialog is an order — warning one when it
- * opens, one more per click, the download unreachable until all three have been on
+ * opens, one more per click, the download unreachable until both have been on
  * screen, and opening again starting over. Source text can prove the words are in a
  * file. It cannot prove the second click reveals the second warning, that the download
  * is still hidden at that moment, or that closing does not leave the button where the
@@ -14,7 +14,7 @@
  *
  * The placement is pinned, because placement is a fact about `app.js` text: the button
  * is in the nav, after Settings, in both builds, and the row that used to be in Settings
- * is gone. A download that takes three warnings to reach is no good if nobody finds it,
+ * is gone. A download that takes two warnings to reach is no good if nobody finds it,
  * and "not behind the door" is the kind of claim that quietly regresses when somebody
  * tidies the nav.
  */
@@ -104,29 +104,24 @@ test('it opens on warning one, with the download not on screen', () => {
   d.api.open();
   assert.equal(d.overlay.hidden, false);
   assert.equal(d.warningsShown(), 1, 'the first warning and only the first');
-  assert.equal(d.step(), 'Warning 1 of 3');
-  assert.equal(d.nextLabel(), 'I read this — warning 2 of 3', 'the click says what it will do next');
+  assert.equal(d.step(), 'Warning 1 of 2');
+  assert.equal(d.nextLabel(), 'I read this — warning 2 of 2', 'the click says what it will do next');
   assert.equal(d.downloadHidden(), true, 'no download yet');
   assert.equal(d.releasesHidden(), true, 'and no way around it through the release list either');
   assert.equal(d.doneHidden(), true, 'nothing to dismiss yet but the X');
 });
 
-test('each click adds exactly one warning, and the download waits for all three', () => {
+test('each click adds exactly one warning, and the download waits for both', () => {
   const d = dialog();
   d.api.open();
   d.click(d.$('#windows-app-next'));
-  assert.equal(d.warningsShown(), 2, 'the second warning joins the first rather than replacing it');
-  assert.equal(d.step(), 'Warning 2 of 3');
-  assert.equal(d.downloadHidden(), true, 'still no download with one warning unread');
+  assert.equal(d.warningsShown(), 2, 'the second warning joins the first rather than replacing it, both on screen at once');
   assert.equal(d.sounds.at(-1), 600, 'and the step makes the sound the kitchen uses for "forward"');
-
-  d.click(d.$('#windows-app-next'));
-  assert.equal(d.warningsShown(), 3, 'all three on screen at once, so the last one can be read against the others');
   assert.equal(d.downloadHidden(), false, 'and only now the download');
   assert.equal(d.releasesHidden(), false, 'with the release list beside it');
-  assert.equal(d.nextHidden(), true, 'there is no fourth warning to step to');
+  assert.equal(d.nextHidden(), true, 'there is no third warning to step to');
   assert.equal(d.doneHidden(), false, 'just a way out');
-  assert.match(d.step(), /All three warnings read/, 'the counter says the gate was passed rather than only counting');
+  assert.match(d.step(), /All warnings read/, 'the counter says the gate was passed rather than only counting');
 });
 
 test('the download is hidden, not disabled, because a disabled anchor is still an anchor', () => {
@@ -143,7 +138,7 @@ test('the download is hidden, not disabled, because a disabled anchor is still a
 test('closing starts again at warning one, however it was closed', () => {
   for (const [how, act] of [
     ['the X', d => d.click(d.$('#windows-app-close'))],
-    ['Got it', d => { d.click(d.$('#windows-app-next')); d.click(d.$('#windows-app-next')); d.click(d.$('#windows-app-done')); }],
+    ['Got it', d => { d.click(d.$('#windows-app-next')); d.click(d.$('#windows-app-done')); }],
     ['clicking outside', d => d.click(d.overlay)]
   ]) {
     const d = dialog();
@@ -168,17 +163,13 @@ test('a dialog with nothing to mount does not throw', () => {
 
 /* ==================== what the warnings say ==================== */
 
-test('the three warnings are the three reported facts, in the order they were given', () => {
-  assert.equal(WINDOWS_APP_WARNINGS.length, 3);
+test('the two warnings are the two reported facts, in the order they were given', () => {
+  assert.equal(WINDOWS_APP_WARNINGS.length, 2);
   assert.match(WINDOWS_APP_WARNINGS[0].head, /^WebGPU is not supported in it\./);
   assert.match(WINDOWS_APP_WARNINGS[0].body, /falls back to the CPU/);
   assert.match(WINDOWS_APP_WARNINGS[1].head, /^It is not signed\./);
-  assert.match(WINDOWS_APP_WARNINGS[2].head, /^Downloading a utility as an HTML file does not work inside it\./);
-  assert.match(WINDOWS_APP_WARNINGS[2].body, /the wrapper wires up no download handler at all/,
-    'and now the reason is named from the source rather than guessed at: there is no handler to hand the blob to');
-  assert.match(WINDOWS_APP_WARNINGS[2].body, /desktop\/launcher\.py has none/, 'with the file that was read to find that out');
-  assert.match(WINDOWS_APP_WARNINGS[2].body, /the gift download goes through the same path/,
-    'so the gift button is not offered as an exception, because it is the same mechanism');
+  assert.ok(!WINDOWS_APP_WARNINGS.some(w => /HTML file/i.test(w.head)),
+    'and the HTML-download warning is gone: the exe handed over here handles downloads itself — its launcher asks where to save the file — so warning that HTML downloads do not work inside it would be warning about a build that no longer exists');
 });
 
 test('the unsigned warning carries the way past it, and what that way costs', () => {
@@ -424,7 +415,7 @@ test('releases belong to the desktop app, so the button and the updater agree', 
 test('the docs tell the reader what the button cannot check for itself', () => {
   assert.match(doc, /refused by CORS/, 'why the kitchen does not check the link first, which is the first thing a reader asks');
   assert.match(doc, /answer 404 on an asset that is\s+not there/, 'and what the button does when the release is missing it');
-  assert.match(doc, /the download is not on screen until\s+all three have been/, 'with the stepping stated rather than merely implemented');
+  assert.match(doc, /the download is not on screen until\s+both have been/, 'with the stepping stated rather than merely implemented');
   assert.match(readme, /a \*\*Windows app\*\* button in its nav, in both kitchens/, 'the root README says where the button is');
   assert.match(readme, /one click apart/, 'and that the warnings are stepped');
   assert.match(readme, /built from the Python source\nin \[`desktop\/`\]\(desktop\/\) by a Windows runner/, 'the root README says where the file comes from, and links the source');
@@ -467,7 +458,7 @@ test('the notes describe the button and the stepping, at the version already rel
   assert.match(said, /waits for its own process to exit before it copies over itself and restarts/,
     'and the part of a self-update that is easy to get wrong');
   assert.match(said, /QtWebEngine's Chromium for WebGPU at startup/, 'what the wrapper asks for, as against what the driver answers');
-  assert.match(said, /the wrapper wires up no download handler at all/, 'what makes warning three true');
+  assert.match(said, /the wrapper wires up no download handler at all/, 'what made the HTML-download warning true in that release');
   assert.match(said, /the wrapper's Python source with the workflow that builds it on a Windows runner/,
     'so the group says the source shipped, not only the button');
   assert.doesNotMatch(said, /does not build it|does not hold its bytes|its author's description|author reports|cannot check/,

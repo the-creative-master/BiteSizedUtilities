@@ -1,10 +1,10 @@
 /**
- * The Windows app button: a link, three warnings, and a click between each of them.
+ * The Windows app button: a link, two warnings, and a click between each of them.
  *
  * Its own module rather than more markup in `app.js`, and the reason is testability
  * rather than tidiness. The interesting property of this dialog is a sequence — the
  * first warning is on screen when it opens, each click adds one, and the download is
- * not reachable until all three have been shown — and a sequence cannot be asserted
+ * not reachable until both have been shown — and a sequence cannot be asserted
  * against source text. A text pin can prove the words are in the file. It cannot tell
  * you that the second click reveals the second warning, that the download is still
  * hidden at that point, or that closing the dialog and reopening it starts again at
@@ -12,10 +12,10 @@
  * feature can have, so they are the ones a test drives.
  *
  * The download is deliberately behind the warnings rather than beside them. Beside
- * them it gets clicked first: the warnings are three facts that change what the file
- * is — no WebGPU, no signature, no HTML downloads — and a person who has the file
+ * them it gets clicked first: the warnings are two facts that change what the file
+ * is — no WebGPU, no signature — and a person who has the file
  * already does not read them. Nothing here is forced; every step is one click, and
- * the click that reveals the download is the same click that says all three were read.
+ * the click that reveals the download is the same click that says both were read.
  *
  * The source of the wrapper is in this repository at `desktop/` — 210 lines of Python
  * that open a Qt WebEngine window on the hosted app — and a Windows runner builds the exe
@@ -33,7 +33,7 @@ export const WINDOWS_APP_URL = 'https://github.com/the-creative-master/BiteSized
 export const WINDOWS_RELEASES_URL = 'https://github.com/the-creative-master/BiteSizedUtilities/releases';
 
 /**
- * The three warnings, in the order they are revealed.
+ * The two warnings, in the order they are revealed.
  *
  * `head` is the claim and `body` is what it costs. Each one is a fact reported by the
  * person who built the wrapper rather than a measurement taken here — no Windows
@@ -48,10 +48,6 @@ export const WINDOWS_APP_WARNINGS = [
   {
     head: 'It is not signed.',
     body: 'No certificate authority has vouched for it, so Windows and your browser will both say so. To run it anyway: if the download is held, choose <em>Keep</em>; then in SmartScreen, when it says Windows protected your PC, choose <em>More info</em> and then <em>Run anyway</em>; and if the file still will not start, right-click it, open <em>Properties</em>, tick <em>Unblock</em> and press OK. None of those steps make the file safe — they say you are the one vouching for it.'
-  },
-  {
-    head: 'Downloading a utility as an HTML file does not work inside it.',
-    body: 'That button builds a blob and clicks a hidden anchor, and the wrapper wires up no download handler at all — desktop/launcher.py has none — so the click has nowhere to go. For a utility as one self-contained HTML file, use the website; the gift download goes through the same path.'
   }
 ];
 
@@ -73,7 +69,7 @@ export function windowsAppOverlay() {
             <p class="windows-app-warn-line" id="windows-app-warn-${i + 1}"${i === 0 ? '' : ' hidden'}><strong>\u26A0 ${esc(w.head)}</strong> ${w.body}</p>`).join('');
   return `
     <!-- 1.4.6.5. In the nav of both kitchens rather than down in Settings, because a
-         download that takes three warnings to reach is no good if nobody finds it, and
+         download that takes two warnings to reach is no good if nobody finds it, and
          a settings row is where things go to be forgotten. Not behind BACKUP_BUILD: the
          file is for whoever wants it, and the door is not a filter on who that is.
          Nothing here probes the link first — a browser cannot ask GitHub whether an
@@ -130,7 +126,7 @@ export function mountWindowsApp(overlay, { sound = null } = {}) {
     const revealed = shown >= total;
     if (step) {
       step.textContent = revealed
-        ? 'All three warnings read. The download is yours to make or not make.'
+        ? 'All warnings read. The download is yours to make or not make.'
         : `Warning ${shown} of ${total}`;
     }
     if (next) {

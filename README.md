@@ -305,7 +305,7 @@ GitHub's address for the
 newest release's asset of that name (`releases/latest/download/BiteSizedUtilities.exe`), so it
 keeps working when the wrapper is replaced instead of pointing at one version forever.
 
-The three warnings come one click apart, and the download only appears once all three have
+The two warnings come one click apart, and the download only appears once both have
 been on screen. They are the short form of what
 [`windows/README.md`](windows/README.md) says at length:
 
@@ -313,7 +313,6 @@ been on screen. They are the short form of what
   the same answers. A key of your own still reaches the network.
 - **It is not signed.** The way past SmartScreen is written out in both places, next to what
   those steps actually mean — you are the one vouching for the file.
-- **Downloading a utility as an HTML file does not work inside it.** Use the website for that.
 
 The wrapper replaces itself, and the code that does it is in `desktop/launcher.py`: it asks
 first, checks the sha256 GitHub reports for the asset before installing, and needs a writable

@@ -52,7 +52,7 @@ export const TEXT_MODELS = [
   {
     id: 'qwen2.5-coder-1.5b',
     label: 'Qwen 2.5 Coder 1.5B',
-    badge: 'Off the menu · CodeHub diagnostics · Q3_K_L / q4',
+    badge: 'Off the menu · Q3_K_L / q4',
     kind: 'server',
     hfId: 'onnx-community/Qwen2.5-Coder-1.5B-Instruct',
     hfIdAlts: ['onnx-community/Qwen2.5-Coder-1.5B-Instruct-ONNX'],
@@ -61,10 +61,13 @@ export const TEXT_MODELS = [
     hfGgufQuant: 'Q3_K_L',
     ggufFile: 'qwen2.5-coder-1.5b.gguf',
     ggufMB: 700,
-    // What CodeHub's error helper asks for on a device with room for it, since
-    // 1.3.10: the only dedicated code model in the kitchen, which is the job a
-    // helper explaining somebody's stack trace needs. Granite can read code as well,
-    // but it is a hybrid with other jobs, and it had this one.
+    // What CodeHub's error helper asked for on a device with room for it from
+    // 1.3.10 until 1.4.9: the only dedicated code model in the kitchen, which
+    // is the job a helper explaining somebody's stack trace needs. Granite can
+    // read code as well, but it is a hybrid with other jobs, and it had this
+    // one. 1.4.9 moved that job to K2 Horizon 0.9B (see its entry below); this
+    // entry stays in the table for the stored preferences and source reports
+    // that still name it, which is the reason every retired row here stays.
     //
     // On no menu, and deliberately so — the same position the 350M held while it ran
     // this job. A picker must not offer a 700 MB download to somebody who opened it
@@ -78,7 +81,7 @@ export const TEXT_MODELS = [
     // It is also why a first diagnosis downloads rather than finds the weights
     // waiting: `selectSmallModels` prices only what a menu offers, so nothing pinned
     // by id is ever pre-cached — as was already true of the 213 MB this replaced.
-    desc: 'Qwen 2.5 Coder 1.5B for coding & debugging (local server or Q3_K_L / q4 fallback)'
+    desc: 'Qwen 2.5 Coder 1.5B for coding & debugging (local server or Q3_K_L / q4 fallback). Ran CodeHub\u2019s error helper until 1.4.9 put K2 Horizon 0.9B on that job; kept for stored preferences.'
   },
   {
     id: 'qwen3-0.6b',
@@ -286,6 +289,62 @@ export const TEXT_MODELS = [
     // repository page arguing for them. It is the largest of those three, which is
     // the whole reason it is the floor and they are not.
     desc: 'Falcon 3 1B in-browser, 3–6 bit (~460 MB at Q3_K_L) — GGUF only, no ONNX route, and CodeHub\u2019s diagnostics on a device that cannot carry the coder'
+  },
+  {
+    id: 'k2-horizon-0.9b',
+    label: 'K2 Horizon 0.9B',
+    // 1.4.9 puts this model on two lists at once, and the badge has to be able to
+    // say both without lying about either. It is the default model behind
+    // CodeHub's error helper on a device with room (see codeDiagnosticModelId()
+    // in tools-code.js), and it is one of the models Recommended Models offers
+    // by name in the picker. It is not "seen working" — nobody has run it here —
+    // so that claim is not made; what is claimed is narrower and checkable: the
+    // repository exists, the file named below is in it, the size is read off
+    // its tree, and the architecture is compiled into the WLlama builds this
+    // kitchen already ships.
+    badge: 'CodeHub\u2019s coding helper · GGUF only · 635 MB at Q4_K_M',
+    evidence: 'repo',
+    kind: 'browser',
+    // No hfId on purpose, like Falcon 3 1B: IFM's own 0.9B release is
+    // safetensors with custom code, and there is no ONNX build of it to point
+    // transformers.js at (a search for one comes back empty). The browser ONNX
+    // steps skip a model with no hfId, which is the path this table has always
+    // had for exactly that, and WLlama plus the local server carry it.
+    //
+    // The arch check is the part worth recording, because it is the one that
+    // decides whether naming this repo is a promise the kitchen can keep:
+    // `strings` over both vendored WLlama WASM builds (the current and the
+    // compat one) contains `/source/llama.cpp/src/models/k2-horizon.cpp`, the
+    // `k2-horizon` architecture string, and its gating error strings — the same
+    // check the Granite entry below records for `granite-hybrid`. A model whose
+    // arch is not compiled in cannot load in the browser no matter how good its
+    // card reads, and 1.2.1's helper already spent four releases proving what
+    // that looks like from the visitor's side.
+    //
+    // Its reasoning tags are its own, and they are the reason
+    // `splitReasoning` grew a third spelling this release: the card documents
+    // `<ifm|think>` blocks, with `<ifm|think_fast>` and `<ifm|think_faster>` as
+    // the shorter effort variants. A tag this kitchen does not know is a tag
+    // the visitor reads on screen inside the fold.
+    hfGgufRepo: 'IFM/K2-Horizon-0.9B-GGUF',
+    hfGgufQuant: 'Q4_K_M',
+    // The quants the repository actually publishes are Q4_K_M, Q5_0, Q5_K_M,
+    // Q6_K and Q8_0 (and a BF16) — there is no Q3 file to prefer, so the range
+    // starts at the smallest K-quant that exists rather than at a file that
+    // would fail every lookup.
+    ggufQuants: ['Q4_K_M', 'Q5_K_M', 'Q6_K'],
+    ggufFile: 'k2-horizon-0.9b.gguf',
+    // Read off IFM's own repository tree in bytes, then converted — not copied
+    // off a rendered page: K2-Horizon-1B-Q4_K_M.gguf is 666,184,064 bytes
+    // (635.3 MiB), Q5_K_M is 773,482,880 (737.6) and Q6_K is 887,487,872
+    // (846.4). ggufMB is the ceiling of the range this entry allows, so it is
+    // the Q6_K figure rounded up — the same convention smollm3-3b states, and
+    // the convention the fit check needs (a budget at the lead quant would
+    // refuse a Q6_K load the range itself offered). The badge names the lead
+    // quant, because that is the file a first run actually downloads.
+    sizeSource: 'measured',
+    ggufMB: 847,
+    desc: 'IFM K2 Horizon 0.9B — a dense reasoning model distilled on code and maths data, 131k context, Apache-2.0. 635 MB at Q4_K_M, up to 847 MB at Q6_K. GGUF only, no ONNX route, and CodeHub\u2019s default coding helper. Source read and arch checked in the shipped WLlama builds; not yet run here.'
   },
   {
     id: 'granite-4.0-h-350m',
@@ -592,7 +651,7 @@ export const TEXT_MODELS = [
  * What the public kitchen offers, in cost order — which is the only order a phone
  * reads a model list in, because the number beside each one is what it costs to fetch.
  *
- * As of 1.4 this is the same twelve the backup kitchen offers, and the four that were
+ * As of 1.4 this was the same twelve the backup kitchen offered, and the four that were
  * held back are held back no longer. What has not changed is why they were held back,
  * and it is worth repeating here rather than in a release note nobody reads twice:
  *
@@ -614,6 +673,7 @@ export const OFFERED_TEXT_MODEL_IDS = [
   'smollm2-360m',   //  369 MiB  measured
   'qwen3-0.6b',     //  385 MiB  table
   'falcon3-1b',     //  460 MiB  table
+  'k2-horizon-0.9b', //  847 MiB  measured · ceiling; 635 MiB at the Q4_K_M it leads with
   'qwen2.5-1.5b',   //  882 MiB  measured
   'smollm2-1.7b',   // 1050 MiB  table
   'minicpm-2b',     // 1500 MiB  table · repo path unverified
@@ -628,7 +688,9 @@ export const OFFERED_TEXT_MODEL_IDS = [
  * What the backup kitchen offers. 1.2.6 made this the same list as the public one,
  * 1.3 TVBR 4 opened the seam again with four models above the 1.7B the public menu
  * stopped at, and 1.4 closes it once more: those four are on the public menu now, so
- * the two lists are the same twelve ids in the same cost order.
+ * the two lists were the same twelve ids in the same cost order. 1.4.9 adds a
+ * thirteenth to both: k2-horizon-0.9b, the release's coding helper, at 847 MiB —
+ * still cheapest-first, still between the Falcon and the Qwen 2.5 1.5B.
  *
  * The seam is kept rather than collapsed into one constant, because it is the mechanism
  * and not the current contents that is worth having. The day a model needs trying on one
@@ -654,6 +716,7 @@ export const TVBR_OFFERED_TEXT_MODEL_IDS = [
   'smollm2-360m',   //  369 MiB  measured
   'qwen3-0.6b',     //  385 MiB  table
   'falcon3-1b',     //  460 MiB  table
+  'k2-horizon-0.9b', //  847 MiB  measured · ceiling; 635 MiB at the Q4_K_M it leads with
   'qwen2.5-1.5b',   //  882 MiB  measured
   'smollm2-1.7b',   // 1050 MiB  table
   'minicpm-2b',     // 1500 MiB  table · test kitchen only
@@ -706,6 +769,60 @@ function modelsFromIds(ids, models) {
     const m = byId.get(id);
     if (!m) throw new Error(`the model menu names "${id}", which is not in TEXT_MODELS`);
     return m;
+  });
+}
+
+/**
+ * Recommended Models (1.4.9): the short list the picker offers somebody who
+ * does not want to search Hugging Face and guess — the same problem the menu
+ * order answers for cost, answered here for picking.
+ *
+ * Two disciplines keep this list honest, and both are asserted in tests
+ * rather than remembered:
+ *
+ *   - Every id resolves into `TEXT_MODELS` and is on the offered menu, so a
+ *     recommendation can always be picked, and picks through the same door
+ *     (`setSelectedTextModel`) as every other model in the kitchen.
+ *   - No unverified model is on it. The four whose repository paths have
+ *     never been checked (`minicpm-2b`, `llama3.2-3b`, `qwen2.5-3b`,
+ *     `gemma2-2b`) are offered, and stay unoffered-by-recommendation: the
+ *     menu's own comment on them says offering is not recommending, and this
+ *     list is where that sentence would go to be contradicted.
+ *
+ * The order is the recommendation's, not the menu's: cheapest-first is the
+ * right order for a list read by download cost on a tablet, and the wrong
+ * order for a list read as "which one do I want". Each row carries the one
+ * sentence that earns its place, and the sentence says only what the table
+ * entry already claims — "seen working" appears only where the entry's
+ * evidence is a real device, in the same discipline the badges follow.
+ *
+ * People can put a model on this list: the `recommend-a-model` issue
+ * template asks for the repository, the size read off it, the licence, and
+ * whether anybody has actually run it, which is the evidence bar above
+ * turned into a form.
+ */
+export const RECOMMENDED_TEXT_MODELS = [
+  { id: 'qwen3-0.6b', tag: 'Start here', why: 'The kitchen\u2019s default chat model, and the one seen working on a real device here. It reasons, so a reply can take a moment to start.' },
+  { id: 'k2-horizon-0.9b', tag: 'Coding', why: 'CodeHub\u2019s default coding helper since 1.4.9: a dense reasoning model distilled on code and maths data at 0.9B. Its source and size were read off IFM\u2019s repository, and its architecture is compiled into the WLlama builds here; it has not been run here yet.' },
+  { id: 'qwen2.5-0.5b', tag: 'Lightest', why: 'The smallest model on the menu, and seen working on a real device. The one to try first when everything else says it will not fit.' },
+  { id: 'falcon3-1b', tag: 'Small, and proven here', why: 'Seen working on a real device, and CodeHub\u2019s coding helper on a device that cannot carry the K2 download. GGUF only.' },
+  { id: 'smollm2-360m', tag: 'Tiny', why: 'A 360M chat model whose file size was measured off the repository rather than estimated. Small answers, quickly.' },
+  { id: 'qwen2.5-1.5b', tag: 'Balanced', why: 'The bigger general model at a size measured off its own repository. The step up when the small ones stop following instructions.' },
+  { id: 'minicpm-v-4.6', tag: 'Photos', why: 'The vision model: attach a picture and it can look at it. Measured source; it has not been run here yet, and at 1562 MB with its projector it is a large download.' },
+  { id: 'smollm3-3b', tag: 'Biggest', why: 'The heaviest model offered, for a device with the memory for it. Measured source; it has not been run here yet.' }
+];
+
+/**
+ * The recommended rows, resolved against the table — a typo here throws the
+ * same way a typo in the menu does, because a recommendation naming a model
+ * that does not exist is a button that does nothing.
+ */
+export function recommendedTextModels(models = TEXT_MODELS) {
+  const byId = new Map(models.map(m => [m.id, m]));
+  return RECOMMENDED_TEXT_MODELS.map(row => {
+    const model = byId.get(row.id);
+    if (!model) throw new Error(`Recommended Models names "${row.id}", which is not in TEXT_MODELS`);
+    return { id: row.id, tag: row.tag, why: row.why, model };
   });
 }
 
@@ -1503,6 +1620,37 @@ export const AI_DISCLAIMER_TEXT =
  */
 export const AI_WARNING_SHORT =
   'Waffle AI runs entirely on this device, so speed and quality depend on your hardware. Nothing you type is uploaded, and some devices cannot run it at all.';
+
+/**
+ * The two warnings 1.4.9 adds beside the model search, and the one rule that
+ * decides which of them is on screen.
+ *
+ * The first is about the models themselves: everything the search can pick is
+ * an open model somebody published, and a 0.5B open model is not held to the
+ * standard of a frontier service — it is more prone to mistakes, and being
+ * told that before the download rather than after the wrong answer is the
+ * difference between a warning and an apology. It is removed when a visitor
+ * is answering on their own key, because then the model answering is the one
+ * they chose and pay for, and a warning about this kitchen's models printed
+ * over their key's answer is a warning about something that is not happening.
+ *
+ * The second is about where the models come from, and it stays either way:
+ * the search lists what Hugging Face has, including repositories worth
+ * nothing, and "it was in the search results" is not a reason to download
+ * 800 MB. Research first — who published it, when, and whether anybody else
+ * has trusted it — costs a glance at the repository page.
+ */
+export const AI_OPEN_WEIGHTS_WARNING =
+  'These are open-source models, more prone to making mistakes than standard AI models, so double-check anything that matters.';
+export const AI_HF_RESEARCH_WARNING =
+  'Not every model from Hugging Face is good, so make sure to research first: who published it, when it was published, and whether anyone else has trusted it, before downloading hundreds of MB onto this device.';
+
+/** Which of the two warnings apply right now. `byok` means a key of your own is answering. */
+export function aiWarningsFor({ byok = false } = {}) {
+  return byok
+    ? [AI_HF_RESEARCH_WARNING]
+    : [AI_OPEN_WEIGHTS_WARNING, AI_HF_RESEARCH_WARNING];
+}
 
 /* ------------------------------------------------------------------ *
  * Platform profile — which browser this really is, and what that means

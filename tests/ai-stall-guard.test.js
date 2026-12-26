@@ -243,9 +243,14 @@ test('every engine attempt in the chat runs through the queue and the watchdog',
   // vacuously about nothing.
   const chain = src.slice(loopStart, src.indexOf('if (hasImages) {', loopStart));
   assert.ok(chain.length > 500, `the slice really covers the dispatch (${chain.length} chars)`);
-  assert.match(chain, /const text = await runBrowserInference\(stepLabel, \(\) => \{/,
+  // One wrapper around the whole dispatch, now named runStep: 1.4.9's thinking
+  // cap gives each attempt a signal of its own, so the dispatch is a function
+  // the loop calls (twice, at most: once, and once after a nudge) rather than
+  // an inline call. The guard still wraps it, and still knows the kind.
+  assert.match(chain, /return runBrowserInference\(stepLabel, \(\) => \{/,
     'one wrapper around the whole dispatch');
-  assert.match(chain, /\}, \{ kind: step\.kind, signal \}\);/, 'which knows the runtime kind and the abort signal');
+  assert.match(chain, /\}, \{ kind: step\.kind, signal: ctl\.signal \}\)/,
+    'which knows the runtime kind and the attempt’s own abort signal');
   for (const engine of ['streamServerChat', 'streamWllamaChat', 'streamBrowserChat']) {
     const at = chain.indexOf(engine);
     assert.ok(at > 0, `${engine} is still dispatched`);
@@ -253,7 +258,7 @@ test('every engine attempt in the chat runs through the queue and the watchdog',
     assert.match(chain.slice(at, at + 400), /onStatus: beatStatus, onToken: beatToken/,
       `${engine} reports liveness through the beating callbacks`);
   }
-  assert.match(chain, /const beatToken = \(chunk, acc\) => \{ markInferenceToken\(\); onToken\?\.\(chunk, acc\); \};/,
+  assert.match(chain, /const beatToken = \(chunk, acc\) => \{[\s\S]*?markInferenceToken\(\);[\s\S]*?onToken\?\.\(chunk, acc\);/,
     'a token switches to the strict window without swallowing the UI callback');
   assert.match(chain, /return report\(step, engineName, text\);/, 'and the answer is still reported the same way');
 });

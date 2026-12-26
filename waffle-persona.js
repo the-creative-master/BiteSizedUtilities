@@ -158,8 +158,32 @@ const COMPLETE_FENCE =
  * is a tag the visitor reads on screen, which is the whole difference between a fold they
  * can open and raw markup left in their reply.
  */
-const CLOSED_THINK = /<(think|thinking)>[\s\S]*?\<\/(think|thinking)>[\s]*/g;
-const OPEN_THINK = /<(think|thinking)>[\s\S]*$/;
+/**
+ * Every spelling in the wild, longest first — and the order is load-bearing.
+ *
+ * K2 Horizon is what made the list grow. Its card documents `<ifm|think>` as the
+ * reasoning block, with `<ifm|think_fast>` and `<ifm|think_faster>` as the shorter
+ * effort spellings beside it, and a plain `<ifm|think>` is a prefix of both. In
+ * `splitReasoning` the opener search keeps the *earliest* match and, on a tie at
+ * the same index, the first entry in this list — so the longer tags have to be
+ * listed first, or a fast block is read as a plain one, its closer is searched
+ * for in the wrong spelling, never found, and the whole answer is swallowed as
+ * thinking. That empty-reply failure is already on this kitchen's record once;
+ * it is not one to arrange a second time.
+ *
+ * The cleaner below derives both of its expressions from this one list for the
+ * same reason the splitter's pair does: a tag the cleaner knows and the splitter
+ * does not (or the other way round) is a tag that either reaches the screen or
+ * eats an answer, depending on which half got it wrong.
+ *
+ * Note the pipe. The tag names contain one, and in a regular expression a pipe
+ * is an alternation, so `THINK_ALT` escapes it rather than letting `ifm` and
+ * `think` become two separate alternatives that match half a tag.
+ */
+export const THINK_TAGS = ['ifm|think_faster', 'ifm|think_fast', 'ifm|think', 'thinking', 'think'];
+const THINK_ALT = THINK_TAGS.map(t => t.replace(/\|/g, '\\|')).join('|');
+const CLOSED_THINK = new RegExp(`<(${THINK_ALT})>[\\s\\S]*?</(?:${THINK_ALT})>[\\s]*`, 'g');
+const OPEN_THINK = new RegExp(`<(${THINK_ALT})>[\\s\\S]*$`);
 
 /**
  * Take the model's scaffolding off its answer: reasoning blocks it was not asked
@@ -257,12 +281,13 @@ export function splitReasoning(text) {
 
 /**
  * The reasoning tags a text stream can think in, opener and closer kept in step:
- * Qwen3's `<think>`, and the `<thinking>` Claude and several relays use. The same
- * two spellings the cleaner above takes off an answer, listed once here so the read
- * cannot drift from the removal.
+ * Qwen3's `<think>`, the `<thinking>` Claude and several relays use, and the
+ * `<ifm|think>` family K2 Horizon writes. The same spellings the cleaner above
+ * takes off an answer, listed once in `THINK_TAGS` so the read cannot drift
+ * from the removal.
  */
-const REASON_OPENER = ['<think>', '<thinking>'];
-const REASON_CLOSER = ['</think>', '</thinking>'];
+const REASON_OPENER = THINK_TAGS.map(t => `<${t}>`);
+const REASON_CLOSER = THINK_TAGS.map(t => `</${t}>`);
 
 /** Drop a trailing fragment that could still grow into `tag`, the way a fence is held. */
 function holdBackPartialTag(text, tag) {
@@ -300,4 +325,62 @@ function couldBecomeFence(line) {
   const t = line.trim().toUpperCase().replace(/\s+/g, ' ');
   if (!t.startsWith('-')) return false;
   return FENCE_OPENERS.some(o => o.startsWith(t) || t.startsWith(o));
+}
+
+/* ------------------------------------------------------------------ *
+ * The thinking cap
+ *
+ * A reasoning model can spend a whole reply budget thinking and hand back
+ * nothing to read — the fold fills, the spinner turns, and the answer the
+ * visitor asked for never arrives. The cap here does not stop the response
+ * (an empty bubble with a note saying the model thought too long is worse
+ * than either a longer wait or a shorter thought). What happens when the
+ * cap is crossed, in `streamWaffleChat`, is: that attempt is stopped, and
+ * the same turn continues on the same step with the nudge below appended
+ * to the message list the model is shown. The nudge is internal in both
+ * senses that matter — it is never painted as a message the visitor sent,
+ * and it is never written to the stored transcript — so what is on screen
+ * stays exactly the conversation the visitor had, plus an answer.
+ *
+ * 4,000 characters is the size of a whole thought from a normal turn, and
+ * it is not a new number invented for this: it is the ceiling the store
+ * already keeps reasoning under (`REASONING_STORE_MAX` in waffle-ai.js),
+ * so a thought longer than what the kitchen would keep is also a thought
+ * longer than it needs. Past it, a small model is usually not getting
+ * closer to an answer; it is circling, and a nudge costs one restart
+ * against the rest of a reply budget spent thinking.
+ * ------------------------------------------------------------------ */
+
+/** How much thinking one attempt may do before it is nudged to answer. */
+export const THINKING_CAP_CHARS = 4000;
+
+/** The internal instruction a capped turn continues with. Sent, never shown. */
+export const THINKING_NUDGE_TEXT =
+  'You are thinking for too long, please tell me your answer or response';
+
+/**
+ * True when a cumulative thought has grown past the cap.
+ *
+ * The caller compares against the thought it was handed — every engine
+ * reports the whole thought so far, not a delta — and the caller also owns
+ * the other half of the condition (that no answer text has arrived yet),
+ * because only the caller can see the tokens.
+ */
+export function thinkingCapExceeded(thought) {
+  return String(thought ?? '').length > THINKING_CAP_CHARS;
+}
+
+/**
+ * The message list a capped turn continues with: the visitor's list, plus
+ * the nudge as one more user turn at the end.
+ *
+ * A user turn rather than a system line, because that is the one shape
+ * every engine and every BYOK wire format here can be handed without a
+ * special case — the same reason the prompt assembly elsewhere puts the
+ * current message where a reader expects a message. The input list is
+ * copied, not appended to: the visitor's own list is also the transcript
+ * source, and the nudge must not be able to reach it.
+ */
+export function withThinkingNudge(messages) {
+  return [...(Array.isArray(messages) ? messages : []), { role: 'user', content: THINKING_NUDGE_TEXT }];
 }

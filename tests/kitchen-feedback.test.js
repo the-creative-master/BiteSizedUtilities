@@ -68,7 +68,7 @@ test('the three doors are three real files in the issue template directory', () 
   for (const [kind, file] of Object.entries(ISSUE_TEMPLATES)) {
     assert.ok(existsSync(join(TEMPLATE_DIR, file)), `the model report's ${kind} form ${file} went missing`);
   }
-  assert.equal(ALL_FORMS.length, 5, 'five forms in total: two about models, three about everything else');
+  assert.equal(ALL_FORMS.length, 6, 'six forms in total: three about models, three about everything else — 1.4.9 added recommend-a-model');
 });
 
 test("each form's own labels line and the module's agree", () => {
@@ -90,7 +90,10 @@ test('every label named by a form is a label this repository actually has', () =
   const known = new Set([
     'accessibility', 'bug', 'documentation', 'duplicate', 'enhancement',
     'good first issue', 'help wanted', 'invalid', 'question', 'wontfix',
-    'ai-model', 'image-model', 'text-model', 'game-suggestion', 'utility-suggestion'
+    'ai-model', 'image-model', 'text-model', 'game-suggestion', 'utility-suggestion',
+    // Created on the repository with the 1.4.9 form that names it (checked
+    // against `gh label list` at the time, same as the rest of this set).
+    'recommended-model'
   ]);
   for (const file of ALL_FORMS) {
     for (const label of (formLabels(formText(file)) || '').split(',')) {

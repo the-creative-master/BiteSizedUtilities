@@ -31,7 +31,7 @@ function shimStorage() {
   return store;
 }
 
-test('the menu is the twelve models Waffle AI offers, cheapest download first', () => {
+test('the menu is the thirteen models Waffle AI offers, cheapest download first', () => {
   // 1.3.1 changes three entries at once: Qwen 3.5 0.8B comes off (it stays in
   // the table as the ONNX vision engine), MiniCPM-V 4.6 and SmolLM3 3B go on.
   // 1.3.2 does not add or remove a model — it corrects two sizes, and a
@@ -41,9 +41,12 @@ test('the menu is the twelve models Waffle AI offers, cheapest download first', 
   // 1.4 puts the four that were held back on this menu, so both kitchens offer the
   // same twelve. What did not change is that those four carry repo paths nobody has
   // ever checked against Hugging Face, which is asserted below rather than left to a
-  // comment in the source.
+  // comment in the source. 1.4.9 adds a thirteenth: K2 Horizon 0.9B, between the
+  // Falcon and the Qwen 2.5 1.5B at its measured Q6_K ceiling of 847 MiB, because
+  // the release pins it as CodeHub's coding helper and lists it among Recommended
+  // Models — both jobs want it pickable, not just loadable by id.
   assert.deepEqual(OFFERED_TEXT_MODEL_IDS, [
-    'qwen2.5-0.5b', 'smollm2-360m', 'qwen3-0.6b', 'falcon3-1b',
+    'qwen2.5-0.5b', 'smollm2-360m', 'qwen3-0.6b', 'falcon3-1b', 'k2-horizon-0.9b',
     'qwen2.5-1.5b', 'smollm2-1.7b', 'minicpm-2b', 'minicpm-v-4.6',
     'llama3.2-3b', 'qwen2.5-3b', 'gemma2-2b', 'smollm3-3b'
   ]);
@@ -71,8 +74,8 @@ test('the table keeps the models the menu stopped offering', () => {
     'deepseek-r1-1.5b', 'granite-4.0-h-350m', 'llama3.2-1b',
     'qwen2.5-0.8b-placeholder', 'qwen2.5-coder-1.5b', 'qwen3.5-0.8b', 'smollm2-135m'
   ].filter(x => !x.includes('placeholder')), 'off the public menu, and still readable by id');
-  assert.equal(TEXT_MODELS.length, 18,
-    'the ten 1.2 shipped, plus Falcon 3 1B, the Granite CodeHub waits on, the four the test kitchen grew into, and the two 1.3.1 added');
+  assert.equal(TEXT_MODELS.length, 19,
+    'the ten 1.2 shipped, plus Falcon 3 1B, the Granite CodeHub waited on, the four the test kitchen grew into, the two 1.3.1 added, and K2 Horizon 1.4.9 added');
   // 1.3.5 replaces an entry rather than adding one, and the count is the proof:
   // the reserved "Granite Code 0.5B" became the real Granite 4.0 H-350M. Nothing
   // grew, so no stored preference, no pre-cache budget and no source report had to
@@ -119,7 +122,7 @@ test('the table keeps the models the menu stopped offering', () => {
     'deepseek-r1-1.5b', 'granite-4.0-h-350m', 'llama3.2-1b', 'qwen2.5-coder-1.5b', 'smollm2-135m'
   ], 'on no menu at all, in either kitchen');
   assert.deepEqual(gone.filter(id => !reserved.includes(id)).sort(), [],
-    'and nothing is on one menu and not the other, because both kitchens offer the same twelve');
+    'and nothing is on one menu and not the other, because both kitchens offer the same thirteen');
   // The reservation is gone, and these four assertions are the apology in the
   // form a test can hold: the model CodeHub waits on has a repository, a size read
   // off that repository, and nothing left that says "later".
@@ -154,10 +157,10 @@ test('the two kitchens offer the same menu, and the seam between them still work
   try {
     assert.equal(offeredModelIds(), TVBR_OFFERED_TEXT_MODEL_IDS, 'the backup build reads its own constant');
     assert.deepEqual(TVBR_OFFERED_TEXT_MODEL_IDS, OFFERED_TEXT_MODEL_IDS,
-      'the test kitchen offers the same twelve, in the same cost order');
+      'the test kitchen offers the same thirteen, in the same cost order');
     const tvbrLadder = offeredTextModels().map(m => m.ggufMB);
     assert.deepEqual(tvbrLadder, [...tvbrLadder].sort((a, b) => a - b),
-      'and its ladder is still cheapest download first, all twelve of them');
+      'and its ladder is still cheapest download first, all thirteen of them');
     assert.deepEqual(TVBR_OFFERED_TEXT_MODEL_IDS.filter(id => !OFFERED_TEXT_MODEL_IDS.includes(id)), [],
       'nothing is held back from the public menu any more');
     assert.ok(TVBR_OFFERED_TEXT_MODEL_IDS !== OFFERED_TEXT_MODEL_IDS,
@@ -205,9 +208,9 @@ test('the two kitchens offer the same menu, and the seam between them still work
   store.clear();
 
   assert.deepEqual(ALL_OFFERED_TEXT_MODEL_IDS, [...TVBR_OFFERED_TEXT_MODEL_IDS],
-    'the union of both menus is twelve, which is either of them while they match');
+    'the union of both menus is thirteen, which is either of them while they match');
   assert.equal(new Set(ALL_OFFERED_TEXT_MODEL_IDS).size, ALL_OFFERED_TEXT_MODEL_IDS.length, 'and it has no duplicates');
-  assert.equal(allOfferedTextModels().length, 12);
+  assert.equal(allOfferedTextModels().length, 13);
   // The invariant the cost-ordered rewrite could have quietly broken: a model
   // must be tryable in the test kitchen before it is served in the public one.
   assert.ok(OFFERED_TEXT_MODEL_IDS.every(id => TVBR_OFFERED_TEXT_MODEL_IDS.includes(id)),
@@ -509,12 +512,14 @@ test('the two new decisions about size say where their numbers came from', () =>
   // number under it is edited. 1.3.5 added a fifth, and 1.3.10 took the diagnostics
   // job off it — so 213 MB stopped being the argument for anything and stayed a
   // measured size on a menu, which is the only claim a number here should make.
-  assert.equal(src.split("sizeSource: 'measured'").length - 1, 5,
-    'and the five that were measured say that in a field');
+  // 1.4.9 added a sixth the same way, read off IFM's tree in bytes before the
+  // coding-helper pin was allowed to move onto it.
+  assert.equal(src.split("sizeSource: 'measured'").length - 1, 6,
+    'and the six that were measured say that in a field');
   assert.deepEqual(
     TEXT_MODELS.filter(m => m.sizeSource === 'measured').map(m => m.id).sort(),
-    ['granite-4.0-h-350m', 'minicpm-v-4.6', 'qwen2.5-1.5b', 'smollm2-360m', 'smollm3-3b'],
-    'they are the five whose repositories were read');
+    ['granite-4.0-h-350m', 'k2-horizon-0.9b', 'minicpm-v-4.6', 'qwen2.5-1.5b', 'smollm2-360m', 'smollm3-3b'],
+    'they are the six whose repositories were read');
   // The newest of the five is also the only one whose size was checked against the
   // runtime that has to load it, not just against the repository that serves it —
   // which is why it was the pin, and why moving the pin off it changes nothing here.
@@ -592,7 +597,7 @@ test('a stored choice is honoured against the catalogue, not against this device
   const { menuTextModels, getSelectedTextModel, setSelectedTextModel } = await import('../waffle-browser-ai.js');
   const store = shimStore();
   try {
-    assert.equal(menuTextModels().length, 12, 'the catalogue the runtime validates against is still the twelve');
+    assert.equal(menuTextModels().length, 13, 'the catalogue the runtime validates against is still the thirteen');
     setSelectedTextModel('smollm3-3b');
     assert.equal(getSelectedTextModel(), 'smollm3-3b', 'so a model nobody could have picked here is still honoured');
     // Written into storage directly, because `setSelectedTextModel` refuses an id
@@ -711,7 +716,11 @@ test('the default model is a Qwen 3, so the switch is offered and the thinking i
     'and the answer is keyed on the model and on what the visitor typed');
 
   const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
-  assert.match(aiSrc, /messages: msgList,\n            systemPrompt,\n/,
+  // 1.4.9's thinking cap wraps each attempt in `runStep(messages, ...)`, which
+  // hands the shorthand `messages` to every engine — the same list object,
+  // under the run's own name for it. The claim is the old one: nothing between
+  // the visitor's words and a key of their own shapes the list.
+  assert.match(aiSrc, /return streamByokChat\([\s\S]*?\bmessages,\n\s+systemPrompt,/,
     'a key of your own is handed the text as it was typed, because that model is not this one');
 });
 
@@ -745,12 +754,15 @@ test('every way of answering shows the thinking, because the log came from one o
   const engines = ['streamWllamaChat', 'streamWebgllmTurn', 'streamBrowserChat', 'streamServerChat', 'streamByokChat'];
   for (const fn of engines) {
     const { body, keys } = callTo(fn);
-    assert.equal(keys.filter(k => k === 'messages').length, 1,
+    // `messages` is the shorthand since runStep: no colon, so the key walk
+    // above cannot see it. Counted as a word in a key position instead, which
+    // is the same question — one list, handed once.
+    assert.equal([...body.matchAll(/(?:^|[{,]\s*)messages\b/g)].length, 1,
       `${fn} is handed one message list: a second key parses cleanly and quietly wins`);
     assert.deepEqual(keys, [...new Set(keys)], `and no other key is duplicated in the ${fn} call either`);
     assert.equal(keys.filter(k => k === 'onReasoning').length, 1,
       `${fn} is handed one place to put the thinking, and no key is quietly doubled`);
-    assert.match(body, /messages: msgList[,\s]/, `${fn} is handed the list exactly as it was typed`);
+    assert.match(body, /(?:^|[{,]\s*)messages[,\s]/, `${fn} is handed the list exactly as it was typed`);
     assert.match(body, /onReasoning: beatReasoning/, `${fn} hands its thinking to the same beat as its tokens`);
   }
   assert.equal(aiSrc.split('onReasoning: beatReasoning').length - 1, engines.length,
@@ -760,8 +772,11 @@ test('every way of answering shows the thinking, because the log came from one o
   // answer token, and a watchdog that only counts answer tokens calls that a stall and
   // kills a turn that was working — which is the failure this whole feature is about,
   // arrived at from the other end.
+  // The beat now lives inside runStep (1.4.9's thinking cap needs its own
+  // signal beside it), as a three-line arrow rather than a one-liner. The
+  // claim is unchanged: thought feeds the watchdog, then the visitor's fold.
   assert.match(aiSrc,
-    /const beatReasoning = \(thought, meta\) => \{ markInferenceBeat\(\); onReasoning\?\.\(thought, meta\); \};/,
+    /const beatReasoning = \(thought, meta\) => \{[\s\S]*?markInferenceBeat\(\);[\s\S]*?onReasoning\?\.\(thought, meta\);/,
     'the thinking feeds the watchdog the way the tokens and the statuses do');
   assert.match(aiSrc, /attempts\.push\(\{ kind: 'wllama', id: m\.id \|\| null,/,
     'a WLlama attempt carries the id of the model it is for, which is one of the two things the switch is keyed on');

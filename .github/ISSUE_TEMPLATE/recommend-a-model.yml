@@ -1,0 +1,94 @@
+name: Recommend a model
+description: Put a model on the Recommended Models list in Waffle AI.
+title: "Recommend for the Recommended Models list: "
+labels: ["ai-model", "recommended-model"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Recommended Models is the short list in Waffle AI's model window for
+        people who do not want to search Hugging Face and guess. A model earns
+        a place on it by being describable honestly — so this form asks for
+        the evidence, not just the name.
+
+        Read this first: not every model on Hugging Face is good, and a
+        recommendation carries the kitchen's name. Only suggest a model you
+        have actually looked into — who published it, when, and whether
+        anyone else has trusted it.
+
+        Nothing here is added automatically. A maintainer reads the
+        repository, checks the file and size itself, and only then writes the
+        entry.
+  - type: input
+    id: model_repo
+    attributes:
+      label: The model repository
+      description: The exact Hugging Face repository id, including the GGUF one if that is what would be added.
+      placeholder: IFM/K2-Horizon-0.9B-GGUF
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why this one, in one or two sentences
+      description: What it is good at that the models already recommended are not, or what it does better. This becomes the row's reason if it is listed.
+      placeholder: A small reasoning model trained on code, so the error helper can explain a stack trace instead of completing code.
+    validations:
+      required: true
+  - type: input
+    id: size
+    attributes:
+      label: File size, read off the repository
+      description: The .gguf file size from the repository's own file listing (bytes, or MiB as shown there) at the quant you would lead with. Do not estimate it from the parameter count.
+      placeholder: K2-Horizon-1B-Q4_K_M.gguf — 666,184,064 bytes
+    validations:
+      required: true
+  - type: input
+    id: licence
+    attributes:
+      label: Licence
+      description: As the repository states it.
+      placeholder: apache-2.0
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Has anybody run it?
+      description: |
+        The kitchen only calls a model seen working, reliable, or proven when
+        somebody has run it on real hardware and said so. Say honestly which
+        of these you are:
+        — you ran it (where, and on what device?)
+        — you only read its repository page and file listing
+        — you are going on other people's reports (link them)
+      placeholder: Ran the Q4_K_M build in llama.cpp on a Windows laptop; answered well on code questions.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind_model
+    attributes:
+      label: Text or image?
+      description: Recommended Models currently lists text models. An image model can still be suggested here and will be labelled as such.
+      options:
+        - Text model
+        - Image model
+        - Text, and it can also see pictures
+    validations:
+      required: true
+  - type: textarea
+    id: limits
+    attributes:
+      label: Known limits
+      description: Anything a visitor should be told before downloading it — size, a runtime it needs, languages it is weak in, a licence quirk, or that it reasons and can be slow to start answering.
+      placeholder: Reasons before answering, so short questions can feel slow on a phone.
+    validations:
+      required: false
+  - type: checkboxes
+    attributes:
+      label: Before you send
+      options:
+        - label: I checked who published this model and when, and I would download it onto a phone myself
+          required: true
+        - label: The size above is read off the repository's file listing, not estimated
+          required: true

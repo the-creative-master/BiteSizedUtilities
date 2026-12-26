@@ -2122,6 +2122,11 @@ html[data-kitchen-theme="sesame"] .gift-tree-panel {
    in red, and the repository id is allowed to break mid-word because an id that cannot
    break is a row that cannot fit a phone. */
 .ai-shop { width: 100%; }
+/* Recommended Models (1.4.9) sits above the search in the same window, so it
+   takes the same width and its own gap rather than running into the search
+   box under it. The rows inside are `.ai-shop-row`s in an `.ai-shop-results`
+   scroll region, like the search's own. */
+#waffle-ai-recommended-wrap { width: 100%; margin-bottom: 12px; }
 /* The results are their own scroll region, and the scroll stops there.
 
    Found in the preview rather than by reading: a finger that reached the end of the

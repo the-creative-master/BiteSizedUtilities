@@ -2024,9 +2024,12 @@ const SAMPLING_START = {
   // undefined, which it reads as "turn it off" and stores an empty preference. So the button
   // re-renders to Off, and the row cannot be switched on at all. The context window was shipped
   // for a whole release without this line: the control was on screen, dead, for everyone.
-  // 4096 is the window webgllm already loads with, and a real raise over ONNX's 1536 and
-  // WLlama's 1024/2048, so switching this one on changes something you can notice.
-  contextTokens: 4096
+  // 8192 since 1.4.9, double what it was: 4096 was the window webgllm already loads with,
+  // and a real raise over ONNX's 1536 and WLlama's 1024/2048, so switching this one on
+  // changed something you could notice. The step is 512 and the ceiling is 16384 either
+  // way, so 8192 is a stop the slider can show and well under the clamp; a device still
+  // gets the last word through contextWindowFor's memory charge, exactly as it did at 4096.
+  contextTokens: 8192
 };
 
 /**
@@ -2610,8 +2613,10 @@ $('#settings-overlay').addEventListener('click', e => {
  * the visitor has asked for reduced motion — the kitchen is still dressed for them,
  * just without the weather. */
 /**
- * Hangs the December countdown in Sir Waffle's corner, and leaves the wall alone in
- * the other eleven months.
+ * Hangs the 2027 countdown in Sir Waffle's corner. It replaced the December
+ * countdown in 1.4.9, and with it the eleven-month rule: the module itself now
+ * decides when the card has anything to say, which is from whenever it is
+ * asked until the new year starts (and on the day).
  *
  * Beside him rather than drawn on the wall, because a card that has to be readable
  * cannot live inside `.waffle-world`: the world is `z-index: 0` and the page is

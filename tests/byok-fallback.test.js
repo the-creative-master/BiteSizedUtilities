@@ -337,7 +337,10 @@ test('a BYOK failure is scrubbed before it reaches a log or a screen', () => {
   // A provider's own error body is the one message this kitchen prints verbatim that
   // it does not write, and echoing the Authorization header in a 401 is something
   // real providers do.
-  const fail = aiSrc.slice(aiSrc.indexOf("} catch (err) {\n      if (err.name === 'AbortError'"));
+  // The catch head is  since the thinking cap (1.4.9): a
+  // nudged run's failure replaces the first attempt's before this body reads
+  // it, so the scrub below is applied to whichever failure is recorded.
+  const fail = aiSrc.slice(aiSrc.indexOf('} catch (err) {\n      let failure = err;'));
   const body = fail.slice(0, fail.indexOf('failures.push(') + 400);
   assert.match(body, /redactSecrets\(said, heldKeys\(loadByok\(\)\)\)/,
     'the message is scrubbed against every key held here');

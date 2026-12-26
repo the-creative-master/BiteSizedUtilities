@@ -383,10 +383,15 @@ test('the panel says what it is before it has been searched', () => {
   assert.match(aiSrc, /id="waffle-ai-shop-results"/, 'and somewhere for the answer to go');
   assert.match(aiSrc, /searchHfModels\(/, 'which the search fills');
   const box = aiSrc.slice(aiSrc.indexOf('id="waffle-ai-model-modal"'));
-  assert.match(box.slice(0, 2200), /Hugging Face/, 'the panel names the host it asks');
-  assert.match(box.slice(0, 2200), /data-shop-kind="image"/,
+  // The window is wider than it was: 1.4.9 put Recommended Models and its two
+  // warnings in the same card above the search, which pushed the report
+  // button past the old 2,200 characters. The claim is the old one — same
+  // card — measured from the modal's start to the button wherever it now sits.
+  assert.match(box.slice(0, 3600), /Hugging Face/, 'the panel names the host it asks');
+  assert.match(box.slice(0, 3600), /data-shop-kind="image"/,
     'and it says it searches image models too, because a picker that only found text models is why the image rows were not pickable');
-  assert.match(box.slice(0, 2200), /Open an issue/, 'with the way to report a model that does not work, in the same card as the search');
+  assert.match(box.slice(0, 3600), /Open an issue/, 'with the way to report a model that does not work, in the same card as the search');
+  assert.match(box.slice(0, 3600), /Recommended models/, 'and it says what the list above the search is');
 
   // The caveat about a size is per row rather than a sentence on the card, because a
   // sentence at the top of a long list is read once and forgotten by row twenty. Every

@@ -1743,6 +1743,45 @@ export const TVBR_LOG = [
 
 export const CHANGELOG = [
   {
+    version: '1.4.9',
+    date: 'December 26, 2026',
+    title: 'A thinking cap that nudges, recommended models by name, and K2 Horizon on the coding job',
+    groups: [
+      {
+        label: '\u{1F9E0} Nudged back to answering',
+        items: [
+          'A reasoning model can spend a whole reply thinking and hand back nothing to read: the fold fills up, the spinner turns, and the answer never arrives. There is a cap on that now. When a thought grows past 4,000 characters without a single answer token behind it, that attempt is stopped and the same turn carries on with a message the model is sent internally \u2014 it is never shown in the chat and never saved in the transcript \u2014 telling it that it has been thinking for too long and to give its answer. The response is not stopped; it is restarted asking for the answer instead of more thought, in the same bubble, on the same model.',
+          'One nudge a turn, and no more. The run that continues after the nudge has the cap off, so a model that thinks again is allowed to finish rather than being restarted in a loop, and pressing Stop yourself is never mistaken for the cap: the visitor\u2019s stop and the kitchen\u2019s nudge travel on different signals, and only one of them is the visitor\u2019s to press.',
+          'The thought that was cut off stays where it was: the fold keeps what the model managed before the cap, so the wait is still honest about what happened in it. What changed is only that the wait now ends in an answer instead of in an empty bubble with an apology in it.'
+        ]
+      },
+      {
+        label: '\u2B50 Recommended models by name',
+        items: [
+          'The model window has a Recommended Models list above the Hugging Face search: the models this kitchen can describe honestly, each with the one sentence that earns it its place \u2014 Qwen 3 0.6B to start on, K2 Horizon 0.9B for coding, the 0.5B Qwen when nothing else fits, Falcon 3 1B, SmolLM2 360M, Qwen 2.5 1.5B for the step up, MiniCPM-V when you have a photo to show it, and SmolLM3 3B when the device can genuinely hold it. Picking one is picking a shipped model through the same door as every other pick: saved in this browser, and nothing downloads until a turn actually asks for it.',
+          'A recommendation here is not a download count. The four models whose repository paths have never been checked stay on the ordinary menu, offered but not recommended, exactly as their entries have always said \u2014 offering them and vouching for them were never the same sentence, and the list is where that line is now drawn in public. And the sentences only claim what the model table already claims: \u201Cseen working\u201D appears only for the three models somebody has watched run on a real device here.',
+          'Two warnings stand over the search now. One says these are open-source models, more prone to making mistakes than standard AI models, so check anything that matters \u2014 and that line comes off the screen while an answer is coming from a key of your own, because then the model answering is the one you chose and pay for, and a warning about this kitchen\u2019s models printed over your key\u2019s answer is a warning about something that is not happening. The other stays either way: not every model on Hugging Face is good, so research first \u2014 who published it, when, and whether anyone else has trusted it \u2014 before downloading hundreds of megabytes onto the device.',
+          'If you want a model on the list, there is a form for it now: Recommend a model, beside the report button in the same window. It asks for the repository, the file size read off the repository\u2019s own listing, the licence, and whether anybody has actually run it \u2014 the evidence the list is built on, turned into a form. Nothing is added from a form automatically; a person reads the repository first, which is the entire point of the list.'
+        ]
+      },
+      {
+        label: '\u{1F916} K2 Horizon takes the coding job',
+        items: [
+          'CodeHub\u2019s error helper now runs on K2 Horizon 0.9B. This helper\u2019s job is reading a stack trace and explaining it, which is a reasoning job before it is a coding job, and K2 is a dense reasoning model distilled on code and maths data \u2014 trained, in other words, on the shape of the question being asked. It replaces Qwen 2.5 Coder 1.5B on devices with room, and it is a smaller first download doing it: 635 MB measured off IFM\u2019s own repository listing at the quant it leads with, where the coder was about 700 MB.',
+          'On a device that reports it cannot carry that download, the helper still falls to Falcon 3 1B, unchanged: 460 MB, and one of the three models here that somebody has actually seen run on real hardware. The new default has not been run here yet and its entry says so plainly \u2014 what was checked before the pin moved is that the file exists at the size claimed, and that the k2-horizon architecture is compiled into the WLlama builds this kitchen already ships, by reading those builds rather than trusting a model card. A pin aimed at weights a runtime cannot load is a mistake this kitchen made once already, for four releases.',
+          'K2 Horizon is also a new model on the menu in its own right, between the Falcon and the Qwen 2.5 1.5B in the cost order, and one of the Recommended Models. Because it thinks in a tag spelling of its own \u2014 the ifm family, with fast and faster variants for its shorter efforts \u2014 the reasoning splitter and the scaffolding cleaner learned those spellings this release, longest first: the plain tag is a prefix of the fast ones, and reading a fast block as a plain one would swallow the answer it was thinking toward.'
+        ]
+      },
+      {
+        label: '\u{1F389} 2027 in the corner',
+        items: [
+          'The December countdown is gone, replaced by one that counts to the 1st of January 2027 in Sir Waffle\u2019s corner. It shows all year rather than only in its own month \u2014 \u201C2027 is in 300 days\u201D is an ordinary thing to know in March, where a Christmas claim that size read as a bug \u2014 it says so on the day, and it is gone on the 2nd instead of quietly counting down to a year its label does not name.',
+          'And the context window control starts at 8,192 tokens now, double the 4,096 its On button filled in last release. The ceiling is unchanged at 16,384 and a device still gets its say through the same memory charge as before; what changed is only the number a first press puts on the slider, now a real raise over every window the engines ship with.'
+        ]
+      }
+    ]
+  },
+  {
     version: '1.4.8.5',
     date: 'December 25, 2026',
     title: 'The kitchen reads maths, the question goes first, and the ceilings moved',

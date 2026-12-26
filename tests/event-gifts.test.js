@@ -1540,6 +1540,21 @@ test('the sweep refuses before the 26th, deletes when told to, and says nothing 
       assert.ok(!giftsThere() && !srcThere(), 'and both directories go');
     }
 
+    // Put the fixture back before the forced run, on both sides of the 26th.
+    // Before the 26th the dirs are still there and this rewrites the same
+    // fixture; on or after it the first run above has already swept them, and
+    // a --force run with nothing to delete reports swept=false — which is the
+    // idempotent case asserted below, not the deletion this half is checking.
+    // The test was written before the 26th and only ever ran on that side;
+    // from the 26th on, the forced half found an empty scratch and failed in
+    // CI for a reason that had nothing to do with the sweep.
+    fs.mkdirSync(path.join(scratch, 'public/gifts'), { recursive: true });
+    fs.mkdirSync(path.join(scratch, 'gift-src'), { recursive: true });
+    for (const gift of GIFTS) {
+      fs.writeFileSync(path.join(scratch, 'public/gifts', path.basename(gift.file)), 'x');
+    }
+    fs.writeFileSync(path.join(scratch, 'gift-src/day-1.html'), '<html></html>');
+
     const forced = run('--force');
     assert.equal(forced.code, 0, '--force always succeeds');
     assert.equal(forced.swept, 'swept=true', 'and reports a deletion');

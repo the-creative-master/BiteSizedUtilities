@@ -166,7 +166,7 @@ export function feedbackOverlay({ appVersionLabel, isBackupBuild, doc, logShippe
  * Shaped like `mountWindowsApp` beside it — same signature, same return, same
  * click-outside-to-close — so the two windows behave identically and the third one
  * added later has something to copy. There is no gate here like the Windows app's
- * three warnings, because nothing in this window can hurt anybody: the doors open a
+ * two warnings, because nothing in this window can hurt anybody: the doors open a
  * tab and the tab does the work.
  */
 export function mountFeedbackWindow(overlay, { sound = null } = {}) {

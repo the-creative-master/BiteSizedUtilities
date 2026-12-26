@@ -174,9 +174,9 @@ test('CodeHub runtimes (Luau, Haskell, Ruby, PHP, SQL, C++, Clojure, Prolog, Was
   // 1.3.10 moves the job up to a model that can explain an error rather than only
   // complete a line, and keeps the device-fit problem solved with a tier instead of
   // with a smaller pin — so both ids are here, and the 350M is not.
-  assert.ok(codeSrc.includes("'qwen2.5-coder-1.5b'") && codeSrc.includes("'falcon3-1b'")
+  assert.ok(codeSrc.includes("'k2-horizon-0.9b'") && codeSrc.includes("'falcon3-1b'")
     && codeSrc.includes('AI Error Diagnostics'),
-    'CodeHub diagnoses with the kitchen\u2019s coder, or with Falcon 3 on a device that cannot carry it');
+    'CodeHub diagnoses with K2 Horizon since 1.4.9, or with Falcon 3 on a device that cannot carry it');
   assert.ok(!codeSrc.includes("'granite-4.0-h-350m'"), 'and no longer asks a 350M model to explain a stack trace');
   assert.ok(!codeSrc.includes("'granite-code-0.5b'"), 'nor the 0.5B that was never released');
   // Instant loading is still the rule, and this is the rule stated precisely: no tool
@@ -250,7 +250,9 @@ test('Waffle AI chatbot, streaming code boxes, DOCX creation/parsing, single Waf
   // one merged model_q4.onnx while this kitchen asks transformers.js for the split
   // embed_tokens / decoder_model_merged pair, so naming it would fail on every
   // device that tried the ONNX steps first.
-  const GGUF_ONLY = new Set(['falcon3-1b', 'granite-4.0-h-350m', 'minicpm-v-4.6', 'smollm3-3b']);
+  // 1.4.9 adds a fifth: K2 Horizon 0.9B, whose maker publishes GGUF and a
+  // safetensors release with custom code, and no ONNX build a search can find.
+  const GGUF_ONLY = new Set(['falcon3-1b', 'granite-4.0-h-350m', 'minicpm-v-4.6', 'smollm3-3b', 'k2-horizon-0.9b']);
   for (const m of TEXT_MODELS) {
     // Two kinds of exception, both deliberate and both documented where they are
     // written: the GGUF-only models above, and the reserved entry that used to sit

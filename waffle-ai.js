@@ -1,6 +1,6 @@
 import { backupDoorMatches, openBackupKitchenDoor, BACKUP_DOOR_FILE } from './backup-door.js';
 import { appVersionLabel } from './app-version.js';
-import { buildWaffleSystemPrompt, splitReasoning, stripModelScaffolding } from './waffle-persona.js';
+import { buildWaffleSystemPrompt, splitReasoning, stripModelScaffolding, thinkingCapExceeded, withThinkingNudge } from './waffle-persona.js';
 import { waffleMascotSVG } from './icons-25d.js';
 import { playPop, playBoing, playSquish, playSparkle } from './sfx.js';
 import { copyToClipboard } from './ui-kit.js';
@@ -52,6 +52,10 @@ import {
   clearDeclaredOS,
   AI_DISCLAIMER_TEXT,
   AI_WARNING_SHORT,
+  AI_OPEN_WEIGHTS_WARNING,
+  aiWarningsFor,
+  recommendedTextModels,
+  clearCustomTextModel,
   classifyAiFailure,
   summarizeAiFailures,
   fetchModelSourceFacts,
@@ -1385,12 +1389,19 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
     // One inference at a time, and none of them allowed to go quiet forever.
     // Every status and token also feeds the watchdog, so "still downloading"
     // and "still writing" both count as alive.
-    const beatStatus = payload => { markInferenceBeat(); onStatus?.(payload); };
-    const beatToken = (chunk, acc) => { markInferenceToken(); onToken?.(chunk, acc); };
-    // Fed the watchdog too, and that is not a detail: a model can think for forty seconds
-    // before its first answer token, and a guard that only counts answer tokens calls
-    // that a stall and kills a turn that was working.
-    const beatReasoning = (thought, meta) => { markInferenceBeat(); onReasoning?.(thought, meta); };
+    // The thinking cap (1.4.9), and the flag it sets. Every engine reports the
+    // whole thought so far through onReasoning, so a thought that grows past
+    // THINKING_CAP_CHARS before a single answer token has arrived is a model
+    // circling rather than answering. The run under it is stopped on its own
+    // signal and continued — same step, same bubble, message list plus one
+    // internal nudge — by nudgeOnce() below. The flag is per attempt and set
+    // only by the run that enforces the cap, so a visitor pressing Stop (the
+    // outer signal) can never be mistaken for it, and the nudged run does not
+    // set it again: a model gets one nudge a turn, not a restart loop.
+    let thinkingCapHit = false;
+    // Set the moment the nudge run starts, so its failure is recorded against
+    // the step like any other attempt's — never nudged a second time.
+    let nudged = false;
     const engineName = step.kind === 'byok'
       ? `${step.providerLabel} · your key`
       : step.kind === 'server' ? 'node-llama.cpp' : step.kind === 'wllama' ? 'WLlama' : step.kind === 'webgllm' ? 'webgllm' : 'ONNX Runtime Web';
@@ -1406,8 +1417,35 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
       forced: step.forced ? 'yes' : 'no',
       vision: step.vision ? 'yes' : 'no'
     });
-    try {
-      const text = await runBrowserInference(stepLabel, () => {
+    // One run of this step, on a signal of its own. The visitor's Stop stays
+    // linked in, so stopping still stops; the cap simply gains a second way to
+    // end a run that was never the visitor's to end. The dispatch below is the
+    // one this loop has always had — same engines, same arguments — with the
+    // messages and the signal read from this run rather than from the loop.
+    const runStep = (messages, enforceCap) => {
+      const ctl = new AbortController();
+      const stop = () => ctl.abort();
+      if (signal?.aborted) ctl.abort();
+      else signal?.addEventListener?.('abort', stop, { once: true });
+      let sawAnswerToken = false;
+      const beatStatus = payload => { markInferenceBeat(); onStatus?.(payload); };
+      const beatToken = (chunk, acc) => {
+        if (chunk) sawAnswerToken = true;
+        markInferenceToken();
+        onToken?.(chunk, acc);
+      };
+      // Fed the watchdog too, and that is not a detail: a model can think for forty seconds
+      // before its first answer token, and a guard that only counts answer tokens calls
+      // that a stall and kills a turn that was working.
+      const beatReasoning = (thought, meta) => {
+        markInferenceBeat();
+        onReasoning?.(thought, meta);
+        if (enforceCap && !sawAnswerToken && thinkingCapExceeded(thought)) {
+          thinkingCapHit = true;
+          ctl.abort();
+        }
+      };
+      return runBrowserInference(stepLabel, () => {
         if (step.kind === 'byok') {
           // Read here, at the moment it is used, and straight from storage rather
           // than from the attempt: a key that was removed in another tab between
@@ -1419,7 +1457,7 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
             apiKey: sel.entry.apiKey,
             model: sel.model,
             wire: sel.provider.wire,
-            messages: msgList,
+            messages,
             systemPrompt,
             // The photo travels with the request, in the shape the provider's own wire
             // format wants. `step.vision` is the same flag the local engines are handed
@@ -1434,48 +1472,89 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
             // control; taking the maximum of the two would have overridden it.
             maxTokens: defaultReplyTokens(BYOK_MAX_TOKENS),
             temperature,
-            signal,
+            signal: ctl.signal,
             onStatus: beatStatus,
             onToken: beatToken,
             onReasoning: beatReasoning
           });
         }
         if (step.kind === 'server') {
-          return streamServerChat({ modelId: step.id, messages: msgList, systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
+          return streamServerChat({ modelId: step.id, messages, systemPrompt, maxTokens, temperature, signal: ctl.signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
         }
         if (step.kind === 'wllama') {
           // The message list goes to every engine exactly as the visitor wrote it. It used
           // to be shaped per model here, to ask a reasoner not to reason; the readers now
           // show the reasoning, so the switch belongs to whoever typed `/think` or
           // `/no_think` and to the model's own default.
-          return streamWllamaChat({ ggufFile: step.gguf, ggufUrl: step.ggufUrl || null, hfRepo: step.hfRepo, hfQuant: step.hfQuant, ggufQuants: step.ggufQuants, mmprojFile: step.mmprojFile || null, imageUrls: step.vision ? imageUrls : [], messages: msgList, systemPrompt, maxTokens, temperature, useWebGPU: step.webgpu, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
+          return streamWllamaChat({ ggufFile: step.gguf, ggufUrl: step.ggufUrl || null, hfRepo: step.hfRepo, hfQuant: step.hfQuant, ggufQuants: step.ggufQuants, mmprojFile: step.mmprojFile || null, imageUrls: step.vision ? imageUrls : [], messages, systemPrompt, maxTokens, temperature, useWebGPU: step.webgpu, signal: ctl.signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
         }
         if (step.kind === 'webgllm') {
           // One of the twenty models webgllm can run is a Thinking build, and it is handed
           // the same list as every other engine: a second engine with its own prompt rules
           // is a second engine that answers a different question than the one on screen.
-          return streamWebgllmTurn({ hfRepo: step.hfRepo, messages: msgList, systemPrompt, maxTokens, temperature, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
+          return streamWebgllmTurn({ hfRepo: step.hfRepo, messages, systemPrompt, maxTokens, temperature, signal: ctl.signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
         }
-        return streamBrowserChat({ modelId: step.id, messages: msgList, imageUrls: step.vision ? imageUrls : [], systemPrompt, maxTokens, temperature, preferredDevice: step.dev, signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
-      }, { kind: step.kind, signal });
-      telLog('ai', 'fallback attempt answered', {
+        return streamBrowserChat({ modelId: step.id, messages, imageUrls: step.vision ? imageUrls : [], systemPrompt, maxTokens, temperature, preferredDevice: step.dev, signal: ctl.signal, onStatus: beatStatus, onToken: beatToken, onReasoning: beatReasoning });
+      }, { kind: step.kind, signal: ctl.signal })
+        .finally(() => signal?.removeEventListener?.('abort', stop));
+    };
+    const answered = (text, nudged) => {
+      telLog('ai', nudged ? 'fallback attempt answered after a thinking nudge' : 'fallback attempt answered', {
         step: step.step || step.kind,
         attempt: i + 1,
         ms: elapsedMs(tAttempt),
         replyChars: String(text || '').length,
-        forced: step.forced ? 'yes' : 'no'
+        forced: step.forced ? 'yes' : 'no',
+        nudged: nudged ? 'yes' : 'no'
       });
       return report(step, engineName, text);
+    };
+    // The cap's continuation. Same step, same bubble, one more run whose
+    // message list ends with a nudge the visitor never typed and never sees
+    // painted: `withThinkingNudge` hands the engines one more user turn, and
+    // the turn on screen is untouched, so the response is not stopped — it is
+    // restarted asking for the answer instead of more thought. Enforcing the
+    // cap is off for this run (see the flag above), so a model that thinks
+    // again is allowed to finish: one nudge a turn, never a loop.
+    const nudgeOnce = async () => {
+      nudged = true;
+      telLog('ai', 'thinking cap reached; continuing the same step with an internal nudge', {
+        step: step.step || step.kind,
+        attempt: i + 1,
+        ms: elapsedMs(tAttempt)
+      });
+      onStatus?.({
+        state: 'loading',
+        detail: 'That model thought for too long without answering, so I nudged it internally to give its answer…'
+      });
+      return answered(await runStep(withThinkingNudge(msgList), false), true);
+    };
+    try {
+      const text = await runStep(msgList, true);
+      // An engine that swallows the abort and hands back its partial text
+      // lands here rather than in the catch: the cap was still hit, so the
+      // partial text is not the answer to return — the nudge is.
+      if (thinkingCapHit && !signal?.aborted) return await nudgeOnce();
+      return answered(text, false);
     } catch (err) {
-      if (err.name === 'AbortError' || signal?.aborted) throw err;
-      const cls = classifyAiFailure(err);
+      let failure = err;
+      if (thinkingCapHit && !nudged && !signal?.aborted) {
+        try {
+          return await nudgeOnce();
+        } catch (nudgeErr) {
+          if (nudgeErr.name === 'AbortError' || signal?.aborted) throw nudgeErr;
+          failure = nudgeErr;
+        }
+      }
+      if (failure.name === 'AbortError' || signal?.aborted) throw failure;
+      const cls = classifyAiFailure(failure);
       // A provider's own error body is the one message this kitchen prints
       // verbatim that it does not write, and a provider that echoes the
       // Authorization header back in a 401 is not hypothetical. So a BYOK failure
       // is scrubbed on the way to the log and to the screen, and carries the one
       // thing the general classifier cannot know: which of the four key problems
       // this is, and what to do about it.
-      const said = String(err?.message || err);
+      const said = String(failure?.message || failure);
       const safe = step.kind === 'byok' ? redactSecrets(said, heldKeys(loadByok())) : said;
       const hint = step.kind === 'byok' ? classifyByokFailure(safe).hint : '';
       telWarn('ai', 'fallback attempt failed', {
@@ -2045,6 +2124,13 @@ function updateStatusBadge(customNote) {
   // An image turn still names the image model, because a key is text: /imagine
   // runs on this device whatever else is answering.
   const keySel = imageMode ? null : resolveByokSelection(loadByok());
+  // The open-models warning comes off while a key of your own is answering:
+  // `aiWarningsFor` owns that rule, and this line is its header copy. It is
+  // read from the plain selection rather than `keySel`, because the warning
+  // is about which models answer text turns, and image mode does not change
+  // what answers them.
+  const openWarn = overlayEl.querySelector('#waffle-ai-open-warning');
+  if (openWarn) openWarn.hidden = !aiWarningsFor({ byok: Boolean(resolveByokSelection(loadByok())) }).includes(AI_OPEN_WEIGHTS_WARNING);
   if (toggleBtn) {
     toggleBtn.textContent = imageMode
       ? `🎨 ${iCfg.name} · ⚙`
@@ -4322,16 +4408,23 @@ function buildOverlay() {
           <button type="button" class="gbtn" data-shop-kind="text">Text models</button>
           <button type="button" class="gbtn" data-shop-kind="image">Image models</button>
         </div>
+        <div id="waffle-ai-recommended-wrap">
+          <strong>⭐ Recommended models</strong>
+          <span class="waffle-os-why">Picked by this kitchen, not by download counts — the models it can describe honestly, and what each is for. Picking one saves it in this browser; nothing downloads until a turn asks for it.</span>
+          <div class="ai-shop-results" id="waffle-ai-recommended"></div>
+        </div>
         <div class="ai-shop">
           <div class="waffle-byok-models waffle-byok-models-manual">
             <input class="gfield-input" type="text" id="waffle-ai-shop-q" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" maxlength="120"
               placeholder="part of a model name, or leave it empty for the most-downloaded" aria-label="Search Hugging Face for a GGUF model">
             <button type="button" class="gbtn gbtn-mini" id="waffle-ai-shop-go">Search</button>
           </div>
+          <div id="waffle-ai-model-warnings"></div>
           <p class="waffle-device-detail" id="waffle-ai-shop-note" style="display:block;margin:6px 0 0" hidden></p>
           <div class="ai-shop-results" id="waffle-ai-shop-results"></div>
           <button type="button" class="gbtn gbtn-mini" id="waffle-ai-shop-more" hidden>More results</button>
         </div>
+        <a class="gbtn gbtn-mini" href="https://github.com/the-creative-master/BiteSizedUtilities/issues/new?template=recommend-a-model.yml" target="_blank" rel="noopener" title="Open the issue form that asks for a repository, its measured size, its licence, and whether anybody has run it">Recommend a model for this list</a>
         <button type="button" class="gbtn gbtn-mini" id="waffle-ai-model-report" title="Opens a GitHub issue with this device, this browser and the model already filled in. Nothing from the chat is sent.">A model is not working? Open an issue</button>
       </div>
     </div>
@@ -4370,6 +4463,7 @@ function buildOverlay() {
             <span class="waffle-device-pill is-risk" id="waffle-ai-device-status">Checking WebGPU…</span>
           </div>
           <p class="waffle-disclaimer-copy">${esc(AI_WARNING_SHORT)}</p>
+          <p class="waffle-disclaimer-copy" id="waffle-ai-open-warning" hidden>${esc(AI_OPEN_WEIGHTS_WARNING)}</p>
           ${saveRowHtml}
         </div>
       </div>
@@ -4671,6 +4765,25 @@ function paintModelShop() {
   if (!note || !results) return;
   const now = overlayEl.querySelector('#waffle-ai-model-now');
   if (now) now.textContent = modelNowSentence();
+  // Recommended Models is a text-kind list: in image kind the same rows would
+  // pick a chat model from a picture search, so the whole section leaves the
+  // screen rather than drawing rows that do nothing useful there.
+  const recWrap = overlayEl.querySelector('#waffle-ai-recommended-wrap');
+  if (recWrap) recWrap.hidden = shopState.kind !== 'text';
+  const rec = overlayEl.querySelector('#waffle-ai-recommended');
+  if (rec && shopState.kind === 'text') {
+    rec.innerHTML = recommendedRowsHtml();
+    bindRecommendedRows(rec);
+  }
+  // The warnings follow the same BYOK rule as the header line: the
+  // open-models one comes off while a key of your own answers, the
+  // research-first one stays, because it is about picking from the search
+  // either way.
+  const warnBox = overlayEl.querySelector('#waffle-ai-model-warnings');
+  if (warnBox) {
+    warnBox.innerHTML = aiWarningsFor({ byok: Boolean(resolveByokSelection(loadByok())) })
+      .map(w => `<p class="waffle-disclaimer-copy">${esc(w)}</p>`).join('');
+  }
   overlayEl.querySelectorAll('[data-shop-kind]').forEach(btn => {
     btn.classList.toggle('selected', btn.dataset.shopKind === shopState.kind);
   });
@@ -4718,6 +4831,53 @@ function bindShopRows(host) {
  * streams from on the next picture. Both say out loud that nothing has arrived yet,
  * because a press that changes no visible thing reads as a button that did nothing.
  */
+/**
+ * Recommended Models, as markup.
+ *
+ * A column of buttons like the search rows, for the same reason: a row has
+ * room for the model's name, what it is recommended for, and the one sentence
+ * that earns it — which is the whole point of a recommended list. The size
+ * named is the table's `ggufMB`, badge and all: what a visitor is deciding
+ * about is that download, described the way the table describes it.
+ */
+function recommendedRowsHtml() {
+  const picked = getSelectedTextModel();
+  return recommendedTextModels().map(r => `
+    <button type="button" class="gbtn ai-shop-row${r.id === picked ? ' selected' : ''}" data-recommended-pick="${esc(r.id)}" title="Saves this model in this browser and answers with it from the next turn. Nothing downloads until then.">
+      <strong>${esc(r.model.label)}</strong>
+      <small>${esc(r.tag)} · ${esc(r.model.badge)}</small>
+      <small>${esc(r.why)}</small>
+    </button>`).join('');
+}
+
+/** Bound after every paint, for the same reason the shop rows are. */
+function bindRecommendedRows(host) {
+  host.querySelectorAll('[data-recommended-pick]').forEach(btn => {
+    btn.addEventListener('click', () => { pickRecommendedModel(btn.dataset.recommendedPick); });
+  });
+}
+
+/**
+ * One recommended pick: a shipped model, picked through the shipped door.
+ *
+ * A pasted repository is cleared first, so the pick cannot be shadowed by a
+ * custom model still sitting in the preference the picker reads — clearing
+ * hands the selection back to the default when the custom model was the one
+ * selected, and the set right after names the recommended one.
+ */
+function pickRecommendedModel(id) {
+  const row = recommendedTextModels().find(r => r.id === id);
+  if (!row) return;
+  clearCustomTextModel();
+  setSelectedTextModel(id);
+  lastModelFailure = null;
+  shopState.busy = false;
+  shopState.note = `${row.model.label} answers the next turn. Nothing has been downloaded yet: the file fetches when a message is sent, at the quant this entry leads with.`;
+  playSparkle();
+  paintModelShop();
+  updateStatusBadge();
+}
+
 function pickShopModel(repo) {
   const row = shopState.rows.find(r => r.repo === repo);
   const kind = row?.kind === 'image' ? 'image' : 'text';

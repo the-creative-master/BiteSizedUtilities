@@ -276,7 +276,10 @@ test('the chain and every attempt in it are written to the log', () => {
     'with the model size and the budget beside each other, in the same unit');
   assert.match(uiSrc, /telLog\('ai', `fallback attempt \$\{i \+ 1\}\/\$\{attempts\.length\}`/,
     'one line per attempt');
-  assert.match(uiSrc, /telLog\('ai', 'fallback attempt answered'/, 'and one for the attempt that worked');
+  // The answered line is written by `answered(text, nudged)` since the thinking
+  // cap, so the literal is one arm of a ternary rather than the call's first
+  // argument. The log line is still there, once, for the attempt that worked.
+  assert.match(uiSrc, /'fallback attempt answered'/, 'and one for the attempt that worked');
   assert.match(uiSrc, /telWarn\('ai', 'fallback attempt failed'/, 'and one for each that did not');
   assert.match(uiSrc, /const forced = !runtimeStepAvailable\(diag, step\);/,
     'forced is computed from the device facts, not assumed');

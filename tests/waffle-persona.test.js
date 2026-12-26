@@ -211,9 +211,9 @@ test('all three engines clean through the one helper', () => {
   assert.match(server, /stripModelScaffolding\(reply \|\| fullText \|\| ''\)/, 'and the server cleans its final text');
 
   assert.match(browser, /import \{ splitReasoning, stripModelScaffolding \} from '\.\/waffle-persona\.js';/);
-  assert.match(ui, /import \{ buildWaffleSystemPrompt, splitReasoning, stripModelScaffolding \} from '\.\/waffle-persona\.js';/);
-  assert.equal(fs.readFileSync('waffle-persona.js', 'utf8').split('export function').length - 1, 5,
-    'the module exports the builder, the recogniser, the cleaner, the splitter and the agent block');
+  assert.match(ui, /import \{ buildWaffleSystemPrompt, splitReasoning, stripModelScaffolding, thinkingCapExceeded, withThinkingNudge \} from '\.\/waffle-persona\.js';/);
+  assert.equal(fs.readFileSync('waffle-persona.js', 'utf8').split('export function').length - 1, 7,
+    'the module exports the builder, the recogniser, the cleaner, the splitter, the agent block, and the thinking cap\u2019s two halves');
 });
 
 test('the chat persona is built, not inlined, and the narrow tools get no biography', () => {

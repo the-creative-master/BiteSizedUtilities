@@ -91,7 +91,7 @@ test('not one of the models on this kitchen\'s menu is a model webgllm can run',
   // the note beside the switch — which says it does not — becomes a lie.
   const overlap = TEXT_MODELS.filter(m => webgllmCanRun(m));
   assert.deepEqual(overlap.map(m => m.id), [], 'a menu model reached webgllm');
-  assert.equal(TEXT_MODELS.length, 18, 'the table this is checked against is still the whole table');
+  assert.equal(TEXT_MODELS.length, 19, 'the table this is checked against is still the whole table');
 });
 
 test('the gate is the repository id, and a model without one is refused here rather than at the engine', () => {
@@ -241,7 +241,9 @@ test('a webgllm attempt is dispatched, named, and reported as webgl2 rather than
 });
 
 test('webgllm gets the same list and the same place to put its thinking as every other engine', () => {
-  assert.match(aiSrc, /streamWebgllmTurn\(\{ hfRepo: step\.hfRepo, messages: msgList,/,
+  // `messages` is the shorthand since runStep wrapped the dispatch (1.4.9):
+  // the same list, under the run's own name for it.
+  assert.match(aiSrc, /streamWebgllmTurn\(\{ hfRepo: step\.hfRepo, messages,/,
     'handed the prompt exactly as it was typed, like the four other ways of answering');
   assert.match(aiSrc, /streamWebgllmTurn\([^)]*onReasoning: beatReasoning/,
     'and handed somewhere to put the reasoning, because one of the twenty models webgllm runs is a Thinking build');

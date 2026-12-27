@@ -1801,7 +1801,7 @@ export const CHANGELOG = [
       {
         label: '\u{1F9F9} The drawers, tidied',
         items: [
-          'Sir Waffle\u2019s thousand prompts were rewritten in plain words \u2014 useful asks a visitor might actually type, crossed with plain ways of asking them, instead of the theatrical first drafts \u2014 and the fifteen Home & Everyday icons were redrawn into the same pastel-tile dress the older tools wear, each still its own drawing. The Settings window itself was tidied while at it: Sound, Potato Mode and the personalisation switch now sit in a headed Kitchen card, the moods in their own, and Language in its own, above the AI section unchanged. The model shop matches: Recommended models stands in its own card, the search box and the sort bar sit in trays, and a picked row wears a berry ring so the chosen model reads at a glance.'
+          'Sir Waffle\u2019s thousand prompts were rewritten in plain words \u2014 offers made to you in Sir Waffle\u2019s own voice \u2014 \u2018Want me to quiz you on the capitals of Europe?\u2019 \u2014 crossed with plain ways of making them, instead of lines typed at him \u2014 and the fifteen Home & Everyday icons were redrawn into the same pastel-tile dress the older tools wear, each still its own drawing. The Settings window itself was tidied while at it: Sound, Potato Mode and the personalisation switch now sit in a headed Kitchen card, the moods in their own, and Language in its own, above the AI section unchanged. The model shop matches: Recommended models stands in its own card, the search box and the sort bar sit in trays, and a picked row wears a berry ring so the chosen model reads at a glance.'
         ]
       }
     ]

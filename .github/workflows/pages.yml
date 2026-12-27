@@ -20,7 +20,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm test
+      # Tee the output and echo every failed test as a workflow error, so a
+      # red deploy names its failing tests in the run's annotations — readable
+      # through the API — instead of only inside the job log. The suite's own
+      # exit code still decides the step.
+      - name: Run npm test
+        run: |
+          npm test 2>&1 | tee test-output.txt
+          status=${PIPESTATUS[0]}
+          grep -E '^not ok' test-output.txt | sed 's/^/::error::/' || true
+          exit $status
       # Serve the small models from this origin instead of making every visitor
       # download them from Hugging Face. Runs after the tests so nothing they
       # assert about an empty cache can be disturbed, and never fails the

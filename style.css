@@ -2174,10 +2174,13 @@ html[data-kitchen-theme="sesame"] .gift-tree-panel {
   justify-self: start; font-size: 10.5px; font-style: normal; font-weight: 800;
   background: var(--lavender); color: var(--ink); border-radius: 999px; padding: 1px 8px;
 }
-/* The custom-theme colour fields (1.4.10): six swatches in a wrapping row,
-   each a native colour input made to sit where a text field would. */
-.custom-theme-colors { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 2px 12px; }
-input.custom-theme-color { height: 40px; padding: 2px; cursor: pointer; }
+/* The custom-theme colour fields (1.4.10, re-picked): six of the kitchen's
+   own colour pickers — swatch row plus hex box, the component every art
+   tool already uses — sitting in a wrapping grid. The first cut used native
+   <input type="color">, the one control this kitchen bans everywhere else;
+   Settings was the only room breaking the house rule. */
+.custom-theme-colors { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 14px; }
+.custom-theme-picker { min-width: 0; }
 /* CodeHub's generator box (1.4.10): the note explains the shared answer
    box, and the warning wears the berry edge the kitchen uses for "read
    this before you trust it" elsewhere. */

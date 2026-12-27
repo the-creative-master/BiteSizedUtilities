@@ -1744,7 +1744,7 @@ export const TVBR_LOG = [
 export const CHANGELOG = [
   {
     version: '1.4.10',
-    date: 'December 26, 2026',
+    date: 'December 27, 2026',
     title: 'CodeHub writes code now, Sir Waffle reads the hour, and a tenth cupboard opens',
     groups: [
       {
@@ -1801,7 +1801,7 @@ export const CHANGELOG = [
       {
         label: '\u{1F9F9} The drawers, tidied',
         items: [
-          'Sir Waffle\u2019s thousand prompts were rewritten in plain words \u2014 offers made to you in Sir Waffle\u2019s own voice \u2014 \u2018Want me to quiz you on the capitals of Europe?\u2019 \u2014 crossed with plain ways of making them, instead of lines typed at him \u2014 and the fifteen Home & Everyday icons were redrawn into the same pastel-tile dress the older tools wear, each still its own drawing. The Settings window itself was tidied while at it: Sound, Potato Mode and the personalisation switch now sit in a headed Kitchen card, the moods in their own, and Language in its own, above the AI section unchanged. The model shop matches: Recommended models stands in its own card, the search box and the sort bar sit in trays, and a picked row wears a berry ring so the chosen model reads at a glance.'
+          'Sir Waffle\u2019s thousand prompts were rewritten in plain words \u2014 him actually talking to you \u2014 hellos by the hour and a remark about the room you\u2019re standing in, each ending in a question about you \u2014 instead of task lists dressed as questions \u2014 and the fifteen Home & Everyday icons were redrawn into the same pastel-tile dress the older tools wear, each still its own drawing. The Settings window itself was tidied while at it: Sound, Potato Mode and the personalisation switch now sit in a headed Kitchen card, the moods in their own, and Language in its own, above the AI section unchanged. The model shop matches: Recommended models stands in its own card, the search box and the sort bar sit in trays, and a picked row wears a berry ring so the chosen model reads at a glance.'
         ]
       }
     ]

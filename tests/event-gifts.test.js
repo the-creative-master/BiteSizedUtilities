@@ -450,8 +450,12 @@ test('the plaintext is not in the repository either, which is the whole point of
   assert.match(tracked, /would hand over the very\n# thing the ciphertext exists to withhold/, 'at the length of the reason, not in a clause');
   const listed = execFileSync('git', ['ls-files'], { cwd: path.resolve('.'), encoding: 'utf8' }).split('\n');
   assert.ok(!listed.some(f => f.startsWith('gift-src/')), 'git tracks nothing under gift-src/');
+  // Exactly the shipped ciphertexts are tracked — all four while the event
+  // runs, none once it has been swept ("Delete the four days of gifts").
+  // Hardcoding the four here meant the sweep itself turned this test red.
+  const shippedGifts = GIFTS_SHIPPED ? GIFTS.map(g => `public/${g.file}`).sort() : [];
   assert.deepEqual(listed.filter(f => f.startsWith('public/gifts/')).sort(),
-    GIFTS.map(g => `public/${g.file}`).sort(), 'and it tracks exactly the four ciphertext files');
+    shippedGifts, 'and it tracks exactly the ciphertext files that are shipped');
 });
 
 test('a gift is one document with nothing fetched into it', t => {

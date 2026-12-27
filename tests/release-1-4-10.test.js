@@ -403,6 +403,9 @@ test('personalization and the theme mixer are in Settings, wired to their switch
   assert.match(appSrc, /pickSirWafflePrompt\(\{ toolId: activeToolId \}\)/, 'the bubble asks the pools for the room somebody is in');
   assert.match(appSrc, /id="custom-theme-save"/, 'the theme mixer has its save button');
   assert.match(appSrc, /data-theme-var=/, 'and one colour field per offered variable');
+  assert.match(appSrc, /mount\.__picker = gameColorPicker\(field\.label, wanted/, 'and each field is built as the kitchen\\u2019s own picker, not a native colour input');
+  assert.match(appSrc, /mount\.__picker\.value = wanted/, 'with the saved colours restored into the pickers per render, so a saved theme can be edited rather than only named');
+  assert.ok(!appSrc.includes('type="color"'), 'and no native colour input survives in Settings');
   assert.match(appSrc, /applyCustomTheme\(document, savedCustomTheme\)/, 'saving wears the theme');
   assert.match(appSrc, /id="byok-base-lock-note"/, 'a locked provider\u2019s endpoint says why it cannot be edited');
   assert.match(appSrc, /byokBaseUrlEditable\(formFor\)/, 'decided by the same predicate the store enforces');

@@ -1783,10 +1783,33 @@ function renderSettingsModal() {
   const customName = $('#custom-theme-name');
   if (customName) {
     customName.value = savedCustomTheme && savedCustomTheme.name !== 'My Theme' ? savedCustomTheme.name : '';
-    document.querySelectorAll('[data-theme-var]').forEach(inp => {
-      const field = CUSTOM_THEME_FIELDS.find(f => f.key === inp.dataset.themeVar);
-      if (field) inp.value = savedCustomTheme?.colors[field.key] || field.fallback;
+    // The six colour fields are the kitchen's own pickers — swatch row plus
+    // a hex box, the same component the art tools use. Settings does not get
+    // the browser's native colour dialog while every tool in the kitchen is
+    // banned from it. Each picker is built once into its mount div (the
+    // markup is built with the settings card); only the values refresh per
+    // render, from the saved theme — so reopening Settings shows the theme
+    // you saved, ready to edit, not a blank form.
+    document.querySelectorAll('.custom-theme-picker').forEach(mount => {
+      const field = CUSTOM_THEME_FIELDS.find(f => f.key === mount.dataset.themeVar);
+      if (!field) return;
+      const wanted = savedCustomTheme?.colors[field.key] || field.fallback;
+      if (!mount.__picker) {
+        mount.__picker = gameColorPicker(field.label, wanted, () => {});
+        mount.append(mount.__picker.el);
+      } else {
+        mount.__picker.value = wanted;
+      }
     });
+    // Say which job the mixer is doing: editing the saved theme, or making
+    // a new one. Without this the form read as create-once-only — name it,
+    // save it, and never obviously touch it again.
+    const mixerLabel = $('#settings-custom-theme .gfield-label');
+    if (mixerLabel) mixerLabel.textContent = savedCustomTheme
+      ? `Make Your Own Theme — editing ${savedCustomTheme.name}`
+      : 'Make Your Own Theme';
+    const saveBtn = $('#custom-theme-save');
+    if (saveBtn) saveBtn.textContent = savedCustomTheme ? 'Save changes & wear it' : 'Save & wear it';
     // Wired once: the builder's markup is built with the settings card and
     // only its values are refreshed per render, so a listener added per
     // render would save the theme once per visit to Settings.

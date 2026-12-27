@@ -277,12 +277,14 @@ test('a suggestion needs an account, and the refusal says why', async () => {
 test('an account can suggest a utility, and the board shows it with their name on it', async () => {
   const { b } = await account('suggester');
   const r = await call(b, 'POST', '/api/suggestions', {
-    title: 'Unit Converter',
-    whatItDoes: 'Converts length, mass and temperature between metric and imperial, without a dropdown for every pair.',
+    // 1.4.10 ships a real Unit Converter in Home & Everyday, so the board's
+    // example suggestion moved to something the kitchen does not have yet.
+    title: 'Constellation Bedtime Stories',
+    whatItDoes: 'A short bedtime story about whatever constellation is overhead tonight, told in a calm voice.',
     whyKitchen: 'Everything else here does one small thing well.'
   });
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  assert.equal(r.body.suggestion.title, 'Unit Converter');
+  assert.equal(r.body.suggestion.title, 'Constellation Bedtime Stories');
   assert.equal(r.body.suggestion.authorUsername, 'suggester');
   assert.equal(r.body.suggestion.status, 'new');
   assert.equal(r.body.suggestion.mine, true);
@@ -312,7 +314,7 @@ test('a suggestion with only a name in it is refused, and told what is missing',
   const r = await call(b, 'POST', '/api/suggestions', { title: 'Cool thing', whatItDoes: 'It is cool.' });
   assert.equal(r.status, 400);
   assert.match(r.body.message, /at least 20 characters/);
-  assert.match(r.body.message, /the kitchen has 135 of those/, 'and it says why the field is required');
+  assert.match(r.body.message, /the kitchen has 151 of those/, 'and it says why the field is required — read off the catalogue, so the number stays true as shelves grow');
 });
 
 test('suggesting something the kitchen already has is refused, naming the utility', async () => {
@@ -327,11 +329,11 @@ test('suggesting something the kitchen already has is refused, naming the utilit
 test('suggesting the same thing twice points at the first one instead of making a second', async () => {
   const { b } = await account('second');
   const r = await call(b, 'POST', '/api/suggestions', {
-    title: 'Unit converter!',
+    title: 'constellation bedtime stories!',
     whatItDoes: 'A different spelling of the suggestion that is already on the board.'
   });
   assert.equal(r.status, 409);
-  assert.equal(r.body.duplicateOf.title, 'Unit Converter', 'matched through punctuation and case');
+  assert.equal(r.body.duplicateOf.title, 'Constellation Bedtime Stories', 'matched through punctuation and case');
   assert.match(r.body.message, /Vote for it instead/, 'and the answer is a vote, not an error to work around');
 });
 
@@ -378,7 +380,7 @@ test('only whoever wrote a suggestion can withdraw it', async () => {
   await call(author, 'POST', '/api/accounts/signin', { username: 'suggester', password: 'syrup-and-butter-here' });
   const gone = await call(author, 'DELETE', `/api/suggestions/${id}`);
   assert.equal(gone.status, 200);
-  assert.equal(gone.body.withdrawn, 'Unit Converter');
+  assert.equal(gone.body.withdrawn, 'Constellation Bedtime Stories');
   const after = await call(browser(), 'GET', '/api/suggestions');
   assert.equal(after.body.suggestions.length, 0, 'and it is off the board, not hidden');
 });

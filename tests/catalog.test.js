@@ -4,11 +4,13 @@ import fs from 'node:fs';
 import { cupboards, allTools } from '../catalog.js';
 import { toolPropSVG, gamePropSVG } from '../icons-25d.js';
 
-test('Math & Numbers cupboard contains exact 15 utilities, seven others contain 15 each, and Text & Files contains 16', () => {
+test('Math & Numbers cupboard contains exact 15 utilities, eight others contain 15 each, and Text & Files contains 16', () => {
   // 1.3.5 is the release the ninth cupboard arrives in for real: Fidgets &
   // Gimmicks was built in the 1.4S2 snapshot kitchen and graduated here, so
   // `cupboards` grew and `backupCupboards` went empty in the same commit.
-  assert.equal(cupboards.length, 9);
+  // 1.4.10 is the tenth the same way: Home & Everyday arrives with fifteen
+  // utilities of its own, so the cupboards count to ten and the tools to 151.
+  assert.equal(cupboards.length, 10);
   const math = cupboards.find(c => c.id === 'math');
   assert.ok(math);
   assert.deepEqual(
@@ -63,16 +65,16 @@ test('Math & Numbers cupboard contains exact 15 utilities, seven others contain 
     if (c.id === 'math') continue;
     assert.equal(c.tools.length, HOLDS[c.id] || 15, c.name);
   }
-  assert.equal(allTools.length, 136);
+  assert.equal(allTools.length, 151);
 });
 
-test('every single one of the 136 utilities has its own unique 2.5D SVG icon', () => {
+test('every single one of the 151 utilities has its own unique 2.5D SVG icon', () => {
   const svgs = allTools.map(t => toolPropSVG(t.id));
-  assert.equal(new Set(svgs).size, 136, 'Every tool across all cupboards must have a distinct SVG');
+  assert.equal(new Set(svgs).size, 151, 'Every tool across all cupboards must have a distinct SVG');
 });
 
 test('tool identifiers are unique and every cupboard has its star', () => {
-  assert.equal(new Set(allTools.map(t => t.id)).size, 136);
+  assert.equal(new Set(allTools.map(t => t.id)).size, 151);
   for (const c of cupboards) assert.ok(c.tools.some(t => t[0] === c.star));
 });
 
@@ -85,6 +87,7 @@ test('all utility identifiers have implementation dispatch cases', () => {
   const musicSrc = fs.readFileSync('tools-music.js', 'utf8');
   const videoSrc = fs.readFileSync('tools-video.js', 'utf8');
   const fidgetsSrc = fs.readFileSync('tools-fidgets.js', 'utf8');
+  const everydaySrc = fs.readFileSync('tools-everyday.js', 'utf8');
   for (const t of allTools) {
     const source = t.cupboard === 'math'
       ? mathSrc
@@ -100,7 +103,9 @@ test('all utility identifiers have implementation dispatch cases', () => {
                 ? videoSrc
                 : t.cupboard === 'fidgets'
                   ? fidgetsSrc
-                  : textArtSrc;
+                  : t.cupboard === 'everyday'
+                    ? everydaySrc
+                    : textArtSrc;
     assert.ok(source.includes(t.id), t.id);
   }
 });
@@ -400,10 +405,13 @@ test('a number rendered on a cupboard agrees with its translation in all fourtee
   // in the header now, and a button has no door and therefore no tagline to translate.
   // Growing this array is the loud part, and so is shrinking it: both are a change to a
   // test that says "and only those".
+  // 1.4.10 adds a fourth: Home & Everyday's tagline joins the three, so
+  // that shelf shows English in every language until a translator claims it.
   assert.deepEqual(untranslated.sort(), [
     'COMPOSE. PLAY. GROOVE.',
     'EDIT. GRADE. RENDER.',
-    'FIFTEEN THINGS FOR YOUR HANDS.'
+    'FIFTEEN THINGS FOR YOUR HANDS.',
+    'FOR THE SMALL JOBS.'
   ].sort(), 'the cupboard strings that show in English, and only those');
 
   const mathIdx = EN_KEYS.indexOf('ONE CUPBOARD. FIFTEEN TOOLS.');

@@ -250,13 +250,13 @@ test('the repository still holds only the launcher it built itself', () => {
   assert.match(doc, /## The app you can download is not this file/, 'and the doc keeps the two files apart by name');
   assert.match(doc, /\| run by anybody here \| once, and it did not launch \| never; no Windows machine exists here \|/,
     'the table says which one has been run, and it is not the one being offered');
-  assert.match(doc, /\| source \| none; hand-assembled bytes, described above \| `desktop\/launcher\.py`, 272 lines of Python, in this repository \|/,
+  assert.match(doc, /\| source \| none; hand-assembled bytes, described above \| `desktop\/launcher\.py`, 281 lines of Python, in this repository \|/,
     'and which one has source somebody can read, since that is the whole difference between them now');
 });
 
 test('a download button is not an inventory item', () => {
-  assert.equal(resolveTools().length, 136, 'no utility was added to answer a request for a download');
-  assert.equal(resolveCupboards().length, 9, 'and no cupboard was added to hold one');
+  assert.equal(resolveTools().length, 151, 'no utility was added to answer a request for a download');
+  assert.equal(resolveCupboards().length, 10, 'and no cupboard was added to hold one');
 });
 
 test('the dialog is dressed in the kitchen', () => {

@@ -43,8 +43,8 @@ function tvbr(version) {
 
 test('the public kitchen reports a plain release version and knows nothing about TVBR', () => {
   pageWith({});
-  assert.equal(APP_VERSION, '1.4.9');
-  assert.equal(appVersionLabel(), '1.4.9', 'a public build reports the release and nothing else with it');
+  assert.equal(APP_VERSION, '1.4.10');
+  assert.equal(appVersionLabel(), '1.4.10', 'a public build reports the release and nothing else with it');
   assert.equal(isBackupBuild(), false);
   assert.equal(isPublicBuild(), true);
   // Both spellings: the label is TVBR now, but six shipped builds read TVAR, and
@@ -136,7 +136,7 @@ test('with a snapshot open, the backup kitchen reports it and the public kitchen
   // decides whether the two kitchens print the same string.
   assert.equal(TVBR, 5, 'five builds of the open cycle exist now, and this is the fifth');
   assert.equal(TVBR_CYCLE, '1.5', 'and the cycle names a release that does not exist yet, which is what a cycle is for');
-  assert.equal(APP_VERSION, '1.4.9', 'while the public kitchen reports the release that just shipped, and the two labels are allowed to disagree');
+  assert.equal(APP_VERSION, '1.4.10', 'while the public kitchen reports the release that just shipped, and the two labels are allowed to disagree');
   assert.equal(appVersionLabel(), '1.5S5', 'and this kitchen reports the snapshot, because it is not the same build');
   // The template still owns the spelling, and the spelling is the snapshot one again:
   // BKB was the right label for a build sitting on a release that had shipped, and there
@@ -463,10 +463,10 @@ test('backup.html is the only page that switches the extra build on', () => {
     'apart from the flag, the title, the description and the noindex tag, the two pages are the same document');
 });
 
-test('the public kitchen holds the shipped 136, and the test kitchen holds those plus what is staged', () => {
+test('the public kitchen holds the shipped 151, and the test kitchen holds those plus what is staged', () => {
   pageWith({});
   assert.equal(resolveTools(false), allTools, 'the public list is the shipped array itself');
-  assert.equal(resolveTools(false).length, 136);
+  assert.equal(resolveTools(false).length, 151);
   assert.ok(!resolveTools(false).some(t => t.backup), 'nothing on the public page is gated');
   assert.equal(backupToolAdditions.length, 0,
     'nothing is spliced beside a shipped tool. 1.1.1 folded the layered studio into Art Studio and emptied this list; 1.4KC1 put Utility Studio in it for one build, 1.4KC2 gave the studio a shelf of its own, and 1.4.7 deleted it');
@@ -729,7 +729,7 @@ test('the tap gesture is gone, and nothing explains the door that replaced it', 
 
 test('the paused-AI notice quotes the current cabinet and keeps its promise', () => {
   const aiSrc = fs.readFileSync('waffle-ai.js', 'utf8');
-  assert.match(aiSrc, /all 136 utilities and all 75 games/, 'the notice counts what the kitchen actually has');
+  assert.match(aiSrc, /all 151 utilities and all 75 games/, 'the notice counts what the kitchen actually has');
   assert.ok(!aiSrc.includes('all 45 games'), 'and not the number from launch day');
 
   const games = JSON.parse(fs.readFileSync('games/catalog.json', 'utf8'));
@@ -737,8 +737,9 @@ test('the paused-AI notice quotes the current cabinet and keeps its promise', ()
   // The notice is the one place a visitor reads a count of the whole kitchen, and
   // 1.3.5 moved it: fifteen fidgets stopped being an experiment and became a door.
   // A notice that says 120 while the shelves hold 136 is a small lie in the one
-  // sentence that is trying to reassure somebody.
-  assert.equal(allTools.length, 136, 'and the real tool count');
+  // sentence that is trying to reassure somebody. 1.4.10 moved it again —
+  // Home & Everyday's fifteen — and the notice now counts 151.
+  assert.equal(allTools.length, 151, 'and the real tool count');
 });
 
 /* ============================== the open build's own entry ============================== */

@@ -147,7 +147,7 @@ difference is the whole point:
 | --- | --- | --- |
 | size | 1536 bytes | a couple of hundred MB; it carries QtWebEngine |
 | contains the kitchen | no — it asks Windows to open the site | no either — a Qt WebEngine window on the hosted site, so it needs the internet |
-| source | none; hand-assembled bytes, described above | `desktop/launcher.py`, 272 lines of Python, in this repository |
+| source | none; hand-assembled bytes, described above | `desktop/launcher.py`, 281 lines of Python, in this repository |
 | built by | this repository, by hand | a Windows runner, via `.github/workflows/desktop-release.yml` |
 | held by | committed here | a release asset; the bytes are not committed |
 | updates itself | never | yes, and the code that does it is readable |

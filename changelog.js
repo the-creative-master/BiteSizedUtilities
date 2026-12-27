@@ -1743,6 +1743,70 @@ export const TVBR_LOG = [
 
 export const CHANGELOG = [
   {
+    version: '1.4.10',
+    date: 'December 26, 2026',
+    title: 'CodeHub writes code now, Sir Waffle reads the hour, and a tenth cupboard opens',
+    groups: [
+      {
+        label: '\u2728 CodeHub makes code',
+        items: [
+          'CodeHub can now write code, not only fix it. Describe what you want in plain words in the new AI Code Generator box and the answer arrives in that very box, from the model the chat itself would ask rather than the error helper\u2019s pin \u2014 one short sentence and one fenced code block \u2014 with the new \u26a1 Use this code in the editor button putting it where your hands are. Whatever is already in the editor travels along as context when it holds something, and Enter in the ask box generates the same as the button. Both boxes now say out loud which model is answering \u2014 the pinned coder, the chat\u2019s chosen model, or your key \u2014 and follow the loading ladder while the ask is in flight.',
+          'It carries an honest warning while it runs on this kitchen\u2019s own models: most of them cannot write good code yet, so expect plausible mistakes, missing imports and things that almost work, and run the result before you trust it. With your own key saved the warning comes off \u2014 the same key-reading the diagnostics header badge does \u2014 because then a stronger hosted model is the one writing, and a warning about the small models would be warning about a model that is not answering.'
+        ]
+      },
+      {
+        label: '\u{1F9ED} Sir Waffle reads the hour',
+        items: [
+          'The speech bubble over Sir Waffle has a thousand things to say now. Instead of \u201cBoing! Touch me for Waffle AI!\u201d it offers a question worth asking Waffle AI, picked from a pool of exactly 1,000: 100 for each time of day \u2014 morning, afternoon, evening and midnight \u2014 and 600 more for inside specific utilities, thirty each for twenty of them with CodeHub first. Inside a utility that has a pool, that pool wins at any hour: the room you are standing in is a stronger signal than the clock.',
+          'The kitchen dresses for the hour with it: a tint over whatever theme you are wearing \u2014 morning gold, a bright afternoon wash, evening amber, midnight deep \u2014 changes as the bands roll over, about once a minute without a reload. Both halves are one switch, Sir Waffle Personalization in Settings: turn it off and the bubble goes back to plain Boing and the tint comes off, and the fourteen built moods are untouched either way.'
+        ]
+      },
+      {
+        label: '\u{1F50C} More keys, fewer wrong addresses',
+        items: [
+          'Sixteen providers join the BYOK list, taking it to thirty-six: Cohere, Perplexity, NVIDIA NIM, SambaNova, Chutes, Hyperbolic, Novita, Nebius, Kimi (Moonshot), MiniMax, SiliconFlow, Lambda, Venice, GitHub Models, Hugging Face and Replicate \u2014 every one an OpenAI-shaped endpoint at a published address, which is all a preset here ever is. Providers whose address needs a per-account segment in its path are deliberately absent: a locked preset with the wrong segment in it would refuse every key.'
+        ]
+      },
+      {
+        label: '\u{1F510} A named provider keeps its address',
+        items: [
+          'A named provider\u2019s endpoint can no longer be edited. Choosing one locks the Endpoint field to the address that provider publishes, with a line saying why, so a key is never pointed somewhere its label does not name \u2014 a pasted proxy or a typo used to wait silently until the first refused answer. Two rows still take an address of your own: Any OpenAI-compatible endpoint, which has none of its own, and LM Studio on this device, whose port is yours to choose.',
+          'The lock is kept in the store and not only in the form: an entry saved before the lock existed, carrying a hand-edited address for a named provider, is brought back to the published one when it is read. And a provider\u2019s model list is no longer cut at forty: up to 500 listed models are kept per key, so the long lists the aggregators serve actually reach the picker instead of being thrown away unread.'
+        ]
+      },
+      {
+        label: '\u{1F5C2}\uFE0F The shop sorts',
+        items: [
+          'The model shop gained a sort bar between its warnings and its results: most downloaded (the host\u2019s own order, still the default), most parameters, fewest parameters, coding first and chatting first. Sorting is a re-draw of the rows already fetched, never a second search, so the caret stays in the search box and the wait does not repeat. Every row also wears a small chip naming the job it was read as being for \u2014 coding, chatting, vision or image \u2014 read off its name the same way its size is, and labelled a guess in the same breath.'
+        ]
+      },
+      {
+        label: '\u{1F3E0} The junk drawer opens',
+        items: [
+          'A tenth cupboard joins the kitchen: Home & Everyday, fifteen small tools for life admin \u2014 the Tip & Bill Splitter, a unit converter, a password generator, stopwatch, countdown timer, age calculator, loan calculator, paint calculator, recipe scaler, timezone converter, date calculator, a pomodoro timer, a habit streak tracker, a grocery list and a shoe size helper. Nothing in it needs a network or an account: the timers count in this tab, the habits and the list live in this browser, and the calculators are the same honest arithmetic they have always been, finally in one drawer.'
+        ]
+      },
+      {
+        label: '\u{1F3A8} Mix your own mood',
+        items: [
+          'The fourteen built kitchen themes are joined by one a visitor mixes in Settings: Make Your Own Theme offers six colours \u2014 background, cards, panels, ink and two accents \u2014 under a name of your choosing, saved in this browser and worn as a fifteenth button in the mood grid. Six colours re-dress the kitchen without being able to break its walls: switching back to any built theme takes the mixed colours off whole, and Back to Butter Waffle forgets the saved one entirely.'
+        ]
+      },
+      {
+        label: '\u{1FA9F} A warning for the Windows file',
+        items: [
+          'This version of the Windows EXE cannot fetch newer versions. Its update check has a bug in this build \u2014 checking is the step that fails, not downloading, and not your connection \u2014 so the status line says so plainly instead of the old \u201cupdate check skipped\u201d: a fix is coming shortly, and the kitchen itself is unaffected in the meantime. The builder has been busy today; the warning is the honest placeholder where a working check would be.'
+        ]
+      },
+      {
+        label: '\u{1F9F9} The drawers, tidied',
+        items: [
+          'Sir Waffle\u2019s thousand prompts were rewritten in plain words \u2014 useful asks a visitor might actually type, crossed with plain ways of asking them, instead of the theatrical first drafts \u2014 and the fifteen Home & Everyday icons were redrawn into the same pastel-tile dress the older tools wear, each still its own drawing. The Settings window itself was tidied while at it: Sound, Potato Mode and the personalisation switch now sit in a headed Kitchen card, the moods in their own, and Language in its own, above the AI section unchanged. The model shop matches: Recommended models stands in its own card, the search box and the sort bar sit in trays, and a picked row wears a berry ring so the chosen model reads at a glance.'
+        ]
+      }
+    ]
+  },
+  {
     version: '1.4.9',
     date: 'December 26, 2026',
     title: 'A thinking cap that nudges, recommended models by name, and K2 Horizon on the coding job',

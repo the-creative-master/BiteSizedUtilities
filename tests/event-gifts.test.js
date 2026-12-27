@@ -497,9 +497,9 @@ test('no gift is a row in a cupboard, so the catalogue is the same before, durin
   // "You cannot get these anywhere else" is honoured by there being no cupboard,
   // no search result and no catalogue row that leads to one — not by the bytes
   // being unobtainable, which nothing on a static site can promise.
-  assert.equal(resolveTools(false).length, 136, 'the public kitchen still has 136 utilities');
-  assert.equal(resolveTools(true).length, 136, 'and so does the backup kitchen');
-  assert.equal(resolveCupboards(false).length, 9, 'nine cupboards, unchanged');
+  assert.equal(resolveTools(false).length, 151, 'the public kitchen still has 151 utilities');
+  assert.equal(resolveTools(true).length, 151, 'and so does the backup kitchen');
+  assert.equal(resolveCupboards(false).length, 10, 'ten cupboards, unchanged');
   const ids = new Set(allTools.map(t => t.id));
   for (const gift of GIFTS) {
     assert.ok(!ids.has(gift.id), `${gift.id} is not a utility`);

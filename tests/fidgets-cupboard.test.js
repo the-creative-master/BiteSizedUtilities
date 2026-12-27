@@ -65,19 +65,22 @@ test('the cupboard ships in the nine, with fifteen utilities of its own', () => 
   // to `cupboards`. Nothing about the shelf had to be rewritten to ship it — not
   // the name, not the fifteen distinct toys, not the hand-chosen star — and if any
   // of it had, the cupboard was not finished when it was called finished.
-  assert.equal(cupboards.length, 9, 'the shipped list grew by exactly the one door');
-  assert.equal(cupboards[cupboards.length - 1].id, 'fidgets',
-    'and it is last, before the games cabinet the kitchen adds itself');
+  // 1.4.10 added a tenth door of its own (Home & Everyday), so the fidgets
+  // are no longer last — but they are still the second-to-last shipped
+  // shelf, ahead of the new one and behind nothing staged.
+  assert.equal(cupboards.length, 10, 'the shipped list grew by exactly the one door, then by one more in 1.4.10');
+  assert.equal(cupboards[cupboards.length - 2].id, 'fidgets',
+    'second-to-last now, with Home & Everyday the last shipped door');
 });
 
 test('the public kitchen still resolves by identity, and the fidgets are on its shelf now', () => {
   // The identity is the part that did not change, and it is the part worth keeping
   // first: shipping a cupboard by editing a list must not have turned the public
   // path into something that rebuilds per render.
-  assert.equal(allTools.length, 136);
+  assert.equal(allTools.length, 151);
   assert.equal(resolveTools(false), allTools, 'the same array object, so nothing per-render is rebuilt');
   assert.equal(resolveCupboards(false), cupboards, 'and the same cupboard list');
-  assert.equal(resolveCupboards(false).length, 9);
+  assert.equal(resolveCupboards(false).length, 10);
   assert.equal(resolveTools(false).filter(t => t.backup).length, 0, 'no utility claims to be an experiment');
   // These three were the opposite assertion in 1.4S2 — "no fidget reaches the
   // public shelf" — and inverting them is the whole of the graduation.
@@ -112,15 +115,15 @@ test('the test kitchen hides nothing on this shelf, and the fifteen fidgets stay
 
   const cups = resolveCupboards(true);
   assert.equal(cups.length, cupboards.length + backupCupboards.length,
-    'the shipped nine, plus whatever shelf is staged behind the door');
+    'the shipped ten, plus whatever shelf is staged behind the door');
   assert.deepEqual(cups.slice(0, cupboards.length), cupboards,
-    'and the shipped nine come through untouched and in order, with the staged ones after');
-  assert.equal(cups[cupboards.length - 1].id, 'fidgets',
-    'so this door is still the last shipped one, before anything staged and before the games cabinet the kitchen adds itself');
+    'and the shipped ten come through untouched and in order, with the staged ones after');
+  assert.equal(cups[cupboards.length - 2].id, 'fidgets',
+    'so this door is the last of the original doors, with Home & Everyday last shipped and anything staged after both');
   assert.equal(cupboardToolCount('fidgets', true), 15, 'so the door advertises the right number');
 
   // A cupboard with two stars, or none, is a shelf the layout was never written
-  // for — so check all nine rather than trusting the one.
+  // for — so check all ten rather than trusting the one.
   for (const c of cups) {
     const stars = tools.filter(t => t.cupboard === c.id && t.star);
     assert.equal(stars.length, c.id === 'games' ? 0 : 1, `${c.id} has exactly one star`);
@@ -536,7 +539,7 @@ test('the public page reaches the cupboard, and the flag no longer decides who d
   assert.equal(isBackupBuild(), false, 'the public page is not a backup build');
   assert.equal(isPublicBuild(), true);
   assert.equal(resolveTools(isBackupBuild()), allTools, 'so it resolves the shipped array');
-  assert.equal(resolveCupboards(isBackupBuild()).length, 9, 'and nine doors, fidgets among them');
+  assert.equal(resolveCupboards(isBackupBuild()).length, 10, 'and ten doors, fidgets and the everyday shelf among them');
   assert.ok(resolveCupboards(isBackupBuild()).some(c => c.id === 'fidgets'),
     'the door is on the public page without asking for anything');
   assert.equal(resolveTools(isBackupBuild()).filter(t => t.cupboard === 'fidgets').length, 15,
@@ -544,5 +547,5 @@ test('the public page reaches the cupboard, and the flag no longer decides who d
   globalThis.document = { documentElement: { dataset: { backup: '1' } } };
   assert.equal(isBackupBuild(), true);
   assert.equal(resolveCupboards(isBackupBuild()).length, cupboards.length + backupCupboards.length,
-    'and the test kitchen resolves the shipped nine plus whatever is staged — the flag still works, it just withholds nothing from this shelf');
+    'and the test kitchen resolves the shipped ten plus whatever is staged — the flag still works, it just withholds nothing from this shelf');
 });

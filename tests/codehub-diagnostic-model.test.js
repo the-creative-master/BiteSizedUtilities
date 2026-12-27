@@ -202,7 +202,11 @@ test('the call site asks the function, and the function is fed real diagnostics'
 
   const at = codeSrc.indexOf('modelId: keyAnswering ? CODE_DIAGNOSTIC_MODEL_ID : codeDiagnosticModelId(profile),');
   assert.ok(at > -1, 'the call is still there to measure backwards from');
-  const before = codeSrc.slice(Math.max(0, at - 2000), at);
+  // The window only has to reach the diagnostics the call is fed by. It was
+  // 2000 until 1.4.10's model-status lines (the header name plus its comment)
+  // lengthened the approach to ~2,150 characters; 3200 leaves the same
+  // headroom the 2000 always had over the code as it then stood.
+  const before = codeSrc.slice(Math.max(0, at - 3200), at);
   assert.match(before, /const diag = await detectDeviceDiagnostics\(\)\.catch\(\(\) => null\);/,
     'the profile is built from the device, and a detection that throws degrades to no profile rather than to no answer');
   assert.match(before, /const profile = aiSpeedProfile\(diag\);/, 'through the same function that sizes the prompt');

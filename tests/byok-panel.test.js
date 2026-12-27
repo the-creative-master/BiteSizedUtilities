@@ -39,7 +39,7 @@ globalThis.confirm = text => { spoken.push(['confirm', String(text)]); return co
 const {
   byokSnapshot, byokSaveEntry, byokRemoveEntry, byokSelectModel, byokSelectLast, byokFetchModels, byokIdFor
 } = await import('../waffle-ai.js');
-const { BYOK_LS_KEY, loadByok } = await import('../waffle-byok.js');
+const { BYOK_LS_KEY, loadByok, byokBaseUrlEditable } = await import('../waffle-byok.js');
 
 /* ------------------------- lift the panel out of app.js ------------------------- */
 
@@ -62,14 +62,14 @@ const sounds = [];
 let renders = 0;
 const panel = new Function(
   '$', 'byokSnapshot', 'byokIdFor', 'byokSaveEntry', 'byokRemoveEntry',
-  'byokSelectModel', 'byokFetchModels', 'playPop', 'playSparkle', 'renderSettingsModal',
+  'byokSelectModel', 'byokFetchModels', 'byokBaseUrlEditable', 'playPop', 'playSparkle', 'renderSettingsModal',
   `${escLine}\n${panelSrc}\nreturn {
     draw: renderByokPanel,
     closeForm: () => { byokFormFor = ''; byokKeyVisible = false; }
   };`
 )(
   sel => window.document.querySelector(sel),
-  byokSnapshot, byokIdFor, byokSaveEntry, byokRemoveEntry, byokSelectModel, byokFetchModels,
+  byokSnapshot, byokIdFor, byokSaveEntry, byokRemoveEntry, byokSelectModel, byokFetchModels, byokBaseUrlEditable,
   pitch => sounds.push(['pop', pitch]),
   () => sounds.push(['sparkle']),
   () => { renders += 1; panel.draw(); }
@@ -153,7 +153,7 @@ test('a key can be pasted, saved, and comes back as a row with no key in it', ()
 test('a bad endpoint is refused next to the field, not in a dialogue', () => {
   reset();
   draw();
-  click(host().querySelector('[data-byok-add="openai"]'));
+  click(host().querySelector('[data-byok-add="custom"]'));
   typeInto('#byok-base', 'http://api.openai.com/v1');
   typeInto('#byok-key', KEY);
   click(host().querySelector('#byok-save'));
@@ -164,6 +164,24 @@ test('a bad endpoint is refused next to the field, not in a dialogue', () => {
   assert.equal(reason.classList.contains('is-bad'), true, 'marked as a refusal rather than a note');
   assert.equal(spoken.length, 0, 'with no alert — the person is still looking at the field');
   assert.equal(host().querySelectorAll('.waffle-byok-row').length, 0, 'and nothing was saved');
+  // A named provider cannot carry this mistake any more (1.4.10): the field
+  // is disabled with the published address in it, so the bad-endpoint
+  // refusal belongs to the rows that still take an address of their own.
+});
+
+test('a named provider’s endpoint is locked in the form, and the lock says why', () => {
+  reset();
+  draw();
+  click(host().querySelector('[data-byok-add="openai"]'));
+  const base = host().querySelector('#byok-base');
+  assert.equal(base.disabled, true, 'the endpoint cannot be edited for a named provider');
+  assert.equal(base.value, 'https://api.openai.com/v1', 'and shows the address that provider publishes');
+  assert.match(host().querySelector('#byok-base-lock-note')?.textContent || '', /cannot be edited here/,
+    'with a line saying why it is locked');
+  typeInto('#byok-key', KEY);
+  click(host().querySelector('#byok-save'));
+  assert.equal(host().querySelectorAll('.waffle-byok-row').length, 1, 'and the key saves against the locked address');
+  assert.equal(loadByok().entries[0].baseUrl, 'https://api.openai.com/v1');
 });
 
 test('a placeholder pasted into the key field is caught before a request goes out', () => {

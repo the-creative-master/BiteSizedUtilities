@@ -6,14 +6,14 @@
 
 [![Version](https://img.shields.io/badge/Version-1.4.8.5-red)](#)
 [![Built for the web](https://img.shields.io/badge/Built%20for-the%20web-orange)](#)
-[![Utilities](https://img.shields.io/badge/Utilities-136-green)](#)
+[![Utilities](https://img.shields.io/badge/Utilities-151-green)](#)
 [![Games](https://img.shields.io/badge/Games-74-purple)](#)
 
 ---
 
 ## ✨ Highlights
 
-- **136 utility tools** across nine cupboards
+- **151 utility tools** across ten cupboards
 - **75 offline arcade and puzzle games**
 - **No account required** and mostly browser-powered
 - **Favorites and recently opened tools** saved in local browser storage
@@ -284,7 +284,7 @@ Conversations and agents are stored in this browser and can be exported as JSON.
 See the project UI and source for the specific model, provider, and data-storage behavior before using AI features.
 
 
-Behind the backup door there is nothing the public kitchen lacks on a shelf, and since 1.4.7 nothing in Settings either. Until that release there were two such things, and one of them was **Utility Studio**: a bench for building a utility out of twenty elements and saying what they do in WaffleScript. It was a tool on somebody else's cupboard first, then a cupboard of its own, then a button in the header beside What's New and Settings, and all three shapes were the same mistake in different sizes — a cupboard answers "what kind of utility is this?", and the studio was never a utility but the place you made one, so every filing of it answered a question nobody had asked. It is deleted rather than hidden: an experiment that needs more building than it is worth should not sit in a repository looking maintained. Both kitchens hold the same 136 utilities across the same nine cupboards. What the door adds now is a label of its own and release notes of its own, a banner saying the build is unfinished on purpose, the route diagnostics in the AI panel that name which engine answered and why, a list of offered models that is its own list rather than the public one plus extras, and a console log.
+Behind the backup door there is nothing the public kitchen lacks on a shelf, and since 1.4.7 nothing in Settings either. Until that release there were two such things, and one of them was **Utility Studio**: a bench for building a utility out of twenty elements and saying what they do in WaffleScript. It was a tool on somebody else's cupboard first, then a cupboard of its own, then a button in the header beside What's New and Settings, and all three shapes were the same mistake in different sizes — a cupboard answers "what kind of utility is this?", and the studio was never a utility but the place you made one, so every filing of it answered a question nobody had asked. It is deleted rather than hidden: an experiment that needs more building than it is worth should not sit in a repository looking maintained. Both kitchens hold the same 151 utilities across the same ten cupboards. What the door adds now is a label of its own and release notes of its own, a banner saying the build is unfinished on purpose, the route diagnostics in the AI panel that name which engine answered and why, a list of offered models that is its own list rather than the public one plus extras, and a console log.
 
 What stayed is the language. `waffle-script.js` is still here — the parser, the scheduler and the word lists, DOM-free, with its tests still running — and [`docs/WaffleScript.md`](docs/WaffleScript.md) still writes down how it works. Nothing imports it and no button reaches it, so it is not a feature and the kitchen does not claim it anywhere; it is the part of the experiment that costs nothing to keep and would be expensive to reconstruct. Scripts written for the studio have nowhere to run in this build, and there is no translator.
 

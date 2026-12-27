@@ -274,7 +274,7 @@ test('Pollinations is a preset, written from its own documentation', () => {
   assert.ok(!/text\.pollinations\.ai/.test(JSON.stringify(BYOK_PROVIDERS)), 'and no mention of the retired host anywhere in the table');
 
   const ids = BYOK_PROVIDERS.map(p => p.id);
-  assert.equal(ids.length, 20, 'twenty providers now');
+  assert.equal(ids.length, 36, 'thirty-six providers now — 1.4.10 added sixteen more below the ones already here');
   assert.ok(ids.indexOf('pollinations') > ids.indexOf('zai-anthropic'), 'below the providers that were already here');
   assert.ok(ids.indexOf('pollinations') < ids.indexOf('ollama'), 'and above the servers on this device');
   assert.equal(ids.at(-1), 'custom', 'with the typed-in endpoint still last');

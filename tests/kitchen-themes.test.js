@@ -184,5 +184,8 @@ test('the settings row is built from the list, so a theme cannot be on one side 
     'and picking one writes the attribute the CSS selects on');
   assert.match(appSrc, /storage\.set\('bite-kitchen-theme', kitchenTheme\);/, 'which is remembered for next time');
   const written = appSrc.match(/dataset\.kitchenTheme = /g) || [];
-  assert.equal(written.length, 2, 'written on boot and on pick, and nowhere else that could disagree');
+  // 1.4.10 added two more writers: saving a mixed theme wears it, and
+  // forgetting one hands the kitchen back to Butter. Four in all, and
+  // every one of them is a place a person asked for a colour change.
+  assert.equal(written.length, 4, 'written on boot, on pick, on save and on forget — nowhere else that could disagree');
 });

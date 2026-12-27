@@ -195,7 +195,7 @@ test('the starred tile keeps its glow without the glow being restated', () => {
   // wins and potato mode does not have to carry a second copy of the glow that could
   // drift from the first.
   const potatoRule = /html\[data-potato="1"\] \.object-tile \{ filter: none; \}/;
-  assert.match(potatoCss, potatoRule, 'the filter every tile on a shelf of 136 carries is the one static effect given up');
+  assert.match(potatoCss, potatoRule, 'the filter every tile on a shelf of 151 carries is the one static effect given up');
   const starRule = css.indexOf('.shelf-object-slot.is-star .object-tile {');
   assert.ok(starRule > -1, 'and the starred tile has a rule of its own');
   assert.match(css.slice(starRule, css.indexOf('}', starRule)), /filter: drop-shadow/,

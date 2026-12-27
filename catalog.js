@@ -87,6 +87,23 @@ export const cupboards = [
   ['sand-timer','Sand Timer','Twenty seconds of falling sand, flip to restart'],
   ['magnetic-putty','Magnetic Putty','Pull it, poke it, watch it slump back'],
   ['kaleidoscope','Kaleidoscope','Four palettes, adjustable mirrors, going round']
+]},
+{id:'everyday',name:'Home & Everyday',short:'15 little life-admin helpers',icon:'⌂',color:'#f2cf9e',trim:'#c98d4b',star:'tip-split',tools:[
+  ['tip-split','Tip & Bill Splitter','The tip, the total and each share'],
+  ['unit-converter','Unit Converter','Length, weight, volume & temperature'],
+  ['password-generator','Password Generator','Strong passwords, made here'],
+  ['stopwatch','Stopwatch','Laps & splits, honestly timed'],
+  ['countdown-timer','Countdown Timer','Minutes, then a pleased noise'],
+  ['age-calculator','Age Calculator','Years, days & the next birthday'],
+  ['loan-calculator','Loan Calculator','Monthly payment & the true cost'],
+  ['paint-calculator','Paint Calculator','Wall area into litres and cans'],
+  ['recipe-scaler','Recipe Scaler','Multiply a recipe without the maths'],
+  ['timezone-converter','Timezone Converter','One time, read in two places'],
+  ['date-calculator','Date Calculator','Days between & days from'],
+  ['pomodoro','Pomodoro Timer','Twenty-five on, five off'],
+  ['habit-streak','Habit Streak','Small things, marked daily'],
+  ['grocery-list','Grocery List','Tick it off as the trolley fills'],
+  ['shoe-size','Shoe Size Helper','Feet into (about) sizes']
 ]}
 ];
 export const allTools=cupboards.flatMap(c=>c.tools.map(([id,name,description])=>({id,name,description,cupboard:c.id,star:id===c.star,icon:c.icon,color:c.color})));
@@ -158,7 +175,7 @@ export const backupToolAdditions=[
  * answered the question it was actually asking. 1.4.7 deleted it — the bench, its
  * twenty elements, its panels, its library of example utilities and the bridge that
  * let a built utility ask the AI — and the header button went with it, so both
- * kitchens resolve the same 136 and the door has no utility the public page lacks.
+ * kitchens resolve the same 151 and the door has no utility the public page lacks.
  *
  * What stayed is `waffle-script.js`, the language those utilities were written in:
  * DOM-free, still under test, imported by nothing, and written down in

@@ -57,14 +57,16 @@ function seededRandom(start = 0.42) {
 
 /* ============================== catalogue & gating ============================== */
 
-test('the shipped catalogue is untouched: 9 cupboards, 136 utilities, 15 in Art & Coloring', () => {
+test('the shipped catalogue is untouched: 10 cupboards, 151 utilities, 15 in Art & Coloring', () => {
   // 1.3.5 promotes Fidgets & Gimmicks out of the snapshot kitchen, so the shipped
   // catalogue is one cupboard and fifteen utilities bigger than when this suite was
   // written. The numbers here are incidental to the claim the suite is actually
   // about — Art & Coloring is fifteen deep, and the beta layered studio never
   // became a tile of its own — and only those two numbers moved.
-  assert.equal(cupboards.length, 9);
-  assert.equal(allTools.length, 136);
+  // 1.4.10 does the same sum once more for Home & Everyday: ten cupboards,
+  // and this suite's claim — the beta studio never became a tile — is unchanged.
+  assert.equal(cupboards.length, 10);
+  assert.equal(allTools.length, 151);
   const art = cupboards.find(c => c.id === 'art');
   assert.equal(art.tools.length, 15);
   assert.ok(!allTools.some(t => t.id === LAYERS_STUDIO_ID), 'the beta studio is not a shipped utility');
@@ -74,7 +76,7 @@ test('the shipped catalogue is untouched: 9 cupboards, 136 utilities, 15 in Art 
 
 test('resolveTools(false) is the identical shipped array, and the layered studio adds no tile of its own', () => {
   assert.equal(resolveTools(false), allTools, 'the public kitchen must not get a copy or a re-sort');
-  assert.equal(resolveTools(false).length, 136);
+  assert.equal(resolveTools(false).length, 151);
   const withExtras = resolveTools(true);
   // The layered studio became Art Studio in 1.1.1, so it added no tile, and it still
   // adds none: 1.4KC2 gave Utility Studio a cupboard of its own in `backupCupboards`,

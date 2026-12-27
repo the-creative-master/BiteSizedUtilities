@@ -99,7 +99,7 @@ test('a key is refused for the reasons a form has to show next to a field', () =
   const cases = [
     [{ providerId: '', apiKey: KEY }, 'providerId'],
     [{ providerId: 'not-a-thing', apiKey: KEY }, 'providerId'],
-    [{ providerId: 'openai', baseUrl: 'http://api.openai.com/v1', apiKey: KEY }, 'baseUrl'],
+    [{ providerId: 'custom', baseUrl: 'http://api.example.com/v1', apiKey: KEY }, 'baseUrl'],
     [{ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: 'your-key-here' }, 'apiKey'],
     [{ providerId: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: '' }, 'apiKey'],
     [{ providerId: 'custom', baseUrl: 'nope', apiKey: KEY }, 'baseUrl']

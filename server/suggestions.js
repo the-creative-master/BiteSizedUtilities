@@ -9,7 +9,7 @@
  * What a suggestion is, and is not. It is somebody saying "the kitchen should have a
  * thing that does this". It is not a ticket, not a roadmap and not a promise. There is
  * one required field — what the thing does — because a suggestion with only a name in it
- * is a name, and the kitchen already has 135 of those.
+ * is a name, and the kitchen already has 151 of those (the count is read from the catalogue below, so it cannot go stale).
  *
  * Every suggestion carries the username of whoever made it. That is what an account is
  * for here: not a profile, not a settings page, but so a suggestion can be answered, and
@@ -58,7 +58,8 @@ export function normalizeTitle(title) {
     .replace(/\s+/g, ' ');
 }
 
-/** The 135 utilities that already exist, by the same normalization. */
+/** The utilities that already exist, by the same normalization. The size of
+ *  this map is the count the refusal message quotes. */
 const HAVE = new Map(allTools.map(t => [normalizeTitle(t.name), t]));
 
 /**
@@ -83,7 +84,7 @@ export function validate({ title, whatItDoes, whyKitchen }) {
   const why = String(whyKitchen ?? '').trim();
   if (t.length < TITLE_MIN) return `A name needs at least ${TITLE_MIN} characters.`;
   if (t.length > TITLE_MAX) return `A name is at most ${TITLE_MAX} characters. The long version goes in "what it does".`;
-  if (what.length < WHAT_MIN) return `Say what it does, in at least ${WHAT_MIN} characters — a name alone is a name, and the kitchen has 135 of those.`;
+  if (what.length < WHAT_MIN) return `Say what it does, in at least ${WHAT_MIN} characters — a name alone is a name, and the kitchen has ${HAVE.size} of those.`;
   if (what.length > WHAT_MAX) return `That is ${what.length} characters; ${WHAT_MAX} is the most this box holds.`;
   if (why.length > WHY_MAX) return `That is ${why.length} characters; ${WHY_MAX} is the most this box holds.`;
   const existing = alreadyHaveIt(t);

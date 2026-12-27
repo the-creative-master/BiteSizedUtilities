@@ -9,6 +9,9 @@ import { mountEnglish } from './tools-english.js';
 import { mountMusic } from './tools-music.js';
 import { mountVideo } from './tools-video.js';
 import { mountFidgets } from './tools-fidgets.js';
+import { mountEveryday } from './tools-everyday.js';
+import { pickSirWafflePrompt, isSirWafflePersonalizationOn, setSirWafflePersonalization, applyTimeOfDay } from './waffle-prompts.js';
+import { CUSTOM_THEME_KEY, CUSTOM_THEME_ID, CUSTOM_THEME_FIELDS, sanitizeCustomTheme, customThemeLabel, applyCustomTheme } from './kitchen-theme.js';
 import { mountGames } from './games.js';
 import {
   openWaffleAI, warmupWaffleAI, isWaffleAiLocked,
@@ -94,6 +97,7 @@ import {
   screenLockState,
   IMAGE_GEN_NO_WEBGPU
 } from './waffle-image-gen.js';
+import { byokBaseUrlEditable } from './waffle-byok.js';
 
 const $ = s => document.querySelector(s);
 const storage = {
@@ -108,6 +112,7 @@ let recent = Array.isArray(rawRecent) ? rawRecent : [];
 let active = 'all';
 let view = 0;
 let toolCleanup = null;
+let activeToolId = null;
 // The progress layer hanging on whichever utility is open, or nothing. It is kept
 // beside the cleanup it is paired with, because the two answer the same question — what
 // has to happen to the tool that is going away — and a place that remembers one of them
@@ -161,8 +166,16 @@ const KITCHEN_THEMES = [
   { id: 'sesame', label: '🌑 Black Sesame' }
 ];
 let kitchenTheme = storage.get('bite-kitchen-theme', 'butter');
+// A visitor's own theme (1.4.10) joins the list only while one is saved:
+// the grid gains a "My Theme" button, and the worn colours are applied
+// inline over the stylesheet's defaults. Switching to any built theme
+// takes the inline colours off again (see the picker wiring below).
+let savedCustomTheme = sanitizeCustomTheme(storage.get(CUSTOM_THEME_KEY, null));
+if (savedCustomTheme) KITCHEN_THEMES.push({ id: CUSTOM_THEME_ID, label: customThemeLabel(savedCustomTheme) });
+if (kitchenTheme === CUSTOM_THEME_ID && !savedCustomTheme) kitchenTheme = 'butter';
 if (!KITCHEN_THEMES.some(t => t.id === kitchenTheme)) kitchenTheme = 'butter';
 document.documentElement.dataset.kitchenTheme = kitchenTheme;
+if (kitchenTheme === CUSTOM_THEME_ID) applyCustomTheme(document, savedCustomTheme);
 // 1.4.1 dresses the whole kitchen for the season. The stylesheet keys the falling
 // snow and the festive accents off this one attribute, so nothing here fights the
 // fourteen kitchen themes — it layers on top of whichever one is active.
@@ -185,6 +198,7 @@ const CUPBOARD_THEME = {
   music:   { color: '#f3b07c', trim: '#ba6e3a', doodles: ['♪', '♫'], tagline: 'COMPOSE. PLAY. GROOVE.' },
   video:   { color: '#84b4eb', trim: '#4b78b3', doodles: ['🎬', '✦'], tagline: 'EDIT. GRADE. RENDER.' },
   fidgets: { color: '#e79a6e', trim: '#b5643c', doodles: ['◉', '✧'], tagline: 'FIFTEEN THINGS FOR YOUR HANDS.' },
+  everyday: { color: '#e5b877', trim: '#b5803a', doodles: ['⌂', '✎'], tagline: 'FOR THE SMALL JOBS.' },
   games:   { color: '#d7b5eb', trim: '#9875b4', doodles: ['★', '♧'], tagline: '75 GAMES + ROPER FANCADE' }
 };
 
@@ -323,8 +337,39 @@ app.innerHTML = `
           </div>
         </div>
         <div class="gfield">
+          <span class="gfield-label">Sir Waffle Personalization</span>
+          <div>
+            <button type="button" class="gtoggle ${isSirWafflePersonalizationOn() ? 'is-on' : ''}" id="settings-personalization-toggle" aria-pressed="${isSirWafflePersonalizationOn()}">
+              <span class="gtoggle-knob" aria-hidden="true"></span>
+              <span id="settings-personalization-label">${isSirWafflePersonalizationOn() ? 'Suggestions On' : 'Suggestions Off'}</span>
+            </button>
+            <p class="settings-sub-note">Sir Waffle offers a question worth asking Waffle AI — picked for the time of day, or for the utility you are inside — and the kitchen tints itself for the hour. Off brings back the plain "Boing! Touch me" bubble and takes the tint off.</p>
+          </div>
+        </div>
+        <div class="gfield">
           <span class="gfield-label">Kitchen Mood</span>
           <div class="gtabs settings-theme-grid" id="settings-theme-list"></div>
+        </div>
+        <div class="gfield" id="settings-custom-theme">
+          <span class="gfield-label">Make Your Own Theme</span>
+          <div>
+            <label class="gfield">
+              <span class="gfield-label">Theme name</span>
+              <span class="gfield-tray"><input class="gfield-input" type="text" id="custom-theme-name" maxlength="32" placeholder="My Theme" autocomplete="off"></span>
+            </label>
+            <div class="custom-theme-colors">
+              ${CUSTOM_THEME_FIELDS.map(f => `
+              <label class="gfield">
+                <span class="gfield-label">${esc(f.label)}</span>
+                <span class="gfield-tray"><input class="gfield-input custom-theme-color" type="color" id="custom-theme-field-${f.key.replace('--', '')}" value="${f.fallback}" data-theme-var="${f.key}" aria-label="${esc(f.label)} colour"></span>
+              </label>`).join('')}
+            </div>
+            <div class="gtabs">
+              <button type="button" class="gbtn gbtn-primary" id="custom-theme-save">Save &amp; wear it</button>
+              <button type="button" class="gbtn" id="custom-theme-reset">Back to Butter Waffle</button>
+            </div>
+            <p class="settings-sub-note">Six colours — background, cards, panels, ink and two accents. They sit over whichever built theme is underneath; picking any of the fourteen above takes them off again.</p>
+          </div>
         </div>
         <div class="gfield">
           <span class="gfield-label">Language</span>
@@ -520,6 +565,27 @@ app.innerHTML = `
   <div id="toast" role="status" aria-live="polite"></div>
 `;
 
+/**
+ * What Sir Waffle's bubble says right now.
+ *
+ * With personalization on it is a question worth asking Waffle AI — for the
+ * room somebody is standing in when that room has a pool of its own, else
+ * for the hour — and the document carries the hour's tint besides. Off, the
+ * bubble is the one line it always was. While Waffle AI is paused the
+ * locked bubble ("Tap Sir Waffle!") is left exactly as it was: a paused
+ * kitchen promising a personalized conversation would be the wrong kind of
+ * helpful. Called on boot, on every utility change, on the toggle, and
+ * once a minute so the band rolls over without a reload.
+ */
+function refreshSirWafflePrompt() {
+  applyTimeOfDay(document);
+  const speech = $('#waffle-speech');
+  if (!speech || isWaffleAiLocked()) return;
+  speech.textContent = isSirWafflePersonalizationOn()
+    ? pickSirWafflePrompt({ toolId: activeToolId }).text
+    : 'Touch me for Waffle AI!';
+}
+
 async function triggerWallBounce(clientX, clientY) {
   playBoing();
   const grid = $('#waffle-grid');
@@ -604,7 +670,9 @@ async function triggerWallBounce(clientX, clientY) {
     }
   } catch (err) {
     if (err.name !== 'AbortError') {
-      speech.textContent = SIR_WAFFLE_COLD ? "Brrr.... I'm shivering!" : 'Boing! Touch me for Waffle AI!';
+      speech.textContent = SIR_WAFFLE_COLD
+        ? "Brrr.... I'm shivering!"
+        : (isSirWafflePersonalizationOn() ? pickSirWafflePrompt({ toolId: activeToolId }).text : 'Boing! Touch me for Waffle AI!');
     }
   }
 }
@@ -621,6 +689,8 @@ function handleOpenWaffleAI(e) {
 // twice on load, before the utility was ever built.
 $('#waffle-mascot')?.addEventListener('click', handleOpenWaffleAI);
 $('#waffle-speech')?.addEventListener('click', handleOpenWaffleAI);
+refreshSirWafflePrompt();
+setInterval(() => { refreshSirWafflePrompt(); }, 60000);
 
 /* There is no unlock gesture here any more, and nothing on this page counts taps.
  *
@@ -943,6 +1013,7 @@ function openTool(id) {
   const t = TOOLS.find(x => x.id === id);
   if (!t) return;
   closeActiveTool();
+  activeToolId = id;
   view++;
   active = t.cupboard;
   recent = [id, ...recent.filter(x => x !== id)].slice(0, 20);
@@ -1019,7 +1090,9 @@ function openTool(id) {
                 ? mountVideo(id, rootEl)
                 : t.cupboard === 'fidgets'
                   ? mountFidgets(id, rootEl)
-                  : mountTextArt(id, rootEl)
+                  : t.cupboard === 'everyday'
+                    ? mountEveryday(id, rootEl)
+                    : mountTextArt(id, rootEl)
     });
     if (typeof result === 'function') toolCleanup = result;
     if (!result) rootEl.textContent = 'This toy could not be opened.';
@@ -1027,6 +1100,7 @@ function openTool(id) {
     // back into until the tool has drawn its fields. Attaching restores what this
     // utility had last time and then keeps whatever is typed from here on.
     if (result) toolProgress = attachToolProgress(id, rootEl);
+    refreshSirWafflePrompt();
   } catch (e) {
     console.error(e);
     $('#tool-root').textContent = 'Something went wrong opening this toy.';
@@ -1160,6 +1234,17 @@ function syncPotatoUI() {
   }
   const label = $('#settings-potato-label');
   if (label) label.textContent = on ? 'Effects Off' : 'All The Effects';
+}
+
+function syncPersonalizationUI() {
+  const on = isSirWafflePersonalizationOn();
+  const btn = $('#settings-personalization-toggle');
+  if (btn) {
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', String(on));
+  }
+  const label = $('#settings-personalization-label');
+  if (label) label.textContent = on ? 'Suggestions On' : 'Suggestions Off';
 }
 
 function syncSoundUI() {
@@ -1430,6 +1515,12 @@ function renderByokPanel() {
 
   const formFor = byokFormFor ? snap.providers.find(p => p.id === byokFormFor) : null;
   const editing = formFor ? (snap.entries.find(e => e.providerId === formFor.id) || null) : null;
+  // A named provider's address is fixed (1.4.10): the field is drawn locked
+  // with the preset's own address in it, and the store refuses any other
+  // value on the way in besides. Only "Any OpenAI-compatible endpoint" and
+  // LM Studio on this device — the two addresses that are the visitor's to
+  // choose — leave the field editable.
+  const baseLocked = Boolean(formFor && !byokBaseUrlEditable(formFor));
   const notYetAdded = snap.providers.filter(p => !snap.entries.some(e => e.providerId === p.id));
 
   host.innerHTML = `
@@ -1467,9 +1558,10 @@ function renderByokPanel() {
         <label class="gfield">
           <span class="gfield-label">Endpoint</span>
           <span class="gfield-tray">
-            <input class="gfield-input" type="text" id="byok-base" value="${esc(editing?.baseUrl || formFor.baseUrl || '')}" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false">
+            <input class="gfield-input" type="text" id="byok-base" value="${esc(baseLocked ? formFor.baseUrl : (editing?.baseUrl || formFor.baseUrl || ''))}" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false" ${baseLocked ? 'disabled aria-describedby="byok-base-lock-note"' : ''}>
           </span>
         </label>
+        ${baseLocked ? `<p class="waffle-byok-note" id="byok-base-lock-note">${esc(formFor.label)}'s address is set by the provider and cannot be edited here, so a key is never pointed somewhere its label does not name. For a different address, choose "Any OpenAI-compatible endpoint" or "LM Studio on this device".</p>` : ''}
         <label class="gfield">
           <span class="gfield-label">API key ${editing?.hasKey ? '<span class="waffle-byok-kept">(saved — leave blank to keep it)</span>' : ''}</span>
           <span class="gfield-tray waffle-byok-keytray">
@@ -1675,11 +1767,54 @@ function renderSettingsModal() {
       btn.addEventListener('click', () => {
         kitchenTheme = btn.dataset.pickTheme;
         document.documentElement.dataset.kitchenTheme = kitchenTheme;
+        applyCustomTheme(document, kitchenTheme === CUSTOM_THEME_ID ? savedCustomTheme : null);
         storage.set('bite-kitchen-theme', kitchenTheme);
         playSparkle();
         renderSettingsModal();
       });
     });
+  }
+  const customName = $('#custom-theme-name');
+  if (customName) {
+    customName.value = savedCustomTheme && savedCustomTheme.name !== 'My Theme' ? savedCustomTheme.name : '';
+    document.querySelectorAll('[data-theme-var]').forEach(inp => {
+      const field = CUSTOM_THEME_FIELDS.find(f => f.key === inp.dataset.themeVar);
+      if (field) inp.value = savedCustomTheme?.colors[field.key] || field.fallback;
+    });
+    // Wired once: the builder's markup is built with the settings card and
+    // only its values are refreshed per render, so a listener added per
+    // render would save the theme once per visit to Settings.
+    if (!customName.dataset.wired) {
+      customName.dataset.wired = '1';
+      $('#custom-theme-save')?.addEventListener('click', () => {
+        const themeColors = {};
+        document.querySelectorAll('[data-theme-var]').forEach(inp => { themeColors[inp.dataset.themeVar] = inp.value; });
+        savedCustomTheme = sanitizeCustomTheme({ name: customName.value, colors: themeColors });
+        storage.set(CUSTOM_THEME_KEY, savedCustomTheme);
+        const existing = KITCHEN_THEMES.find(t => t.id === CUSTOM_THEME_ID);
+        if (existing) existing.label = customThemeLabel(savedCustomTheme);
+        else KITCHEN_THEMES.push({ id: CUSTOM_THEME_ID, label: customThemeLabel(savedCustomTheme) });
+        kitchenTheme = CUSTOM_THEME_ID;
+        document.documentElement.dataset.kitchenTheme = kitchenTheme;
+        applyCustomTheme(document, savedCustomTheme);
+        storage.set('bite-kitchen-theme', kitchenTheme);
+        playSparkle();
+        toast('Your theme is on');
+        renderSettingsModal();
+      });
+      $('#custom-theme-reset')?.addEventListener('click', () => {
+        savedCustomTheme = null;
+        storage.set(CUSTOM_THEME_KEY, null);
+        applyCustomTheme(document, null);
+        const at = KITCHEN_THEMES.findIndex(t => t.id === CUSTOM_THEME_ID);
+        if (at >= 0) KITCHEN_THEMES.splice(at, 1);
+        kitchenTheme = 'butter';
+        document.documentElement.dataset.kitchenTheme = kitchenTheme;
+        storage.set('bite-kitchen-theme', kitchenTheme);
+        playSparkle();
+        renderSettingsModal();
+      });
+    }
   }
   const list = $('#settings-lang-list');
   if (list) {
@@ -2479,7 +2614,14 @@ $('#settings-potato-toggle')?.addEventListener('click', () => {
   else { try { startSnowfall(); } catch {} }
   // Sound is not one of the effects this is about, so the row still answers out loud.
   playPop(on ? 380 : 640);
-  toast(on ? '\u{1F954} Potato mode on \u2014 the motion and the particles are off' : '\u2728 All the effects are back');
+  toast(on ? '🥔 Potato mode on — the motion and the particles are off' : '✨ All the effects are back');
+});
+$('#settings-personalization-toggle')?.addEventListener('click', () => {
+  const on = setSirWafflePersonalization(!isSirWafflePersonalizationOn());
+  syncPersonalizationUI();
+  refreshSirWafflePrompt();
+  playPop(on ? 620 : 400);
+  toast(on ? 'Sir Waffle will suggest questions again' : 'Personalization off — plain Boing again');
 });
 $('#settings-close').addEventListener('click', () => {
   playPop(460);

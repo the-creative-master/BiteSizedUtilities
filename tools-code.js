@@ -418,6 +418,38 @@ export function mountCode(id, root) {
 
     aiBox.append(aiHead, apology, aiBody, aiActions);
 
+    // The code generator (1.4.10), beside the diagnostics it shares a model
+    // and an answer box with. The ask is one text field; everything else —
+    // which model, how much of the editor travels, where the answer lands
+    // and the ⚡ Apply button that puts it in the editor — is the
+    // diagnostics machinery reused rather than rebuilt, because a second
+    // path to the same models would be a second set of promises to keep.
+    //
+    // The warning is the honest part, and it is conditional for the same
+    // reason the header badge above is: with a key of your own answering, a
+    // strong hosted model writes the code and the warning would be about a
+    // model that is not the one being asked. Without one, the small models
+    // this kitchen carries are asked to *make* code, which is a harder job
+    // than spotting a bug in it, and they mostly cannot yet — so the box
+    // says so before anybody presses the button, not after.
+    const genWarning = gEl('p', { class: 'codehub-ai-gen-warn', hidden: Boolean(keyAtMount) },
+      'Heads up: most of the models built into this kitchen cannot write good code yet — expect plausible mistakes, missing imports and things that almost work. Check every line, and run it before you trust it. Save your own API key in Settings → Your Own Key (BYOK) if you want a stronger model writing it.');
+    const genAsk = textIn('', 'Describe the code you want — e.g. a function that…');
+    const genBtn = gameBtn('✨ Generate Code', 'primary', () => generateWithCoderAI(genAsk.value));
+    genAsk.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); generateWithCoderAI(genAsk.value); }
+    }, { signal });
+    const genBox = gEl('div', { class: 'pastel-card cream codehub-ai-gen-box' },
+      gEl('div', { class: 'codehub-ai-head' },
+        gEl('strong', {}, '✨ AI Code Generator'),
+        gEl('span', { class: 'gbadge' }, 'MAKES CODE')
+      ),
+      gEl('p', { class: 'codehub-ai-gen-note' }, 'Say what you want in plain words. Whatever is in the editor travels along as context when it holds something, and the answer arrives in the AI helper box below — press ⚡ there to put the code where your hands are.'),
+      genWarning,
+      gameField('What should it make?', genAsk),
+      gEl('div', { class: 'gtabs' }, genBtn)
+    );
+
     let stage = null, stageTimer = null, runId = 0, aiAbort = null, lastErrorText = '';
 
     const clearFrame = () => { clearTimeout(stageTimer); stage?.remove(); stage = null; preview.replaceChildren(); preview.hidden = true; };
@@ -470,6 +502,7 @@ export function mountCode(id, root) {
 
       lastFixedCode = '';
       applyFixBtn.hidden = true;
+      applyFixBtn.textContent = '⚡ Apply Fix to Editor';
       aiBox.hidden = false;
       aiBody.innerHTML = '<span class="waffle-thinking">Analyzing code & error…</span><span class="waffle-cursor" aria-hidden="true">▌</span>';
 
@@ -528,6 +561,97 @@ export function mountCode(id, root) {
           applyFixBtn.hidden = true;
         } else if (err.name !== 'AbortError' && !disposed && aiAbort === ac) {
           aiBody.innerHTML = `<p class="waffle-md-p">AI diagnostics unavailable: ${esc(err.message || err)}</p>`;
+        }
+      } finally {
+        if (aiAbort === ac) aiAbort = null;
+      }
+    }
+
+    /**
+     * Make code from a sentence, into the same box the diagnostics answer
+     * in, through the same Apply button.
+     *
+     * The pin is the diagnostics pin for the same reason: a key answering
+     * changes what may be asked (the full paste, the code model behind a
+     * key rather than a downgrade for a tight device), and without one the
+     * roomy/tight pair is the whole choice. `generateWithCoderAI` and
+     * `diagnoseWithCoderAI` differ in prompt and temperature, not in
+     * machinery, which is deliberate: one way of asking a model is one way
+     * to have tested.
+     */
+    async function generateWithCoderAI(rawAsk = '') {
+      const ask = String(rawAsk || '').trim();
+      if (!ask) return;
+      const l = catalogue.find(x => x.id === currentLang);
+
+      if (isWaffleAiLocked()) {
+        aiAbort?.abort();
+        aiAbort = null;
+        lastFixedCode = '';
+        applyFixBtn.hidden = true;
+        aiBox.hidden = false;
+        aiBody.innerHTML = waffleAiLockedNoticeHTML();
+        return;
+      }
+
+      aiAbort?.abort();
+      const ac = new AbortController();
+      aiAbort = ac;
+      signal.addEventListener('abort', () => ac.abort(), { once: true });
+
+      lastFixedCode = '';
+      applyFixBtn.hidden = true;
+      applyFixBtn.textContent = '⚡ Use this code in the editor';
+      aiBox.hidden = false;
+      aiBody.innerHTML = '<span class="waffle-thinking">Writing your code…</span><span class="waffle-cursor" aria-hidden="true">▌</span>';
+
+      const appLang = getAppLanguage();
+      const langHint = appLang && appLang !== 'English' ? `\n\n(Speak in ${appLang})` : '';
+      const diag = await detectDeviceDiagnostics().catch(() => null);
+      const profile = aiSpeedProfile(diag);
+      const keyAnswering = byokSnapshot().selected;
+      // The warning follows the key exactly as the header badge does: read
+      // it now, at the moment of asking, not as it stood when the panel was
+      // built — a key saved five minutes ago is answering this turn.
+      genWarning.hidden = Boolean(keyAnswering);
+      const promptChars = keyAnswering ? BYOK_MAX_PROMPT_CHARS : profile.promptChars;
+      aiSource.textContent = keyAnswering ? `🔑 ${keyAnswering.label} · your key` : '';
+      aiSource.hidden = !keyAnswering;
+      const editorNow = l.id === 'web' ? '' : editor.value;
+      const context = editorNow.trim()
+        ? `\n\nCurrent code in the editor, for context — extend or rework it if the request implies it:\n\`\`\`${l.id}\n${clipToCharBudget(editorNow, promptChars)}\n\`\`\``
+        : '';
+      const promptText = `Write ${l.id === 'web' ? 'JavaScript' : l.name} code that does this: ${ask.slice(0, 1200)}${context}\n\nReply with one short sentence, then a single fenced code block containing the complete code. No other code blocks.${langHint}`;
+
+      try {
+        const reply = await streamWaffleChat({
+          modelId: keyAnswering ? CODE_DIAGNOSTIC_MODEL_ID : codeDiagnosticModelId(profile),
+          systemPrompt: 'You are a concise code generator inside CodeHub. Write clean, complete, runnable code that does exactly what is asked, in the language it was asked for. One fenced code block, complete code, no placeholders and no TODOs.',
+          messages: [{ role: 'user', content: promptText }],
+          temperature: 0.35,
+          maxTokens: profile.maxTokens,
+          signal: ac.signal,
+          onToken(_, acc) {
+            if (!disposed && aiAbort === ac) {
+              aiBody.innerHTML = formatWaffleMarkdown(acc, true) + '<span class="waffle-cursor" aria-hidden="true">▌</span>';
+            }
+          }
+        });
+        if (!disposed && aiAbort === ac) {
+          aiBody.innerHTML = formatWaffleMarkdown(reply, false);
+          const made = extractFirstCodeBlock(reply);
+          if (made) {
+            lastFixedCode = made;
+            applyFixBtn.hidden = false;
+          }
+          playSparkle();
+        }
+      } catch (err) {
+        if (err.name === 'WaffleModelPending' && !disposed && aiAbort === ac) {
+          aiBody.innerHTML = waffleModelPendingNoticeHTML({ label: err.label, arrivesIn: err.arrivesIn });
+          applyFixBtn.hidden = true;
+        } else if (err.name !== 'AbortError' && !disposed && aiAbort === ac) {
+          aiBody.innerHTML = `<p class="waffle-md-p">AI code generation unavailable: ${esc(err.message || err)}</p>`;
         }
       } finally {
         if (aiAbort === ac) aiAbort = null;
@@ -677,6 +801,7 @@ export function mountCode(id, root) {
       ),
       preview,
       result,
+      genBox,
       aiBox
     );
     renderMeta();

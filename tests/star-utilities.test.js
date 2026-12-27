@@ -49,12 +49,13 @@ const plinth = appSrc.slice(appSrc.indexOf('function starPlinthHTML'), appSrc.in
 const shelfCard = appSrc.slice(appSrc.indexOf('function shelfItemCard'), appSrc.indexOf('/** The cupboard\'s display name'));
 
 test('every cupboard names exactly one star, and it is one of its own tools', () => {
-  // Nine as of 1.3.5. The newcomer's plinth is the interesting case, because a
-  // cupboard promoted whole out of the snapshot kitchen has no shipped tool to
-  // inherit a star from: `pop-it` was chosen by hand when the cupboard was built,
-  // and the rule below — one star, one of its own tools, starring nowhere else —
+  // Nine as of 1.3.5, ten as of 1.4.10. The newcomer's plinth is the interesting
+  // case either way, because a cupboard built whole has no shipped tool to
+  // inherit a star from: `pop-it` was chosen by hand when Fidgets & Gimmicks was
+  // built, and `tip-split` was chosen by hand when Home & Everyday was — and the
+  // rule below — one star, one of its own tools, starring nowhere else —
   // is what makes that a decision rather than an accident.
-  assert.equal(cupboards.length, 9);
+  assert.equal(cupboards.length, 10);
   for (const c of cupboards) {
     assert.ok(typeof c.star === 'string' && c.star, `${c.id} names a star`);
     const stars = c.tools.filter(([id]) => id === c.star);
@@ -254,8 +255,10 @@ test('the public notes name the stars the catalogue actually has', () => {
     // kitchen as it stood then. The cupboard did not exist in 1.2.10 — it was
     // built in 1.4S2 and shipped in 1.3.5 — so rewriting that note to name it
     // would make an old entry agree with the present and stop being a record.
-    // Its plinth is named in the entry that shipped it instead.
-    if (c.id === 'fidgets') continue;
+    // Its plinth is named in the entry that shipped it instead. Home & Everyday
+    // is skipped for the same reason, one release later: it did not exist in
+    // 1.2.10 either, and its star is named in the 1.4.10 entry that ships it.
+    if (c.id === 'fidgets' || c.id === 'everyday') continue;
     const star = c.tools.find(([id]) => id === c.star);
     assert.ok(text.includes(star[1]), `${star[1]} is named in the public notes`);
     assert.ok(text.includes(c.name), `and so is the cupboard it stars in, ${c.name}`);
@@ -300,9 +303,9 @@ test('the numbers in the public notes are the numbers in the build', () => {
   // The note is a record of the kitchen as 1.2.10 shipped it, so it still says
   // 115 — five more utilities arrived in 1.2.11 and rewriting an old entry to
   // agree with the present is how a release note stops being a record.
-  assert.equal(allTools.length, 136, 'the catalogue has moved on since that note was written');
+  assert.equal(allTools.length, 151, 'the catalogue has moved on since that note was written');
   assert.match(text, /115 utilities across eight cupboards/, 'and the 1.2.10 note still says what was true then');
-  assert.equal(cupboards.length, 9);
+  assert.equal(cupboards.length, 10);
   assert.match(text, /the plinth tile drops to 74 px/, 'the collapsed tile size');
   assert.match(styleSrc, /\.star-plinth-tile \{ width: 74px; height: 74px; \}/, 'which is what the CSS says');
   // Measured out of the CSS rather than asserted, because the first version of

@@ -403,3 +403,85 @@ export function shopRowDetail(row) {
     : 'size unknown until it loads';
   return `${formatShopDownloads(row?.downloads)} · ${size}`;
 }
+
+/* ------------------------------------------------------------------ */
+/*  sorting the list, by size and by job                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The orders the shop offers, in the order the buttons stand.
+ *
+ * `downloads` is the host's own order and stays first: it is the answer to
+ * "what does everybody else run", which is the question an empty search
+ * box asks. The parameter orders answer "what fits", and sort a size that
+ * could not be read off the name last — an unknown size is not a small
+ * one, and a "fewest parameters" list that led with every model whose
+ * name kept its scale secret would be lying in exactly the way
+ * `paramsFromName` refuses to.
+ */
+export const SHOP_SORTS = [
+  { id: 'downloads', label: 'Most downloaded' },
+  { id: 'params-desc', label: 'Most parameters' },
+  { id: 'params-asc', label: 'Fewest parameters' },
+  { id: 'coding', label: 'Coding first' },
+  { id: 'chatting', label: 'Chatting first' }
+];
+
+/** What a job is called on a row, for the chip the shop draws beside the name. */
+export const SHOP_JOB_LABELS = {
+  coding: 'Coding',
+  chatting: 'Chatting',
+  vision: 'Vision',
+  image: 'Image',
+  other: 'General'
+};
+
+/**
+ * The job a row is for, read off its name — a guess, labelled as one.
+ *
+ * Nothing in a repository id says "I am for chatting" the way a file size
+ * says its gigabytes, so this reads the words publishers actually put in
+ * names: Coder, Code, Devstral and their kin for code; VL, Vision and
+ * LLaVA for models that also see; an image pipeline tag for pictures.
+ * Everything else text-shaped is chatting, which is the kitchen's own
+ * default job and the least surprising thing to call a text model whose
+ * name says nothing else. It is a sorting hint and a chip, never a gate:
+ * a mistagged row is sorted oddly, not refused.
+ */
+export function shopJobOf(row) {
+  const repo = String(row?.repo ?? row ?? '').toLowerCase();
+  if (!repo) return 'other';
+  if (row?.kind === 'image' || row?.pipelineTag === SHOP_KINDS.image.pipelineTag) return 'image';
+  if (/vl|vision|llava|moondream|internvl|pixtral|multimodal/.test(repo)) return 'vision';
+  if (/coder|coding|devstral|codestral|starcoder|codegeex|codegemma|deepseek-coder|(^|[-_/])code([-_/0-9.]|$)/.test(repo)) return 'coding';
+  return 'chatting';
+}
+
+/**
+ * The rows in the order asked for. A copy, always: the fetched order is the
+ * host's, and "More results" appends to it, so sorting the stored array in
+ * place would scramble the pages the cursor still has to walk.
+ *
+ * Ties break on downloads, because two models of the same size are still
+ * not the same bet, and the one more people run has been run *somewhere*
+ * working often enough to matter.
+ */
+export function sortShopRows(rows, sort = 'downloads') {
+  const list = Array.isArray(rows) ? [...rows] : [];
+  const byDownloads = (a, b) => (Number(b?.downloads) || 0) - (Number(a?.downloads) || 0);
+  if (sort === 'params-desc' || sort === 'params-asc') {
+    const dir = sort === 'params-desc' ? -1 : 1;
+    return list.sort((a, b) => {
+      const pa = a?.billions, pb = b?.billions;
+      if (pa == null && pb == null) return byDownloads(a, b);
+      if (pa == null) return 1;
+      if (pb == null) return -1;
+      return dir * (pa - pb) || byDownloads(a, b);
+    });
+  }
+  if (sort === 'coding' || sort === 'chatting') {
+    return list.sort((a, b) =>
+      ((shopJobOf(b) === sort) - (shopJobOf(a) === sort)) || byDownloads(a, b));
+  }
+  return list.sort(byDownloads);
+}

@@ -224,6 +224,129 @@ export const BYOK_PROVIDERS = [
     // guaranteed to be trusted.
     note: 'An MIT-licensed platform in front of a great many models, open-weight ones among them. Its ids carry the provider inside them, so what you pick is a pair rather than a name. It will list what your key can run, and it says plainly that a secret key belongs to the person using it and not to an app.'
   },
+  // Sixteen more rows, added in 1.4.10. Every base below publishes an
+  // OpenAI-shaped chat endpoint at the path given, so each one is a preset
+  // and nothing more: a wire, a base, a homepage. A base that needs a
+  // per-account segment in its path (a deployment name, an account id)
+  // is deliberately not here — a locked preset with the wrong segment in
+  // it would refuse every key, which is worse than asking for the address.
+  {
+    id: 'cohere',
+    label: 'Cohere',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.cohere.com/compatibility/v1',
+    home: 'https://dashboard.cohere.com',
+    note: 'Cohere\u2019s OpenAI-compatible face lives under /compatibility/v1; the plain API speaks its own shape.'
+  },
+  {
+    id: 'perplexity',
+    label: 'Perplexity',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.perplexity.ai',
+    home: 'https://www.perplexity.ai/settings/api',
+    note: 'One base and no /v1: the chat endpoint sits at the root of the host.'
+  },
+  {
+    id: 'nvidia',
+    label: 'NVIDIA NIM',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://integrate.api.nvidia.com/v1',
+    home: 'https://build.nvidia.com'
+  },
+  {
+    id: 'sambanova',
+    label: 'SambaNova',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.sambanova.ai/v1',
+    home: 'https://cloud.sambanova.ai'
+  },
+  {
+    id: 'chutes',
+    label: 'Chutes',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://llm.chutes.ai/v1',
+    home: 'https://chutes.ai'
+  },
+  {
+    id: 'hyperbolic',
+    label: 'Hyperbolic',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.hyperbolic.xyz/v1',
+    home: 'https://app.hyperbolic.xyz'
+  },
+  {
+    id: 'novita',
+    label: 'Novita AI',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.novita.ai/openai/v1',
+    home: 'https://novita.ai'
+  },
+  {
+    id: 'nebius',
+    label: 'Nebius AI Studio',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.studio.nebius.ai/v1',
+    home: 'https://studio.nebius.ai'
+  },
+  {
+    id: 'moonshot',
+    label: 'Kimi (Moonshot)',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.moonshot.ai/v1',
+    home: 'https://platform.moonshot.ai'
+  },
+  {
+    id: 'minimax',
+    label: 'MiniMax',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.minimax.io/v1',
+    home: 'https://platform.minimax.io'
+  },
+  {
+    id: 'siliconflow',
+    label: 'SiliconFlow',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.siliconflow.com/v1',
+    home: 'https://www.siliconflow.com'
+  },
+  {
+    id: 'lambda',
+    label: 'Lambda',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.lambda.ai/v1',
+    home: 'https://lambda.ai'
+  },
+  {
+    id: 'venice',
+    label: 'Venice AI',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.venice.ai/api/v1',
+    home: 'https://venice.ai'
+  },
+  {
+    id: 'githubmodels',
+    label: 'GitHub Models',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://models.github.ai/inference',
+    home: 'https://github.com/marketplace/models',
+    note: 'The key is a GitHub token with models access, not an API key bought anywhere.'
+  },
+  {
+    id: 'huggingface',
+    label: 'Hugging Face',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://router.huggingface.co/v1',
+    home: 'https://huggingface.co/settings/tokens',
+    note: 'The router speaks the OpenAI shape in front of many hosted models.'
+  },
+  {
+    id: 'replicate',
+    label: 'Replicate',
+    wire: BYOK_WIRE_OPENAI,
+    baseUrl: 'https://api.replicate.com/v1',
+    home: 'https://replicate.com/account/api-tokens',
+    note: 'Its OpenAI-compatible face is young; model ids there are owner/name pairs.'
+  },
   {
     id: 'ollama',
     label: 'Ollama on this device',
@@ -264,6 +387,24 @@ export const BYOK_PROVIDERS = [
 /** A preset by id, or null. Never a guess: an unknown provider is nobody. */
 export function byokProvider(id) {
   return BYOK_PROVIDERS.find(p => p.id === id) || null;
+}
+
+/**
+ * Whether the endpoint may be typed in for this provider.
+ *
+ * Two rows say yes, and they are the two rows whose address is the
+ * visitor's own business: "Any OpenAI-compatible endpoint", which has no
+ * address of its own to lock to, and LM Studio on this device, whose
+ * server may sit on any port the visitor chose when they installed it.
+ * Every other row is a published address owned by the provider, and
+ * letting it be edited would let a typo — or a pasted proxy — quietly
+ * point a key somewhere the label does not name. The lock is enforced in
+ * `sanitizeByokEntry`, where a saved entry is made, and not only in the
+ * form that happens to render the field: the store is the place a rule
+ * cannot be talked around.
+ */
+export function byokBaseUrlEditable(preset) {
+  return Boolean(preset && (preset.custom || preset.id === 'lmstudio'));
 }
 
 /**
@@ -316,7 +457,19 @@ export const BYOK_MAX_PROMPT_CHARS = 20000;
 
 export const BYOK_MODEL_MAX = 120;
 export const BYOK_KEY_MAX = 400;
-export const BYOK_MODELS_KEPT = 40;
+/**
+ * How many of a provider's listed models one key keeps.
+ *
+ * Forty was the picker-sized number, and it was wrong for the providers
+ * whose whole point is a long list: an aggregator can serve hundreds of
+ * models, and keeping the first forty of them — in whatever order the
+ * provider happened to answer — meant the model somebody came for was
+ * often the one the kitchen had thrown away. Five hundred keeps every
+ * list a cloud provider realistically serves, costs a few kilobytes of
+ * storage per key, and still bounds a misbehaving endpoint that answers
+ * with a directory of ten thousand names.
+ */
+export const BYOK_MODELS_KEPT = 500;
 
 /* ------------------------------------------------------------------ *
  * Validation
@@ -498,7 +651,13 @@ function trimModelList(list) {
 export function sanitizeByokEntry(input, { now = Date.now() } = {}) {
   const src = input && typeof input === 'object' ? input : {};
   const preset = byokProvider(String(src.providerId ?? ''));
-  const urlCheck = checkBaseUrl(src.baseUrl ?? preset?.baseUrl ?? '');
+  // A locked preset's address is the preset's, whatever was handed in:
+  // an entry saved before the lock existed, carrying a hand-edited base
+  // for a named provider, is brought back to the published address here
+  // rather than trusted because it is already in storage.
+  const urlCheck = checkBaseUrl(byokBaseUrlEditable(preset)
+    ? (src.baseUrl ?? preset?.baseUrl ?? '')
+    : (preset?.baseUrl ?? ''));
   const keyCheck = checkApiKey(src.apiKey);
   return {
     // An unknown provider id is refused rather than kept: it would render as a row

@@ -233,7 +233,9 @@ test('the chat persona is built, not inlined, and the narrow tools get no biogra
   // Waffle elsewhere and legitimately — a "thinking…" label, and YAML/XML/ERB
   // sample snippets in CodeHub's language list — so this checks the prompts
   // themselves rather than the whole file.
-  const promptCounts = { 'tools-english.js': 15, 'tools-code.js': 1 };
+  // tools-code.js has two since 1.4.10: the diagnostics task and the Code
+  // Generator's, both plain instructions with no biography in them.
+  const promptCounts = { 'tools-english.js': 15, 'tools-code.js': 2 };
   for (const [f, expected] of Object.entries(promptCounts)) {
     const src = fs.readFileSync(f, 'utf8');
     assert.ok(!src.includes('waffle-persona'), `${f} keeps its own task prompt`);

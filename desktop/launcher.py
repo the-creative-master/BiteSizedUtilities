@@ -28,6 +28,14 @@ from desktop_version import VERSION
 APP_URL = "https://the-creative-master.github.io/BiteSizedUtilities/?desktop-app=1"
 GITHUB_REPO = "the-creative-master/BiteSizedUtilities"
 EXE_ASSET_NAME = "BiteSizedUtilities.exe"
+# Shown whenever this build cannot fetch a newer version. The failed check is
+# this build's own bug, not the visitor's connection, and the status line
+# should say so plainly rather than reading as though nothing happened.
+UPDATE_FETCH_WARNING = (
+    "This EXE version can't fetch updates yet \u2014 a bug in how this build "
+    "checks for new versions. A fix is coming shortly; the kitchen itself "
+    "is unaffected."
+)
 USER_AGENT = "BiteSizedUtilities-Desktop-Updater"
 MAX_UPDATE_BYTES = 600_000_000
 PROFILE_NAME = "BiteSizedUtilities"
@@ -121,7 +129,7 @@ class UpdateChecker(QThread):
             found = re.search(r"\d+(?:\.\d+){1,3}", tag)
             self.update_found.emit(found.group(0) if found else tag, asset["browser_download_url"], asset.get("digest"))
         except Exception:
-            self.status.emit("Update check skipped (offline or no release yet).")
+            self.status.emit(UPDATE_FETCH_WARNING)
 
 
 class UpdateDownloader(QThread):

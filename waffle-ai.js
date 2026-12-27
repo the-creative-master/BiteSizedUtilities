@@ -20,7 +20,7 @@ import {
   loadByok, saveByok, withEntry, withoutEntry, heldKeys, entryIsUsable,
   byokProvider, sanitizeByokEntry, resolveByokSelection, byokModelId, parseByokModelId,
   maskApiKey, redactSecrets, checkApiKey, checkBaseUrl,
-  listByokModels, streamByokChat, classifyByokFailure
+  listByokModels, streamByokChat, classifyByokFailure, byokBaseUrlEditable
 } from './waffle-byok.js';
 import {
   TEXT_MODELS,
@@ -81,7 +81,7 @@ import {
   CUSTOM_IMAGE_MODEL_ID,
   IMAGE_GEN_NO_WEBGPU
 } from './waffle-image-gen.js';
-import { searchHfModels, readShopPage, shopRowDetail, SHOP_KINDS, shopKind } from './ai-model-shop.js';
+import { searchHfModels, readShopPage, shopRowDetail, SHOP_KINDS, shopKind, SHOP_SORTS, SHOP_JOB_LABELS, shopJobOf, sortShopRows } from './ai-model-shop.js';
 import { issueUrlFor, REPORT_MAX_CHARS } from './ai-model-report.js';
 import { telLog, telWarn, telNow, elapsedMs } from './waffle-telemetry.js';
 
@@ -1731,7 +1731,12 @@ export function byokSaveEntry(draft) {
   // in clipboards, in password managers twice, and in screenshots.
   const apiKey = String(draft?.apiKey || '').trim() || existing?.apiKey || '';
 
-  const urlCheck = checkBaseUrl(draft?.baseUrl ?? preset.baseUrl ?? '');
+  // A named provider's address is fixed (see `byokBaseUrlEditable`): the
+  // draft's endpoint is only read for the two rows whose address is the
+  // visitor's to type, and even there the store re-checks it on the way in.
+  const urlCheck = checkBaseUrl(byokBaseUrlEditable(preset)
+    ? (draft?.baseUrl ?? preset.baseUrl ?? '')
+    : preset.baseUrl);
   if (!urlCheck.ok) return { ok: false, field: 'baseUrl', reason: urlCheck.reason };
   const keyCheck = checkApiKey(apiKey);
   if (!keyCheck.ok) return { ok: false, field: 'apiKey', reason: keyCheck.reason };
@@ -3198,7 +3203,7 @@ function buildLockedOverlay() {
         <p class="waffle-ai-locked-copy">${esc(WAFFLE_AI_LOCK_MESSAGE)}</p>
         <ul class="waffle-ai-locked-list">
           <li>The chat, CodeHub&rsquo;s AI Error Diagnostics, and the AI writing helpers in English &amp; Languages are all paused together.</li>
-          <li>Everything else in the kitchen &mdash; all 136 utilities and all 75 games &mdash; works exactly as before, on your device, with no account.</li>
+          <li>Everything else in the kitchen &mdash; all 151 utilities and all 75 games &mdash; works exactly as before, on your device, with no account.</li>
           <li>Nothing was deleted. The models and runtimes stay in the build so they can be switched back on when they behave.</li>
         </ul>
         <button type="button" class="gbtn gbtn-primary" id="waffle-ai-locked-done">Back to the Kitchen</button>
@@ -4420,6 +4425,10 @@ function buildOverlay() {
             <button type="button" class="gbtn gbtn-mini" id="waffle-ai-shop-go">Search</button>
           </div>
           <div id="waffle-ai-model-warnings"></div>
+          <div class="waffle-os-choices ai-shop-sort" id="waffle-ai-shop-sort" role="group" aria-label="Sort the results">
+            <span class="ai-shop-sort-label">Sort:</span>
+            ${SHOP_SORTS.map(s => `<button type="button" class="gbtn gbtn-mini" data-shop-sort="${esc(s.id)}">${esc(s.label)}</button>`).join('')}
+          </div>
           <p class="waffle-device-detail" id="waffle-ai-shop-note" style="display:block;margin:6px 0 0" hidden></p>
           <div class="ai-shop-results" id="waffle-ai-shop-results"></div>
           <button type="button" class="gbtn gbtn-mini" id="waffle-ai-shop-more" hidden>More results</button>
@@ -4544,6 +4553,18 @@ function buildOverlay() {
       shopState.next = '';
       playPop(600);
       runModelSearch(shopState.query);
+    });
+  });
+  // Sorting is a re-draw, not a re-search: the rows are already here, and
+  // asking Hugging Face again for the same page in its own order would
+  // only cost the visitor a wait and the caret in the search box.
+  wrap.querySelectorAll('[data-shop-sort]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const sort = btn.dataset.shopSort;
+      if (!SHOP_SORTS.some(s => s.id === sort) || sort === shopState.sort) return;
+      shopState.sort = sort;
+      playPop(560);
+      paintModelShop();
     });
   });
   const shopField = wrap.querySelector('#waffle-ai-shop-q');
@@ -4695,7 +4716,7 @@ function buildOverlay() {
  * not limited to a number written in this repository: a page of a hundred rows is
  * what one request costs, and the host says whether there is another.
  */
-let shopState = { kind: 'text', query: '', rows: [], note: '', busy: false, next: '' };
+let shopState = { kind: 'text', query: '', rows: [], note: '', busy: false, next: '', sort: 'downloads' };
 
 /**
  * The model that failed last, so a report carries the failure instead of asking the
@@ -4741,12 +4762,13 @@ function shopRowsHtml() {
     return `<button type="button" class="gbtn gbtn-mini" id="waffle-ai-shop-top">List the ${esc(SHOP_KINDS[shopState.kind].label.toLowerCase())} Hugging Face has most</button>`;
   }
   const picked = pickedRepo();
-  return shopState.rows.map(r => `
+  return sortShopRows(shopState.rows, shopState.sort).map(r => `
     <button type="button" class="gbtn ai-shop-row${r.repo === picked ? ' selected' : ''}" data-shop-pick="${esc(r.repo)}" title="${esc(r.kind === 'image'
       ? 'Streams from this repository on the next picture. The engine is a port of FLUX.2 Klein 4B, so a repository laid out differently fails at load.'
       : 'Saves this repository id in this browser and loads it through WLlama, using the quants this kitchen prefers and the files that repository actually has.')}">
       <strong>${esc(r.repo)}</strong>
       <small>${esc(shopRowDetail(r))}</small>
+      <span class="ai-shop-job">${esc(SHOP_JOB_LABELS[shopJobOf(r)] || 'General')}</span>
       ${r.warning ? `<em class="ai-shop-warn">${esc(r.warning)}</em>` : ''}
     </button>`).join('');
 }
@@ -4786,6 +4808,9 @@ function paintModelShop() {
   }
   overlayEl.querySelectorAll('[data-shop-kind]').forEach(btn => {
     btn.classList.toggle('selected', btn.dataset.shopKind === shopState.kind);
+  });
+  overlayEl.querySelectorAll('[data-shop-sort]').forEach(btn => {
+    btn.classList.toggle('selected', btn.dataset.shopSort === shopState.sort);
   });
   const field = overlayEl.querySelector('#waffle-ai-shop-q');
   if (field && overlayEl.ownerDocument.activeElement !== field) field.value = shopState.query;

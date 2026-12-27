@@ -111,13 +111,19 @@ test('both callers read the key budget, and neither clips by device while a key 
     'the English one is read inside the runner, not hoisted to mount time');
 });
 
-test('CodeHub says out loud which of the two it is about to ask', () => {
+test('CodeHub says out loud which model is about to answer, key or built-in', () => {
   assert.match(codeSrc, /const aiSource = gEl\('span', \{ class: 'codehub-ai-source', hidden: true \}, ''\);/,
     'there is a line in the panel for it, and it starts empty');
-  assert.match(codeSrc, /aiSource\.textContent = keyAnswering \? `🔑 \$\{keyAnswering\.label\} · your key` : '';/,
-    'it names the key when there is one');
-  assert.match(codeSrc, /aiSource\.hidden = !keyAnswering;/,
-    'and stays out of the way when there is not, because a badge that is always there is read once');
+  // 1.4.10 widens this from key-only to whichever model answers: the line
+  // that used to hide without a key now names the pinned coder too, and
+  // follows the ladder live while the ask runs. It still starts blank at
+  // mount -- the apology suite pins that -- drawn from the first ask on.
+  assert.match(codeSrc, /const diagModelName = keyAnswering/,
+    'it decides the name at the turn, key or built-in');
+  assert.match(codeSrc, /TEXT_MODELS\.find\(m => m\.id === codeDiagnosticModelId\(profile\)\)\?\.label/,
+    'and without a key it names the pinned coder this device settled on');
+  assert.match(codeSrc, /aiSource\.hidden = false;/,
+    'and the line is drawn for every run, not only for a key');
 
   const css = fs.readFileSync('style.css', 'utf8');
   assert.match(css, /\.codehub-ai-source\s*\{[^}]*margin-left:\s*auto;/, 'it is styled to sit at the end of the header');

@@ -3,7 +3,7 @@ import { gEl, gameBtn, gameTabs, gameToggle, gameSlider, gameColorPicker, gameFi
 import { playPop, playSparkle } from './sfx.js';
 import { streamWaffleChat, formatWaffleMarkdown, isWaffleAiLocked, waffleAiLockedNoticeHTML, waffleModelPendingNoticeHTML, byokSnapshot, activeTextCfg } from './waffle-ai.js';
 import { BYOK_MAX_PROMPT_CHARS } from './waffle-byok.js';
-import { detectDeviceDiagnostics, aiSpeedProfile, clipToCharBudget } from './waffle-browser-ai.js';
+import { detectDeviceDiagnostics, aiSpeedProfile, clipToCharBudget, TEXT_MODELS } from './waffle-browser-ai.js';
 import { getAppLanguage } from './i18n.js';
 
 /**
@@ -449,6 +449,13 @@ export function mountCode(id, root) {
     });
     genApplyBtn.hidden = true;
     const genActions = gEl('div', { class: 'gtabs codehub-ai-actions' }, genApplyBtn);
+    // The generator's model is known without measuring the device -- it is
+    // the chat's selected model, or the saved key -- so its header line can
+    // say so from the moment the box is built. (The diagnostics line above
+    // stays blank until a diagnosis runs: which coder answers depends on
+    // the device profile, and a stale name from mount time would mislead.)
+    genSource.textContent = keyAtMount ? `🔑 ${keyAtMount.label} · your key` : (activeTextCfg().label || activeTextCfg().id);
+    genSource.hidden = false;
     const genAsk = textIn('', 'Describe the code you want — e.g. a function that…');
     const genBtn = gameBtn('✨ Generate Code', 'primary', () => generateWithCoderAI(genAsk.value));
     genAsk.addEventListener('keydown', e => {
@@ -541,8 +548,16 @@ export function mountCode(id, root) {
       // would have needed.
       const keyAnswering = byokSnapshot().selected;
       const promptChars = keyAnswering ? BYOK_MAX_PROMPT_CHARS : profile.promptChars;
-      aiSource.textContent = keyAnswering ? `🔑 ${keyAnswering.label} · your key` : '';
-      aiSource.hidden = !keyAnswering;
+      // The header line says out loud which model answers this run -- the
+      // saved key when there is one, else the pinned coder this device
+      // settled on -- and the status callback below keeps it following the
+      // ladder while the ask is in flight. Blank until a diagnosis actually
+      // runs, on purpose: at mount there is no run to describe yet.
+      const diagModelName = keyAnswering
+        ? `🔑 ${keyAnswering.label} · your key`
+        : (TEXT_MODELS.find(m => m.id === codeDiagnosticModelId(profile))?.label || codeDiagnosticModelId(profile));
+      aiSource.textContent = diagModelName;
+      aiSource.hidden = false;
       const promptText = errorMsg
         ? `Language: ${l.name}\nError:\n${errorMsg.slice(0, 1200)}\n\nCode:\n\`\`\`${l.id}\n${clipToCharBudget(source, promptChars)}\n\`\`\`\n\nExplain the root cause briefly in 2-3 sentences and provide the corrected ${l.id === 'web' ? 'JavaScript' : l.name} code in a single fenced code block.${langHint}`
         : `Language: ${l.name}\nReview this code for bugs or syntax issues. Explain concisely and provide an improved/fixed version in a single fenced code block.\n\`\`\`${l.id}\n${clipToCharBudget(source, promptChars)}\n\`\`\`${langHint}`;
@@ -555,6 +570,12 @@ export function mountCode(id, root) {
           temperature: 0.25,
           maxTokens: profile.maxTokens,
           signal: ac.signal,
+          onStatus(payload) {
+            if (disposed || aiAbort !== ac) return;
+            aiSource.textContent = payload.detail
+              ? `${diagModelName} · ${payload.detail}`
+              : `${diagModelName} · ${payload.state === 'loading' ? 'loading…' : 'generating…'}`;
+          },
           onToken(_, acc) {
             if (!disposed && aiAbort === ac) {
               aiBody.innerHTML = formatWaffleMarkdown(acc, true) + '<span class="waffle-cursor" aria-hidden="true">▌</span>';
@@ -632,8 +653,11 @@ export function mountCode(id, root) {
       // it now, at the moment of asking, not as it stood when the panel was
       // built -- a key saved five minutes ago is answering this turn.
       genWarning.hidden = Boolean(keyAnswering);
-      genSource.textContent = keyAnswering ? `🔑 ${keyAnswering.label} · your key` : '';
-      genSource.hidden = !keyAnswering;
+      const genModelName = keyAnswering
+        ? `🔑 ${keyAnswering.label} · your key`
+        : (activeTextCfg().label || activeTextCfg().id);
+      genSource.textContent = genModelName;
+      genSource.hidden = false;
       const promptChars = keyAnswering ? BYOK_MAX_PROMPT_CHARS : profile.promptChars;
       const editorNow = l.id === 'web' ? '' : editor.value;
       const context = editorNow.trim()
@@ -649,6 +673,12 @@ export function mountCode(id, root) {
           temperature: 0.35,
           maxTokens: profile.maxTokens,
           signal: ac.signal,
+          onStatus(payload) {
+            if (disposed || genAbort !== ac) return;
+            genSource.textContent = payload.detail
+              ? `${genModelName} · ${payload.detail}`
+              : `${genModelName} · ${payload.state === 'loading' ? 'loading…' : 'generating…'}`;
+          },
           onToken(_, acc) {
             if (!disposed && genAbort === ac) {
               genBody.innerHTML = formatWaffleMarkdown(acc, true) + '<span class="waffle-cursor" aria-hidden="true">▌</span>';

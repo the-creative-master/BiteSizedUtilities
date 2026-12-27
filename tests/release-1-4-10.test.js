@@ -361,7 +361,7 @@ test('all fifteen everyday tools mount, draw something, and tear down', async ()
 
 /* ==================== CodeHub's generator, wired ==================== */
 
-test('the generator is in CodeHub, asks the chat\u2019s model \u2014 not the error helper\u2019s \u2014 and warns honestly', () => {
+test('the generator is in CodeHub, asks the chat\u2019s model \u2014 not the error helper\u2019s \u2014 and shows its status, and warns honestly', () => {
   assert.match(toolsCodeSrc, /AI Code Generator/, 'the box is built');
   assert.match(toolsCodeSrc, /async function generateWithCoderAI/, 'with a generator of its own');
   assert.match(toolsCodeSrc, /most of the models built into this kitchen cannot write good code yet/,
@@ -384,6 +384,15 @@ test('the generator is in CodeHub, asks the chat\u2019s model \u2014 not the err
   for (const borrowed of ['codeDiagnosticModelId', 'CODE_DIAGNOSTIC_MODEL_ID', 'applyFixBtn', 'lastFixedCode', 'aiAbort', 'aiBody', 'aiSource', 'aiBox']) {
     assert.ok(!gen.includes(borrowed), `and it does not borrow the error helper's ${borrowed}`);
   }
+  assert.match(gen, /onStatus\(payload\)/, 'and its header line follows the ladder live while it works');
+  assert.match(gen, /genSource\.hidden = false;/, 'with the answering model named for every generation, key or built-in');
+  assert.match(gen, /activeTextCfg\(\)\.label \|\| activeTextCfg\(\)\.id/, 'naming the chat\u2019s model when there is no key');
+
+  // The error helper says its model out loud the same way now.
+  const diagAt = toolsCodeSrc.indexOf('async function diagnoseWithCoderAI');
+  const diag = toolsCodeSrc.slice(diagAt, toolsCodeSrc.indexOf('async function generateWithCoderAI', diagAt));
+  assert.match(diag, /onStatus\(payload\)/, 'the error helper\u2019s header follows the ladder live too');
+  assert.match(diag, /TEXT_MODELS\.find\(m => m\.id === codeDiagnosticModelId\(profile\)\)/, 'and names the pinned coder when no key is answering');
   assert.match(toolsCodeSrc, /class: 'pastel-card cream codehub-ai-gen-box'/, 'in a box of its own, beside the helper rather than inside it');
 });
 /* ==================== the settings surface ==================== */

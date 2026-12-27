@@ -3994,7 +3994,7 @@ body.waffle-modal-open {
   color: #6b4a12;
 }
 .codehub-ai-apology .gbtn { justify-self: start; }
-.codehub-ai-body {
+.codehub-ai-body, .codehub-ai-gen-body {
   font-size: 14px;
   line-height: 1.5;
   overflow-x: auto;

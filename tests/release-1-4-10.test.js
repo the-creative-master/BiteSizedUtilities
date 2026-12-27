@@ -31,6 +31,7 @@ import {
 } from '../waffle-byok.js';
 import { SHOP_SORTS, SHOP_JOB_LABELS, shopJobOf, sortShopRows } from '../ai-model-shop.js';
 import { cupboards, resolveTools, resolveCupboards } from '../catalog.js';
+import { cupboardIconSVG } from '../icons-25d.js';
 import { APP_VERSION, CHANGELOG } from '../changelog.js';
 
 const toolsCodeSrc = readFileSync(new URL('../tools-code.js', import.meta.url), 'utf8');
@@ -328,6 +329,18 @@ test('the everyday arithmetic, checked against known answers', async () => {
   assert.equal(m.convertZoneTime('nonsense', 'UTC', 'UTC'), null);
 });
 
+test('the everyday cupboard has a door of its own, drawn for nobody else', () => {
+  // The door map falls back to the math door for an id it does not know, so a
+  // cupboard added without its own drawing wears another cupboard's icon —
+  // which is exactly what 1.4.10 first shipped before this test existed: the
+  // Home & Everyday shelf opened under a calculator. Every door is a distinct
+  // drawing now, the everyday one included.
+  const doors = resolveCupboards(false).map(cup => cupboardIconSVG(cup.id));
+  assert.equal(new Set(doors).size, doors.length, 'no two cupboards share a door');
+  assert.notEqual(cupboardIconSVG('everyday'), cupboardIconSVG('math'),
+    'and the everyday door is not the fallback wearing its shelf');
+});
+
 test('all fifteen everyday tools mount, draw something, and tear down', async () => {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
   globalThis.window = dom.window;
@@ -348,18 +361,31 @@ test('all fifteen everyday tools mount, draw something, and tear down', async ()
 
 /* ==================== CodeHub's generator, wired ==================== */
 
-test('the generator is in CodeHub, warns honestly, and stands down for a key', () => {
+test('the generator is in CodeHub, asks the chat\u2019s model \u2014 not the error helper\u2019s \u2014 and warns honestly', () => {
   assert.match(toolsCodeSrc, /AI Code Generator/, 'the box is built');
   assert.match(toolsCodeSrc, /async function generateWithCoderAI/, 'with a generator of its own');
   assert.match(toolsCodeSrc, /most of the models built into this kitchen cannot write good code yet/,
     'and it says the models cannot be trusted before anybody presses the button');
   assert.match(toolsCodeSrc, /genWarning\.hidden = Boolean\(keyAnswering\)/,
     'the warning is re-read against the key at the moment of asking, so saving a key mid-session silences it');
-  assert.match(toolsCodeSrc, /keyAnswering \? CODE_DIAGNOSTIC_MODEL_ID : codeDiagnosticModelId\(profile\)/,
-    'and it asks through the same pin the diagnostics use, key or no key');
-  assert.match(toolsCodeSrc, /Use this code in the editor/, 'with the apply button relabelled for made code');
-});
+  assert.match(toolsCodeSrc, /Use this code in the editor/, 'with its own apply button for made code');
 
+  // The generator first shipped borrowing the diagnostics wholesale: the
+  // error helper's model pin, its answer box, its Apply button relabelled,
+  // its abort. Asking for new code killed an in-flight diagnosis, rewrote
+  // the diagnosis button's label, and the model that wrote what was asked
+  // for was the one appointed to read stack traces. Now it asks the model
+  // the chat would ask, through the chat's own resolver, into its own box
+  // behind its own abort -- and the two never touch.
+  const genAt = toolsCodeSrc.indexOf('async function generateWithCoderAI');
+  assert.ok(genAt > 0, 'the generator can be found to check');
+  const gen = toolsCodeSrc.slice(genAt, toolsCodeSrc.indexOf('function buildMoreChips', genAt));
+  assert.match(gen, /modelId: activeTextCfg\(\)\.id/, 'it asks the chat\u2019s chosen model, the way a chat turn does');
+  for (const borrowed of ['codeDiagnosticModelId', 'CODE_DIAGNOSTIC_MODEL_ID', 'applyFixBtn', 'lastFixedCode', 'aiAbort', 'aiBody', 'aiSource', 'aiBox']) {
+    assert.ok(!gen.includes(borrowed), `and it does not borrow the error helper's ${borrowed}`);
+  }
+  assert.match(toolsCodeSrc, /class: 'pastel-card cream codehub-ai-gen-box'/, 'in a box of its own, beside the helper rather than inside it');
+});
 /* ==================== the settings surface ==================== */
 
 test('personalization and the theme mixer are in Settings, wired to their switches', () => {

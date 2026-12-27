@@ -1908,7 +1908,7 @@ export async function warmupWaffleAI() {
   } catch {}
 }
 
-function activeTextCfg() {
+export function activeTextCfg() {
   const id = getSelectedTextModel();
   // The menu, not the table. A model somebody pasted is on the menu and is not in
   // `TEXT_MODELS`, so searching the table would quietly answer with the first row

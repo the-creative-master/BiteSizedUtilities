@@ -432,7 +432,7 @@ test('the deployed service worker does not answer a served model with a 501', ()
 
 test('the Pages deploy pre-caches after the tests, before the build, and cannot fail', () => {
   const yml = fs.readFileSync('.github/workflows/pages.yml', 'utf8');
-  const tests = yml.indexOf('- run: npm test');
+  const tests = yml.indexOf('- name: Run npm test');
   const precache = yml.indexOf('npm run precache');
   // A named step, not a bare `- run:`. Matching the wrong shape here would
   // silently have read -1 and failed the ordering assertion below for a reason

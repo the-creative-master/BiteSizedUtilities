@@ -32,11 +32,15 @@ test('CodeHub catalogue and Shadow DOM preview are functional and clean up',asyn
  // its failures looked environmental and one of them was not. The editor-only
  // affordance still needs covering, so it moves to a language that really is
  // editor-only rather than being dropped.
- await page.locator('#root input[type="text"]').fill('java');
+ // The catalogue's own box, named by its placeholder rather than by being the
+ // only text input CodeHub had: the 1.4.10 generator added a second one
+ // (the ask box), and a bare input[type="text"] now resolves to two elements,
+ // which Playwright's strict mode refuses.
+ await page.locator('#root input[placeholder^="Filter all"]').fill('java');
  assert.ok(await page.getByRole('button',{name:'Java (subset) (run)',exact:true}).isVisible());
  await page.getByRole('button',{name:'Java (subset) (run)',exact:true}).click();
  assert.ok(await page.getByRole('button',{name:'▶ Run Java (subset)',exact:true}).isEnabled(),'a subset runs, so this is not the disabled editor-only button');
- await page.locator('#root input[type="text"]').fill('perl');
+ await page.locator('#root input[placeholder^="Filter all"]').fill('perl');
  assert.ok(await page.getByRole('button',{name:'Perl (editor)',exact:true}).isVisible());
  await page.getByRole('button',{name:'Perl (editor)',exact:true}).click();
  assert.ok(await page.getByRole('button',{name:'📝 Editor Only',exact:true}).isDisabled());

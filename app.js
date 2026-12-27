@@ -36,6 +36,7 @@ import { windowsAppOverlay, mountWindowsApp } from './windows-app.js';
 import { feedbackOverlay, mountFeedbackWindow } from './feedback-window.js';
 import { APP_LANGUAGES, getAppLanguage, setAppLanguage, initAppI18n } from './i18n.js';
 import { gameSlider, copyToClipboard } from './ui-kit.js';
+import { gameColorPicker } from './ui-kit.js';
 import {
   TEXT_MODELS,
   offeredTextModels,
@@ -363,11 +364,7 @@ app.innerHTML = `
               <span class="gfield-tray"><input class="gfield-input" type="text" id="custom-theme-name" maxlength="32" placeholder="My Theme" autocomplete="off"></span>
             </label>
             <div class="custom-theme-colors">
-              ${CUSTOM_THEME_FIELDS.map(f => `
-              <label class="gfield">
-                <span class="gfield-label">${esc(f.label)}</span>
-                <span class="gfield-tray"><input class="gfield-input custom-theme-color" type="color" id="custom-theme-field-${f.key.replace('--', '')}" value="${f.fallback}" data-theme-var="${f.key}" aria-label="${esc(f.label)} colour"></span>
-              </label>`).join('')}
+              ${CUSTOM_THEME_FIELDS.map(f => `<div class="custom-theme-picker" data-theme-var="${f.key}"></div>`).join('')}
             </div>
             <div class="gtabs">
               <button type="button" class="gbtn gbtn-primary" id="custom-theme-save">Save &amp; wear it</button>
@@ -1797,7 +1794,10 @@ function renderSettingsModal() {
       customName.dataset.wired = '1';
       $('#custom-theme-save')?.addEventListener('click', () => {
         const themeColors = {};
-        document.querySelectorAll('[data-theme-var]').forEach(inp => { themeColors[inp.dataset.themeVar] = inp.value; });
+        document.querySelectorAll('.custom-theme-picker').forEach(mount => {
+          const field = CUSTOM_THEME_FIELDS.find(f => f.key === mount.dataset.themeVar);
+          themeColors[mount.dataset.themeVar] = mount.__picker?.value || field?.fallback || '#eccd8f';
+        });
         savedCustomTheme = sanitizeCustomTheme({ name: customName.value, colors: themeColors });
         storage.set(CUSTOM_THEME_KEY, savedCustomTheme);
         const existing = KITCHEN_THEMES.find(t => t.id === CUSTOM_THEME_ID);

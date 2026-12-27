@@ -4413,19 +4413,20 @@ function buildOverlay() {
           <button type="button" class="gbtn" data-shop-kind="text">Text models</button>
           <button type="button" class="gbtn" data-shop-kind="image">Image models</button>
         </div>
-        <div id="waffle-ai-recommended-wrap">
+        <div id="waffle-ai-recommended-wrap" class="ai-shop-reccard">
           <strong>⭐ Recommended models</strong>
           <span class="waffle-os-why">Picked by this kitchen, not by download counts — the models it can describe honestly, and what each is for. Picking one saves it in this browser; nothing downloads until a turn asks for it.</span>
           <div class="ai-shop-results" id="waffle-ai-recommended"></div>
         </div>
+        <div class="settings-sub-label">Search Hugging Face</div>
         <div class="ai-shop">
-          <div class="waffle-byok-models waffle-byok-models-manual">
+          <div class="waffle-byok-models waffle-byok-models-manual ai-shop-search">
             <input class="gfield-input" type="text" id="waffle-ai-shop-q" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" maxlength="120"
               placeholder="part of a model name, or leave it empty for the most-downloaded" aria-label="Search Hugging Face for a GGUF model">
             <button type="button" class="gbtn gbtn-mini" id="waffle-ai-shop-go">Search</button>
           </div>
           <div id="waffle-ai-model-warnings"></div>
-          <div class="waffle-os-choices ai-shop-sort" id="waffle-ai-shop-sort" role="group" aria-label="Sort the results">
+          <div class="waffle-os-choices ai-shop-sort ai-shop-sortpanel" id="waffle-ai-shop-sort" role="group" aria-label="Sort the results">
             <span class="ai-shop-sort-label">Sort:</span>
             ${SHOP_SORTS.map(s => `<button type="button" class="gbtn gbtn-mini" data-shop-sort="${esc(s.id)}">${esc(s.label)}</button>`).join('')}
           </div>
@@ -4767,8 +4768,7 @@ function shopRowsHtml() {
       ? 'Streams from this repository on the next picture. The engine is a port of FLUX.2 Klein 4B, so a repository laid out differently fails at load.'
       : 'Saves this repository id in this browser and loads it through WLlama, using the quants this kitchen prefers and the files that repository actually has.')}">
       <strong>${esc(r.repo)}</strong>
-      <small>${esc(shopRowDetail(r))}</small>
-      <span class="ai-shop-job">${esc(SHOP_JOB_LABELS[shopJobOf(r)] || 'General')}</span>
+      <span class="ai-shop-meta"><small>${esc(shopRowDetail(r))}</small><span class="ai-shop-job">${esc(SHOP_JOB_LABELS[shopJobOf(r)] || 'General')}</span></span>
       ${r.warning ? `<em class="ai-shop-warn">${esc(r.warning)}</em>` : ''}
     </button>`).join('');
 }
@@ -4870,8 +4870,8 @@ function recommendedRowsHtml() {
   return recommendedTextModels().map(r => `
     <button type="button" class="gbtn ai-shop-row${r.id === picked ? ' selected' : ''}" data-recommended-pick="${esc(r.id)}" title="Saves this model in this browser and answers with it from the next turn. Nothing downloads until then.">
       <strong>${esc(r.model.label)}</strong>
-      <small>${esc(r.tag)} · ${esc(r.model.badge)}</small>
-      <small>${esc(r.why)}</small>
+      <small class="ai-shop-tagline">${esc(r.tag)} · ${esc(r.model.badge)}</small>
+      <small class="ai-shop-why">${esc(r.why)}</small>
     </button>`).join('');
 }
 

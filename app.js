@@ -317,6 +317,8 @@ app.innerHTML = `
           </div>
           <button type="button" class="window-close-x" id="settings-close" aria-label="Close settings">✕</button>
         </div>
+      <section class="settings-section" aria-label="Kitchen">
+        <h3 class="settings-section-head"><span class="settings-section-chip" aria-hidden="true">🔊</span>Kitchen</h3>
         <div class="gfield">
           <span class="gfield-label">Sound Effects</span>
           <div>
@@ -346,6 +348,9 @@ app.innerHTML = `
             <p class="settings-sub-note">Sir Waffle offers a question worth asking Waffle AI — picked for the time of day, or for the utility you are inside — and the kitchen tints itself for the hour. Off brings back the plain "Boing! Touch me" bubble and takes the tint off.</p>
           </div>
         </div>
+      </section>
+      <section class="settings-section" aria-label="Kitchen Mood">
+        <h3 class="settings-section-head"><span class="settings-section-chip" aria-hidden="true">🎨</span>Kitchen Mood</h3>
         <div class="gfield">
           <span class="gfield-label">Kitchen Mood</span>
           <div class="gtabs settings-theme-grid" id="settings-theme-list"></div>
@@ -371,10 +376,14 @@ app.innerHTML = `
             <p class="settings-sub-note">Six colours — background, cards, panels, ink and two accents. They sit over whichever built theme is underneath; picking any of the fourteen above takes them off again.</p>
           </div>
         </div>
+      </section>
+      <section class="settings-section" aria-label="Language">
+        <h3 class="settings-section-head"><span class="settings-section-chip" aria-hidden="true">🌍</span>Language</h3>
         <div class="gfield">
           <span class="gfield-label">Language</span>
           <div class="gtabs settings-lang-grid" id="settings-lang-list"></div>
         </div>
+      </section>
         <!-- There was a "Tell Somebody About This" row here, holding the utility and
              bug doors. Both moved to a window in the nav at 1.4.7.6, beside What's New
              and the Windows app, because a settings row is where things go to be

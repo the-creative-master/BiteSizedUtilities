@@ -2192,6 +2192,32 @@ input.custom-theme-color { height: 40px; padding: 2px; cursor: pointer; }
   border-left: 4px solid var(--butter);
   background: #fff8dc; border-radius: 8px;
 }
+/* The shop overhaul (1.4.10): the recommended list becomes its own card, the
+   search box and the sort bar sit in trays like the kitchen's other input
+   rows, and each result row lays its size and its job out on one quiet meta
+   line instead of stacking the chip under the detail. A picked row keeps its
+   parchment but gains the berry inset ring, so "this is the one" reads at a
+   glance — the old rows only ever differed by a class nobody could see. */
+#waffle-ai-recommended-wrap.ai-shop-reccard {
+  background: var(--parchment);
+  border: var(--outline-thin);
+  border-radius: 18px;
+  padding: 12px 14px 14px;
+  box-shadow: 0 4px 0 #c9a775;
+}
+.ai-shop-search {
+  background: #fffbf2; border: var(--outline-thin); border-radius: 15px;
+  padding: 4px 6px 4px 12px; box-shadow: inset 0 4px 0 #eddab8;
+}
+.ai-shop-sortpanel {
+  background: #fffbf2; border: var(--outline-thin); border-radius: 15px;
+  padding: 8px 10px; box-shadow: inset 0 4px 0 #eddab8;
+}
+.ai-shop-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ai-shop-meta .ai-shop-job { flex: none; }
+.ai-shop-tagline { font-weight: 700; opacity: 0.9; }
+.ai-shop-why { opacity: 0.8; }
+.ai-shop-row.selected { box-shadow: 0 3px 0 #c9a775, inset 0 0 0 2px var(--berry); }
 
 /* A note under a settings control, saying what it costs rather than leaving that to a
    tooltip. Its only reader left is the potato-mode row: the Experimental WLlama
@@ -3923,6 +3949,31 @@ body.waffle-modal-open {
   border-top: 2.5px dashed #d7b685;
   padding-top: 12px;
 }
+/* The settings sections (1.4.10 overhaul): the flat runs of toggle rows now
+   stand inside headed cards, so the modal reads as three small rooms —
+   Kitchen, Kitchen Mood, Language — above the AI section, instead of one
+   long list whose headings only ever said the same thing as the row under
+   them. The card is the kitchen's own card voice; the chip is its emoji. */
+.settings-section {
+  background: var(--parchment);
+  border: var(--outline-thin);
+  border-radius: 18px;
+  padding: 14px 16px 16px;
+  box-shadow: 0 4px 0 #c9a775;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.settings-section-head {
+  display: flex; align-items: center; gap: 9px;
+  margin: 0;
+  font-family: var(--display); font-size: 17px; line-height: 1.2;
+}
+.settings-section-chip {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; flex: none;
+  border-radius: 10px; border: var(--outline-thin);
+  background: var(--cream); font-size: 15px; line-height: 1;
+}
+.settings-section .gfield { margin: 0; }
 .settings-sub-label {
   font-size: 12px;
   font-weight: 800;

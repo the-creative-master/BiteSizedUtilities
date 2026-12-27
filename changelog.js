@@ -1797,6 +1797,12 @@ export const CHANGELOG = [
         items: [
           'This version of the Windows EXE cannot fetch newer versions. Its update check has a bug in this build \u2014 checking is the step that fails, not downloading, and not your connection \u2014 so the status line says so plainly instead of the old \u201cupdate check skipped\u201d: a fix is coming shortly, and the kitchen itself is unaffected in the meantime. The builder has been busy today; the warning is the honest placeholder where a working check would be.'
         ]
+      },
+      {
+        label: '\u{1F9F9} The drawers, tidied',
+        items: [
+          'Sir Waffle\u2019s thousand prompts were rewritten in plain words \u2014 useful asks a visitor might actually type, crossed with plain ways of asking them, instead of the theatrical first drafts \u2014 and the fifteen Home & Everyday icons were redrawn into the same pastel-tile dress the older tools wear, each still its own drawing. The Settings window itself was tidied while at it: Sound, Potato Mode and the personalisation switch now sit in a headed Kitchen card, the moods in their own, and Language in its own, above the AI section unchanged. The model shop matches: Recommended models stands in its own card, the search box and the sort bar sit in trays, and a picked row wears a berry ring so the chosen model reads at a glance.'
+        ]
       }
     ]
   },

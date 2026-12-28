@@ -91,6 +91,15 @@ export const APP_VERSION = '1.4.10';
 export const TVBR = 5;
 
 /**
+ * Kitchen Candidates of the open cycle, counted separately from snapshots:
+ * 1.4's candidates (1.4KC1, 1.4KC2) sit in TVBR_LOG beside its six snapshots
+ * without disturbing their numbering. 1.5KC1 is the first of this cycle \u2014 put
+ * forward for 1.5, which does not exist yet \u2014 and building it does not move
+ * TVBR, because no snapshot was built to move it.
+ */
+export const KC = 1;
+
+/**
  * The release line this kitchen's build belongs to.
  *
  * Its own constant rather than APP_VERSION, because the two were not the same string
@@ -233,8 +242,14 @@ export const TVBR_CYCLE = '1.5';
  * touch every one of those twenty-six entries and every test that reads them by name,
  * to no effect on a single visitor: the only place a spelling reaches the screen is
  * this template.
+ *
+ * 1.5KC1 takes the candidate spelling for the first time in this cycle. The
+ * five snapshots keep theirs and their counter; candidates are counted by KC
+ * above, beside them, the way 1.4's two candidates sat beside its six
+ * snapshots. The template below is the one line that chooses between the
+ * spellings, and it currently chooses KC.
  */
-export const APP_VERSION_EXTENDED = `${TVBR_CYCLE}S${TVBR}`;
+export const APP_VERSION_EXTENDED = `${TVBR_CYCLE}KC${KC}`;
 
 /** What the footer of the changelog should call this build. */
 export function appVersionLabel() {

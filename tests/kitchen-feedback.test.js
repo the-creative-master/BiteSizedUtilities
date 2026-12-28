@@ -226,11 +226,11 @@ test('isFeedbackUrl recognises these three doors and nothing else', () => {
 
 test('kitchenFactsFor reports which kitchen and which release, and invents no device', () => {
   const backup = kitchenFactsFor({
-    appVersionLabel: () => '1.5S5',
+    appVersionLabel: () => '1.5KC1',
     isBackupBuild: () => true
   });
   assert.equal(backup.kitchen, 'Backup kitchen');
-  assert.equal(backup.appVersion, '1.5S5', 'the backup kitchen reports its own label, not the release');
+  assert.equal(backup.appVersion, '1.5KC1', 'the backup kitchen reports its own label, not the release');
 
   const main = kitchenFactsFor({
     appVersionLabel: () => '1.4.8',

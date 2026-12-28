@@ -1,13 +1,13 @@
 import { uiIconSVG } from './icons-25d.js';
 import { isBackupBuild } from './build-mode.js';
 import {
-  APP_VERSION, TVBR, TVBR_CYCLE, APP_VERSION_EXTENDED, appVersionLabel
+  APP_VERSION, TVBR, KC, TVBR_CYCLE, APP_VERSION_EXTENDED, appVersionLabel
 } from './app-version.js';
 
 // Re-exported, because every caller and every test that has ever read the version from
 // this module still reads it from this module. `export ... from` on its own would leave
 // the names unbound here, and the window below renders with `appVersionLabel()`.
-export { APP_VERSION, TVBR, TVBR_CYCLE, APP_VERSION_EXTENDED, appVersionLabel };
+export { APP_VERSION, TVBR, KC, TVBR_CYCLE, APP_VERSION_EXTENDED, appVersionLabel };
 
 /**
  * The kitchen's release notes. Newest first — `openChangelog()` renders them
@@ -30,6 +30,34 @@ export { APP_VERSION, TVBR, TVBR_CYCLE, APP_VERSION_EXTENDED, appVersionLabel };
  * what is known to be rough — that is the whole point of writing them down.
  */
 export const TVBR_LOG = [
+  {
+    version: '1.5KC1',
+    date: 'December 27, 2026',
+    title: 'The candidate that clicks everything first',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1F50E} Pressed, not just present',
+        items: [
+          'This candidate carries no new surface. Its work is a QA pass over the backup kitchen\u2019s Settings, driven in a real DOM through the real buttons \u2014 the theme mixer builds its six pickers, a swatch click lands, Save persists the name and colours, and reopening Settings restores them; the second-engine switch flips both ways; the on-screen log shows and clears from its own buttons; the sound, potato and personalization switches flip and say so. The suite is tests/kc1-qa-settings.test.js, and its guards were mutation-checked: removing the picker build or the value restore turns it red at exactly the affected test, which is the same shape the mixer bugs\u2019 green suites lacked.',
+          'The mixer is why this candidate exists. Its pickers were not built at all in the first 1.4.10 cut and not restored in the second, through two suites that read the source and pressed nothing \u2014 a name box above six empty slots, saving the fallbacks. The click-through suite is what makes that class of bug catchable rather than reportable.',
+        ]
+      },
+      {
+        label: '\u{1F9EA} The baseline, taken before claiming anything',
+        items: [
+          'The baseline was taken against a pristine tree at the merge base, the same suite, failure titles diffed: 27 failures, the permanent set \u2014 Chromium-only suites that need a real browser and date-sensitive ones \u2014 and no new title joined it for this build. A passing suite was treated as the start of the question, not the answer: the mixer bugs shipped through two green suites that read source and pressed nothing, because the code and the tests agreed with each other and both disagreed with the screen.'
+        ]
+      },
+      {
+        label: '\u{1F3F7}\uFE0F A candidate, put forward for 1.5',
+        items: [
+          'The label is derived, as the snapshot label was: APP_VERSION_EXTENDED is `${TVBR_CYCLE}KC${KC}` \u2014 cycle, candidate word, candidate counter \u2014 because 1.5 does not exist yet and this build is work put forward for it, which is what KC has always meant. The snapshot counter stays at 5: five snapshots were built in this cycle and keep their numbers, and a candidate does not renumber them. The public kitchen still reports 1.4.10 and shows none of this; TVBR_LOG is the backup kitchen\u2019s list alone.',
+          'What is not claimed: nothing in this candidate was witnessed in a real browser. The Settings pass ran in jsdom against the shipped app.js; the Chromium suites still run only in CI, and the backup door\u2019s cipher flow was not exercised end to end for this build. KC says put forward, not proven \u2014 1.5 may take this build, part of it, or none of it.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.5S5',
     date: 'December 23, 2026',

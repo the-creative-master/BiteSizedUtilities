@@ -27,7 +27,7 @@ import {
   WINDOWS_APP_INTRO, WINDOWS_APP_ATTRIBUTION, windowsAppOverlay, mountWindowsApp
 } from '../windows-app.js';
 import { uiIconSVG } from '../icons-25d.js';
-import { APP_VERSION, CHANGELOG, TVBR, TVBR_CYCLE, APP_VERSION_EXTENDED, TVBR_LOG } from '../changelog.js';
+import { APP_VERSION, CHANGELOG, TVBR, KC, TVBR_CYCLE, APP_VERSION_EXTENDED, TVBR_LOG } from '../changelog.js';
 import { resolveTools, resolveCupboards } from '../catalog.js';
 
 const appSrc = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
@@ -479,7 +479,7 @@ test('a release moves the public version and leaves the open cycle where it was'
   assert.ok(then, 'the build that was newest when 1.4.6.5 shipped is still documented');
   assert.notEqual(APP_VERSION, '1.4.6.5', 'the public version has moved on since, which is what a release does');
   assert.equal(TVBR_CYCLE, '1.5');
-  assert.equal(APP_VERSION_EXTENDED, `${TVBR_CYCLE}S${TVBR}`, 'and the label behind the door is still the cycle plus its counter');
+  assert.equal(APP_VERSION_EXTENDED, `${TVBR_CYCLE}KC${KC}`, 'and the label behind the door is still cycle plus word plus counter \u2014 the candidate counter now, with the snapshot counter unmoved beside it');
   const said = then.groups.flatMap(g => g.items).join(' ');
   assert.match(said, /1\.4\.6\.5/, 'the entry records that a release happened around it');
   assert.match(said, /a Windows app button in the kitchen nav/, 'as the button it ended up being');

@@ -114,10 +114,10 @@ test('each fetched page carries the back-to-arcade control, at the depth it sits
 
 test('the arcade credits upstream for what upstream made, and this repo for what it made', () => {
   const upstream = catalog.filter(g => g.repo !== THIS_REPO);
-  assert.equal(upstream.length, manifest.length + 3,
-    'thirteen fetched here, three vendored before this: Andromeda Invaders, SpacePi and Roper');
-  assert.equal(upstream.length - manifest.length, 3,
-    'three were already vendored before this: Andromeda Invaders, SpacePi and Roper');
+  assert.equal(upstream.length, manifest.length + 4,
+    'thirteen fetched here, four vendored one at a time: Andromeda Invaders, SpacePi, Roper and Sundial Strait');
+  assert.equal(upstream.length - manifest.length, 4,
+    'four were already vendored one at a time: Andromeda Invaders, SpacePi, Roper and Sundial Strait');
   /*
     A gap, named rather than papered over. The games that are left claim this
     repository as both their origin and their licence, and for the eight that were
@@ -127,9 +127,12 @@ test('the arcade credits upstream for what upstream made, and this repo for what
     nothing about the others. Recording what a game actually is belongs with the game.
   */
   // Every upstream game says which licence it is under. A blank here is how a public
-  // repository ends up holding work with no visible permission to hold it.
+  // repository ends up holding work with no visible permission to hold it. Sundial
+  // Strait is the one exception the regex below now names: upstream carries no
+  // licence file at all, so its catalog entry states the author's written invitation
+  // (issue #106) instead, recorded in games/cabinet/sundial-strait.LICENSE.
   for (const g of upstream) {
-    assert.ok(/^(MIT|Apache-2\.0|Fancade)\b/.test(g.license), `${g.id} states a licence: ${g.license}`);
+    assert.ok(/^(MIT|Apache-2\.0|Fancade|Author invitation)\b/.test(g.license), `${g.id} states a licence: ${g.license}`);
   }
 });
 

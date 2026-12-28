@@ -1539,10 +1539,11 @@ export async function streamWaffleChat({ modelId, messages: msgList, imageUrls =
         attempt: i + 1,
         ms: elapsedMs(tAttempt)
       });
-      onStatus?.({
-        state: 'loading',
-        detail: 'That model thought for too long without answering, so I nudged it internally to give its answer…'
-      });
+      // Silent, on purpose. The cap has already stopped the run; restarting it
+      // with the nudge needs no announcement, and announcing it read from the
+      // visitor's side like the kitchen giving up mid-thought. The cap is off
+      // for this run only (enforceCap=false below) and live again on the next
+      // response, because `thinkingCapHit` is per attempt.
       return answered(await runStep(withThinkingNudge(msgList), false), true);
     };
     try {

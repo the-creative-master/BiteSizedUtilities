@@ -1771,6 +1771,35 @@ export const TVBR_LOG = [
 
 export const CHANGELOG = [
   {
+    version: '1.4.10.2',
+    date: 'December 26, 2026',
+    title: 'The reply answers the message you just sent',
+    groups: [
+      {
+        label: '\u{1F9C7} The previous message, answered again',
+        items: [
+          'Waffle AI could answer the wrong message. On this device\u2019s own models, every turn is folded into one user message before it is sent: the message just typed first, then everything older behind a rule, labelled line by line. That left the previous message as the last `user:`-labelled text in the prompt and closed the turn on the transcript\u2019s own assistant line \u2014 and a small model, handed that shape, answered the previous message as though that were the one just sent. Send a message, get a reply, send another: the answer came back addressed to the first one.',
+          'The fold now runs the other way. History still sits behind its rule, labelled, with the system prompt never among it \u2014 but the message just typed goes last of all, as the final words of the turn, where every chat template puts the generation prompt. It is the one place the previous message cannot be mistaken for it. Your own key and the server path never had this shape and are untouched, and what you typed is still sent word for word: the fold happens on a copy, and is never stored, shown or sent back.'
+        ]
+      },
+      {
+        label: '\u{1F527} The thinking cap, quieter',
+        items: [
+          'When a model thought past the cap without answering, the run was stopped and restarted with an internal nudge \u2014 and the bubble was told, in so many words, that it had been thinking for too long. From the visitor\u2019s side it read like the kitchen giving up mid-thought. Now nothing is said at all: the thinking stops, the same step continues in the same bubble asking for the answer, the cap is off for the rest of that response \u2014 a model that thinks again on the nudge is allowed to finish \u2014 and it is live again on the next response.',
+          'The cap itself is unchanged: same length, the same one nudge per response, the same line in the log. Only the narration to the visitor is gone.'
+        ]
+      },
+      {
+        label: '\u{1F50D} Checked, and mutation-checked',
+        items: [
+          'Checked by driving the shipped code, not a copy of it. The prompt shape is pinned through the real fold and the real fitter every local engine passes through: on a second send, the message just typed is now the last thing in the turn, after the history block. The cap is driven through a real turn against a stubbed stream that thinks past the cap: the answer arrives in the same turn, no status line narrates it, a nudged run that thinks long again still finishes, and the next response is capped again. Both guards were mutation-checked \u2014 restoring the old fold order, or the old narration, turns exactly those tests red.',
+          'The full suite was run against the baseline taken on a pristine tree before this work began: the same 27 permanent failures \u2014 Chromium-only and date-sensitive suites \u2014 and no new failure title joined them. The build is green, and the shipped bundle carries the new version with the old narration absent from it.',
+          'Still rough, honestly: no local model was run for this fix \u2014 weights do not load in the environment it was checked in \u2014 so whether a given small model stops answering the previous message can only be witnessed on a device that has loaded one. The shape is now the standard one every chat template is trained on, and the previous-message failure is the one that shape removes; a model determined to answer the wrong turn can still find a way. On local engines the history also still travels inside the one folded user turn, labelled, rather than as separate turns.'
+        ]
+      }
+    ]
+  },
+  {
     version: '1.4.10.1',
     date: 'December 27, 2026',
     title: 'Tables stop freezing the reply',

@@ -1771,6 +1771,33 @@ export const TVBR_LOG = [
 
 export const CHANGELOG = [
   {
+    version: '1.4.10.1',
+    date: 'December 27, 2026',
+    title: 'Tables stop freezing the reply',
+    groups: [
+      {
+        label: '\u{1F9C7} The table that ate the tab',
+        items: [
+          'Waffle AI froze whenever a reply contained a markdown table written without edge pipes \u2014 `A | B` over `--- | ---` \u2014 and, mid-stream, whenever any table began: the renderer paints each arriving chunk, and a table\u2019s first line reaches the prose renderer before its separator line does.',
+          'The mechanism was a loop that could not move. The paragraph collector breaks out on lines that start a new block (a pipe line, a separator) and the outer loop then re-read the same line; when the break fired on the collector\u2019s first line nothing had been consumed, so the same line was met forever. A pipeless table fell in exactly that way \u2014 header collected as prose, separator line breaking out unconsumed \u2014 and so did every half-streamed one.'
+        ]
+      },
+      {
+        label: '\u{1F527} The fix, and how it was checked',
+        items: [
+          'Two changes in the prose renderer: a table header is now any pipe-bearing line followed by a separator row (edge pipes optional, as models actually write them), and the paragraph branch consumes its line as plain text when the break fires immediately \u2014 every path out of the loop now advances at least one line, which is the property the display-maths branch already stated for itself.',
+        ]
+      },
+      {
+        label: '\u{1F50D} Checked, and mutation-checked',
+        items: [
+          'Checked against the shipped renderer, not a copy: a 23-shape battery (piped and pipeless tables, alignment rows, code spans and maths in cells, ragged and empty cells, CRLF, unicode, and the half-streamed prefixes) run in both modes, every shape completing where five hung before. Two regression tests join the markdown suite, and mutation-checked: removing the progress guarantee hangs the suite again on the same path.',
+          'Still rough, honestly: the renderer is hand-rolled and this fix guarantees progress, not beauty \u2014 a lone pipe line that is not a table now renders as its own paragraph rather than being joined to its neighbours, and escaped pipes inside cells split as before. Nothing about tables was witnessed in a real browser for this fix; node and CI only.'
+        ]
+      }
+    ]
+  },
+  {
     version: '1.4.10',
     date: 'December 27, 2026',
     title: 'CodeHub writes code now, Sir Waffle reads the hour, and a tenth cupboard opens',

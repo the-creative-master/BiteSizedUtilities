@@ -113,3 +113,30 @@ test('this is the kitchen renderer, not a vendored typesetter', () => {
     'and neither is a file in the kitchen');
   assert.ok(aiSrc.length < 400_000, 'the renderer is a few hundred lines, not a dependency');
 });
+
+// 1.4.10.1: a table froze the reply. The renderer looped forever whenever a
+// line broke out of the paragraph collector without being consumed — a
+// table written without edge pipes, and every table mid-stream, whose first
+// line arrives before its separator does. These shapes hung the tab; each
+// assertion here simply completing is half the test.
+test('a table without edge pipes renders as a table', () => {
+  const html = formatWaffleMarkdown(['A | B', '--- | ---', '1 | 2'].join(NL));
+  assert.ok(html.includes('waffle-md-table'), 'the pipeless shape is recognised, not just the piped one');
+  assert.ok(html.includes('<th>A</th>') && html.includes('<td>2</td>'), 'with its header and rows intact');
+});
+
+test('half-streamed and lone pipe lines render instead of freezing', () => {
+  for (const [label, md] of [
+    ['the header line alone, as streaming first delivers it', '| A | B |'],
+    ['a separator arriving by pieces', '| A | B |' + NL + '|---'],
+    ['a separator with no leading pipe', '|---|'],
+    ['a pipe line that is prose, not a table', '| a | b |' + NL + 'just prose']
+  ]) {
+    const html = formatWaffleMarkdown(md, true);
+    assert.equal(typeof html, 'string', `${label}: returns`);
+    assert.ok(html.length > 0, `${label}: and renders something`);
+  }
+  const prose = formatWaffleMarkdown('| a | b |' + NL + 'just prose');
+  assert.ok(prose.includes('| a | b |'), 'the lone pipe line survives as text');
+  assert.ok(!prose.includes('waffle-md-table'), 'and is not dressed as a table');
+});

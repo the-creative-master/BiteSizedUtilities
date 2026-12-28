@@ -3399,6 +3399,7 @@ export function clipToCharBudget(text, maxChars) {
 
 /** The rule that separates what was just asked from everything before it. */
 const PREVIOUS_MESSAGES_RULE = '___________PREVIOUS MESSAGES________';
+const END_OF_PREVIOUS_MESSAGES_RULE = '___________END OF PREVIOUS MESSAGES________';
 
 /** How much of a digested answer survives, in characters. */
 const HISTORY_TURN_CHARS = 600;
@@ -3426,7 +3427,7 @@ export function compressHistoryTurn(content) {
 }
 
 /**
- * Mark everything older as history, and end the turn with what the visitor just typed.
+ * Lead with what the visitor just typed, mark the rest as history, and say so again at the end.
  *
  * Two turns in the last week failed the same way, and the fold is what proved it. Asked
  * for a story about a robot, a small GGUF model opened its reasoning with: *the user says
@@ -3436,20 +3437,21 @@ export function compressHistoryTurn(content) {
  * system prompt and no question will invent a question, and what it invents is its own
  * description.
  *
- * Where the current message sits inside that one turn mattered as much, and it took a
- * second reported failure to prove it. This fold used to lead with the current message
- * and put the history after it, under the rule. But then the last `user:`-labelled text
- * in the turn was the PREVIOUS message and the turn closed on a fake `assistant:` line
- * from inside the transcript — and a small model answered the previous message as
- * though that were the one just sent. So the history goes first, behind its rule,
- * labelled `role:` line by line, and the message just typed goes last of all, under
- * `Current Message:`, as the final words of the turn — the place every chat template
- * puts the generation prompt, and the one place the previous message cannot be
- * mistaken for it. The format is kept literal because a test pins it, and because the
- * labels are doing the work: history under a heading that says history cannot be
- * mistaken for an instruction.
+ * Where the current message sits inside that one turn mattered, and both orders
+ * have now failed in the field, so the turn marks it at both ends instead of
+ * trusting position. Leading with it (the original fold) left the previous
+ * message as the last `user:`-labelled text in the turn, and a small model
+ * answered that as though it were the one just sent. Putting it last instead
+ * (the first 1.4.10.2 cut) made the live chat lock up, and was reverted the
+ * same day. So the message just typed leads again under `Current Message:`,
+ * history follows behind the rule, labelled `role:` line by line, and the
+ * turn closes with the end-of-history rule and one plain sentence saying the
+ * Current Message at the top is the one just sent. The format is kept literal
+ * because a test pins it, and because the labels are doing the work: history
+ * under a heading that says history cannot be mistaken for an instruction,
+ * and the current message named twice so it cannot be mistaken either.
  *
- * Returns the list untouched when there is nothing older to put behind the rule, when the newest turn is
+ * Returns the list untouched when there is nothing to lead with, when the newest turn is
  * not the last one (a continuation rather than a question), or when the newest turn is not
  * text — a message carrying an image array must keep its structure for the template.
  */
@@ -3470,7 +3472,7 @@ export function buildTurnMessages(messages) {
   const history = earlier.map(m => `${m.role}: ${m.content}`).join('\n\n');
   return [{
     role: 'user',
-    content: `${PREVIOUS_MESSAGES_RULE}\n\n${history}\n\nCurrent Message:\n\n${current}`
+    content: `Current Message:\n\n${current}\n\n${PREVIOUS_MESSAGES_RULE}\n\n${history}\n\n${END_OF_PREVIOUS_MESSAGES_RULE}\n\nThe Current Message at the top is the one just sent. Answer that one.`
   }];
 }
 

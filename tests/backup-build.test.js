@@ -43,8 +43,8 @@ function tvbr(version) {
 
 test('the public kitchen reports a plain release version and knows nothing about TVBR', () => {
   pageWith({});
-  assert.equal(APP_VERSION, '1.4.10.1');
-  assert.equal(appVersionLabel(), '1.4.10.1', 'a public build reports the release and nothing else with it');
+  assert.equal(APP_VERSION, '1.4.10.2');
+  assert.equal(appVersionLabel(), '1.4.10.2', 'a public build reports the release and nothing else with it');
   assert.equal(isBackupBuild(), false);
   assert.equal(isPublicBuild(), true);
   // Both spellings: the label is TVBR now, but six shipped builds read TVAR, and
@@ -136,7 +136,7 @@ test('with a candidate open, the backup kitchen reports it and the public kitche
   // decides whether the two kitchens print the same string.
   assert.equal(TVBR, 5, 'five snapshots of the open cycle exist, and this build is not one of them — it is counted by KC');
   assert.equal(TVBR_CYCLE, '1.5', 'and the cycle names a release that does not exist yet, which is what a cycle is for');
-  assert.equal(APP_VERSION, '1.4.10.1', 'while the public kitchen reports the release that just shipped, and the two labels are allowed to disagree');
+  assert.equal(APP_VERSION, '1.4.10.2', 'while the public kitchen reports the release that just shipped, and the two labels are allowed to disagree');
   assert.equal(appVersionLabel(), '1.5KC1', 'and this kitchen reports the candidate, because it is not the same build');
   // The template still owns the spelling, and the spelling is the candidate one for
   // this build: BKB was the right label for a build sitting on a release that had

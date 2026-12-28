@@ -10,8 +10,11 @@
 // the newest message rather than the oldest, so the model was handed a personality and no
 // question at all and invented one.
 //
-// So these pin the shape of the turn that leaves the device: the current message leads,
-// history follows a labelled rule, and the question is the one thing that is never dropped.
+// So these pin the shape of the turn that leaves the device: history sits behind a labelled
+// rule, the current message closes the turn, and the question is the one thing that is
+// never dropped. The closing position is the part 1.4.10.2 reversed, for the reason the
+// second-send test below states: with the current message first, the previous message
+// was the last user-labelled text in the turn, and the model answered that one instead.
 // Written as the shipped functions rather than as descriptions of them, because the claim
 // that matters is about the string a model receives.
 import test from 'node:test';
@@ -30,15 +33,37 @@ const CHAT = [
   { role: 'user', content: ROBOT }
 ];
 
-test('the message that was just typed leads the turn', () => {
+test('the message that was just typed ends the turn, after the history', () => {
   const [only] = buildTurnMessages(CHAT);
   assert.equal(only.role, 'user', 'one message, still a user turn, so every chat template still works');
-  assert.ok(only.content.startsWith('Current Message:' + NL + NL + ROBOT),
-    `the request is the first thing in it, got ${JSON.stringify(only.content.slice(0, 60))}`);
+  assert.ok(only.content.trimEnd().endsWith(ROBOT),
+    `the request is the last thing in it, got ${JSON.stringify(only.content.slice(-60))}`);
   assert.ok(only.content.includes('___________PREVIOUS MESSAGES________'),
     'and history is behind a rule that says what it is');
-  assert.ok(only.content.indexOf(ROBOT) < only.content.indexOf('What is a prime number?'),
-    'the question comes before the transcript, not after it');
+  assert.ok(only.content.indexOf(ROBOT) > only.content.indexOf('What is a prime number?'),
+    'the question comes after the transcript, not before it: leading with it left the previous message as the last user-labelled text in the turn, and the model answered that instead');
+});
+
+test('a second message is not mistaken for the first (1.4.10.2)', () => {
+  // The reported failure: send a message, get a reply, send another, and the model
+  // answers the PREVIOUS message as though that were the one just sent. With the current
+  // message leading the fold, the previous message was the last `user:`-labelled text in
+  // the prompt and the turn closed on the transcript's own assistant line. Now the
+  // just-sent message is the last user instruction standing, which is the whole claim.
+  const chat = [
+    { role: 'user', content: 'FIRST-MESSAGE-TEXT' },
+    { role: 'assistant', content: 'Reply here.' },
+    { role: 'user', content: 'SECOND-MESSAGE-TEXT' }
+  ];
+  const [only] = buildTurnMessages(chat);
+  assert.ok(only.content.trimEnd().endsWith('SECOND-MESSAGE-TEXT'),
+    'the message just sent is the last thing in the turn');
+  assert.ok(only.content.indexOf('Current Message:') > only.content.indexOf('user: FIRST-MESSAGE-TEXT'),
+    'and it stands after the previous message, which is only inside the history');
+  // The same through the fitter, which is the path every local engine actually takes.
+  const f = fitChatToTokenBudget({ systemPrompt: 's', messages: chat, promptBudget: 4000 });
+  assert.ok(f.messages[0].content.trimEnd().endsWith('SECOND-MESSAGE-TEXT'),
+    'the fitter sends it the same way');
 });
 
 test('history is labelled as history, line by line', () => {

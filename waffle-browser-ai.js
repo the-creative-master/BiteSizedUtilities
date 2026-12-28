@@ -3426,7 +3426,7 @@ export function compressHistoryTurn(content) {
 }
 
 /**
- * Lead the turn with what the visitor just typed, and mark the rest as history.
+ * Mark everything older as history, and end the turn with what the visitor just typed.
  *
  * Two turns in the last week failed the same way, and the fold is what proved it. Asked
  * for a story about a robot, a small GGUF model opened its reasoning with: *the user says
@@ -3436,15 +3436,20 @@ export function compressHistoryTurn(content) {
  * system prompt and no question will invent a question, and what it invents is its own
  * description.
  *
- * Sending the turns in the order a transcript reads (oldest first) also asks a
- * sub-two-billion-parameter model to find the live instruction at the *end* of everything,
- * which is the worst place for attention to put it. So the newest message goes first under
- * `Current Message:`, and anything older follows the rule, labelled `role:` line by line —
- * the format the request specified, kept literal because a test pins it and because the
- * label is doing the work: history under a heading that says history cannot be mistaken for
- * an instruction.
+ * Where the current message sits inside that one turn mattered as much, and it took a
+ * second reported failure to prove it. This fold used to lead with the current message
+ * and put the history after it, under the rule. But then the last `user:`-labelled text
+ * in the turn was the PREVIOUS message and the turn closed on a fake `assistant:` line
+ * from inside the transcript — and a small model answered the previous message as
+ * though that were the one just sent. So the history goes first, behind its rule,
+ * labelled `role:` line by line, and the message just typed goes last of all, under
+ * `Current Message:`, as the final words of the turn — the place every chat template
+ * puts the generation prompt, and the one place the previous message cannot be
+ * mistaken for it. The format is kept literal because a test pins it, and because the
+ * labels are doing the work: history under a heading that says history cannot be
+ * mistaken for an instruction.
  *
- * Returns the list untouched when there is nothing to lead with, when the newest turn is
+ * Returns the list untouched when there is nothing older to put behind the rule, when the newest turn is
  * not the last one (a continuation rather than a question), or when the newest turn is not
  * text — a message carrying an image array must keep its structure for the template.
  */
@@ -3465,7 +3470,7 @@ export function buildTurnMessages(messages) {
   const history = earlier.map(m => `${m.role}: ${m.content}`).join('\n\n');
   return [{
     role: 'user',
-    content: `Current Message:\n\n${current}\n\n${PREVIOUS_MESSAGES_RULE}\n\n${history}`
+    content: `${PREVIOUS_MESSAGES_RULE}\n\n${history}\n\nCurrent Message:\n\n${current}`
   }];
 }
 

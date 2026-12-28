@@ -55,7 +55,7 @@ import { isBackupBuild } from './build-mode.js';
  *              one above them. The list itself is named for the label the open
  *              build carries, and it holds every kind.
  */
-export const APP_VERSION = '1.4.10.1';
+export const APP_VERSION = '1.4.10.2';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -187,6 +187,13 @@ export const KC = 1;
  * shared chat bubble, fixed in code both kitchens run. Nothing behind the
  * door gained, lost or moved, so both counters stay where the candidate
  * build left them (snapshots at five, candidates at one, label 1.5KC1).
+ *
+ * 1.4.10.2 is the twentieth, and the same case again: the shape of the folded
+ * chat turn in the shared prompt assembly, and the thinking cap’s one
+ * narrated status in the shared chat bubble, both fixed in code both
+ * kitchens run. Nothing behind the door gained, lost or moved, so both
+ * counters stay where the candidate build left them (snapshots at five,
+ * candidates at one, label 1.5KC1).
  *
  * 1.4.8.1 is the fifteenth, and it is the same case as the fourteenth with one thing in
  * it. A model that reasons now shows what it reasoned about, in every way of answering, and

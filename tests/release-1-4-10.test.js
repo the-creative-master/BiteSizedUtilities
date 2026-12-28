@@ -422,9 +422,9 @@ test('this EXE version warns that it cannot fetch versions yet', () => {
 
 /* ==================== the release itself ==================== */
 
-test('the version is 1.4.10 and its notes lead the list', () => {
-  assert.equal(APP_VERSION, '1.4.10');
-  assert.equal(CHANGELOG.length, 36);
-  assert.equal(CHANGELOG[0].version, '1.4.10');
-  assert.match(CHANGELOG[0].title, /CodeHub writes code/);
+test('the version is 1.4.10.1 and its notes lead the list', () => {
+  assert.equal(APP_VERSION, '1.4.10.1');
+  assert.equal(CHANGELOG.length, 37);
+  assert.equal(CHANGELOG[0].version, '1.4.10.1');
+  assert.match(CHANGELOG[0].title, /Tables stop freezing/);
 });

@@ -55,7 +55,7 @@ import { isBackupBuild } from './build-mode.js';
  *              one above them. The list itself is named for the label the open
  *              build carries, and it holds every kind.
  */
-export const APP_VERSION = '1.4.10';
+export const APP_VERSION = '1.4.10.1';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -182,6 +182,11 @@ export const KC = 1;
  * themes a visitor can mix in the shared settings, a tenth shared cupboard, and a
  * warning in the shared wrapper. Nothing behind the door gained, lost or moved of its
  * own, so the counter stays at 5 and the label stays 1.5S5.
+ *
+ * 1.4.10.1 is the nineteenth, and the same case again: a renderer loop in the
+ * shared chat bubble, fixed in code both kitchens run. Nothing behind the
+ * door gained, lost or moved, so both counters stay where the candidate
+ * build left them (snapshots at five, candidates at one, label 1.5KC1).
  *
  * 1.4.8.1 is the fifteenth, and it is the same case as the fourteenth with one thing in
  * it. A model that reasons now shows what it reasoned about, in every way of answering, and

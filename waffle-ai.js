@@ -810,7 +810,13 @@ function renderProseMarkdown(text) {
       continue;
     }
 
-    if (trimmed.startsWith('|') && i + 1 < lines.length && /^\|?[\s:|-]+\|/.test(lines[i + 1].trim())) {
+    // A table may or may not wear its edge pipes — models write both — so the
+    // header is any line containing a pipe whose next line is a separator of
+    // dashes, colons and pipes with at least one pipe of its own. (The old
+    // test demanded a leading pipe, so a pipeless table fell into the
+    // paragraph collector below, broke out of it on the separator line, and
+    // looped on it forever: the reply froze mid-table.)
+    if (trimmed.includes('|') && i + 1 < lines.length && /^\|?\s*:?-+:?(\s*\|\s*:?-+:?)+\s*\|?$/.test(lines[i + 1].trim())) {
       const parseRow = r => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
       const headers = parseRow(trimmed);
       i += 2;
@@ -856,7 +862,17 @@ function renderProseMarkdown(text) {
       pLines.push(formatInlineMarkdown(lines[i]));
       i++;
     }
-    if (pLines.length) out.push(`<p class="waffle-md-p">${pLines.join('<br>')}</p>`);
+    if (pLines.length) {
+      out.push(`<p class="waffle-md-p">${pLines.join('<br>')}</p>`);
+    } else {
+      // The break fired on the very first line, so nothing was consumed and
+      // the outer loop would meet the same line forever. That is the freeze
+      // a half-streamed table caused — its first line breaks out here before
+      // the separator has arrived. Consume the line as plain text instead:
+      // every path out of this branch must move `i` at least one line.
+      out.push(`<p class="waffle-md-p">${formatInlineMarkdown(lines[i])}</p>`);
+      i++;
+    }
   }
 
   return out.join('');

@@ -1,5 +1,5 @@
 /*
- * 2.5D Offline Arcade — 75 games.
+ * 2.5D Offline Arcade — 76 games.
  *
  * Eight were drawn for this repository. Fifteen were fetched from their own
  * repositories and ship their upstream licence beside the artefact; twelve of

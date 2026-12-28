@@ -1796,6 +1796,12 @@ export const CHANGELOG = [
           'The full suite was run against the baseline taken on a pristine tree before this work began: the same 27 permanent failures \u2014 Chromium-only and date-sensitive suites \u2014 and no new failure title joined them. The build is green, and the shipped bundle carries the new version with the old narration absent from it.',
           'Still rough, honestly: no local model was run for this fix \u2014 weights do not load in the environment it was checked in \u2014 so whether a given small model stops answering the previous message can only be witnessed on a device that has loaded one. The shape is now the standard one every chat template is trained on, and the previous-message failure is the one that shape removes; a model determined to answer the wrong turn can still find a way. On local engines the history also still travels inside the one folded user turn, labelled, rather than as separate turns.'
         ]
+      },
+      {
+        label: '\u{1F9F6} A guest in the cabinet',
+        items: [
+          'The arcade gains its seventy-sixth game under this same version: Sundial Strait, a ferry puzzle where every crossing flips day and night and each dashed route may be sailed only once. Its author suggested it for the cabinet themselves, and it is carried the way the other hosted games are \u2014 one offline HTML file, their name beside it in the cabinet attribution list, and a note recording the invitation, since the game ships without a licence file upstream. If its author would rather a formal licence text, or a fee, their word governs and the note will be corrected.'
+        ]
       }
     ]
   },

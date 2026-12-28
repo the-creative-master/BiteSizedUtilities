@@ -1,0 +1,20 @@
+Sundial Strait — a ferry puzzle by Lz020316
+Upstream: https://github.com/Lz020316/sundial-strait
+
+This copy (games/cabinet/sundial-strait.html) is the upstream
+docs/index.html at commit 2e0ec605c9fa64350f8a36b4833b837d90ce52c5,
+with exactly one line added: the cabinet's shared back-to-arcade
+control (<script src="../arcade-controls.js"></script>). Nothing else
+was changed.
+
+There is no upstream licence file for this game. It is included in
+the BiteSizedUtilities offline cabinet at the author's own suggestion
+(https://github.com/the-creative-master/BiteSizedUtilities/issues/106),
+where the author said: "Please check with us here before bundling
+it." This note records that check, and the kitchen takes the
+suggestion there as a standing invitation to carry the one file,
+offline, with the author's name on it and a link upstream.
+
+All rights remain with Lz020316. If the author prefers a formal
+licence text, a fee, or removal, their word in issue #106 governs:
+this note will be corrected, or the game taken down.

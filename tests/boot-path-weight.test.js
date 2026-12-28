@@ -22,7 +22,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import {
-  APP_VERSION, TVBR, TVBR_CYCLE, APP_VERSION_EXTENDED, appVersionLabel
+  APP_VERSION, TVBR, KC, TVBR_CYCLE, APP_VERSION_EXTENDED, appVersionLabel
 } from '../app-version.js';
 import * as viaNotes from '../changelog.js';
 
@@ -38,7 +38,7 @@ test('the version lives in a module small enough to import for its own sake', ()
   assert.ok(notes > bytes * 20, `and the notes it was split from are ${notes} bytes — ${Math.round(notes / bytes)}× the module that holds the version`);
 
   assert.match(APP_VERSION, /^\d+\.\d+(\.\d+){0,2}$/, 'the release number is a version and nothing else');
-  assert.equal(APP_VERSION_EXTENDED, `${TVBR_CYCLE}S${TVBR}`, 'the extended label is still derived, not written down twice');
+  assert.equal(APP_VERSION_EXTENDED, `${TVBR_CYCLE}KC${KC}`, 'the extended label is still derived, not written down twice');
   assert.equal(typeof appVersionLabel(), 'string');
 });
 

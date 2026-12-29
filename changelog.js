@@ -31,6 +31,35 @@ export { APP_VERSION, TVBR, KC, TVBR_CYCLE, APP_VERSION_EXTENDED, appVersionLabe
  */
 export const TVBR_LOG = [
   {
+    version: '1.5.1BKB',
+    date: 'December 29, 2026',
+    title: 'Sitting on 1.5.1, with the guest out',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1F3F3} Sitting on the shipped 1.5.1',
+        items: [
+          'This kitchen now sits on 1.5.1 and reads 1.5.1BKB, derived from the release version as before. Both counters stay at 0: a patch that takes a game out of the cabinet is door content lost in both kitchens together, not a build of a cycle that counts.',
+          'The 1.5BKB entry below keeps its place as the build that first sat on 1.5; nothing is renumbered because a patch landed on top of it.'
+        ]
+      },
+      {
+        label: '\u{1F9F9} The guest is out here too',
+        items: [
+          'Sundial Strait is removed in this kitchen on the same terms as the public one, because it is the same source: the file, its cabinet entry, its tile and the licence note that recorded its author\u2019s suggestion as an invitation are all gone, and the cabinet here is back to seventy-five games as well.',
+          'The author\u2019s clarification stands in issue #106 and the correction is recorded in the public notes: the suggestion was for review only, permission was never given, and neither kitchen distributes the game any longer. The original stays linked from the 1.5.1 notes, at its author\u2019s own site.'
+        ]
+      },
+      {
+        label: '\u{1F50D} Checked in both kitchens',
+        items: [
+          'Counts were re-pinned at seventy-five on both sides of the door, the attribution table lost its row, and the absence is pinned by a test of its own rather than left to a reader\u2019s memory.',
+          'A download of 1.5 or earlier still holds a local copy on whoever fetched it; nothing in either kitchen can reach into that, and nothing here fetches the game again.'
+        ]
+      }
+    ]
+  },
+  {
     version: '1.5BKB',
     date: 'December 29, 2026',
     title: 'The candidate shipped, so this kitchen sits on 1.5',
@@ -1800,6 +1829,34 @@ export const TVBR_LOG = [
 
 export const CHANGELOG = [
   {
+    version: '1.5.1',
+    date: 'December 29, 2026',
+    title: 'A guest leaves the cabinet, with thanks',
+    groups: [
+      {
+        label: '\u{1F9F9} Out of the cabinet',
+        items: [
+          'Sundial Strait has been taken out of the cabinet, completely: the game file, its cabinet entry, its tile, its licence note and every line of attribution that listed it are gone, and the cabinet is back to seventy-five games.',
+          'Its author suggested the game for the cabinet in issue #106, and 1.4.10.2 carried it on the strength of that suggestion, recorded where a licence would sit as an invitation. The author has now clarified, plainly, that the suggestion was for review only \u2014 \u201cplease check with us here before bundling it\u201d meant waiting for a yes, and no yes was ever given. Permission to distribute the game offline was never granted, so out it comes.'
+        ]
+      },
+      {
+        label: '\u{1F517} Still free to play, where its author put it',
+        items: [
+          'Nothing about this is a judgement on the game, which is a good one. It remains free to play in a browser at lz020316.github.io/sundial-strait, exactly as its author publishes it, and that is where it belongs unless and until the author says otherwise in so many words.',
+          'If you downloaded the cabinet in 1.4.10.2 or 1.5, the copy is still on your machine \u2014 this release cannot reach it, and deleting that one file is all it takes. Nothing here will fetch it again.'
+        ]
+      },
+      {
+        label: '\u{1F50D} Checked, and swept',
+        items: [
+          'The cabinet counts seventy-five everywhere it is counted now \u2014 the catalog, the attribution table, the header words and the AI\u2019s own list of what the kitchen holds \u2014 and a test pins the absence the way earlier removals are pinned: no file, no entry, no licence note, nothing still pointing at it.',
+          'The build was checked as well: the shipped cabinet contains no Sundial Strait at any path, so no download from this version carries it. Thanks are owed to the author for catching the mistake plainly and early; a suggestion is not a yes, and the record now says so.'
+        ]
+      }
+    ]
+  },
+  {
     version: '1.5',
     date: 'December 29, 2026',
     title: 'One shelf plan, and a memory that stays home',
@@ -1857,7 +1914,7 @@ export const CHANGELOG = [
       {
         label: '\u{1F9F6} A guest in the cabinet',
         items: [
-          'The arcade gains its seventy-sixth game under this same version: Sundial Strait, a ferry puzzle where every crossing flips day and night and each dashed route may be sailed only once. Its author suggested it for the cabinet themselves, and it is carried the way the other hosted games are \u2014 one offline HTML file, their name beside it in the cabinet attribution list, and a note recording the invitation, since the game ships without a licence file upstream. If its author would rather a formal licence text, or a fee, their word governs and the note will be corrected.'
+          'The arcade gained its seventy-sixth game under this same version: Sundial Strait, a ferry puzzle where every crossing flips day and night and each dashed route may be sailed only once. Its author suggested it for the cabinet themselves, in issue #106, and it was carried the way the other hosted games are \u2014 one offline HTML file, their name beside it in the cabinet attribution list, and a note recording the invitation, since the game ships without a licence file upstream. That reading was wrong, and 1.5.1 corrects it: the author has since clarified that the suggestion was for review only \u2014 \u201cplease check with us here before bundling it\u201d meant waiting for a yes that was never given \u2014 so the game was taken out again, file, entry, tile and licence note, and the cabinet is back to seventy-five. The original remains free to play in a browser at lz020316.github.io/sundial-strait, which is where it belongs until its author says otherwise.'
         ]
       }
     ]

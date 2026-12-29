@@ -114,10 +114,10 @@ test('each fetched page carries the back-to-arcade control, at the depth it sits
 
 test('the arcade credits upstream for what upstream made, and this repo for what it made', () => {
   const upstream = catalog.filter(g => g.repo !== THIS_REPO);
-  assert.equal(upstream.length, manifest.length + 4,
-    'thirteen fetched here, four vendored one at a time: Andromeda Invaders, SpacePi, Roper and Sundial Strait');
-  assert.equal(upstream.length - manifest.length, 4,
-    'four were already vendored one at a time: Andromeda Invaders, SpacePi, Roper and Sundial Strait');
+  assert.equal(upstream.length, manifest.length + 3,
+    'thirteen fetched here, three vendored one at a time: Andromeda Invaders, SpacePi and Roper');
+  assert.equal(upstream.length - manifest.length, 3,
+    'three were already vendored one at a time: Andromeda Invaders, SpacePi and Roper');
   /*
     A gap, named rather than papered over. The games that are left claim this
     repository as both their origin and their licence, and for the eight that were
@@ -128,12 +128,25 @@ test('the arcade credits upstream for what upstream made, and this repo for what
   */
   // Every upstream game says which licence it is under. A blank here is how a public
   // repository ends up holding work with no visible permission to hold it. Sundial
-  // Strait is the one exception the regex below now names: upstream carries no
-  // licence file at all, so its catalog entry states the author's written invitation
-  // (issue #106) instead, recorded in games/cabinet/sundial-strait.LICENSE.
+  // Strait used to be the one exception named here \u2014 carried on its author's
+  // suggestion (issue #106) with no licence upstream \u2014 until the author clarified the
+  // suggestion was for review only and no permission had been given; it is gone now,
+  // pinned by the absence test below.
   for (const g of upstream) {
-    assert.ok(/^(MIT|Apache-2\.0|Fancade|Author invitation)\b/.test(g.license), `${g.id} states a licence: ${g.license}`);
+    assert.ok(/^(MIT|Apache-2\.0|Fancade)\b/.test(g.license), `${g.id} states a licence: ${g.license}`);
   }
+});
+
+test('Sundial Strait is gone, because a suggestion is not a yes, and nothing still points at it', () => {
+  // The author suggested it for the cabinet in issue #106 and it shipped in 1.4.10.2
+  // on that suggestion, recorded as an invitation where its licence would sit. The
+  // author has since clarified that the suggestion was for review only \u2014 "please
+  // check with us here before bundling it" meant waiting for a yes that was never
+  // given \u2014 so it was taken out in 1.5.1: file, licence note, catalog entry and tile.
+  assert.ok(!fs.existsSync(`${CABINET}/sundial-strait.html`), 'the game file is not in the cabinet');
+  assert.ok(!fs.existsSync(`${CABINET}/sundial-strait.LICENSE`), 'and neither is the licence note that recorded the suggestion as an invitation');
+  assert.ok(!byId.has('sundial-strait'), 'and it is not in the catalog');
+  assert.ok(!catalog.some(g => g.entrypoint.includes('sundial-strait')), 'and no entrypoint points at it');
 });
 
 test('Syrup Reflex and Spice Sequence are gone, and nothing still points at them', () => {

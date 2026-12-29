@@ -215,7 +215,7 @@ test('the whole catalog reaches the shelf', async t => {
     // stale one: the seventy-fifth game landed with its table row added and all three
     // of these still saying seventy-four. Adding a game means updating the prose and
     // this map together, and the message says which number stopped matching.
-    const words = { 'seventy-six': 76, 'fifty-one': 51, seventeen: 17, eight: 8 };
+    const words = { 'seventy-five': 75, 'fifty-one': 51, sixteen: 16, eight: 8 };
     const said = (re) => words[String(attribution.match(re)?.[1] ?? '').toLowerCase()];
     const countOf = (mark) => table.filter(r => r.mark === mark).length;
     assert.equal(said(/([A-Za-z-]+) games ship inside this repository/), GAMES.length, 'the header counts the cabinet it describes');

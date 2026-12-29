@@ -117,11 +117,11 @@ test('no site or utility embeds iframes anywhere in the application', () => {
   }
 });
 
-test('all 76 games (including Roper) have valid entrypoints, unique logos, and no iframe embedding', () => {
+test('all 75 games (including Roper) have valid entrypoints, unique logos, and no iframe embedding', () => {
   const gamesSrc = fs.readFileSync('games.js', 'utf8');
   assert.ok(!gamesSrc.includes('iframe'), 'games.js must not iframe the game sites');
   const games = JSON.parse(fs.readFileSync('games/catalog.json', 'utf8'));
-  assert.equal(games.length, 76);
+  assert.equal(games.length, 75);
   assert.ok(games.some(g => g.id === 'roper' && g.category === 'Fancade'));
   assert.ok(!fs.existsSync('games/arcade'));
   assert.ok(!fs.existsSync('games/original'));

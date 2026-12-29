@@ -1339,24 +1339,5 @@
     "license": "BiteSizedUtilities (the-creative-master)",
     "entrypoint": "games/cabinet/big-flappy-tower-tiny-square.html",
     "controls": "Keyboard / Mouse / Touch"
-  },
-  {
-    "id": "sundial-strait",
-    "title": "Sundial Strait",
-    "category": "Puzzle",
-    "tags": [
-      "Puzzle",
-      "Daily",
-      "Route"
-    ],
-    "description": "Sail every dashed crossing exactly once and finish at the lighthouse — each crossing flips day and night, so the sea you sail changes with every move.",
-    "emoji": "⚓",
-    "featured": false,
-    "origin": "github",
-    "repo": "https://github.com/Lz020316/sundial-strait",
-    "website": "https://lz020316.github.io/sundial-strait/",
-    "license": "Author invitation, no upstream licence (Lz020316)",
-    "entrypoint": "games/cabinet/sundial-strait.html",
-    "controls": "Touch: tap an island · Mouse: click · Keyboard: Z to undo"
   }
 ]

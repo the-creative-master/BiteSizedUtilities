@@ -1,6 +1,6 @@
 # Games & Fun — Attribution
 
-Seventy-six games ship inside this repository under `games/cabinet/`, and every one of them plays
+Seventy-five games ship inside this repository under `games/cabinet/`, and every one of them plays
 with no connection at all: no CDN, no analytics, no web font from somebody else's server, no
 request of any kind once the page is open. That is the whole reason the cabinet exists — these are
 games for a filtered school network, where a single blocked request can hang a page until it times
@@ -8,7 +8,7 @@ out. `tests/cabinet-games.test.js` enforces it against every page in the folder,
 
 Three kinds of game are in here, and they are marked in the table at the bottom:
 
-- **†** seventeen games are other people's work, taken from GitHub with their licences beside them — Sundial Strait’s beside-file records its author’s invitation instead, there being no licence file upstream to ship.
+- **†** sixteen games are other people's work, taken from GitHub with their licences beside them.
 - **★** eight were written and drawn for this repository.
 - **⚠** fifty-one have no recorded provenance. That is a problem and it is written up below rather
   than quietly left out of the table.
@@ -85,16 +85,15 @@ Two things worth knowing about the fetch that are recorded here rather than hidd
   notice; this repository did not license the music separately and cannot vouch for it beyond
   repeating what the upstream author wrote.
 
-Four games were vendored one at a time rather than by the fetch script, and are unchanged apart from the injected line:
+Three games were vendored one at a time rather than by the fetch script, and are unchanged apart from the injected line:
 
 | Game | Copyright notice | Upstream |
 | --- | --- | --- |
 | Andromeda Invaders † | `Copyright (c) 2022-2023 Susam Pal` | <https://github.com/susam/invaders> |
 | SpacePi † | `Copyright (c) 2014 Jack Rugile` | <https://github.com/jackrugile/spacepi-js13k> |
 | Roper † | Martin Magni, mirrored from Fancade | <https://github.com/louis141414/playyyy> |
-| Sundial Strait † | No upstream licence file; included at the author’s suggestion, issue #106 — see `sundial-strait.LICENSE` | <https://github.com/Lz020316/sundial-strait> |
 
-Andromeda Invaders, SpacePi and Sundial Strait are the upstream build byte for byte with the one injected line. Their pages do contain
+Andromeda Invaders and SpacePi are the upstream build byte for byte with the one injected line. Their pages do contain
 outbound links to the authors' sites, which is theirs to keep and which costs nothing until clicked.
 
 Andromeda Invaders is inspired by the 1978 arcade game Space Invaders but, in its author's words,
@@ -256,7 +255,6 @@ licence means all rights reserved, so nothing was taken from it.
 | Stacktris ⚠ | Fancade | `games/cabinet/stacktris.html` |
 | Star Crasher † | Shooter | `games/cabinet/star-crasher/index.html` |
 | Stickman Hook ⚠ | Action | `games/cabinet/stickman-hook.html` |
-| Sundial Strait † | Puzzle | `games/cabinet/sundial-strait.html` |
 | Syrup Glide ★ | Action | `games/cabinet/syrup-glide.html` |
 | Territorial Io ⚠ | Action | `games/cabinet/territorial-io.html` |
 | Tetris † | Puzzle | `games/cabinet/tetris-classic.html` |

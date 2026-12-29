@@ -55,7 +55,7 @@ import { isBackupBuild } from './build-mode.js';
  *              one above them. The list itself is named for the label the open
  *              build carries, and it holds every kind.
  */
-export const APP_VERSION = '1.5';
+export const APP_VERSION = '1.5.1';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -94,6 +94,8 @@ export const APP_VERSION = '1.5';
 // a release that has shipped rather than work toward one that has not. The five
 // snapshots of the 1.5 cycle keep their numbers in the log below; nothing that
 // has been built is renumbered because the release it was built toward arrived.
+// 1.5.1 left it at 0: a game left the cabinet at its author's request, which is
+// door content lost in both kitchens together — nothing here was recounted.
 export const TVBR = 0;
 
 /**

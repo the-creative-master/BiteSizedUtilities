@@ -32,7 +32,7 @@ export { APP_VERSION, TVBR, KC, TVBR_CYCLE, APP_VERSION_EXTENDED, appVersionLabe
 export const TVBR_LOG = [
   {
     version: '1.5BKB',
-    date: 'December 26, 2026',
+    date: 'December 29, 2026',
     title: 'The candidate shipped, so this kitchen sits on 1.5',
     tvbr: true,
     groups: [
@@ -1801,7 +1801,7 @@ export const TVBR_LOG = [
 export const CHANGELOG = [
   {
     version: '1.5',
-    date: 'December 26, 2026',
+    date: 'December 29, 2026',
     title: 'One shelf plan, and a memory that stays home',
     groups: [
       {

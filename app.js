@@ -1,15 +1,9 @@
 import './style.css';
-import { resolveCupboards, resolveTools, cupboardToolCount } from './catalog.js';
+import { resolveCupboards, resolveTools, cupboardToolCount } from './cupboards.js';
 import { waffleMascotSVG, cupboardIconSVG, toolPropSVG, uiIconSVG } from './icons-25d.js';
 import { isMuted, toggleMute, playPop, playBoing, playCupboardOpen, playSquish, playSparkle } from './sfx.js';
-import { mountMathScience } from './tools-math-science.js';
-import { mountCode } from './tools-code.js';
-import { mountTextArt } from './tools-text-art.js';
-import { mountEnglish } from './tools-english.js';
-import { mountMusic } from './tools-music.js';
-import { mountVideo } from './tools-video.js';
-import { mountFidgets } from './tools-fidgets.js';
-import { mountEveryday } from './tools-everyday.js';
+import { getMemoryEnabled, setMemoryEnabled, countMemories, forgetAllMemories } from './waffle-memory.js';
+import { mountUtility } from './utilities.js';
 import { pickSirWafflePrompt, isSirWafflePersonalizationOn, setSirWafflePersonalization, applyTimeOfDay } from './waffle-prompts.js';
 import { CUSTOM_THEME_KEY, CUSTOM_THEME_ID, CUSTOM_THEME_FIELDS, sanitizeCustomTheme, customThemeLabel, applyCustomTheme } from './kitchen-theme.js';
 import { mountGames } from './games.js';
@@ -1084,21 +1078,7 @@ function openTool(id) {
       id,
       name: t.name,
       cupboard: t.cupboard,
-      mount: () => (t.cupboard === 'math' || t.cupboard === 'science')
-        ? mountMathScience(id, rootEl)
-        : t.cupboard === 'code'
-          ? mountCode(id, rootEl)
-          : t.cupboard === 'english'
-            ? mountEnglish(id, rootEl)
-            : t.cupboard === 'music'
-              ? mountMusic(id, rootEl)
-              : t.cupboard === 'video'
-                ? mountVideo(id, rootEl)
-                : t.cupboard === 'fidgets'
-                  ? mountFidgets(id, rootEl)
-                  : t.cupboard === 'everyday'
-                    ? mountEveryday(id, rootEl)
-                    : mountTextArt(id, rootEl)
+      mount: () => mountUtility(id, rootEl, t.cupboard)
     });
     if (typeof result === 'function') toolCleanup = result;
     if (!result) rootEl.textContent = 'This toy could not be opened.';
@@ -2022,12 +2002,21 @@ function renderSettingsModal() {
     const imgRow = resolveImageModel(curImg);
     const webgpuNote = settingsImageCaps.hasWebGPU ? '' : ` ${IMAGE_GEN_NO_WEBGPU}`;
     const smartOn = getSmartPromptEnabled();
+    const memOn = getMemoryEnabled();
     imgList.innerHTML = `
       <p class="waffle-device-detail" style="display:block">\u{1F3A8} Drawing with <strong>${esc(imgRow.name)}</strong> — ${esc(imgRow.badge)}.${esc(webgpuNote)}</p>
       <button type="button" class="gbtn gbtn-mini" id="settings-open-image-search" title="Opens Waffle AI and its search for image models">\u{1F50E} Search for an image model in Waffle AI</button>
       <button type="button" class="gbtn waffle-model-pill ${smartOn ? 'selected' : ''}" id="settings-smart-prompt">
         <strong>✨ Smart Prompt: ${smartOn ? 'ON' : 'OFF'}</strong>
         <small>Expand short image prompts</small>
+      </button>
+      <button type="button" class="gbtn waffle-model-pill ${memOn ? 'selected' : ''}" id="settings-webgllm-memory">
+        <strong>🧠 Local memory (open models): ${memOn ? 'ON' : 'OFF'}</strong>
+        <small>Stays on this device. ${countMemories()} remembered</small>
+      </button>
+      <button type="button" class="gbtn waffle-model-pill" id="settings-memory-forget" title="Delete every remembered fact about you from this browser">
+        <strong>🗑️ Forget everything remembered</strong>
+        <small>One click — nothing is kept, the switch stays as set</small>
       </button>
       <button type="button" class="gbtn waffle-model-pill" id="settings-img-cache-clear" title="Delete the image weights this browser streamed, and give the storage back">
         <strong>🧹 Clear cached image weights</strong>
@@ -2038,6 +2027,16 @@ function renderSettingsModal() {
       playPop(620);
       $('#settings-overlay').hidden = true;
       window.dispatchEvent(new CustomEvent('bite-open-model-search', { detail: { kind: 'image' } }));
+    });
+    imgList.querySelector('#settings-webgllm-memory')?.addEventListener('click', () => {
+      setMemoryEnabled(!memOn);
+      playPop(600);
+      renderSettingsModal();
+    });
+    imgList.querySelector('#settings-memory-forget')?.addEventListener('click', () => {
+      forgetAllMemories();
+      playPop(460);
+      renderSettingsModal();
     });
     imgList.querySelector('#settings-smart-prompt')?.addEventListener('click', () => {
       setSmartPromptEnabled(!smartOn);

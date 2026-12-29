@@ -68,6 +68,7 @@ import {
   markInferenceToken
 } from './waffle-browser-ai.js';
 import { webgllmCanRun } from './waffle-webgllm.js';
+import { memoryPromptBlock, rememberFromText } from './waffle-memory.js';
 import {
   resolveImageModel,
   isRetiredImageModel,
@@ -3033,6 +3034,12 @@ async function sendMessage(rawText) {
   // `undefined` still means "let the server use its own persona", which is the
   // same text built by the same function.
   const usesBrowserEngine = tCfg.kind === 'browser' || !modelState.serverReachable || !modelState.preCached;
+  // Local memory (waffle-memory.js) belongs to turns answered on this device
+  // and to no others: offered into the prompt copy below and kept from the
+  // visitor's own sentence after the answer, only where this holds. A turn on
+  // the visitor's own key — theirs by selection, or an agent's by its switch —
+  // never carries what is remembered, because it never leaves the browser.
+  const memoryOnThisTurn = usesBrowserEngine && !byokIsSelected() && !agentKey;
   // `undefined` means "use your own persona", and exactly one engine has one: the
   // llama.cpp server, which builds it from this same function. For everything else
   // it does not mean Sir Waffle, it means *nobody* — no name, no house rules, no
@@ -3072,7 +3079,7 @@ async function sendMessage(rawText) {
       vision: imageUrls.length > 0,
       hasFile: Boolean(fileContext),
       agent: speakingAs
-    })
+    }) + (memoryOnThisTurn ? memoryPromptBlock(text) : '')
     : undefined;
 
   try {
@@ -3151,6 +3158,9 @@ async function sendMessage(rawText) {
     });
     modelState.loaded = true;
     if (finalText) messages[assistantIdx].content = finalText;
+    // Memory is kept from the visitor's own sentences and only for the
+    // open models on this device — never from a turn that went out on a key.
+    if (memoryOnThisTurn) rememberFromText(text);
     playSquish();
   } catch (err) {
     if (err.name === 'AbortError') {

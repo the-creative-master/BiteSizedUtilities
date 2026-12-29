@@ -422,9 +422,10 @@ test('this EXE version warns that it cannot fetch versions yet', () => {
 
 /* ==================== the release itself ==================== */
 
-test('the version is 1.4.10.2 and its notes lead the list', () => {
-  assert.equal(APP_VERSION, '1.4.10.2');
-  assert.equal(CHANGELOG.length, 38);
-  assert.equal(CHANGELOG[0].version, '1.4.10.2');
-  assert.match(CHANGELOG[0].title, /answers the message you just sent/);
+test('the version is 1.5, and the 1.4.10.2 notes follow it intact', () => {
+  assert.equal(APP_VERSION, '1.5');
+  assert.equal(CHANGELOG.length, 39);
+  assert.equal(CHANGELOG[0].version, '1.5');
+  assert.equal(CHANGELOG[1].version, '1.4.10.2', 'the previous release keeps its notes, one place down the list');
+  assert.match(CHANGELOG[1].title, /answers the message you just sent/);
 });

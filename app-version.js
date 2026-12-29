@@ -55,7 +55,7 @@ import { isBackupBuild } from './build-mode.js';
  *              one above them. The list itself is named for the label the open
  *              build carries, and it holds every kind.
  */
-export const APP_VERSION = '1.4.10.2';
+export const APP_VERSION = '1.5';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -88,7 +88,13 @@ export const APP_VERSION = '1.4.10.2';
 // version that does not contain the bug. `appVersionLabel()` below therefore does not ask
 // the counter, and the counter is free to mean only what it has always meant: how many
 // builds of the open cycle there have been.
-export const TVBR = 5;
+//
+// 1.5 shipped, and the cycle it opened is closed: the counter resets to 0, as it
+// did when 1.4 arrived, and it sits at 0 for as long as this kitchen is a build of
+// a release that has shipped rather than work toward one that has not. The five
+// snapshots of the 1.5 cycle keep their numbers in the log below; nothing that
+// has been built is renumbered because the release it was built toward arrived.
+export const TVBR = 0;
 
 /**
  * Kitchen Candidates of the open cycle, counted separately from snapshots:
@@ -96,8 +102,13 @@ export const TVBR = 5;
  * without disturbing their numbering. 1.5KC1 is the first of this cycle \u2014 put
  * forward for 1.5, which does not exist yet \u2014 and building it does not move
  * TVBR, because no snapshot was built to move it.
+ *
+ * 1.5 closed this counter too. Its one candidate is the build that shipped as
+ * 1.5, so no candidate is outstanding: KC resets to 0 beside TVBR, and the next
+ * cycle's first candidate restarts it at 1 rather than counting on from a cycle
+ * that has shipped.
  */
-export const KC = 1;
+export const KC = 0;
 
 /**
  * The release line this kitchen's build belongs to.
@@ -214,6 +225,10 @@ export const KC = 1;
  * library of project files and nine language functions, and those were what 1.5 was being
  * tried on — before the studio was judged to need more building than it was worth, and
  * deleted instead of carried.
+ *
+ * 1.5 exists now, so the constant has its older meaning again: it names the
+ * release this build sits on, as it did through the five releases after 1.4 —
+ * the same value, now pointing at a release that has shipped.
  */
 export const TVBR_CYCLE = '1.5';
 
@@ -260,8 +275,13 @@ export const TVBR_CYCLE = '1.5';
  * above, beside them, the way 1.4's two candidates sat beside its six
  * snapshots. The template below is the one line that chooses between the
  * spellings, and it currently chooses KC.
+ *
+ * 1.5 shipped, so the template chooses BKB again \u2014 the spelling for a build
+ * sitting on a release that has shipped \u2014 now derived from APP_VERSION itself:
+ * the backup kitchen names the release it is a build of, and nothing else. Both
+ * counters above sit at 0 and neither is consulted by the label.
  */
-export const APP_VERSION_EXTENDED = `${TVBR_CYCLE}KC${KC}`;
+export const APP_VERSION_EXTENDED = `${APP_VERSION}BKB`;
 
 /** What the footer of the changelog should call this build. */
 export function appVersionLabel() {

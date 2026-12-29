@@ -38,7 +38,7 @@ test('the version lives in a module small enough to import for its own sake', ()
   assert.ok(notes > bytes * 20, `and the notes it was split from are ${notes} bytes — ${Math.round(notes / bytes)}× the module that holds the version`);
 
   assert.match(APP_VERSION, /^\d+\.\d+(\.\d+){0,2}$/, 'the release number is a version and nothing else');
-  assert.equal(APP_VERSION_EXTENDED, `${TVBR_CYCLE}KC${KC}`, 'the extended label is still derived, not written down twice');
+  assert.equal(APP_VERSION_EXTENDED, `${APP_VERSION}BKB`, 'the extended label is still derived, not written down twice — from the shipped release it sits on, now that its cycle has closed');
   assert.equal(typeof appVersionLabel(), 'string');
 });
 
@@ -86,10 +86,18 @@ test('every tool is still paid for at boot, because a tool is what somebody wait
   // The split is worth what it is only while it stays away from the mounters. Deferring
   // one of these would trade a visible wait — a cupboard that opens after a fetch — for
   // an invisible one, which is the opposite of the trade this file exists to hold.
-  const src = read('app.js');
+  // 1.5 moved the eight imports into utilities.js, the one loader; they are still
+  // static, still paid for at boot through that single door, and opening a tool
+  // still costs no round trip. games.js stayed where it was.
+  const loader = read('utilities.js');
   for (const mod of ['tools-math-science.js', 'tools-code.js', 'tools-text-art.js', 'tools-english.js',
-    'tools-music.js', 'tools-video.js', 'tools-fidgets.js', 'games.js']) {
-    assert.match(src, new RegExp(`^import \\{[^\\n]*\\} from '\\./${mod.replace('-', '\\-')}';`, 'm'),
-      `${mod} is a static import, so opening it costs no round trip`);
+    'tools-music.js', 'tools-video.js', 'tools-fidgets.js', 'tools-everyday.js']) {
+    assert.match(loader, new RegExp(`^import \\{[^\\n]*\\} from '\\./${mod.replace('-', '\\-')}';`, 'm'),
+      `${mod} is a static import in the loader, so opening it costs no round trip`);
   }
+  const src = read('app.js');
+  assert.match(src, /^import \{ mountUtility \} from '\.\/utilities\.js';/m,
+    'and the boot code loads the loader itself statically');
+  assert.match(src, /^import \{ mountGames \} from '\.\/games\.js';/m,
+    'games.js is still paid for where it always was');
 });

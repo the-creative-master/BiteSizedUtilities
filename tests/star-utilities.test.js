@@ -41,7 +41,9 @@ const rel = v => {
 
 const appSrc = fs.readFileSync(path.join(process.cwd(), 'app.js'), 'utf8');
 const styleSrc = fs.readFileSync(path.join(process.cwd(), 'style.css'), 'utf8');
-const catalogSrc = fs.readFileSync(path.join(process.cwd(), 'catalog.js'), 'utf8');
+// 1.5 moved the definitions and resolvers into cupboards.js; catalog.js re-exports
+// them for older importers. The pins below read the file that holds the code.
+const catalogSrc = fs.readFileSync(path.join(process.cwd(), 'cupboards.js'), 'utf8');
 
 /** app.js cannot be imported, so a render is checked by reading the branch. */
 const cupboardView = appSrc.slice(appSrc.indexOf('const starTool = c ? tools.find'), appSrc.indexOf('function openTool(id)'));

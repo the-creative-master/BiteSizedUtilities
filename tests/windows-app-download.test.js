@@ -479,7 +479,7 @@ test('a release moves the public version and leaves the open cycle where it was'
   assert.ok(then, 'the build that was newest when 1.4.6.5 shipped is still documented');
   assert.notEqual(APP_VERSION, '1.4.6.5', 'the public version has moved on since, which is what a release does');
   assert.equal(TVBR_CYCLE, '1.5');
-  assert.equal(APP_VERSION_EXTENDED, `${TVBR_CYCLE}KC${KC}`, 'and the label behind the door is still cycle plus word plus counter \u2014 the candidate counter now, with the snapshot counter unmoved beside it');
+  assert.equal(APP_VERSION_EXTENDED, `${APP_VERSION}BKB`, 'and the label behind the door now reads the shipped release plus the kitchen word \u2014 1.5 closed the cycle this entry was written inside, so neither counter is consulted any moreit');
   const said = then.groups.flatMap(g => g.items).join(' ');
   assert.match(said, /1\.4\.6\.5/, 'the entry records that a release happened around it');
   assert.match(said, /a Windows app button in the kitchen nav/, 'as the button it ended up being');

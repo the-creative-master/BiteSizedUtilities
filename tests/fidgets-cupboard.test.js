@@ -504,8 +504,11 @@ test('app.js reaches the cupboard through the list that knows about it, in all f
   // They are worth having because the failure they cover is silent: a lookup
   // against the shipped `cupboards` answers undefined for a backup cupboard, and
   // undefined renders as a door with no name rather than as an error.
-  assert.match(appSrc, /import \{ resolveCupboards, resolveTools, cupboardToolCount \} from '\.\/catalog\.js';/);
-  assert.match(appSrc, /import \{ mountFidgets \} from '\.\/tools-fidgets\.js';/);
+  // 1.5 moved the definitions into cupboards.js (catalog.js re-exports them for
+  // older importers) and the eight mounters behind utilities.js, so the pins
+  // below name the new homes; what they guard is unchanged.
+  assert.match(appSrc, /import \{ resolveCupboards, resolveTools, cupboardToolCount \} from '\.\/cupboards\.js';/);
+  assert.match(appSrc, /import \{ mountUtility \} from '\.\/utilities\.js';/);
   assert.match(appSrc, /\.\.\.resolveCupboards\(BACKUP_BUILD\),/, 'the wall is built from the resolved list');
   assert.ok(!/\bcupboards\.(find|some|map|filter|flatMap)\(/.test(appSrc),
     'no shelf lookup goes to the shipped list alone — every one of them would answer undefined for the new cupboard');
@@ -514,8 +517,8 @@ test('app.js reaches the cupboard through the list that knows about it, in all f
 
   assert.match(appSrc, /fidgets: \{ color: '#e79a6e', trim: '#b5643c', doodles: \['◉', '✧'\], tagline: 'FIFTEEN THINGS FOR YOUR HANDS\.' \}/,
     'the door has a colour, a trim and a signboard of its own');
-  assert.match(appSrc, /: t\.cupboard === 'fidgets'\s*\?\s*mountFidgets\(id, rootEl\)/,
-    'the mount dispatch has a branch for it, ahead of the fall-through to Text & Art');
+  assert.match(fs.readFileSync('utilities.js', 'utf8'), /fidgets: mountFidgets,/,
+    'the loader registers the fidgets mounter for the fidgets cupboard, ahead of the fall-through to Text & Art');
   assert.match(appSrc, /cupboardToolCount\(c\.id, BACKUP_BUILD\)/, 'the door counts with the same flag everything else uses');
 });
 

@@ -31,6 +31,35 @@ export { APP_VERSION, TVBR, KC, TVBR_CYCLE, APP_VERSION_EXTENDED, appVersionLabe
  */
 export const TVBR_LOG = [
   {
+    version: '1.5BKB',
+    date: 'December 26, 2026',
+    title: 'The candidate shipped, so this kitchen sits on 1.5',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1F3F3} The cycle is closed',
+        items: [
+          '1.5 has shipped, and the candidate below this entry is the build it shipped as. This kitchen is therefore a build *of* a release that exists rather than work toward one that does not, so it reads 1.5BKB \u2014 the kitchen spelling \u2014 and both counters have reset to 0, the snapshot counter and the candidate counter alike. The entries below keep the numbers and spellings they were built with: five snapshots, one candidate, and the candidate is the one that made it.',
+          'The label is derived from the release version now rather than from the cycle and a counter, because there is no open cycle left to number this build in. When the next cycle opens, its first snapshot or candidate takes the counter up again at 1, in whichever spelling that build earns.'
+        ]
+      },
+      {
+        label: '\u{1F5C4} The shelves, defined in one place',
+        items: [
+          'The restructure this build was carrying is in both kitchens, because it is the same kitchen underneath. Every cupboard is now declared as plain data in one file, and one loader file loads the eight utility workshops and says which cupboard each one serves \u2014 where the boot code used to import all eight and choose between them with a chain of conditions at the moment a tool opened. The doors, the search, the counts and the order are unchanged: the same 151 utilities on the same ten shelves, arrived at by a shorter path.',
+          'Nothing behind the door was gained, lost or moved by the tidy-up, which is exactly why it could ship between the doors without either one becoming a different kitchen from the other.'
+        ]
+      },
+      {
+        label: '\u{1F9E0} Memory, kept on the device',
+        items: [
+          'The local memory plugin shipped publicly in 1.5 and runs here too, on the same terms: facts the visitor states about themselves, kept in this browser\u2019s own storage, searched back per message and offered only to turns answered by the open models on this device. A turn going out on the visitor\u2019s own key never carries it, in either kitchen.',
+          'The switch, the remembered count and the one-click forgetting live in Settings in both kitchens, and off means off: nothing is extracted, searched or injected while it is off, and forgetting leaves the switch exactly as it was set.'
+        ]
+      }
+    ]
+  },
+  {
     version: '1.5KC1',
     date: 'December 27, 2026',
     title: 'The candidate that clicks everything first',
@@ -1770,6 +1799,34 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.5',
+    date: 'December 26, 2026',
+    title: 'One shelf plan, and a memory that stays home',
+    groups: [
+      {
+        label: '\u{1F9E0} A memory that never leaves the device',
+        items: [
+          'Waffle AI\u2019s on-device models can now remember the small things a conversation naturally carries \u2014 your name if you give it, where you live, a few things you like, what you do, and anything you explicitly ask to have remembered. It is kept in this browser\u2019s own storage, searched before each new message, and handed to the model only when the remembered fact is relevant to what you just typed. Nothing is guessed at: if a sentence is not plainly about you, or plainly asked to be kept, it is not stored.',
+          'The memory belongs to the open models on this device and to nothing else. A turn answered with your own key, or sent anywhere else, never carries what is remembered \u2014 it does not leave the browser to a provider, because there is nowhere for it to go. Settings carries the switch, a count of what is remembered, and a forget button that deletes all of it in one click; the switch stays as you set it. It starts on, and off means off completely: nothing is extracted, searched or injected while it is off.'
+        ]
+      },
+      {
+        label: '\u{1F5C4} Every shelf, written down once',
+        items: [
+          'Underneath, the kitchen has been reorganised around two single files. Every cupboard \u2014 its name, its door, its colours, its starred tool and everything on its shelf \u2014 is now declared once as plain data in one place, and one loader file loads all the utility workshops and records which cupboard each serves, instead of the boot code importing all of them and choosing between them by hand each time a tool opens.',
+          'Nothing on the surface moved: the same ten cupboards, the same 151 utilities, in the same order, with the same stars and the same doors. What changed is that the plan of the kitchen is now written down in the two places a person would look for it, so the next shelf added is one declaration rather than plumbing threaded through the boot code.'
+        ]
+      },
+      {
+        label: '\u{1F50D} Checked, shelf by shelf',
+        items: [
+          'The reorganisation was checked against the kitchen\u2019s whole test suite before it shipped, including the invariants that make the tidy-up invisible: the public tool list is still the identical list it was (the same tools, in the same order, with the same cupboards resolving behind the backup door), every cupboard still opens through the workshop that served it, and the memory\u2019s extraction, search, switch and forgetting are pinned by tests of their own rather than by reading the code and nodding.',
+          'One honest note on what the memory cannot do: it searches by shared words, not by meaning, because that is what fits in a browser beside a model that barely fits itself. Say a thing plainly once and it will be there when you mention it again; bury it in a long story and it may not be kept at all. That narrowness is deliberate \u2014 a kitchen that guesses at what matters would have to guess wrong in public.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.4.10.2',
     date: 'December 26, 2026',

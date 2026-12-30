@@ -3397,9 +3397,6 @@ export function clipToCharBudget(text, maxChars) {
   return `${s.slice(0, head)}\n\u2026[trimmed to fit the model\u2019s context window]\u2026\n${tail ? s.slice(s.length - tail) : ''}`;
 }
 
-/** The rule that separates what was just asked from everything before it. */
-const PREVIOUS_MESSAGES_RULE = '___________PREVIOUS MESSAGES________';
-const END_OF_PREVIOUS_MESSAGES_RULE = '___________END OF PREVIOUS MESSAGES________';
 
 /** How much of a digested answer survives, in characters. */
 const HISTORY_TURN_CHARS = 600;
@@ -3426,55 +3423,6 @@ export function compressHistoryTurn(content) {
   return `${clipToCharBudget(stripped, HISTORY_TURN_CHARS).trim()} [compressed]`;
 }
 
-/**
- * Lead with what the visitor just typed, mark the rest as history, and say so again at the end.
- *
- * Two turns in the last week failed the same way, and the fold is what proved it. Asked
- * for a story about a robot, a small GGUF model opened its reasoning with: *the user says
- * "You are Sir Waffle, a helper in bitesizedutil…"* — it had read the system prompt as the
- * request, then answered THAT and never mentioned the robot. The same shape appears in the
- * fit below when the budget is exhausted and `kept` comes back empty: a model handed a
- * system prompt and no question will invent a question, and what it invents is its own
- * description.
- *
- * Where the current message sits inside that one turn mattered, and both orders
- * have now failed in the field, so the turn marks it at both ends instead of
- * trusting position. Leading with it (the original fold) left the previous
- * message as the last `user:`-labelled text in the turn, and a small model
- * answered that as though it were the one just sent. Putting it last instead
- * (the first 1.4.10.2 cut) made the live chat lock up, and was reverted the
- * same day. So the message just typed leads again under `Current Message:`,
- * history follows behind the rule, labelled `role:` line by line, and the
- * turn closes with the end-of-history rule and one plain sentence saying the
- * Current Message at the top is the one just sent. The format is kept literal
- * because a test pins it, and because the labels are doing the work: history
- * under a heading that says history cannot be mistaken for an instruction,
- * and the current message named twice so it cannot be mistaken either.
- *
- * Returns the list untouched when there is nothing to lead with, when the newest turn is
- * not the last one (a continuation rather than a question), or when the newest turn is not
- * text — a message carrying an image array must keep its structure for the template.
- */
-export function buildTurnMessages(messages) {
-  const list = Array.isArray(messages) ? messages : [];
-  if (list.length < 2) return list;
-  let newest = -1;
-  for (let i = list.length - 1; i >= 0; i--) {
-    if (list[i]?.role === 'user' && typeof list[i].content === 'string') { newest = i; break; }
-  }
-  if (newest < 0 || newest !== list.length - 1) return list;
-
-  const current = list[newest].content;
-  const earlier = list.slice(0, newest).filter(m => typeof m?.content === 'string');
-  if (!earlier.length) return list;
-  // Verbatim, every turn. Shortening is not this function's decision to make: the fitter below
-  // is where a turn earns its place by being short, and it only ever asks that of an answer.
-  const history = earlier.map(m => `${m.role}: ${m.content}`).join('\n\n');
-  return [{
-    role: 'user',
-    content: `Current Message:\n\n${current}\n\n${PREVIOUS_MESSAGES_RULE}\n\n${history}\n\n${END_OF_PREVIOUS_MESSAGES_RULE}\n\nThe Current Message at the top is the one just sent. Answer that one.`
-  }];
-}
 
 /**
  * Fit a conversation into `promptBudget` tokens, newest first.
@@ -3555,11 +3503,16 @@ export function fitChatToTokenBudget({ systemPrompt, messages, promptBudget, max
     // Older history cannot fit either once a newer message did not.
     break;
   }
-  const turn = buildTurnMessages(kept);
+  // The kept turns go out as they are: separate messages, in transcript order,
+  // the newest last and whole. A fold that collapsed the whole conversation into
+  // one labelled turn was removed in 1.5.1.1 at the visitor's request \u2014 after a
+  // couple of exchanges the model answered one old message as though it were the
+  // new one, and the chat felt locked inside a single message. Fitting above is
+  // unchanged; only the collapse is gone.
   return {
     systemPrompt: sys,
-    messages: turn,
-    promptTokens: turn.reduce((n, m) => n + estimateTokens(m.content), 0),
+    messages: kept,
+    promptTokens: kept.reduce((n, m) => n + estimateTokens(m.content), 0),
     systemTokens: sysTokens,
     dropped: usable.length - kept.length
   };

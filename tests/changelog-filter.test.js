@@ -19,8 +19,8 @@ import { JSDOM } from 'jsdom';
 
 import {
   CHANGELOG, TVBR_LOG, CHANGELOG_FILTERS,
-  changelogReleases, changelogKindChips, changelogGroupChips, changelogChips,
-  changelogChipLabel, releaseMatches, visibleReleases, entryText,
+  changelogReleases, changelogKindChips, changelogChips,
+  releaseMatches, visibleReleases, entryText,
   openChangelog, closeChangelog
 } from '../changelog.js';
 
@@ -126,124 +126,6 @@ test('a kitchen is not offered a chip it can never match', () => {
     'this one has them, so it does');
 });
 
-test('the group chips are capped at four, and the cap holds with no argument at all', () => {
-  // Both the default and an explicit limit, because a bound only a caller remembers
-  // to pass is a bound that gets lost the first time somebody calls it plainly.
-  assert.equal(changelogGroupChips(bk).length, 4, 'the default is four');
-  assert.equal(changelogGroupChips(bk, 4).length, 4);
-  assert.equal(changelogGroupChips(bk, 2).length, 2, 'and a caller can ask for fewer');
-  assert.equal(changelogGroupChips(bk, 0).length, 0, 'zero means none, not everything');
-  // Seventy-five marks recur in these notes, so the four is a decision about the row
-  // and not a fact about the data: a caller who asks for more gets more.
-  assert.ok(changelogGroupChips(bk, 99).length > 4, 'asking for more gives more, so four is the card\'s choice');
-  assert.equal(changelogGroupChips(pub).length, 4);
-});
-
-test('the group chips are the marks that recur, biggest first', () => {
-  const chips = changelogGroupChips(bk, 8);
-  const counts = chips.map(c => c.n);
-  assert.deepEqual(counts, [...counts].sort((a, b) => b - a), 'sorted by how many entries wear the mark');
-  assert.ok(counts[0] > counts[counts.length - 1], 'and the spread is real, not four equal chips');
-  // A mark's number counts entries, not paragraphs: one entry saying the same kind of
-  // thing twice is still one entry the chip will show.
-  for (const c of chips.slice(0, 4)) {
-    const rows = visibleReleases({ group: c.mark }, bk);
-    assert.equal(rows.length, c.n, `${c.mark} says ${c.n} and narrows to ${rows.length}`);
-  }
-});
-
-test('a tie between two marks goes to the one that turned up first in the list', () => {
-  // Not a case the real notes hit today, and the only reason to pin it is that an
-  // arbitrary order would make the chips move when an unrelated entry is added. There
-  // is no comparator for it in the code: the marks sit in a Map, which keeps the order
-  // they were first seen in, and a stable sort leaves equal counts in that order. This
-  // is the assertion that would notice if either of those stopped being true.
-  const tie = recs([
-    { version: 'b', date: '', title: '', groups: [{ label: '🐝 Second one', items: ['x'] }, { label: '🐞 Later mark', items: ['y'] }] },
-    { version: 'a', date: '', title: '', groups: [{ label: '🐞 Later mark again', items: ['z'] }, { label: '🐝 Second one again', items: ['w'] }] }
-  ]);
-  const got = changelogGroupChips(tie).map(c => c.mark);
-  assert.deepEqual(got, ['🐝', '🐞'], 'both are on two entries, so the earlier one leads');
-  assert.deepEqual(changelogGroupChips(tie).map(c => c.mark), got, 'and it says so twice in a row');
-});
-
-test('a chip label is the clause before the comma, wearing the heading\'s own mark', () => {
-  assert.equal(changelogChipLabel('📏 What it cost, and what is not claimed for it', 3), '📏 What it cost (3)');
-  assert.equal(changelogChipLabel('⚠️ Known rough edges', 18), '⚠️ Known rough edges (18)');
-  assert.equal(changelogChipLabel('🎨 The honest update: image generation is paused', 4),
-    '🎨 The honest update (4)', 'a colon ends the subject too');
-  assert.equal(changelogChipLabel('No mark here, and a comma', 2), 'No mark here (2)',
-    'a heading with no mark still gets a label');
-  assert.equal(changelogChipLabel('🔧 Underneath'), '🔧 Underneath', 'and no count means no suffix');
-});
-
-test('a chip label is never longer than six words, and a cut one lands on a word that means something', () => {
-  const long = changelogChipLabel('🤖 An agent you named answers as itself now, at last', 8);
-  assert.equal(long, '🤖 An agent you named answers (8)', 'cut to six and then off the trailing "as"');
-  const mark = /^(\p{Extended_Pictographic}(?:[\uFE0F\u200D]|\p{Extended_Pictographic})*)\s*/u;
-  for (const c of [...changelogGroupChips(bk, 8), ...changelogGroupChips(pub, 8)]) {
-    const words = c.label.replace(/\s*\(\d+\)$/, '').replace(mark, '').trim().split(/\s+/);
-    assert.ok(words.length <= 6, `${c.label} fits on a chip`);
-    // Two words of "What it cost, and what is not claimed for it" is "What it", which
-    // labels nothing. A clause the heading already wrote short is left alone below.
-    if (words.length > 1) {
-      assert.ok(!['the', 'a', 'an', 'and', 'or', 'of', 'in', 'on', 'to', 'for', 'as', 'your', 'this', 'that', 'is']
-        .includes(words[words.length - 1].toLowerCase()), `${c.label} does not end on a joining word`);
-    }
-    assert.match(c.label, /\(\d+\)$/, `${c.label} says how many it will show`);
-    assert.ok(mark.test(c.label), `${c.label} wears the heading's own mark`);
-  }
-});
-
-test('a heading that was already short enough is left exactly as the notes wrote it', () => {
-  // "Underneath" is one word and it is the whole heading. Nothing was cut, so there is
-  // no truncation to guard against, and padding it out would be inventing a subject.
-  assert.equal(changelogChipLabel('🔧 Underneath', 7), '🔧 Underneath (7)');
-  const real = changelogGroupChips(bk, 8).find(c => c.mark === '🔧');
-  assert.ok(real, 'the mark is one of the recurring ones');
-  assert.equal(real.label, `🔧 Underneath (${real.n})`,
-    'and the card gets the heading\'s own word, not a guess at one');
-});
-
-test("a mark's number counts entries, not the paragraphs inside them", () => {
-  // No entry in today's notes wears one mark twice, so this is the case the data
-  // cannot raise yet — and the day one carries two ⚠️ paragraphs is the day a chip
-  // that counted paragraphs would promise two rows and hand over one.
-  const twice = recs([{
-    version: '9.9', date: 'Yesterday', title: 'One entry, two of the same kind of paragraph',
-    groups: [
-      { label: '🐝 First rough edge', items: ['a'] },
-      { label: '🐝 Second rough edge', items: ['b'] },
-      { label: '🐞 Something else entirely', items: ['c'] }
-    ]
-  }]);
-  const chip = changelogGroupChips(twice).find(c => c.mark === '🐝');
-  assert.equal(chip.n, 1, 'one entry, however many of its paragraphs wear the mark');
-  assert.match(chip.label, /\(1\)$/, 'and the chip says one');
-  const rows = visibleReleases({ group: '🐝' }, twice);
-  assert.equal(rows.length, chip.n, 'so the chip shows what it promised');
-  assert.equal(rows[0].groups.length, 2, 'while the entry opens at both of those paragraphs');
-  assert.equal(rows[0].groups.some(g => g.label.includes('🐞')), false, 'and not at the other one');
-});
-
-test('a mark and a search compose, and the mark still decides what is shown', () => {
-  // Searching for a version finds an entry no paragraph mentions, because the version
-  // is the entry's own. That fallback must not become a way into a list of paragraphs
-  // the entry does not have: the two filters compose, they do not take turns.
-  const mixed = recs([
-    { version: '9.9', date: 'Yesterday', title: 'A title that mentions zephyr', groups: [{ label: '🐝 One kind', items: ['nothing relevant'] }] },
-    { version: '9.8', date: 'Yesterday', title: 'Another entry', groups: [{ label: '🐞 Zephyr, in a paragraph', items: ['zephyr'] }] }
-  ]);
-  assert.ok(releaseMatches(mixed[0], { q: 'zephyr' }), 'the word on its own finds the title');
-  assert.equal(releaseMatches(mixed[0], { q: 'zephyr', group: '🐞' }), null,
-    'but not through a mark that entry does not wear');
-  const hit = releaseMatches(mixed[1], { q: 'zephyr', group: '🐞' });
-  assert.ok(hit, 'and the entry wearing it is found by both at once');
-  assert.equal(hit.groups.length, 1, 'narrowed to the paragraph that has both');
-  const rows = visibleReleases({ q: 'zephyr', group: '🐞' }, mixed);
-  assert.deepEqual(rows.map(r => r.entry.version), ['9.8'], 'which is what the card would draw');
-});
-
 test('a search that finds nothing returns nothing, for every entry in both lists', () => {
   // The whole list rather than one entry: a rule that holds for the entry somebody
   // tried is a rule that has been tried once.
@@ -299,18 +181,6 @@ test('a version searched for finds its entry even though no paragraph says it', 
   }
 });
 
-test('a mark gets no such fallback: an entry without those paragraphs is not shown', () => {
-  const chip = changelogGroupChips(bk)[0];
-  const without = bk.find(r => !r.entry.groups.some(g => g.label.startsWith(chip.mark)));
-  assert.ok(without, `some entry does not wear ${chip.mark}`);
-  assert.equal(releaseMatches(without, { group: chip.mark }), null,
-    'asking for the ⚠️ paragraphs of an entry that has none has an answer, and it is no');
-  const withOne = bk.find(r => r.entry.groups.some(g => g.label.startsWith(chip.mark)));
-  const hit = releaseMatches(withOne, { group: chip.mark });
-  assert.ok(hit, 'and an entry that wears it is shown');
-  assert.ok(hit.groups.every(g => g.label.startsWith(chip.mark)), 'with only those paragraphs');
-});
-
 test('newest only is applied to what matched, not instead of matching it', () => {
   assert.equal(visibleReleases({ kind: 'only:latest' }, bk).length, 1);
   assert.equal(visibleReleases({ kind: 'only:latest' }, bk)[0].entry.version, bk[0].entry.version);
@@ -320,6 +190,20 @@ test('newest only is applied to what matched, not instead of matching it', () =>
   assert.equal(both.length, 1, 'one row');
   assert.equal(both[0].entry.version, matched[0].entry.version,
     'and it is the newest of what the search found, not the newest entry in the kitchen');
+});
+
+test('no chip anywhere is built from a heading (1.5.1.5)', () => {
+  // The group chips took an emoji off one heading and wore a clipped phrase from it as
+  // the label, then filtered by the emoji alone: \u201cWhat it cost\u201d and its kin, multiplying
+  // with every release. Removed at the visitor's request as unnecessary. This pins the
+  // absence, so the machinery cannot drift back in under a kinder name.
+  for (const list of [bk, pub]) {
+    assert.ok(changelogChips(list).every(c => c.id.startsWith('kind:')),
+      'every chip the card can draw is a kind');
+  }
+  const one = recs([{ version: '9.9', date: 'Yesterday', title: 'An entry', groups: [{ label: '🐝 One kind', items: ['a'] }] }]);
+  assert.deepEqual(releaseMatches(one[0], { group: '🐝' }), one[0],
+    'a stale group in the state narrows nothing: the entry comes back whole');
 });
 
 test('the kinds split the list the way their labels say', () => {
@@ -414,23 +298,6 @@ test('a kind chip narrows the card and the count sentence follows it', () => {
   assert.equal(rowsOf('bk').length, bk.length, 'clicking it again takes the narrowing off');
 });
 
-test('a mark chip narrows to the paragraphs wearing that mark, and no further', () => {
-  const chip = changelogGroupChips(bk)[0];
-  click(chipOf('bk', `mark:${chip.mark}`));
-  const rows = visibleReleases({ group: chip.mark }, bk);
-  assert.equal(rowsOf('bk').length, rows.length, `${chip.n} entries, as the chip said`);
-  assert.equal(saysOf('bk'), `Showing ${rows.length} of ${bk.length} entries, ${lines(rows)} lines.`,
-    'and the line count is the narrowed one, not the whole entries\'');
-  assert.ok(lines(rows) < lines(bk), 'which is fewer lines than the card started with');
-  for (const r of rowsOf('bk')) {
-    const headings = [...r.querySelectorAll('.changelog-group-label')];
-    assert.ok(headings.length >= 1, 'an entry that is showing has a paragraph in it');
-    assert.ok(headings.every(h => h.textContent.startsWith(chip.mark)), 'and every paragraph wears the mark');
-  }
-  click(chipOf('bk', `mark:${chip.mark}`));
-  assert.equal(rowsOf('bk').length, bk.length, 'off again');
-});
-
 test('a search with a handful of hits opens them, and a search with many does not', () => {
   // Both sides of the bound, because they fail in opposite directions: opening
   // everything a broad search finds is the wall of text this card exists to prevent,
@@ -516,19 +383,19 @@ test('an empty card says which of the things you did emptied it', () => {
     'words you typed get a sentence about the words you typed');
   assert.match(saysOf('bk'), /^Showing 0 of \d+ entries, 0 lines\.$/, 'and the count still counts');
 
-  // A version and a mark that do not go together: found from the data, so the test
-  // cannot outlive the entry it happened to pick.
+  // A version and a kind that do not go together: found from the data, so the test
+  // cannot outlive the entry it happened to pick. The oldest entry is a release, so
+  // "test builds only" on top of its version finds nothing.
   click(btn('bk', 'clear'));
   const oldest = bk[bk.length - 1].entry;
-  const chip = changelogGroupChips(bk).find(c => !oldest.groups.some(g => g.label.startsWith(c.mark)));
-  assert.ok(chip, 'there is a mark the oldest entry does not wear');
-  click(chipOf('bk', `mark:${chip.mark}`));
+  assert.ok(!oldest.tvbr, 'the oldest entry is a release, plainly enough to build on');
+  click(chipOf('bk', 'kind:test'));
   click(btn('bk', 'jump'));
   click(pillOf('bk', oldest.version));
   assert.equal(rowsOf('bk').length, 0, 'so the two together find nothing');
   const both = emptyOf('bk');
   assert.match(both, new RegExp(`version ${oldest.version.replace(/\./g, '\\.')}`), 'it names the version');
-  assert.ok(both.includes(chip.mark), 'and the mark');
+  assert.ok(both.includes('test builds only'), 'and the kind');
   assert.notEqual(both, 'Nothing in these notes matches “zzzqqq-not-a-word”.',
     'which is not the sentence a failed search gets: the undo is different');
   click(btn('bk', 'clear'));
@@ -564,9 +431,11 @@ test('the chips a kitchen draws are the chips its own list earns', () => {
     const got = chipsOf(k).map(c => c.dataset.changelogChip);
     assert.deepEqual(got, want.map(c => c.id), `${k}: the same chips, in the same order`);
     assert.deepEqual(chipsOf(k).map(c => c.textContent), want.map(c => c.label), `${k}: saying the same things`);
+    assert.ok(chipsOf(k).every(c => c.dataset.changelogChip.startsWith('kind:')),
+      `${k}: every chip drawn is a kind, nothing built from a heading`);
   }
-  // Four kinds and four marks here; three kinds and four marks in public. The point is
-  // not the total, it is that the two cards are not drawing from one another's list.
+  // Four kind chips here; three in public, the test-build kind being the difference. The
+  // point is not the total, it is that the two cards are not drawing from one another's list.
   assert.equal(chipsOf('bk').length, changelogChips(bk).length);
   assert.equal(chipsOf('pub').length, changelogChips(pub).length);
   assert.ok(chipsOf('bk').length > chipsOf('pub').length, 'this kitchen has the extra chip');
@@ -628,14 +497,12 @@ test('the two kitchens keep separate cards, and a kitchen only ever builds one',
 });
 
 test('a card with nothing to draw still says what it is', () => {
-  // Every entry narrowed away by a mark no entry wears. Built from the data rather
-  // than typed in, so it cannot stop being empty the day somebody adds an entry.
-  const chip = changelogGroupChips(bk)[0];
-  const lonely = bk.filter(r => !r.entry.groups.some(g => g.label.startsWith(chip.mark)));
-  assert.ok(lonely.length, 'some entries do not wear the biggest mark');
-  const version = lonely[0].entry.version;
+  // Every entry narrowed away by a kind and a version that do not belong together: the
+  // test-builds kind over a release's version. Built from the data rather than typed in,
+  // so it cannot stop being empty the day somebody adds an entry.
+  const version = pub[pub.length - 1].entry.version;
   open('bk');
-  click(chipOf('bk', `mark:${chip.mark}`));
+  click(chipOf('bk', 'kind:test'));
   click(btn('bk', 'jump'));
   click(pillOf('bk', version));
   assert.equal(rowsOf('bk').length, 0, 'one version, and it is not one of them');

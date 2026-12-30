@@ -1370,7 +1370,7 @@ export const SAMPLING_CONTROLS = [
   {
     // Not a sampling field: nothing takes it per request. It is the window the weights are
     // loaded with, which is why it says so in the hint rather than pretending otherwise.
-    field: 'contextTokens', label: 'Context window', min: 512, max: 16384, step: 512, digits: 0,
+    field: 'contextTokens', label: 'Context window', min: 512, max: 32768, step: 512, digits: 0,
     wllamaKey: null, onnxKey: null, atLoad: true,
     hint: 'Prompt and reply share this. WLlama asks for it when a model is next loaded; the other '
       + 'local engines use it on every turn. Clamped by the device \u2014 a big window costs memory '
@@ -1378,8 +1378,11 @@ export const SAMPLING_CONTROLS = [
   }
 ];
 
-/** The hardest ceiling this file will accept for a window, whatever a slider says. */
-export const CONTEXT_CEILING_TOKENS = 16384;
+/** The hardest ceiling this file will accept for a window, whatever a slider says. Doubled
+ * in 1.5.1.5 so a bigger model can be given a bigger window where the device can hold one;
+ * the memory charge in `contextWindowFor` still has the last word, and on a device reporting
+ * the usual capped 8 GB that word is 16384. */
+export const CONTEXT_CEILING_TOKENS = 32768;
 
 /** What a device that declines to say anything about its memory is assumed to hold. */
 export const CONTEXT_UNKNOWN_MEMORY_GB = 4;
@@ -1404,10 +1407,13 @@ export function contextWindowFor(shipped, { deviceMemoryGB = 0 } = {}) {
   const base = Math.max(256, Math.floor(Number(shipped) || 1024));
   let want = asked === null ? base : Math.max(256, Math.min(CONTEXT_CEILING_TOKENS, Math.round(asked)));
   const memGB = Number(deviceMemoryGB) > 0 ? Number(deviceMemoryGB) : 0;
-  // Roughly one GB of headroom per thousand tokens of window, and never below the engine's
-  // own shipped number: a small device that was fine with 1024 yesterday is not made worse by
-  // a control it never touched.
-  const affordable = Math.max(base, Math.floor(memGB > 0 ? memGB : CONTEXT_UNKNOWN_MEMORY_GB) * 1024);
+  // Roughly half a GB of headroom per thousand tokens of window since 1.5.1.5, halved from a
+  // whole GB alongside the doubled ceiling: the KV cache of the 1-3B models shipped here runs
+  // to roughly 30-115 KB a token, so a thousand tokens costs a few hundred MB at most and this
+  // still leaves room for the weights beside it. Never below the engine's own shipped number
+  // either way: a small device that was fine with 1024 yesterday is not made worse by a control
+  // it never touched.
+  const affordable = Math.max(base, Math.floor(memGB > 0 ? memGB : CONTEXT_UNKNOWN_MEMORY_GB) * 2048);
   want = Math.min(want, affordable);
   return want;
 }

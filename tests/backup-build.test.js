@@ -43,8 +43,8 @@ function tvbr(version) {
 
 test('the public kitchen reports a plain release version and knows nothing about TVBR', () => {
   pageWith({});
-  assert.equal(APP_VERSION, '1.5.1.1');
-  assert.equal(appVersionLabel(), '1.5.1.1', 'a public build reports the release and nothing else with it');
+  assert.equal(APP_VERSION, '1.5.1.5');
+  assert.equal(appVersionLabel(), '1.5.1.5', 'a public build reports the release and nothing else with it');
   assert.equal(isBackupBuild(), false);
   assert.equal(isPublicBuild(), true);
   // Both spellings: the label is TVBR now, but six shipped builds read TVAR, and
@@ -73,7 +73,7 @@ test('the public kitchen reports a plain release version and knows nothing about
 
 test('with the cycle closed, the backup kitchen reports the kitchen spelling and the public kitchen does not', () => {
   pageWith({ backup: '1' });
-  // 1.5.1.1 is what the public kitchen says. This build sits on it and says 1.5.1.1BKB,
+  // 1.5.1.5 is what the public kitchen says. This build sits on it and says 1.5.1.5BKB,
   // and the two labels are allowed to disagree, which is the whole reason the
   // cycle is its own constant instead of APP_VERSION. The candidate put forward
   // for 1.5 shipped as 1.5, so both counters closed beside it: TVBR at 0 for the
@@ -138,15 +138,15 @@ test('with the cycle closed, the backup kitchen reports the kitchen spelling and
   // decides whether the two kitchens print the same string.
   assert.equal(TVBR, 0, 'the 1.5 cycle shipped, so its snapshot counter closed at 0 — the five snapshots below keep their numbers as history');
   assert.equal(TVBR_CYCLE, '1.5', 'and the cycle constant now names the release this build sits on, its older meaning, because 1.5 exists');
-  assert.equal(APP_VERSION, '1.5.1.1', 'while the public kitchen reports that release, and the two labels are still allowed to disagree');
-  assert.equal(appVersionLabel(), '1.5.1.1BKB', 'and this kitchen reports the kitchen spelling, because it is a build of the shipped release');
+  assert.equal(APP_VERSION, '1.5.1.5', 'while the public kitchen reports that release, and the two labels are still allowed to disagree');
+  assert.equal(appVersionLabel(), '1.5.1.5BKB', 'and this kitchen reports the kitchen spelling, because it is a build of the shipped release');
   // The template still owns the spelling, and the spelling is the kitchen one for
   // this build: BKB is the label for a build sitting on a release that has
   // shipped, and 1.5 has shipped — the candidate below is history now, and this
   // build is numbered in no open cycle because there is none open. The entries
   // in TVBR_LOG keep the spelling they were written with, including the six
   // that now read BKB.
-  assert.equal(APP_VERSION_EXTENDED, '1.5.1.1BKB', 'the label names the release and the kitchen, and nothing else');
+  assert.equal(APP_VERSION_EXTENDED, '1.5.1.5BKB', 'the label names the release and the kitchen, and nothing else');
   assert.equal(APP_VERSION_EXTENDED, `${APP_VERSION}BKB`, 'and it is still one template, so the next build of either spelling is a one-line change');
   assert.ok(appVersionLabel().endsWith('BKB'), 'the label carries the kitchen word, because this build sits on a shipped release');
   for (const word of ['TVAR', 'TVBR']) {
@@ -159,8 +159,8 @@ test('with the cycle closed, the backup kitchen reports the kitchen spelling and
   assert.equal(isPublicBuild(), false);
 
   // The earlier test versions stay documented as history; they are not this build.
-  assert.equal(TVBR_LOG.length, 35, 'every extended minor version is still documented');
-  assert.deepEqual(TVBR_LOG.map(e => e.version), ['1.5.1.1BKB', '1.5.1BKB', '1.5BKB', '1.5KC1', '1.5S5', '1.5S4', '1.5S3', '1.5S2', '1.5S1', '1.4.5BKB', '1.4.2BKB', '1.4.1.1BKB', '1.4.1BKB', '1.4BKB', '1.4KC2', '1.4KC1', '1.4S6', '1.4S5', '1.4S4', '1.4S3', '1.4S2', '1.4S1', '1.3 TVAR 1', '1.3 TVBR 6', '1.3 TVBR 5', '1.3 TVBR 4', '1.3 TVBR 3', '1.3 TVBR 2', '1.3 TVBR 1', '1.2 TVAR 3', '1.2 TVAR 2', '1.2 TVAR 1', '1.1 TVAR 3', '1.1 TVAR 2', '1.1 TVAR 1'],
+  assert.equal(TVBR_LOG.length, 36, 'every extended minor version is still documented');
+  assert.deepEqual(TVBR_LOG.map(e => e.version), ['1.5.1.5BKB', '1.5.1.1BKB', '1.5.1BKB', '1.5BKB', '1.5KC1', '1.5S5', '1.5S4', '1.5S3', '1.5S2', '1.5S1', '1.4.5BKB', '1.4.2BKB', '1.4.1.1BKB', '1.4.1BKB', '1.4BKB', '1.4KC2', '1.4KC1', '1.4S6', '1.4S5', '1.4S4', '1.4S3', '1.4S2', '1.4S1', '1.3 TVAR 1', '1.3 TVBR 6', '1.3 TVBR 5', '1.3 TVBR 4', '1.3 TVBR 3', '1.3 TVBR 2', '1.3 TVBR 1', '1.2 TVAR 3', '1.2 TVAR 2', '1.2 TVAR 1', '1.1 TVAR 3', '1.1 TVAR 2', '1.1 TVAR 1'],
     'newest first, and an old entry keeps its own number and its own spelling');
 
   // No entry, in any cycle, hands over the door file's name. These strings are
@@ -179,7 +179,7 @@ test('with the cycle closed, the backup kitchen reports the kitchen spelling and
   // snapshots of the cycle that closed, then the closed 1.3 cycle. Each keeps its own number and its own spelling, which is the same rule
   // that keeps the six TVBR entries below that from being relabelled — a counter of 1
   // under an entry reading TVBR 6 would be a renumbering of somebody else's history.
-  assert.equal(TVBR_LOG[0].version, '1.5.1.1BKB', 'the newest entry is this build');
+  assert.equal(TVBR_LOG[0].version, '1.5.1.5BKB', 'the newest entry is this build');
   assert.equal(TVBR_LOG[0].version, APP_VERSION_EXTENDED, 'and it is the label this kitchen reports');
   assert.notEqual(tvbr('1.4S1').version, APP_VERSION_EXTENDED,
     'the first snapshot of the closed 1.4 cycle is not this one, though both read S — the number is what says which cycle');
@@ -355,13 +355,13 @@ test('TVBR entries reset with each release and are rendered only in the backup b
   // else's history fails here.
   const counterOf = v => Number(/(\d+)$/.exec(v)?.[1]);
   // Not `version !== APP_VERSION_EXTENDED`, which was the filter while a single
-  // entry carried the kitchen label. There are eight of them now — this build and the
-  // 1.5.1, 1.5, 1.4.5, 1.4.2, 1.4.1.1, 1.4.1 and 1.4 ones below it — and a filter naming only the newest
+  // entry carried the kitchen label. There are nine of them now — this build and the
+  // 1.5.1.1, 1.5.1, 1.5, 1.4.5, 1.4.2, 1.4.1.1, 1.4.1 and 1.4 ones below it — and a filter naming only the newest
   // would leave the other five inside `numbered`, where the finite-counter check below
   // would then fail on a spelling that has never had a counter to carry.
   const numbered = TVBR_LOG.filter(e => /\d$/.test(e.version));
-  assert.equal(TVBR_LOG.length - numbered.length, 8,
-    'eight entries carry the unnumbered kitchen label — 1.5.1.1, 1.5.1, 1.5, 1.4.5, 1.4.2, 1.4.1.1, 1.4.1 and 1.4 — and this build is one of them, because it sits on a shipped release');
+  assert.equal(TVBR_LOG.length - numbered.length, 9,
+    'nine entries carry the unnumbered kitchen label — 1.5.1.5, 1.5.1.1, 1.5.1, 1.5, 1.4.5, 1.4.2, 1.4.1.1, 1.4.1 and 1.4 — and this build is one of them, because it sits on a shipped release');
   assert.equal(TVBR, 0, 'and the snapshot counter closed when 1.5 shipped, beside the candidate counter');
   assert.ok(!/\d$/.test(TVBR_LOG[0].version) && KC === 0, 'and the newest entry carries no counter, because the cycle it would have been counted in has closed — its number is history below, not state');
   assert.ok(numbered.every(e => Number.isFinite(counterOf(e.version))),
@@ -385,7 +385,7 @@ test('TVAR and TVBR say where a build sits relative to its release, S says it is
   // read TVAR. The six TVBR entries below keep their spelling: they really were
   // built before their release, and relabelling them to suit the entry above
   // would rewrite the history of builds a person can still open.
-  assert.equal(TVBR_LOG[0].version, '1.5.1.1BKB',
+  assert.equal(TVBR_LOG[0].version, '1.5.1.5BKB',
     'the newest entry is this build, which carries no counter because its cycle shipped');
   // The newest entry and the extended label describe the same build. That used to be
   // true only while a cycle was open, and the invariant was written in both of its

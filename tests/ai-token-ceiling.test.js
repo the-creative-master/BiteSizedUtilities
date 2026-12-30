@@ -63,15 +63,17 @@ test('the window is asked for in one place, by both GGUF engines', () => {
   assert.equal(contextWindowFor(WLAMA_CTX_GPU, { deviceMemoryGB: 8 }), WLAMA_CTX_GPU);
   assert.equal(contextWindowFor(WEBGLLM_CTX, { deviceMemoryGB: 8 }), WEBGLLM_CTX);
 
-  setAiSamplingField('contextTokens', 16384);
-  assert.equal(contextWindowFor(WLAMA_CTX_CPU, { deviceMemoryGB: 8 }), 8192,
-    'an 8GB device is charged about a gigabyte per thousand tokens');
-  assert.equal(contextWindowFor(WLAMA_CTX_CPU, { deviceMemoryGB: 4 }), 4096);
-  assert.equal(contextWindowFor(WLAMA_CTX_CPU, { deviceMemoryGB: 0 }), 4096,
+  // Since 1.5.1.5 the ceiling is 32768 and the charge is half a gigabyte per thousand tokens,
+  // so asking for the whole ceiling lands on twice what it used to, device for device.
+  setAiSamplingField('contextTokens', 32768);
+  assert.equal(contextWindowFor(WLAMA_CTX_CPU, { deviceMemoryGB: 8 }), 16384,
+    'an 8GB device is charged about half a gigabyte per thousand tokens');
+  assert.equal(contextWindowFor(WLAMA_CTX_CPU, { deviceMemoryGB: 4 }), 8192);
+  assert.equal(contextWindowFor(WLAMA_CTX_CPU, { deviceMemoryGB: 0 }), 8192,
     'and a device that says nothing is assumed to hold 4GB, not infinity');
-  assert.equal(contextWindowFor(WLAMA_CTX_CPU, { deviceMemoryGB: 2 }), 2048,
-    'a 2GB phone asking for 16k is answered with 2k, not with what it asked for');
-  assert.equal(contextWindowFor(WLAMA_CTX_CPU, { deviceMemoryGB: 1 }), WLAMA_CTX_CPU,
+  assert.equal(contextWindowFor(WLAMA_CTX_CPU, { deviceMemoryGB: 2 }), 4096,
+    'a 2GB phone asking for the ceiling is answered with 4k, not with what it asked for');
+  assert.equal(contextWindowFor(WLAMA_CTX_CPU, { deviceMemoryGB: 1 }), 2048,
     'and it is never pushed below the number the engine shipped with, which the device already survived');
   assert.equal(contextWindowFor(WEBGLLM_CTX, { deviceMemoryGB: 1 }), WEBGLLM_CTX,
     'that floor is what keeps a weak device from being made worse by a control it never touched');
@@ -107,7 +109,7 @@ test('every engine that can take a window asks the resolver for it', () => {
 });
 
 test('prompt plus reply still cannot exceed the window that was asked for', () => {
-  for (const [memGB, asked] of [[0, 16384], [4, 16384], [8, 16384], [8, 1024]]) {
+  for (const [memGB, asked] of [[0, 32768], [4, 32768], [8, 32768], [8, 1024]]) {
     setAiSamplingField('contextTokens', asked);
     const win = contextWindowFor(WLAMA_CTX_CPU, { deviceMemoryGB: memGB });
     const budget = Math.max(64, win - 4000 - CTX_MARGIN_TOKENS);

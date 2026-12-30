@@ -2192,9 +2192,10 @@ const SAMPLING_START = {
   // for a whole release without this line: the control was on screen, dead, for everyone.
   // 8192 since 1.4.9, double what it was: 4096 was the window webgllm already loads with,
   // and a real raise over ONNX's 1536 and WLlama's 1024/2048, so switching this one on
-  // changed something you could notice. The step is 512 and the ceiling is 16384 either
-  // way, so 8192 is a stop the slider can show and well under the clamp; a device still
-  // gets the last word through contextWindowFor's memory charge, exactly as it did at 4096.
+  // changed something you could notice. The step is 512 and the ceiling is 32768 either
+  // way since 1.5.1.5, so 8192 is a stop the slider can show and well under the clamp; a
+  // device still gets the last word through contextWindowFor's memory charge, at half the
+  // old rate since 1.5.1.5, so more of the 8192 survives on a small device than used to.
   contextTokens: 8192
 };
 

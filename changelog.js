@@ -31,6 +31,35 @@ export { APP_VERSION, TVBR, KC, TVBR_CYCLE, APP_VERSION_EXTENDED, appVersionLabe
  */
 export const TVBR_LOG = [
   {
+    version: '1.5.1.5BKB',
+    date: 'December 29, 2026',
+    title: 'Sitting on 1.5.1.5, badges off and the ceiling doubled',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1F3F3} Sitting on the shipped 1.5.1.5',
+        items: [
+          'This kitchen now sits on 1.5.1.5 and reads 1.5.1.5BKB, derived from the release version as before, with both counters still at 0. The visitor\u2019s numbering jumps from 1.5.1.1 to 1.5.1.5 \u2014 .2, .3 and .4 were never cut, and no entry here pretends they were.',
+          'The 1.5.1.1BKB entry below keeps its place as the build that first sat on 1.5.1.1; nothing is renumbered because the number skipped.'
+        ]
+      },
+      {
+        label: '\u{1F9F9} The heading chips are deleted, not hidden',
+        items: [
+          'changelogChips returns the kind chips only now. changelogGroupChips, changelogChipLabel and HEADING_MARK are deleted from changelog.js; releaseMatches no longer reads a group out of the state; the click handler has no mark branch; the renderer\u2019s pressed test is a kind comparison; and the empty-card sentence lost its \u201cparagraphs marked\u201d clause.',
+          'Ten tests that pinned chip counts, caps, tie-breaking and label clipping went with the machinery, replaced by one pin that no chip anywhere is built from a heading \u2014 every drawn chip is a kind in both kitchens, and a stale group left in the state narrows nothing. The two tests that emptied the card with a mark chip over a version now empty it with the test-builds kind over a release\u2019s version instead.'
+        ]
+      },
+      {
+        label: '\u{1FA9F} The ceiling doubles and the charge halves with it',
+        items: [
+          'CONTEXT_CEILING_TOKENS is 32768 and the contextTokens control tops out at the same number, so the slider and the resolver cannot disagree. The affordability charge in contextWindowFor halved in the same breath, to 2048 tokens per reported gigabyte: the KV cache of the shipped 1-3B models runs to roughly 30-115 KB a token, so a thousand tokens of window costs a few hundred MB of cache and about half a gigabyte of charged headroom still leaves the weights their room.',
+          'navigator.deviceMemory is capped at 8 GB by the spec, so 16384 is the reachable top on a reporting device however the slider is set, and a device that reports nothing is still assumed to hold 4 GB, reaching 8192. With nothing set, every engine still gets exactly the window it shipped with \u2014 the ceiling test asserts that first, before any of the new numbers.'
+        ]
+      }
+    ]
+  },
+  {
     version: '1.5.1.1BKB',
     date: 'December 29, 2026',
     title: 'Sitting on 1.5.1.1, sending turns as turns',
@@ -1857,6 +1886,34 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.5.1.5',
+    date: 'December 29, 2026',
+    title: 'The badges come off, and the window opens up',
+    groups: [
+      {
+        label: '\u{1F9F9} The heading badges are gone',
+        items: [
+          'Under the search box there used to be chips built out of the notes themselves: an emoji lifted off one heading, wearing a clipped phrase from that heading as its label \u2014 \u201cWhat it cost\u201d, \u201cK2 horizon takes the coding job\u201d \u2014 and clicking one filtered the notes by that emoji alone.',
+          'They are removed. A label like that never described what clicking would show, a fresh one turned up with just about every release, and the card reads better without a second table of contents made of fragments. What remains is everything that meant something: the Everything, Releases, Test builds and Newest only chips, the search box, and the version rail.'
+        ]
+      },
+      {
+        label: '\u{1FA9F} The context window can be asked for twice as much',
+        items: [
+          'On this device\u2019s own models, the window a model is loaded with could be asked up to 16,384 tokens. It can now be asked up to 32,768, and the charge a device is billed for asking halved \u2014 about half a gigabyte of headroom per thousand tokens where it used to be a whole gigabyte.',
+          'The device still gets the last word: a machine reporting 8 GB tops out at 16,384 tokens, one reporting nothing is taken as 4 GB and tops out at 8,192, and nothing changes at all while the Context window control is left alone. A bigger model needs a bigger window to be given room in; now a desktop-class device can give it one.'
+        ]
+      },
+      {
+        label: '\u{1F50D} Checked',
+        items: [
+          'The changelog card was checked chip by chip: what is drawn now is exactly the kind chips, in both kitchens, and searching and version jumps still land where they always did.',
+          'The context ceiling was checked device shape by device shape \u2014 8 GB, 4 GB, a device that reports nothing, 2 GB \u2014 so the numbers above are what the resolver hands each engine, not what the slider merely allows.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.5.1.1',
     date: 'December 29, 2026',
@@ -3758,15 +3815,16 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({
  * dumps all of it on the reader and asks them to scroll is a card that gets
  * closed, which is how a changelog ends up read by nobody.
  *
- * So the card can be narrowed, four ways that compose: words typed into a
- * search, a chip for the kind of entry, a chip for the paragraphs a release
- * keeps coming back to, and a pill for one version. Every one of them says how
- * much it is showing, because a filter that does not count its own results
- * leaves the reader guessing whether an empty card means "nothing matched" or
- * "it broke".
+ * So the card can be narrowed, three ways that compose: words typed into a
+ * search, a chip for the kind of entry, and a pill for one version. Every one
+ * of them says how much it is showing, because a filter that does not count
+ * its own results leaves the reader guessing whether an empty card means
+ * "nothing matched" or "it broke". (A fourth way — chips built from group
+ * headings, filtered by the heading's emoji — was removed in 1.5.1.5 at the
+ * visitor's request; see the 1.5.1.5BKB entry.)
  *
  * The narrowing lives in plain functions over the data — changelogReleases,
- * releaseMatches, visibleReleases, changelogGroupChips — and the card is a
+ * releaseMatches, visibleReleases — and the card is a
  * drawing of what those return. That split is the reason there are tests for
  * the filtering at all: the functions can be asked about a list without a
  * document, and the card can be asked about a click without a fixture.
@@ -3824,101 +3882,13 @@ export function changelogKindChips(records) {
   return CHANGELOG_FILTERS.filter(f => f.id !== 'test' || hasTest);
 }
 
-/**
- * The mark a group heading wears: the emoji in front of the words.
- *
- * Headings do not repeat — 209 of them and 184 appear exactly once, because each
- * release writes its own. What repeats is the mark, because the mark is how these
- * notes say "this paragraph is the same kind of paragraph as that one": ⚠️ on
- * eighteen entries, 🧪 on thirteen, 📏 on ten. So the marks are the vocabulary and
- * the words are the label.
- */
-const HEADING_MARK = /^(\p{Extended_Pictographic}(?:[\uFE0F\u200D]|\p{Extended_Pictographic})*)\s*/u;
-
-/** Words a cut label may not end on: they read as a truncation, not as a subject. */
-const LABEL_STOP = new Set(['the', 'a', 'an', 'and', 'or', 'of', 'in', 'on', 'to', 'for',
-  'is', 'are', 'was', 'it', 'its', 'this', 'that', 'with', 'at', 'by', 'as', 'your']);
-const LABEL_MAX_WORDS = 6;
-
-/**
- * The words a group chip wears, taken from a real heading.
- *
- * The clause in front of the first comma, semicolon or colon is the subject of a
- * heading; what follows is the qualification, and a chip has no room for a
- * qualification. If that clause is still too long it is cut to six words and then
- * backed off to the last word that carries meaning — never below three, because
- * two words of "What it cost, and what is not claimed for it" is "What it", which
- * is not a label for anything. A clause that was already short enough is left
- * exactly as the heading wrote it, one word included: "Underneath" is the
- * heading's own word and cutting nothing is not a truncation.
- */
-export function changelogChipLabel(heading, count) {
-  const marked = HEADING_MARK.exec(heading);
-  const mark = marked ? marked[1] : '';
-  const body = marked ? heading.slice(marked[0].length) : heading;
-  const clause = body.split(/[,;:]/)[0].trim();
-  let words = clause.split(/\s+/).filter(Boolean);
-  if (words.length > LABEL_MAX_WORDS) {
-    words = words.slice(0, LABEL_MAX_WORDS);
-    while (words.length > 3 && LABEL_STOP.has(words[words.length - 1].toLowerCase().replace(/[^a-z']/g, ''))) words.pop();
-  }
-  const label = mark ? `${mark} ${words.join(' ')}` : words.join(' ');
-  return count === undefined ? label : `${label} (${count})`;
-}
-
-/**
- * The marks that recur, as chips, biggest first.
- *
- * A mark's number is how many *entries* wear it, because that is what clicking
- * the chip will show — not how many paragraphs, which would count one release
- * twice for saying the same kind of thing twice. Ties go to the mark that turned
- * up most recently, which is the only order this list has to offer.
- *
- * `limit` defaults to four and is a real bound rather than a suggestion: seven
- * chips is a row a reader will scan, eleven is a second thing to read before the
- * notes themselves.
- *
- * Ties need no comparator. The marks are held in a Map, which keeps the order they
- * were first seen in, and a stable sort leaves equal counts in that order — so the
- * mark that turned up earliest in the list leads, which is the only tie-break this
- * list has to offer. Written down because it is load-bearing and invisible: an
- * explicit comparator here would look like the reason and be nothing of the kind.
- */
-export function changelogGroupChips(records, limit = 4) {
-  const marks = new Map();
-  for (const rec of records) {
-    for (const g of rec.entry.groups) {
-      const m = HEADING_MARK.exec(g.label);
-      if (!m) continue;
-      if (!marks.has(m[1])) marks.set(m[1], { mark: m[1], releases: new Set(), headings: new Map() });
-      const bucket = marks.get(m[1]);
-      bucket.releases.add(rec.i);
-      // Keyed by the whole heading, mark included: changelogChipLabel reads the mark
-      // back off it, and a bucket that stored only the words would hand it a heading
-      // with nothing to wear.
-      bucket.headings.set(g.label, (bucket.headings.get(g.label) || 0) + 1);
-    }
-  }
-  return [...marks.values()]
-    .sort((a, b) => b.releases.size - a.releases.size)
-    .slice(0, Math.max(0, limit))
-    .map(bucket => {
-      const top = [...bucket.headings.entries()].sort((a, b) => b[1] - a[1])[0][0];
-      return {
-        id: `mark:${bucket.mark}`,
-        mark: bucket.mark,
-        n: bucket.releases.size,
-        label: changelogChipLabel(top, bucket.releases.size)
-      };
-    });
-}
-
-/** Every chip the card draws, in the order it draws them. */
-export function changelogChips(records, limit = 4) {
-  return [
-    ...changelogKindChips(records).map(f => ({ id: `kind:${f.id}`, kind: f.id, label: f.label })),
-    ...changelogGroupChips(records, limit)
-  ];
+/** Every chip the card draws, in the order it draws them. Kinds only since 1.5.1.5:
+ * the chips built from group headings \u2014 an emoji mark wearing a clipped phrase
+ * from somebody's heading, filtering by the emoji alone \u2014 were removed at the
+ * visitor's request: unnecessary, multiplying with every release, and a label that
+ * never described what clicking it would show. */
+export function changelogChips(records) {
+  return changelogKindChips(records).map(f => ({ id: `kind:${f.id}`, kind: f.id, label: f.label }));
 }
 
 /**
@@ -3943,11 +3913,9 @@ export function releaseMatches(rec, state = {}) {
   if (state.version && rec.entry.version !== state.version) return null;
 
   const parts = String(state.q || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const mark = state.group || null;
-  if (!parts.length && !mark) return rec;
+  if (!parts.length) return rec;
 
   const wanted = g => {
-    if (mark && (HEADING_MARK.exec(g.label)?.[1] || null) !== mark) return false;
     const text = `${g.label}\n${g.items.join('\n')}`.toLowerCase();
     return parts.every(p => text.includes(p));
   };
@@ -3955,13 +3923,10 @@ export function releaseMatches(rec, state = {}) {
   if (hits.length) return { ...rec, groups: hits };
 
   /*
-    No paragraph matched. The words may still be the entry's own — its version,
-    its date or its title — and searching for "1.4.1" has to find 1.4.1 even
-    though no paragraph in it says so. A mark gets no such fallback: asking for
-    the ⚠️ paragraphs of an entry that has none is a question with an answer, and
-    the answer is no.
+    No paragraph matched. The words may still be the entry's own \u2014 its version,
+    its date or its title \u2014 and searching for "1.4.1" has to find 1.4.1 even
+    though no paragraph in it says so, so the head gets the last word.
   */
-  if (mark) return null;
   const head = `${rec.entry.version} ${rec.entry.date} ${rec.entry.title}`.toLowerCase();
   return parts.length && parts.every(p => head.includes(p)) ? rec : null;
 }
@@ -4018,7 +3983,6 @@ function emptyMessage(state) {
   const q = String(state.q || '').trim();
   const narrowed = [
     state.version ? `version ${state.version}` : null,
-    state.group ? `paragraphs marked ${state.group}` : null,
     state.kind === 'release' ? 'releases only' : null,
     state.kind === 'test' ? 'test builds only' : null,
     state.kind === 'only:latest' ? 'the newest entry only' : null
@@ -4055,7 +4019,7 @@ function buildChangelog() {
   const key = kitchenKey();
   const records = changelogRecords();
   const chips = changelogChips(records);
-  const state = { q: '', kind: 'all', group: null, version: null, jump: false, open: new Set([0]), autoFor: null };
+  const state = { q: '', kind: 'all', version: null, jump: false, open: new Set([0]), autoFor: null };
 
   const wrap = document.createElement('div');
   wrap.className = 'settings-overlay changelog-overlay';
@@ -4133,7 +4097,7 @@ function buildChangelog() {
     }
 
     chipsEl.innerHTML = chips.map(c => {
-      const on = c.kind ? state.kind === c.kind : state.group === c.mark;
+      const on = state.kind === c.kind;
       return `<button type="button" class="gbtn gbtn-chip changelog-chip${on ? ' is-active' : ''}"` +
         ` data-changelog-chip="${esc(c.id)}" aria-pressed="${on}">${esc(c.label)}</button>`;
     }).join('');
@@ -4202,9 +4166,6 @@ function buildChangelog() {
       if (id.startsWith('kind:')) {
         const kind = id.slice(5);
         state.kind = state.kind === kind && kind !== 'all' ? 'all' : kind;
-      } else if (id.startsWith('mark:')) {
-        const mark = id.slice(5);
-        state.group = state.group === mark ? null : mark;
       }
       draw();
       return;
@@ -4244,7 +4205,6 @@ function buildChangelog() {
   function reset() {
     state.q = '';
     state.kind = 'all';
-    state.group = null;
     state.version = null;
     state.jump = false;
     state.open = new Set([0]);

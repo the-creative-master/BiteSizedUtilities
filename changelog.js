@@ -31,6 +31,35 @@ export { APP_VERSION, TVBR, KC, TVBR_CYCLE, APP_VERSION_EXTENDED, appVersionLabe
  */
 export const TVBR_LOG = [
   {
+    version: '1.5.1.1BKB',
+    date: 'December 29, 2026',
+    title: 'Sitting on 1.5.1.1, sending turns as turns',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1F3F3} Sitting on the shipped 1.5.1.1',
+        items: [
+          'This kitchen now sits on 1.5.1.1 and reads 1.5.1.1BKB, derived from the release version as before, with both counters still at 0. A patch release is shared by both kitchens, not counted by either.',
+          'The 1.5.1BKB entry below keeps its place as the build that first sat on 1.5.1; nothing is renumbered because a patch landed on top of it.'
+        ]
+      },
+      {
+        label: '\u{1F9E9} No fold behind this door either',
+        items: [
+          'Local turns here go out as separate messages too \u2014 same source, same removal. The collapse that folded a whole conversation into one labelled user turn is deleted from the engine both kitchens run, not switched off.',
+          'The fitting that keeps a long chat inside a small window is unchanged behind the door: oldest turns give way first, old answers are digested rather than dropped, and what a visitor typed is never rewritten.'
+        ]
+      },
+      {
+        label: '\u{1F50D} Checked in both kitchens',
+        items: [
+          'The turn-order tests were re-pinned to the pass-through shape, and the thinking-cap tests still drive the real sending pipeline rather than a copy of it.',
+          'Whatever a small model does with plain turns now is at least the model\u2019s own doing, visible in the open, instead of a fold it had to decode before it could answer.'
+        ]
+      }
+    ]
+  },
+  {
     version: '1.5.1BKB',
     date: 'December 29, 2026',
     title: 'Sitting on 1.5.1, with the guest out',
@@ -1828,6 +1857,34 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.5.1.1',
+    date: 'December 29, 2026',
+    title: 'Messages go out as messages again',
+    groups: [
+      {
+        label: '\u{1F9E9} The fold is gone',
+        items: [
+          'On this device\u2019s own models, a conversation used to be folded into a single user turn before it was sent: the message just typed at the top under a heading, the whole history behind a ruler, and a closing sentence saying which one was new. It was meant to stop a small model answering the wrong message. Once a chat ran past a couple of exchanges it did the opposite \u2014 the model clung to one message inside the fold and answered that, and the chat felt locked in a single message no matter what was typed next.',
+          'So the fold is out, completely. Each turn now goes out as itself, in order, as its own message with its own role \u2014 the way conversations are sent everywhere else, and the way your own key and the server path have always sent them. The message just typed goes last, whole and unwrapped; everything before it is history in its own turns, not lines inside somebody else\u2019s message with a heading telling the model which part to answer.'
+        ]
+      },
+      {
+        label: '\u{1F527} What stays the same',
+        items: [
+          'Fitting a long conversation into a small model\u2019s window is unchanged: the oldest turns still give way first, old answers are still digested rather than dropped where that helps them fit, what you typed is still never rewritten, and the newest message is still always sent. Only the collapse into one labelled turn is gone.',
+          'Your transcripts are untouched by all of this \u2014 what is on screen and in storage is word for word what it was. The fold only ever existed in the copy handed to the model, and now it does not exist there either.'
+        ]
+      },
+      {
+        label: '\u{1F50D} Checked',
+        items: [
+          'The turn-order tests now pin the shape a model receives: separate turns, in order, the newest last and whole, with no headings and no rulers anywhere in the engine. The thinking-cap tests still drive the real pipeline end to end, so a model that thinks too long is still nudged quietly back to answering.',
+          'If a small on-device model still answers an older message now, that is the model losing the thread in a way plain messages show plainly \u2014 not a fold asking it to work out which labelled block was the question.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.5.1',
     date: 'December 29, 2026',

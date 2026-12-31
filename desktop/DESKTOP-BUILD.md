@@ -21,7 +21,7 @@ into WebGPU at startup; the GPU driver must still support it.
 1. Put Python 3.15.2 on `PATH`, and check with `python --version`.
 2. Run `build_windows.bat` from this folder. It makes `.venv-desktop`, installs
    `requirements-desktop.txt` into it, and runs PyInstaller from it.
-3. The app folder lands at `desktop\dist\BiteSizedUtilities\`, and the batch file then zips it to `desktop\dist\BiteSizedUtilities-win64.zip` — unzip that anywhere and run the exe inside the folder.
+3. Two downloads land in `desktop\dist\`: the single-file `BiteSizedUtilities.exe` (run it as-is) and `BiteSizedUtilities-win64.zip`, the app folder zipped — unzip that anywhere and run the exe inside the folder.
 
 Nothing in `dist\`, `build\`, `.venv-desktop\` or the generated `*.spec` is committed;
 `desktop-assets\` is, because a build cannot invent the icon. The first build downloads a couple
@@ -36,13 +36,13 @@ desktop app** and give it a version such as `0.1.1`. A version may carry an `-rc
 (for example `1.0.0-rc1`): an rc is published as a GitHub *prerelease* and never becomes
 `releases/latest`, so neither the kitchen's Windows app button nor the updater hands it out
 until a full release is cut. Either way the workflow writes
-`desktop_version.py`, builds the app folder with the same PyInstaller command as the batch file, checks
-that the exe inside starts with `MZ` and that the folder is at least 20 MB, zips the folder,
-publishes the zip (as the newest release, unless it is an rc), and
+`desktop_version.py`, builds both shapes with the same PyInstaller commands as the batch file, checks
+that each exe starts with `MZ` and is at least 20 MB (the folder measured whole), zips the folder,
+publishes both assets (as the newest release, unless it is an rc), and
 then reads the asset's name and digest back from GitHub before it lets the run go green.
 
 Actions has to be enabled on the repository and allowed to create releases for any of that to
-happen; until a release carrying the zip exists, there is nothing for the updater to install and
+happen; until a release carrying both assets exists, there is nothing for the updater to install and
 nothing for the button to serve. And there is no local Windows machine in this repository and
 nobody here has run a built exe, so a green run says the file was built, measured and published
 — not that it launches.
@@ -75,21 +75,22 @@ is the Qt half, for the same reason as everywhere else in this file: no Windows 
 ## Updates
 
 At startup, the app checks the repository's latest GitHub Release. If it contains a newer
-`BiteSizedUtilities-win64.zip`, the app asks before downloading, checks GitHub's SHA-256 asset digest
-when available, extracts the folder it carries, then — once it has exited — swaps the whole app
-folder for the new one and restarts it. Releases published before the onedir change carried a single
-`BiteSizedUtilities.exe` instead, and the updater still accepts that asset, so the first update an
-old install takes is the one that turns it into a folder. It will only replace itself when it is
+`BiteSizedUtilities-win64.zip` or `BiteSizedUtilities.exe` — a release carries both shapes — the app
+asks before downloading and checks GitHub's SHA-256 asset digest when available. Offered both, it
+takes the zip: it extracts the folder it carries, then — once it has exited — swaps the whole app
+folder for the new one and restarts it. Offered only the exe, it copies the new exe over itself
+instead, as updates worked before the folder build existed. It will only replace itself when it is
 running as the packaged exe on Windows, in a folder it can write to.
 
 ## Releases belong to the desktop app
 
 The kitchen's **Windows app** button resolves
-`releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities-win64.zip` — named by tag while the
-newest full release is still a onefile exe, because a `releases/latest/download/` zip address
-would 404 until a full onedir release is promoted — and `UpdateChecker` in `launcher.py` reads
+`releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities.exe` and its sibling
+`BiteSizedUtilities-win64.zip` — named by tag while the newest full release is still the older
+exe, because a `releases/latest/download/` zip address would 404 and the exe address would hand
+out that old build until a full release carrying both shapes is promoted — and `UpdateChecker` in `launcher.py` reads
 `releases/latest` and parses a version out of its tag. So the newest release on this repository
-has to be a desktop release carrying that asset, and kitchen versions stay in `app-version.js` and
+has to be a desktop release carrying both assets, and kitchen versions stay in `app-version.js` and
 the README badge rather than becoming releases.
 
 That rule exists because breaking it was tried. A release tagged `v1.4.6.5` — a kitchen version,

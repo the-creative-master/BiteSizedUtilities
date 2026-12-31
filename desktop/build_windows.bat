@@ -21,9 +21,12 @@ if errorlevel 1 goto :fail
 powershell -NoProfile -Command "Compress-Archive -Path dist\BiteSizedUtilities -DestinationPath dist\BiteSizedUtilities-win64.zip -Force"
 if errorlevel 1 goto :fail
 
+pyinstaller --clean --noconfirm --onefile --windowed --name BiteSizedUtilities --icon desktop-assets\BiteSizedUtilities.ico --add-data "desktop-assets;desktop-assets" --collect-all PySide6.QtWebEngineCore --collect-all PySide6.QtWebEngineWidgets --collect-all shiboken6 launcher.py
+if errorlevel 1 goto :fail
+
 echo.
-echo Build complete: %CD%\dist\BiteSizedUtilities-win64.zip
-echo Unzip it anywhere and run BiteSizedUtilities\BiteSizedUtilities.exe inside the folder.
+echo Build complete: %CD%\dist\BiteSizedUtilities.exe (single file: run it as-is)
+echo Build complete: %CD%\dist\BiteSizedUtilities-win64.zip (unzip it and run BiteSizedUtilities\BiteSizedUtilities.exe inside the folder)
 echo This opens the app in its own window. First launch fetches the kitchen once; after that it runs fully offline and only checks for changes.
 pause
 exit /b 0

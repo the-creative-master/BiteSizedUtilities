@@ -2,14 +2,17 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import urllib.request
+import zipfile
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -39,6 +42,15 @@ SITE_BASE_URL = "https://the-creative-master.github.io/BiteSizedUtilities/"
 # origin — an ephemeral port would hand every launch a fresh, empty kitchen.
 LOCAL_SERVER_PORTS = range(18741, 18761)
 GITHUB_REPO = "the-creative-master/BiteSizedUtilities"
+# The app ships as a folder (onedir): PyInstaller lays the exe and its Qt
+# libraries side by side instead of packing them into a single file that
+# extracts itself into a temp folder on every launch. Releases publish that
+# folder as a zip, and the updater swaps the whole folder when it updates.
+# The releases published before the onedir change shipped a single exe
+# instead, and the updater still accepts that asset, so an old install can
+# update straight to a folder.
+APP_FOLDER_NAME = "BiteSizedUtilities"
+ZIP_ASSET_NAME = "BiteSizedUtilities-win64.zip"
 EXE_ASSET_NAME = "BiteSizedUtilities.exe"
 # Shown whenever this build cannot fetch a newer version. The failed check is
 # this build's own bug, not the visitor's connection, and the status line
@@ -50,6 +62,10 @@ UPDATE_FETCH_WARNING = (
 )
 USER_AGENT = "BiteSizedUtilities-Desktop-Updater"
 MAX_UPDATE_BYTES = 600_000_000
+# Ceiling on what an onedir update zip may expand to. The compressed size
+# above is already capped; this stops a small archive from unpacking into a
+# disk-filling one.
+MAX_UPDATE_EXTRACTED_BYTES = 2_000_000_000
 PROFILE_NAME = "BiteSizedUtilities"
 # The kitchen's own body colour, taken from index.html. A webview paints white before
 # the page has painted anything, and on a wrapper whose whole job is showing one page
@@ -126,14 +142,17 @@ class UpdateChecker(QThread):
             if not latest or not current or latest <= current:
                 self.status.emit(f"BiteSized Utilities desktop v{VERSION}")
                 return
-            asset = next(
-                (
-                    item for item in release.get("assets", [])
-                    if item.get("name") == EXE_ASSET_NAME
-                    and str(item.get("browser_download_url", "")).startswith("https://github.com/")
-                ),
-                None,
-            )
+            downloadable = [
+                item for item in release.get("assets", [])
+                if item.get("name") in (ZIP_ASSET_NAME, EXE_ASSET_NAME)
+                and str(item.get("browser_download_url", "")).startswith("https://github.com/")
+            ]
+            # A release carrying both assets gets the zip read first: it is the
+            # onedir build. The exe is only there for releases published
+            # before the onedir change.
+            asset = next((i for i in downloadable if i.get("name") == ZIP_ASSET_NAME), None)
+            if asset is None:
+                asset = next((i for i in downloadable if i.get("name") == EXE_ASSET_NAME), None)
             if not asset:
                 self.status.emit("No desktop update asset in the latest release.")
                 return
@@ -141,6 +160,87 @@ class UpdateChecker(QThread):
             self.update_found.emit(found.group(0) if found else tag, asset["browser_download_url"], asset.get("digest"))
         except Exception:
             self.status.emit(UPDATE_FETCH_WARNING)
+
+
+# The two swap scripts apply_update writes. Both wait for this process to exit
+# (a running Windows exe cannot overwrite itself, and a running folder cannot
+# move), do their swap, and start the app again. The onefile script copies the
+# new exe over the old. The onedir script moves the whole app folder aside,
+# moves the new folder into its place, and deletes the old one; if the new
+# folder does not land, it puts the old one back and starts that instead, so a
+# failed swap leaves the previous install runnable rather than half-replaced.
+_ONEFILE_APPLY_SCRIPT = r"""@echo off
+setlocal
+set "PID=%~1"
+set "TARGET=%~2"
+set "STAGED=%~3"
+:wait_for_exit
+tasklist /FI "PID eq %PID%" /NH | findstr /C:"%PID%" >nul
+if not errorlevel 1 (timeout /t 1 /nobreak >nul & goto wait_for_exit)
+copy /Y "%STAGED%" "%TARGET%" >nul 2>&1
+if errorlevel 1 goto failed
+del /q "%STAGED%" >nul 2>&1
+start "" "%TARGET%"
+exit /b 0
+:failed
+echo Update failed. Replace the app manually from the GitHub release. > "%TEMP%\BiteSizedUtilities-update-error.txt"
+"""
+
+_ONEDIR_APPLY_SCRIPT = r"""@echo off
+setlocal
+set "PID=%~1"
+set "TARGET=%~2"
+set "STAGEDDIR=%~3"
+set "APPDIR=%~dp2"
+if "%APPDIR:~-1%"=="\" set "APPDIR=%APPDIR:~0,-1%"
+:wait_for_exit
+tasklist /FI "PID eq %PID%" /NH | findstr /C:"%PID%" >nul
+if not errorlevel 1 (timeout /t 1 /nobreak >nul & goto wait_for_exit)
+if exist "%APPDIR%.old" rmdir /s /q "%APPDIR%.old"
+move "%APPDIR%" "%APPDIR%.old" >nul 2>&1
+if errorlevel 1 goto failed
+move "%STAGEDDIR%" "%APPDIR%" >nul 2>&1
+if errorlevel 1 goto restore
+rmdir /s /q "%APPDIR%.old"
+start "" "%TARGET%"
+exit /b 0
+:restore
+if exist "%APPDIR%" rmdir /s /q "%APPDIR%"
+move "%APPDIR%.old" "%APPDIR%" >nul 2>&1
+if exist "%TARGET%" start "" "%TARGET%"
+exit /b 0
+:failed
+echo Update failed. Replace the app manually from the GitHub release. > "%TEMP%\BiteSizedUtilities-update-error.txt"
+"""
+
+
+def _extract_update_zip(payload: bytes, dest: Path) -> None:
+    """Extract an onedir update zip into dest, refusing paths outside it.
+
+    The payload has already been checked against the sha256 digest GitHub
+    reports for the asset, so this is not the integrity boundary — but a
+    member that resolves outside the staging folder, or an archive that
+    expands without limit, is a bug worth failing on rather than writing.
+    """
+    root = dest.resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    total = 0
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        for member in archive.infolist():
+            target = (root / member.filename).resolve()
+            if target == root:
+                continue
+            if root not in target.parents:
+                raise ValueError("The update archive contains a path outside its folder.")
+            if member.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            total += member.file_size
+            if total > MAX_UPDATE_EXTRACTED_BYTES:
+                raise ValueError("The update archive expands beyond the expected size.")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open(member) as source, target.open("wb") as out:
+                shutil.copyfileobj(source, out, length=1024 * 1024)
 
 
 class UpdateDownloader(QThread):
@@ -168,6 +268,19 @@ class UpdateDownloader(QThread):
                     raise ValueError("The downloaded update failed its SHA-256 integrity check.")
             folder = Path(tempfile.gettempdir()) / "BiteSizedUtilities-update"
             folder.mkdir(parents=True, exist_ok=True)
+            if self.url.endswith(".zip"):
+                # The onedir asset: extract the folder it carries and hand
+                # the folder itself to apply_update, which swaps it in
+                # wholesale. Clean any earlier staging first, so a failed
+                # attempt cannot leave half a folder that looks complete.
+                extracted = folder / "extracted"
+                shutil.rmtree(extracted, ignore_errors=True)
+                _extract_update_zip(payload, extracted)
+                app_folder = extracted / APP_FOLDER_NAME
+                if not (app_folder / EXE_ASSET_NAME).is_file():
+                    raise ValueError("The update archive does not contain the app folder.")
+                self.ready.emit(str(app_folder))
+                return
             staged = folder / EXE_ASSET_NAME
             staged.write_bytes(payload)
             self.ready.emit(str(staged))
@@ -443,26 +556,17 @@ class MainWindow(QMainWindow):
             return
         target = Path(sys.executable).resolve()
         if not os.access(target.parent, os.W_OK):
-            self.update_failed("Move the EXE to a writable folder and try again.")
+            self.update_failed("Move the app folder to a writable location and try again.")
             return
         folder = Path(staged).parent
         script = folder / "apply-update.cmd"
-        script.write_text(r'''@echo off
-setlocal
-set "PID=%~1"
-set "TARGET=%~2"
-set "STAGED=%~3"
-:wait_for_exit
-tasklist /FI "PID eq %PID%" /NH | findstr /C:"%PID%" >nul
-if not errorlevel 1 (timeout /t 1 /nobreak >nul & goto wait_for_exit)
-copy /Y "%STAGED%" "%TARGET%" >nul 2>&1
-if errorlevel 1 goto failed
-del /q "%STAGED%" >nul 2>&1
-start "" "%TARGET%"
-exit /b 0
-:failed
-echo Update failed. Replace the app manually from the GitHub release. > "%TEMP%\BiteSizedUtilities-update-error.txt"
-''', encoding="utf-8")
+        # A folder staged path is the onedir update (see UpdateDownloader.run);
+        # a file is the legacy onefile exe. The two scripts differ in the swap
+        # alone and share the wait-for-exit and restart around it.
+        if Path(staged).is_dir():
+            script.write_text(_ONEDIR_APPLY_SCRIPT, encoding="utf-8")
+        else:
+            script.write_text(_ONEFILE_APPLY_SCRIPT, encoding="utf-8")
         try:
             subprocess.Popen(
                 ["cmd.exe", "/c", str(script), str(os.getpid()), str(target), staged],

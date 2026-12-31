@@ -147,7 +147,7 @@ difference is the whole point:
 | --- | --- | --- |
 | size | 1536 bytes | a couple of hundred MB; it carries QtWebEngine |
 | contains the kitchen | no — it asks Windows to open the site | no either — a Qt WebEngine window on a copy synced from the hosted site and served from loopback; offline once fetched |
-| source | none; hand-assembled bytes, described above | `desktop/launcher.py`, 492 lines of Python, in this repository |
+| source | none; hand-assembled bytes, described above | `desktop/launcher.py`, 596 lines of Python, in this repository |
 | built by | this repository, by hand | a Windows runner, via `.github/workflows/desktop-release.yml` |
 | held by | committed here | a release asset; the bytes are not committed |
 | updates itself | never | yes, and the code that does it is readable |
@@ -198,8 +198,8 @@ one-file exe would be relying on a default nobody here can observe.
 
 Nor does any of it reach anybody yet. The published asset was built from the wrapper as it stood
 before 1.4.8, and `desktop_version.py` still reads `0.1.0` because the release workflow takes the
-number from the `desktop-v*` tag rather than from a hand edit. The source is what changed; the exe
-somebody downloads changes when a desktop build runs.
+number from the `desktop-v*` tag rather than from a hand edit. The source is what changed; the download
+somebody gets changes when a desktop build runs.
 
 ## What the updater does, read rather than reported
 
@@ -208,11 +208,11 @@ The wrapper's source is in this repository, so this is a reading of `desktop/lau
 - before anything loads, on every launch, it fetches `offline-manifest.json` from the hosted site and compares its core digest with the copy last synced into `%LOCALAPPDATA%\BiteSizedUtilities\site\`: identical (or unreachable) means the window opens on the saved copy at once; different means a progress bar while the changed core files download, each verified against the manifest's sha256 before it replaces anything. The heavy extras \u2014 games cabinet, CodeHub runtimes, ONNX builds, self-hosted weights \u2014 follow in the background after the window is up, progress on the status line. The copy is served over `http://127.0.0.1:18741/` (next free port in 18741\u201318760 as fallback), because the kitchen's localStorage needs a stable loopback origin.
 - once the kitchen has painted — not at startup, where it would compete with the page for the same connection — a `QThread` asks `api.github.com/repos/the-creative-master/BiteSizedUtilities/releases/latest`, and asks only once per run;
 - it parses a version out of the tag and compares it with `desktop_version.py`'s `VERSION`, and offers nothing unless the tag is newer;
-- it requires an asset named exactly `BiteSizedUtilities.exe` whose download URL starts with `https://github.com/`;
+- it requires an asset named `BiteSizedUtilities-win64.zip` — the onedir folder, zipped — or, from a release published before the onedir change, `BiteSizedUtilities.exe`, whose download URL starts with `https://github.com/`;
 - it asks, with a modal yes/no, before it downloads anything;
 - it refuses a `Content-Length` outside 1 MB–600 MB, reads at most 600 MB, and verifies the bytes against the asset's `sha256:` digest when GitHub reports one;
-- it stages into `%TEMP%`, then writes a `.cmd` that waits for the app's own PID to disappear, copies over the exe and restarts it;
-- it needs the exe to sit in a writable folder, and if it does not, it says so and changes nothing.
+- it stages into `%TEMP%` (extracting the zip there first, for a onedir release), then writes a `.cmd` that waits for the app's own PID to disappear, swaps the whole app folder for the new one — the old folder is kept as `.old` until the new one is in place, and put back if the swap fails — and restarts it. A legacy single-exe update copies over the exe instead;
+- it needs the app folder to sit somewhere writable, and if it does not, it says so and changes nothing.
 
 What that does not get you: the digest ties an update to the release, not to an identity.
 There is no signature, so what you are trusting is whoever can publish a release — which is
@@ -221,8 +221,10 @@ with write access, and never on a pull request.
 
 ## Releases on this repository belong to the desktop app
 
-The button resolves through `releases/latest/download/BiteSizedUtilities.exe` and the updater
-reads `releases/latest`, so whatever release is newest has to carry the exe. Kitchen versions
+The button resolves through `releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities-win64.zip` —
+named by tag while the newest full release is still a onefile exe, since a latest-download zip
+address would 404 and prereleases are never Latest — and the updater
+reads `releases/latest`, so whatever release is newest has to carry the zip. Kitchen versions
 therefore live in `app-version.js` and the README badge, and are not published as releases.
 
 That rule has a scar on it. The first release this repository ever published was `v1.4.6.5`,
@@ -241,7 +243,7 @@ success.
 ## Building it yourself
 
 `desktop/DESKTOP-BUILD.md` has the local recipe: Python 3.15.2 on PATH, then
-`desktop\build_windows.bat`, then `desktop\dist\BiteSizedUtilities.exe`. What makes 3.15
+`desktop\build_windows.bat`, then `desktop\dist\BiteSizedUtilities-win64.zip` (unzip it and run the exe inside the folder). What makes 3.15
 work is the wheel rather than luck — `PySide6-WebEngine==6.12.1.140` ships `cp310-abi3`
 wheels with `requires_python <3.16,>=3.10`, and a stable-ABI wheel is built once for 3.10 and
 loaded by everything up to 3.15. The first build downloads a couple of hundred megabytes of

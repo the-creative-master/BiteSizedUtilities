@@ -17,19 +17,26 @@
  * already does not read them. Nothing here is forced; every step is one click, and
  * the click that reveals the download is the same click that says both were read.
  *
- * The source of the wrapper is in this repository at `desktop/` — 210 lines of Python
- * that open a Qt WebEngine window on the hosted app — and a Windows runner builds the exe
- * and publishes it as a release asset. The bytes are not committed, and nobody who works
- * here has run the result, so what ships in this dialog is a link, the warnings that come
- * with it, and the difference between what the source says and what anybody has seen.
- * `releases/latest/download/<name>` is GitHub's stable
- * address for "the newest release's asset with this filename", which is the right thing
- * to point at for a file that replaces itself; the release list sits beside it because
- * the first link is a promise somebody else keeps, and the list says so out loud when
- * it is not kept yet.
+ * The source of the wrapper is in this repository at `desktop/` — 596 lines of Python
+ * that open a Qt WebEngine window on a copy of the hosted app synced to disk — and a
+ * Windows runner builds the app folder and publishes it, zipped, as a release asset.
+ * The bytes are not committed, and nobody who works here has run the result, so what
+ * ships in this dialog is a link, the warnings that come with it, and the difference
+ * between what the source says and what anybody has seen. The link names its release
+ * by tag rather than using `releases/latest/download/<name>`, GitHub's stable address
+ * for "the newest release's asset with this filename": while the newest full release
+ * is still a onefile exe, a latest zip address would 404, and the prereleases this
+ * button serves are never Latest. When a full onedir release is promoted, the link
+ * becomes the latest address and nothing else changes; the release list sits beside
+ * it either way, because the first link is a promise somebody else keeps, and the
+ * list says so out loud when it is not kept yet.
  */
 
-export const WINDOWS_APP_URL = 'https://github.com/the-creative-master/BiteSizedUtilities/releases/latest/download/BiteSizedUtilities.exe';
+// Named by tag, for the reason the header comment gives: releases/latest still
+// resolves to the onefile 0.5.0 exe, so a latest-download zip URL would 404, and
+// the prerelease this button serves is never Latest. At promotion this becomes
+// releases/latest/download/BiteSizedUtilities-win64.zip and nothing else changes.
+export const WINDOWS_APP_URL = 'https://github.com/the-creative-master/BiteSizedUtilities/releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities-win64.zip';
 export const WINDOWS_RELEASES_URL = 'https://github.com/the-creative-master/BiteSizedUtilities/releases';
 
 /**
@@ -47,13 +54,13 @@ export const WINDOWS_APP_WARNINGS = [
   },
   {
     head: 'It is not signed.',
-    body: 'No certificate authority has vouched for it, so Windows and your browser will both say so. To run it anyway: if the download is held, choose <em>Keep</em>; then in SmartScreen, when it says Windows protected your PC, choose <em>More info</em> and then <em>Run anyway</em>; and if the file still will not start, right-click it, open <em>Properties</em>, tick <em>Unblock</em> and press OK. None of those steps make the file safe — they say you are the one vouching for it.'
+    body: 'No certificate authority has vouched for it, so Windows and your browser will both say so. The download is a zip: unzip it anywhere and run BiteSizedUtilities.exe inside the folder \u2014 keep the folder together, because the exe needs the files beside it. To run it anyway: if the download is held, choose <em>Keep</em>; then in SmartScreen, when it says Windows protected your PC, choose <em>More info</em> and then <em>Run anyway</em>; and if the file still will not start, right-click it, open <em>Properties</em>, tick <em>Unblock</em> and press OK. None of those steps make the file safe — they say you are the one vouching for it.'
   }
 ];
 
-export const WINDOWS_APP_INTRO = 'The whole kitchen as one Windows file: a Qt WebEngine window that loads the hosted app. The source is in this repository at desktop/, a Windows runner builds the exe and publishes it as a release asset, and nobody who works here has run the result.';
+export const WINDOWS_APP_INTRO = 'The whole kitchen as a Windows folder: unzip the download anywhere and run BiteSizedUtilities.exe inside it, and a Qt WebEngine window serves the hosted app from a copy synced to disk. The source is in this repository at desktop/, a Windows runner builds the app folder, zips it and publishes it as a release asset, and nobody who works here has run the result.';
 
-export const WINDOWS_APP_ATTRIBUTION = 'The wrapper updates itself, and the source is here to read: at startup it asks GitHub for the newest release, offers the download before taking it, checks the sha256 GitHub reports for that asset, and needs a writable folder to replace itself in. What nobody here can check is whether it works, because no Windows machine and no built exe exists in this repository. The kitchen in a browser updates itself another way, through the service worker that ships with it.';
+export const WINDOWS_APP_ATTRIBUTION = 'The wrapper updates itself, and the source is here to read: at startup it asks GitHub for the newest release, offers the download before taking it, checks the sha256 GitHub reports for that asset, and, once it has exited, swaps the whole app folder for the new one, so it needs that folder to be writable. What nobody here can check is whether it works, because no Windows machine and no built exe exists in this repository. The kitchen in a browser updates itself another way, through the service worker that ships with it.';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -78,7 +85,7 @@ export function windowsAppOverlay() {
     <div class="settings-overlay" id="windows-app-overlay" hidden>
       <div class="settings-card warning-popup-card" role="dialog" aria-modal="true" aria-labelledby="windows-app-title" data-no-i18n>
         <div class="settings-head">
-          <strong id="windows-app-title">\u{1F5A5}\uFE0F The kitchen as a Windows file</strong>
+          <strong id="windows-app-title">\u{1F5A5}\uFE0F The kitchen as a Windows folder</strong>
           <button type="button" class="window-close-x" id="windows-app-close" aria-label="Close the Windows app dialog">\u2715</button>
         </div>
         <div class="waffle-disclaimer-box">

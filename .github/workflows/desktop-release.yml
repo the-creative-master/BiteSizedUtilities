@@ -1,10 +1,11 @@
 name: Build and publish the Windows desktop app
 
-# The kitchen's Windows app button points at
-# `releases/latest/download/BiteSizedUtilities.exe`, and the wrapper's own updater reads
-# `releases/latest` as well (`desktop/launcher.py`, `UpdateChecker.run`). So on this
-# repository GitHub Releases belong to the desktop app: the newest release is the one both
-# of them resolve through, and it has to carry the exe.
+# The kitchen's Windows app button resolves the newest release's download asset
+# (the onedir zip, or the single exe of the older onefile releases), and the
+# wrapper's own updater reads `releases/latest` as well
+# (`desktop/launcher.py`, `UpdateChecker.run`) and accepts either asset. So on
+# this repository GitHub Releases belong to the desktop app: the newest release
+# is the one both of them resolve through, and it has to carry the download.
 #
 # That is a rule with a scar on it. The first release this repository ever published was
 # v1.4.6.5, holding a binary fetched from a transfer link rather than built. Its tag
@@ -80,27 +81,39 @@ jobs:
 
       # The same command `build_windows.bat` runs, so a local build and a published one are
       # the same build. WebEngine is why the result is a couple of hundred megabytes.
-      - name: Build the single-file exe
-        run: pyinstaller --clean --noconfirm --onefile --windowed --name BiteSizedUtilities --icon desktop-assets\BiteSizedUtilities.ico --add-data "desktop-assets;desktop-assets" --collect-all PySide6.QtWebEngineCore --collect-all PySide6.QtWebEngineWidgets --collect-all shiboken6 launcher.py
+      - name: Build the onedir folder
+        run: pyinstaller --clean --noconfirm --windowed --name BiteSizedUtilities --icon desktop-assets\BiteSizedUtilities.ico --add-data "desktop-assets;desktop-assets" --collect-all PySide6.QtWebEngineCore --collect-all PySide6.QtWebEngineWidgets --collect-all shiboken6 launcher.py
 
+      # Onedir since 1.5.2, not onefile: no per-launch extraction into a temp
+      # folder for antivirus to rescan, and the folder is what the updater
+      # swaps wholesale. The exe inside is still measured the way the onefile
+      # was — a PE header and a size floor \u2014 because a stub must not publish.
       - name: Measure what was built
         shell: bash
         run: |
           set -euo pipefail
-          f='dist/BiteSizedUtilities.exe'
+          f='dist/BiteSizedUtilities/BiteSizedUtilities.exe'
           [ -f "$f" ] || { echo "PyInstaller reported success and there is no exe at $f"; exit 1; }
-          bytes="$(stat -c%s "$f")"
-          sha="$(sha256sum "$f" | cut -d' ' -f1)"
           # A PE starts with MZ, and a WebEngine bundle is not small. Publishing either
-          # failure would be worse than failing here: the kitchen hands this file to
+          # failure would be worse than failing here: the kitchen hands this folder to
           # whoever presses the button, and the wrapper trusts GitHub's digest of it.
           [ "$(head -c2 "$f")" = "MZ" ] || { echo "the built file does not start with MZ"; exit 1; }
-          [ "$bytes" -ge 20000000 ] || { echo "the built exe is $bytes bytes, which is not a WebEngine bundle"; exit 1; }
-          echo "built $bytes bytes, sha256 $sha"
-          {
-            echo "EXE_BYTES=$bytes"
-            echo "EXE_SHA256=$sha"
-          } >> "$GITHUB_ENV"
+          bytes="$(du -sb dist/BiteSizedUtilities | cut -f1)"
+          [ "$bytes" -ge 20000000 ] || { echo "the built folder is $bytes bytes, which is not a WebEngine bundle"; exit 1; }
+          echo "built folder $bytes bytes"
+          echo "EXE_BYTES=$bytes" >> "$GITHUB_ENV"
+
+      - name: Zip the folder
+        shell: pwsh
+        run: Compress-Archive -Path dist\BiteSizedUtilities -DestinationPath dist\BiteSizedUtilities-win64.zip -CompressionLevel Optimal
+
+      - name: Hash the zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha="$(sha256sum dist/BiteSizedUtilities-win64.zip | cut -d' ' -f1)"
+          echo "zip sha256 $sha"
+          echo "EXE_SHA256=$sha" >> "$GITHUB_ENV"
 
       - name: Publish the release, then ask GitHub what it is serving
         shell: bash
@@ -109,13 +122,14 @@ jobs:
         run: |
           set -euo pipefail
           tag="desktop-v${APP_VERSION}"
-          body="The kitchen as one Windows file: a Qt WebEngine window that syncs the
-          hosted site to disk (offline-manifest.json), shows a progress bar while it
-          fetches what changed, and then serves the local copy - fully offline after
-          the first fetch. Built from \`desktop/launcher.py\` on a Windows runner by
-          this workflow.
+          body="The kitchen as one Windows download: unzip BiteSizedUtilities-win64.zip
+          anywhere and run BiteSizedUtilities.exe inside the folder. The window syncs
+          the hosted site to disk (offline-manifest.json), shows a progress bar while
+          it fetches what changed, and then serves the local copy - fully offline
+          after the first fetch. Built from \`desktop/launcher.py\` on a Windows
+          runner by this workflow.
 
-          - bytes: ${EXE_BYTES}
+          - unzipped folder bytes: ${EXE_BYTES}
           - sha256: \`${EXE_SHA256}\`
           - python 3.15.2 · PySide6-WebEngine 6.12.1.140 · PyInstaller 6.22.3
 
@@ -142,13 +156,13 @@ jobs:
 
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "release $tag exists; replacing its asset"
-            gh release upload "$tag" "dist/BiteSizedUtilities.exe" --clobber
+            gh release upload "$tag" "dist/BiteSizedUtilities-win64.zip" --clobber
             gh release edit "$tag" --notes "$body" $latest_flag $pre_flag
           else
             gh release create "$tag" \
               --title "BiteSized Utilities Desktop v${APP_VERSION}" \
               --notes "$body" $latest_flag $pre_flag --target "$GITHUB_SHA" \
-              "dist/BiteSizedUtilities.exe"
+              "dist/BiteSizedUtilities-win64.zip"
           fi
 
           # Read it back. The asset takes its name from the file's basename, the button and
@@ -156,7 +170,7 @@ jobs:
           # is a green run with a dead button — so ask GitHub rather than trust the upload.
           published="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '[.assets[].name] | join(" ")')"
           case " $published " in
-            *" BiteSizedUtilities.exe "*) echo "asset name: BiteSizedUtilities.exe" ;;
+            *" BiteSizedUtilities-win64.zip "*) echo "asset name: BiteSizedUtilities-win64.zip" ;;
             *) echo "the release holds: $published — none of which is what the button asks for"; exit 1 ;;
           esac
 
@@ -164,7 +178,7 @@ jobs:
           # file on the runner against the sha256 GitHub reports for the asset it now serves.
           # The wrapper's updater trusts that second number when it replaces itself, so a
           # mismatch here is the one failure that must not reach a release.
-          remote="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.assets[] | select(.name=="BiteSizedUtilities.exe") | .digest')"
+          remote="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.assets[] | select(.name=="BiteSizedUtilities-win64.zip") | .digest')"
           if [ "$remote" != "sha256:${EXE_SHA256}" ]; then
             echo "digest mismatch: built sha256:${EXE_SHA256}, published $remote"
             exit 1

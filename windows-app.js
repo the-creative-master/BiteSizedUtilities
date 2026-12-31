@@ -19,24 +19,29 @@
  *
  * The source of the wrapper is in this repository at `desktop/` — 596 lines of Python
  * that open a Qt WebEngine window on a copy of the hosted app synced to disk — and a
- * Windows runner builds the app folder and publishes it, zipped, as a release asset.
- * The bytes are not committed, and nobody who works here has run the result, so what
- * ships in this dialog is a link, the warnings that come with it, and the difference
- * between what the source says and what anybody has seen. The link names its release
- * by tag rather than using `releases/latest/download/<name>`, GitHub's stable address
- * for "the newest release's asset with this filename": while the newest full release
- * is still a onefile exe, a latest zip address would 404, and the prereleases this
- * button serves are never Latest. When a full onedir release is promoted, the link
- * becomes the latest address and nothing else changes; the release list sits beside
- * it either way, because the first link is a promise somebody else keeps, and the
- * list says so out loud when it is not kept yet.
+ * Windows runner builds it in both shapes and publishes both as release assets: a
+ * single exe, which runs as it is, and the app folder zipped (onedir), for anyone who
+ * would rather unzip a folder than run one packed file. The bytes are not committed,
+ * and nobody who works here has run the result, so what ships in this dialog is a link,
+ * the warnings that come with it, and the difference between what the source says and
+ * what anybody has seen. The links name their release by tag rather than using
+ * `releases/latest/download/<name>`, GitHub's stable address for "the newest release's
+ * asset with this filename": while the newest full release is still the 0.5.0 exe, the
+ * latest zip address would 404 and the latest exe address would hand out that older
+ * build, and the prereleases this button serves are never Latest. When a full release
+ * carrying both shapes is promoted, the links become the latest addresses and nothing
+ * else changes; the release list sits beside them either way, because the first link
+ * is a promise somebody else keeps, and the list says so out loud when it is not kept
+ * yet.
  */
 
-// Named by tag, for the reason the header comment gives: releases/latest still
-// resolves to the onefile 0.5.0 exe, so a latest-download zip URL would 404, and
-// the prerelease this button serves is never Latest. At promotion this becomes
-// releases/latest/download/BiteSizedUtilities-win64.zip and nothing else changes.
-export const WINDOWS_APP_URL = 'https://github.com/the-creative-master/BiteSizedUtilities/releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities-win64.zip';
+// Both shapes, named by tag for the reason the header comment gives: while
+// releases/latest still resolves to the 0.5.0 exe, the latest zip address would
+// 404 and the latest exe address would hand out that older build, and the
+// prerelease this button serves is never Latest. At promotion these become the
+// releases/latest/download/ addresses and nothing else changes.
+export const WINDOWS_APP_URL = 'https://github.com/the-creative-master/BiteSizedUtilities/releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities.exe';
+export const WINDOWS_APP_ZIP_URL = 'https://github.com/the-creative-master/BiteSizedUtilities/releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities-win64.zip';
 export const WINDOWS_RELEASES_URL = 'https://github.com/the-creative-master/BiteSizedUtilities/releases';
 
 /**
@@ -54,11 +59,11 @@ export const WINDOWS_APP_WARNINGS = [
   },
   {
     head: 'It is not signed.',
-    body: 'No certificate authority has vouched for it, so Windows and your browser will both say so. The download is a zip: unzip it anywhere and run BiteSizedUtilities.exe inside the folder \u2014 keep the folder together, because the exe needs the files beside it. To run it anyway: if the download is held, choose <em>Keep</em>; then in SmartScreen, when it says Windows protected your PC, choose <em>More info</em> and then <em>Run anyway</em>; and if the file still will not start, right-click it, open <em>Properties</em>, tick <em>Unblock</em> and press OK. None of those steps make the file safe — they say you are the one vouching for it.'
+    body: 'No certificate authority has vouched for it, so Windows and your browser will both say so. Either download runs the same app. The exe runs as it is; for the zip, unzip it anywhere and run BiteSizedUtilities.exe inside the folder \u2014 keep the folder together, because that exe needs the files beside it. To run it anyway: if the download is held, choose <em>Keep</em>; then in SmartScreen, when it says Windows protected your PC, choose <em>More info</em> and then <em>Run anyway</em>; and if the file still will not start, right-click it, open <em>Properties</em>, tick <em>Unblock</em> and press OK. None of those steps make the file safe — they say you are the one vouching for it.'
   }
 ];
 
-export const WINDOWS_APP_INTRO = 'The whole kitchen as a Windows folder: unzip the download anywhere and run BiteSizedUtilities.exe inside it, and a Qt WebEngine window serves the hosted app from a copy synced to disk. The source is in this repository at desktop/, a Windows runner builds the app folder, zips it and publishes it as a release asset, and nobody who works here has run the result.';
+export const WINDOWS_APP_INTRO = 'The whole kitchen as one Windows file, or as a folder if you would rather: a Qt WebEngine window serves the hosted app from a copy synced to disk. The source is in this repository at desktop/, a Windows runner builds both shapes \u2014 a single exe and the folder, zipped \u2014 and publishes them as release assets, and nobody who works here has run the result.';
 
 export const WINDOWS_APP_ATTRIBUTION = 'The wrapper updates itself, and the source is here to read: at startup it asks GitHub for the newest release, offers the download before taking it, checks the sha256 GitHub reports for that asset, and, once it has exited, swaps the whole app folder for the new one, so it needs that folder to be writable. What nobody here can check is whether it works, because no Windows machine and no built exe exists in this repository. The kitchen in a browser updates itself another way, through the service worker that ships with it.';
 
@@ -85,7 +90,7 @@ export function windowsAppOverlay() {
     <div class="settings-overlay" id="windows-app-overlay" hidden>
       <div class="settings-card warning-popup-card" role="dialog" aria-modal="true" aria-labelledby="windows-app-title" data-no-i18n>
         <div class="settings-head">
-          <strong id="windows-app-title">\u{1F5A5}\uFE0F The kitchen as a Windows folder</strong>
+          <strong id="windows-app-title">\u{1F5A5}\uFE0F The kitchen as a Windows app</strong>
           <button type="button" class="window-close-x" id="windows-app-close" aria-label="Close the Windows app dialog">\u2715</button>
         </div>
         <div class="waffle-disclaimer-box">
@@ -97,7 +102,8 @@ export function windowsAppOverlay() {
         </div>
         <div class="warning-popup-actions">
           <button type="button" class="gbtn gbtn-primary" id="windows-app-next">I read this \u2014 warning 2 of ${WINDOWS_APP_WARNINGS.length}</button>
-          <a class="gbtn gbtn-primary" id="windows-app-download" href="${WINDOWS_APP_URL}" rel="noopener" hidden>\u2B07\uFE0F Download the Windows app</a>
+          <a class="gbtn gbtn-primary" id="windows-app-download" href="${WINDOWS_APP_URL}" rel="noopener" hidden>\u2B07\uFE0F Download the Windows app (.exe)</a>
+          <a class="gbtn" id="windows-app-download-zip" href="${WINDOWS_APP_ZIP_URL}" rel="noopener" hidden>Or get the .zip folder build</a>
           <a class="gbtn" id="windows-app-releases" href="${WINDOWS_RELEASES_URL}" rel="noopener" hidden>Every release</a>
           <button type="button" class="gbtn" id="windows-app-done" hidden>Got it</button>
         </div>
@@ -125,6 +131,7 @@ export function mountWindowsApp(overlay, { sound = null } = {}) {
   const next = $('#windows-app-next');
   const done = $('#windows-app-done');
   const download = $('#windows-app-download');
+  const downloadZip = $('#windows-app-download-zip');
   const releases = $('#windows-app-releases');
   let shown = 1;
 
@@ -146,6 +153,7 @@ export function mountWindowsApp(overlay, { sound = null } = {}) {
     // keeps its place in the tab order in some browsers, and it can be un-disabled by
     // anybody with a console. A hidden one is not there to click.
     if (download) download.hidden = !revealed;
+    if (downloadZip) downloadZip.hidden = !revealed;
     if (releases) releases.hidden = !revealed;
   };
 

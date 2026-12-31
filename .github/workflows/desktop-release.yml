@@ -1,11 +1,11 @@
 name: Build and publish the Windows desktop app
 
-# The kitchen's Windows app button resolves the newest release's download asset
-# (the onedir zip, or the single exe of the older onefile releases), and the
-# wrapper's own updater reads `releases/latest` as well
+# The kitchen's Windows app button resolves the newest release's download assets
+# — both shapes it offers, the single exe and the onedir zip — and the wrapper's
+# own updater reads `releases/latest` as well
 # (`desktop/launcher.py`, `UpdateChecker.run`) and accepts either asset. So on
 # this repository GitHub Releases belong to the desktop app: the newest release
-# is the one both of them resolve through, and it has to carry the download.
+# is the one both of them resolve through, and it has to carry both downloads.
 #
 # That is a rule with a scar on it. The first release this repository ever published was
 # v1.4.6.5, holding a binary fetched from a transfer link rather than built. Its tag
@@ -84,24 +84,27 @@ jobs:
       - name: Build the onedir folder
         run: pyinstaller --clean --noconfirm --windowed --name BiteSizedUtilities --icon desktop-assets\BiteSizedUtilities.ico --add-data "desktop-assets;desktop-assets" --collect-all PySide6.QtWebEngineCore --collect-all PySide6.QtWebEngineWidgets --collect-all shiboken6 launcher.py
 
-      # Onedir since 1.5.2, not onefile: no per-launch extraction into a temp
-      # folder for antivirus to rescan, and the folder is what the updater
-      # swaps wholesale. The exe inside is still measured the way the onefile
-      # was — a PE header and a size floor \u2014 because a stub must not publish.
-      - name: Measure what was built
+      # Two shapes, one source. The folder (onedir) launches without unpacking
+      # itself into a temp folder on every start, and it is what the updater
+      # swaps wholesale. The single exe is built onefile, because a lone
+      # onedir exe cannot run without the folder beside it — onefile is the
+      # only exe that works by itself, and it is the shape a download button
+      # is expected to hand over. Each shape is measured through its exe — a
+      # PE header and a size floor — because a stub must not publish.
+      - name: Measure the folder
         shell: bash
         run: |
           set -euo pipefail
           f='dist/BiteSizedUtilities/BiteSizedUtilities.exe'
           [ -f "$f" ] || { echo "PyInstaller reported success and there is no exe at $f"; exit 1; }
           # A PE starts with MZ, and a WebEngine bundle is not small. Publishing either
-          # failure would be worse than failing here: the kitchen hands this folder to
+          # failure would be worse than failing here: the kitchen hands this download to
           # whoever presses the button, and the wrapper trusts GitHub's digest of it.
           [ "$(head -c2 "$f")" = "MZ" ] || { echo "the built file does not start with MZ"; exit 1; }
           bytes="$(du -sb dist/BiteSizedUtilities | cut -f1)"
           [ "$bytes" -ge 20000000 ] || { echo "the built folder is $bytes bytes, which is not a WebEngine bundle"; exit 1; }
           echo "built folder $bytes bytes"
-          echo "EXE_BYTES=$bytes" >> "$GITHUB_ENV"
+          echo "FOLDER_BYTES=$bytes" >> "$GITHUB_ENV"
 
       - name: Zip the folder
         shell: pwsh
@@ -113,6 +116,31 @@ jobs:
           set -euo pipefail
           sha="$(sha256sum dist/BiteSizedUtilities-win64.zip | cut -d' ' -f1)"
           echo "zip sha256 $sha"
+          echo "ZIP_SHA256=$sha" >> "$GITHUB_ENV"
+
+      # Built after the folder is zipped, so the second build cannot disturb
+      # the first one's output however PyInstaller clears dist/.
+      - name: Build the single-file exe
+        run: pyinstaller --clean --noconfirm --onefile --windowed --name BiteSizedUtilities --icon desktop-assets\BiteSizedUtilities.ico --add-data "desktop-assets;desktop-assets" --collect-all PySide6.QtWebEngineCore --collect-all PySide6.QtWebEngineWidgets --collect-all shiboken6 launcher.py
+
+      - name: Measure the exe
+        shell: bash
+        run: |
+          set -euo pipefail
+          e='dist/BiteSizedUtilities.exe'
+          [ -f "$e" ] || { echo "PyInstaller reported success and there is no exe at $e"; exit 1; }
+          [ "$(head -c2 "$e")" = "MZ" ] || { echo "the onefile exe does not start with MZ"; exit 1; }
+          bytes="$(stat -c%s "$e")"
+          [ "$bytes" -ge 20000000 ] || { echo "the onefile exe is $bytes bytes, which is not a WebEngine bundle"; exit 1; }
+          echo "built exe $bytes bytes"
+          echo "EXE_BYTES=$bytes" >> "$GITHUB_ENV"
+
+      - name: Hash the exe
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha="$(sha256sum dist/BiteSizedUtilities.exe | cut -d' ' -f1)"
+          echo "exe sha256 $sha"
           echo "EXE_SHA256=$sha" >> "$GITHUB_ENV"
 
       - name: Publish the release, then ask GitHub what it is serving
@@ -122,15 +150,18 @@ jobs:
         run: |
           set -euo pipefail
           tag="desktop-v${APP_VERSION}"
-          body="The kitchen as one Windows download: unzip BiteSizedUtilities-win64.zip
-          anywhere and run BiteSizedUtilities.exe inside the folder. The window syncs
-          the hosted site to disk (offline-manifest.json), shows a progress bar while
-          it fetches what changed, and then serves the local copy - fully offline
-          after the first fetch. Built from \`desktop/launcher.py\` on a Windows
-          runner by this workflow.
+          body="The kitchen as one Windows download, in two shapes.
+          BiteSizedUtilities.exe is a single file: save it anywhere and run it.
+          BiteSizedUtilities-win64.zip is the same app as a folder (onedir):
+          unzip it anywhere and run BiteSizedUtilities.exe inside the folder.
+          Either way the window syncs the hosted site to disk
+          (offline-manifest.json), shows a progress bar while it fetches what
+          changed, and then serves the local copy - fully offline after the
+          first fetch. Built from \`desktop/launcher.py\` on a Windows runner
+          by this workflow.
 
-          - unzipped folder bytes: ${EXE_BYTES}
-          - sha256: \`${EXE_SHA256}\`
+          - exe bytes: ${EXE_BYTES} (sha256 \`${EXE_SHA256}\`)
+          - unzipped folder bytes: ${FOLDER_BYTES} (zip sha256 \`${ZIP_SHA256}\`)
           - python 3.15.2 · PySide6-WebEngine 6.12.1.140 · PyInstaller 6.22.3
 
           Three warnings travel with it, and the kitchen's Windows app button hands them over
@@ -157,30 +188,41 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "release $tag exists; replacing its asset"
             gh release upload "$tag" "dist/BiteSizedUtilities-win64.zip" --clobber
+            gh release upload "$tag" "dist/BiteSizedUtilities.exe" --clobber
             gh release edit "$tag" --notes "$body" $latest_flag $pre_flag
           else
             gh release create "$tag" \
               --title "BiteSized Utilities Desktop v${APP_VERSION}" \
               --notes "$body" $latest_flag $pre_flag --target "$GITHUB_SHA" \
-              "dist/BiteSizedUtilities-win64.zip"
+              "dist/BiteSizedUtilities-win64.zip" \
+              "dist/BiteSizedUtilities.exe"
           fi
 
-          # Read it back. The asset takes its name from the file's basename, the button and
-          # the updater both ask for that name, and a previous publish under any other name
+          # Read it back. Each asset takes its name from the file's basename, the button and
+          # the updater both ask for those names, and a previous publish under any other name
           # is a green run with a dead button — so ask GitHub rather than trust the upload.
           published="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '[.assets[].name] | join(" ")')"
           case " $published " in
             *" BiteSizedUtilities-win64.zip "*) echo "asset name: BiteSizedUtilities-win64.zip" ;;
-            *) echo "the release holds: $published — none of which is what the button asks for"; exit 1 ;;
+            *) echo "the release holds: $published — the zip the button asks for is not among them"; exit 1 ;;
+          esac
+          case " $published " in
+            *" BiteSizedUtilities.exe "*) echo "asset name: BiteSizedUtilities.exe" ;;
+            *) echo "the release holds: $published — the exe the button asks for is not among them"; exit 1 ;;
           esac
 
-          # And compare digests, because this one is checkable end to end: the sha256 of the
-          # file on the runner against the sha256 GitHub reports for the asset it now serves.
+          # And compare digests, because this one is checkable end to end: the sha256 of each
+          # file on the runner against the sha256 GitHub reports for the assets it now serves.
           # The wrapper's updater trusts that second number when it replaces itself, so a
           # mismatch here is the one failure that must not reach a release.
-          remote="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.assets[] | select(.name=="BiteSizedUtilities-win64.zip") | .digest')"
-          if [ "$remote" != "sha256:${EXE_SHA256}" ]; then
-            echo "digest mismatch: built sha256:${EXE_SHA256}, published $remote"
+          remote_zip="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.assets[] | select(.name=="BiteSizedUtilities-win64.zip") | .digest')"
+          if [ "$remote_zip" != "sha256:${ZIP_SHA256}" ]; then
+            echo "zip digest mismatch: built sha256:${ZIP_SHA256}, published $remote_zip"
             exit 1
           fi
-          echo "published $tag with the bytes that were built: $remote"
+          remote_exe="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.assets[] | select(.name=="BiteSizedUtilities.exe") | .digest')"
+          if [ "$remote_exe" != "sha256:${EXE_SHA256}" ]; then
+            echo "exe digest mismatch: built sha256:${EXE_SHA256}, published $remote_exe"
+            exit 1
+          fi
+          echo "published $tag with the bytes that were built: $remote_zip $remote_exe"

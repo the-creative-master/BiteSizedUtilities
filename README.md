@@ -297,16 +297,17 @@ Battery is not a reason this kitchen holds itself back. It has never read a batt
 ## 🖥 Windows
 
 The kitchen runs in a browser, and the browser build is the one this repository makes. There
-is also a Windows app: a folder (downloaded as a zip) carrying a Qt WebEngine window on a
-copy of the hosted app synced to disk, built from the Python source in [`desktop/`](desktop/) by
-a Windows runner and published as a release asset, so the bytes are not committed but the thing
-that produces them is. Since 1.4.6.5 the
+is also a Windows app: a Qt WebEngine window on a copy of the hosted app synced to disk, in two
+shapes — a single exe, or a folder downloaded as a zip. It is built from the Python source
+in [`desktop/`](desktop/) by a Windows runner and published as release assets, so the bytes are not
+committed but the thing that produces them is. Since 1.4.6.5 the
 kitchen links it from a **Windows app** button in its nav, in both kitchens. The link names the
-current desktop release by tag (`releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities-win64.zip`):
-while the newest full release is still a onefile exe, a `releases/latest/download/` zip address
-would 404, and prereleases are never Latest — so it moves to that stable address once a full
-onedir release is promoted, and keeps working when the wrapper is replaced instead of pointing
-at one version forever.
+current desktop release by tag — `releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities.exe`
+for the single file, the same tag's `BiteSizedUtilities-win64.zip` for the folder: while the
+newest full release is still the older exe, a `releases/latest/download/` zip address would 404
+and the exe address would hand out that older build, and prereleases are never Latest — so it
+moves to that stable address once a full release carrying both shapes is promoted, and keeps
+working when the wrapper is replaced instead of pointing at one version forever.
 
 The two warnings come one click apart, and the download only appears once both have
 been on screen. They are the short form of what

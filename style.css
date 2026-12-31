@@ -490,6 +490,19 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .cupboard-card.is-opening .cupboard-door { transform: rotateY(-108deg); }
 .cupboard-card.is-opening .mini-shelf { transform: translateX(0) scale(1.06); opacity: 1; }
 
+/* The second beat of the opening (1.5.2): once the door has swung, the whole
+   cupboard zooms toward the reader, and the shelf view takes over at the top
+   of the zoom. The click handler waits 820ms, and only when this will play. */
+.cupboard-card.is-opening {
+  position: relative;
+  z-index: 40;
+  animation: cupboard-zoom 0.5s cubic-bezier(0.5, 0, 0.75, 0) 0.3s forwards;
+}
+@keyframes cupboard-zoom {
+  from { transform: scale(1); }
+  to { transform: scale(1.5); }
+}
+
 .door-molding {
   width: 100%;
   min-height: 176px;
@@ -1392,6 +1405,30 @@ html[data-kitchen-theme="sesame"] .gift-tree-panel {
   font-size: 13px;
   line-height: 1;
   box-shadow: 0 3px 0 #3f2210;
+}
+
+/* Where a search hit lives: its own cupboard's logo, bottom-left, so the
+   heart (top right) and a star badge (top left) keep their corners. Drawn by
+   shelfItemCard only when the search grid asks for it (1.5.2) — a cupboard's
+   own shelves never wear it. */
+.shelf-cupboard-badge {
+  position: absolute;
+  left: 2%;
+  bottom: -6px;
+  z-index: 3;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--cup, #ffe5a8);
+  box-shadow: 0 3px 0 #3f2210;
+  overflow: hidden;
+}
+.shelf-cupboard-badge svg {
+  width: 80%;
+  height: 80%;
 }
 .shelf-object-slot.is-star .object-tile {
   filter: drop-shadow(0 6px 0 rgba(35, 16, 6, 0.42)) drop-shadow(0 0 10px rgba(255, 225, 125, 0.95));
@@ -5215,6 +5252,54 @@ html[data-kitchen-theme="sesame"] .waffle-countdown {
   border: 2px solid var(--ink);
   background: #fff6df;
 }
+.eng-tr-warning {
+  margin: 2px 6px 0;
+  padding: 10px 12px;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  background: #ffe9b8;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+  box-shadow: 0 3px 0 #3f2210;
+}
+.eng-lang-wrap { position: relative; }
+.eng-lang-btn {
+  width: 100%;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-family: var(--display);
+  font-size: 17px;
+  color: var(--ink);
+  text-align: left;
+}
+.eng-lang-arrow { font-size: 13px; color: var(--ink-soft); }
+.eng-lang-menu {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  top: calc(100% + 6px);
+  max-height: 228px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: #fffbf2;
+  border: var(--outline-thin);
+  border-radius: 14px;
+  box-shadow: 0 10px 24px rgba(79, 47, 35, 0.28);
+}
+.eng-lang-menu[hidden] { display: none; }
+.eng-lang-opt { justify-content: flex-start; text-align: left; }
 
 /* English & Languages AI Tools */
 .eng-ai-banner { margin-bottom: 6px; }
@@ -6401,6 +6486,8 @@ html[data-season="christmas"] .gnav-btn.selected {
      starting a ninth paragraph about the same preference. */
   .cupboard-frame { transition: none; }
   .cupboard-card:hover .cupboard-frame { transform: none; }
+  /* The opening zoom (1.5.2) joins them: no swing wait, no zoom, straight in. */
+  .cupboard-card.is-opening { animation: none; }
 }
 
 /* ---------------------------------------------------------------------------

@@ -167,3 +167,26 @@ test('the popup is readable on the phone that needs it most', () => {
   assert.match(card, /overflow-y: auto/, 'so the text scrolls inside it');
   assert.ok(!css.includes('backdrop-filter'), 'still no frosted blur anywhere in the kitchen');
 });
+
+/* --------------------- Waffle Translate, 1.5.2 --------------------- */
+
+test('Waffle Translate warns about the on-device model, and offers a hundred languages', () => {
+  const engSrc = fs.readFileSync('tools-english.js', 'utf8');
+  const mount = engSrc.slice(engSrc.indexOf('function mountTranslate'), engSrc.indexOf('function mountCorrector'));
+  assert.ok(mount.length > 500, 'the translate mount is the slice being read');
+  assert.match(mount, /eng-tr-warning/, 'the warning is drawn in the form');
+  assert.match(mount, /open-source model/, 'and names what Waffle AI translation runs on');
+  assert.match(mount, /specialized translation model or service/, 'and points at the specialized alternative');
+  assert.match(mount, /langPicker\(\['Auto Detect', \.\.\.LANGUAGES\]/, 'the source picker is every language plus Auto Detect');
+  assert.match(mount, /langPicker\(LANGUAGES, 'Spanish'/, 'and the target picker still defaults to Spanish');
+
+  const names = [...engSrc.match(/const LANGUAGES = \[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+  assert.ok(names.length >= 100, `${names.length} target languages, up from fifteen`);
+  const codesAt = engSrc.indexOf('const LANG_CODES');
+  const codes = engSrc.slice(codesAt, engSrc.indexOf('};', codesAt));
+  for (const name of names) {
+    const key = name.includes(' ') || name.includes('-') ? `'${name}'` : name;
+    assert.ok(codes.includes(`${key}:`), `${name} has a language code`);
+  }
+  assert.ok(engSrc.includes("'Auto Detect': 'auto'"), 'and Auto Detect still means auto');
+});

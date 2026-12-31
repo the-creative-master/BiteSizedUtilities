@@ -2,6 +2,7 @@ import { BACKUP_DOOR_FILE, backupPassphrase, encodePayload, decodePayload } from
 import { GIFTS, SITE_ORIGIN, giftKey, giftHeader, giftsStillShip, GIFT_YEAR, GIFT_CHRISTMAS_DAY } from './event-gifts.js';
 import { defineConfig } from 'vite';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { attachWaffleAiMiddleware, scheduleWaffleWarmup } from './waffle-ai-server.js';
@@ -812,6 +813,64 @@ self.addEventListener('fetch', e => {
           .replace('__CACHE__', JSON.stringify(version))
           .replace('__SHELL__', JSON.stringify(shell))
       );
+
+      // The offline manifest the desktop wrapper syncs against (desktop/
+      // offline_sync.py). Every file in the finished dist, hashed, with the
+      // application shell split from the heavy payloads the way the shell list
+      // above already splits them. The wrapper compares digests before it
+      // downloads anything, so a launch that is already current costs one
+      // small request. This runs last on purpose: hashing anything written
+      // afterwards would describe a dist that never shipped. Hashing streams
+      // in chunks because a self-hosted GGUF can be hundreds of MB and must
+      // not be held in memory to be measured.
+      {
+        const EXTRA_PREFIXES = ['./games/', './runtimes/', './ort/', './ort-chat/', './wllama/', './wllama-compat/', './flux-klein-tokenizer/', './api/'];
+        const hashFile = p => {
+          const h = createHash('sha256');
+          const fd = fs.openSync(p, 'r');
+          const buf = Buffer.alloc(1024 * 1024);
+          let bytes = 0, n;
+          while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+            h.update(buf.subarray(0, n));
+            bytes += n;
+          }
+          fs.closeSync(fd);
+          return { sha256: h.digest('hex'), bytes };
+        };
+        const found = [];
+        const walkAll = dir => {
+          for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+            const p = path.join(dir, f.name);
+            if (f.isDirectory()) walkAll(p);
+            else if (f.isFile()) found.push(p);
+          }
+        };
+        walkAll('dist');
+        const files = [];
+        let coreBytes = 0, extraBytes = 0;
+        for (const p of found) {
+          const rel = './' + path.relative('dist', p).split(path.sep).join('/');
+          if (rel === './offline-manifest.json') continue;
+          const { sha256, bytes } = hashFile(p);
+          const core = !EXTRA_PREFIXES.some(x => rel.startsWith(x)) && !rel.endsWith('.gguf');
+          files.push({ path: rel.slice(2), sha256, bytes, core });
+          if (core) coreBytes += bytes; else extraBytes += bytes;
+        }
+        files.sort((a, b) => (a.path < b.path ? -1 : 1));
+        const digestOf = list => createHash('sha256').update(list.map(f => `${f.path} ${f.sha256}\n`).join('')).digest('hex');
+        let appVersion = 'dev';
+        try {
+          appVersion = fs.readFileSync('app-version.js', 'utf8').match(/APP_VERSION = '([^']+)'/)?.[1] || appVersion;
+        } catch {}
+        const manifest = {
+          version: appVersion,
+          coreDigest: digestOf(files.filter(f => f.core)),
+          extrasDigest: digestOf(files.filter(f => !f.core)),
+          files
+        };
+        fs.writeFileSync('dist/offline-manifest.json', JSON.stringify(manifest, null, 1));
+        console.log(`[desktop] offline manifest written (${files.length} files, ${Math.round(coreBytes / 1024 ** 2)} MB core / ${Math.round(extraBytes / 1024 ** 2)} MB extra, app ${appVersion})`);
+      }
     }
   }]
 });

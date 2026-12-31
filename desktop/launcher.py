@@ -8,7 +8,10 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import urllib.request
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 # QtWebEngine's Chromium build may ship WebGPU behind its opt-in switch.
@@ -17,15 +20,24 @@ _qt_flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
 if "--enable-unsafe-webgpu" not in _qt_flags:
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = f"{_qt_flags} --enable-unsafe-webgpu".strip()
 
-from PySide6.QtCore import QThread, QUrl, Signal
+from PySide6.QtCore import Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QIcon
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QStatusBar
+from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QProgressDialog, QStatusBar
 
 from desktop_version import VERSION
+from offline_sync import SyncError, has_local_site, prepare_core, prepare_extras, site_dir
 
-APP_URL = "https://the-creative-master.github.io/BiteSizedUtilities/?desktop-app=1"
+# Where the hosted kitchen lives, and therefore where its offline manifest
+# lives too: the wrapper checks that manifest first (offline_sync.py), fetches
+# what changed, and only then serves the result from loopback. The hosted
+# address is the sync source, never the page the window loads.
+SITE_BASE_URL = "https://the-creative-master.github.io/BiteSizedUtilities/"
+# Loopback ports tried in order for the local server. A stable port is a
+# stable origin, and the kitchen's saved settings and threads are keyed by
+# origin — an ephemeral port would hand every launch a fresh, empty kitchen.
+LOCAL_SERVER_PORTS = range(18741, 18761)
 GITHUB_REPO = "the-creative-master/BiteSizedUtilities"
 EXE_ASSET_NAME = "BiteSizedUtilities.exe"
 # Shown whenever this build cannot fetch a newer version. The failed check is
@@ -55,12 +67,11 @@ def build_profile() -> QWebEngineProfile:
     """A profile with a name and a folder of its own, instead of the built-in default.
 
     This is the difference between a second launch and a first one. The kitchen is not
-    bundled into the exe — the window loads it from the hosted site — so everything it
-    needs to start is fetched: the stylesheet, the fonts, and a JavaScript bundle of
-    over a megabyte. Persisted, those are revalidated instead of downloaded again, and
-    the storage behind the page survives being closed, which is where the settings, the
-    saved threads, the keys somebody pasted in and the service worker's own copy of the
-    kitchen all live.
+    bundled into the exe — the window serves the copy the sync check fetched from the
+    hosted site (offline_sync.py) — and this profile is where everything that copy
+    needs to start survives being closed: the settings, the saved threads, the keys
+    somebody pasted in and the service worker's own copy of the kitchen all live here,
+    keyed to the loopback origin the local server answers on.
 
     The paths are set explicitly rather than left to a location Qt derives, because
     there is nothing here that can measure what it derives for a PyInstaller one-file
@@ -97,7 +108,7 @@ def get_json(url: str):
 class AppPage(QWebEnginePage):
     """Keep the app site in its own window; open unrelated external pages normally."""
     def acceptNavigationRequest(self, url: QUrl, nav_type, is_main_frame: bool) -> bool:
-        if is_main_frame and url.scheme() in ("http", "https") and url.host() != "the-creative-master.github.io":
+        if is_main_frame and url.scheme() in ("http", "https") and url.host() not in ("127.0.0.1", "localhost", "the-creative-master.github.io"):
             QDesktopServices.openUrl(url)
             return False
         return True
@@ -164,6 +175,103 @@ class UpdateDownloader(QThread):
             self.failed.emit(str(exc))
 
 
+class _QuietHandler(SimpleHTTPRequestHandler):
+    """Serve the synced site without logging every asset to nowhere in particular."""
+
+    def log_message(self, *args):
+        pass
+
+
+def start_local_server(root: Path):
+    """Serve the synced site on loopback and return (server, port).
+
+    Loopback HTTP rather than file:// on purpose: the kitchen keeps settings,
+    threads and keys in localStorage, which needs a real, stable origin.
+    File URLs are opaque per-file in Chromium, and an ephemeral port would
+    change the origin on every launch and hand back an empty kitchen.
+    """
+    handler = partial(_QuietHandler, directory=str(root))
+    last_error = None
+    server = None
+    port = None
+    for candidate in LOCAL_SERVER_PORTS:
+        try:
+            server = ThreadingHTTPServer(("127.0.0.1", candidate), handler)
+            port = candidate
+            break
+        except OSError as exc:
+            last_error = exc
+    if server is None:
+        raise SyncError(f"no free loopback port for the local server: {last_error}")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, port
+
+
+class CoreSyncThread(QThread):
+    """The launch check: compare digests first, download only what differs.
+
+    Prepare_core answers 'current' without a single byte of site code moving
+    when the copy on disk already matches the hosted manifest — that fast
+    path is the entire point of checking before fetching.
+    """
+
+    progress = Signal(int, int)
+    ready = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._cancelled = False
+
+    def cancel(self):
+        self._cancelled = True
+
+    def run(self):
+        try:
+            status = prepare_core(
+                SITE_BASE_URL,
+                storage_root(),
+                progress=lambda done, total: self.progress.emit(done, total),
+                cancel=lambda: self._cancelled,
+            )
+            self.ready.emit(status)
+        except SyncError as exc:
+            self.failed.emit(str(exc))
+        except Exception as exc:  # a sync bug must not hang the launch on the placeholder
+            self.failed.emit(f"Checking for kitchen updates failed: {exc}")
+
+
+class ExtrasSyncThread(QThread):
+    """The heavy payloads (games, runtimes, models), fetched after first paint.
+
+    Best-effort by design: it runs behind a window that is already usable,
+    and any failure — offline, cancelled, closed — only means the next
+    launch tries again.
+    """
+
+    progress = Signal(int, int)
+    done = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._cancelled = False
+
+    def cancel(self):
+        self._cancelled = True
+
+    def run(self):
+        try:
+            status = prepare_extras(
+                SITE_BASE_URL,
+                storage_root(),
+                progress=lambda done, total: self.progress.emit(done, total),
+                cancel=lambda: self._cancelled,
+            )
+        except Exception:
+            status = "offline"
+        self.done.emit(status)
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -183,15 +291,118 @@ class MainWindow(QMainWindow):
         self.web.setPage(page)
         self.setCentralWidget(self.web)
         self.setStatusBar(QStatusBar(self))
-        self.statusBar().showMessage(f"Desktop v{VERSION} · Loading BiteSized Utilities…")
+        self.statusBar().showMessage(f"Desktop v{VERSION} · Checking the kitchen for changes…")
         self.web.loadFinished.connect(self.page_is_up)
-        self.web.load(QUrl(APP_URL))
 
         self.checker = UpdateChecker(self)
         self.checker.update_found.connect(self.offer_update)
         self.checker.status.connect(self.statusBar().showMessage)
         self.checker_asked = False
         self.downloader: UpdateDownloader | None = None
+
+        # Nothing loads until the sync check answers: same means straight in,
+        # different means a progress bar first, unreachable means the saved
+        # copy if there is one. Behind all of this sits the page background
+        # colour, which is why the wait reads as a kitchen that is thinking
+        # rather than a window that failed.
+        self._server = None
+        self._extras_thread: ExtrasSyncThread | None = None
+        self._progress_dialog: QProgressDialog | None = None
+        self.sync_thread = CoreSyncThread(self)
+        self.sync_thread.progress.connect(self.on_sync_progress)
+        self.sync_thread.ready.connect(self.on_sync_ready)
+        self.sync_thread.failed.connect(self.on_sync_failed)
+        self.sync_thread.start()
+
+    def on_sync_progress(self, done: int, total: int):
+        """The progress bar appears only when there is something to fetch.
+
+        A current copy never reaches this method — the check answers first
+        and the window goes straight to the kitchen — so the bar's absence
+        is the fast path made visible.
+        """
+        if self._progress_dialog is None:
+            self._progress_dialog = QProgressDialog("Fetching the kitchen…", "Cancel", 0, 0, self)
+            self._progress_dialog.setWindowTitle("BiteSized Utilities")
+            self._progress_dialog.setWindowModality(Qt.WindowModal)
+            self._progress_dialog.setMinimumDuration(0)
+            self._progress_dialog.canceled.connect(self.cancel_sync)
+            self._progress_dialog.show()
+        dialog = self._progress_dialog
+        if total > 0:
+            dialog.setMaximum(int(total))
+            dialog.setValue(int(done))
+            dialog.setLabelText(
+                f"Fetching the kitchen… {done / 1024 ** 2:.1f} of {total / 1024 ** 2:.1f} MB"
+            )
+        self.statusBar().showMessage("Fetching the latest kitchen…")
+
+    def cancel_sync(self):
+        self.sync_thread.cancel()
+
+    def dismiss_progress(self):
+        if self._progress_dialog is not None:
+            self._progress_dialog.close()
+            self._progress_dialog = None
+
+    def on_sync_ready(self, status: str):
+        self.dismiss_progress()
+        self.launch_local()
+        if status == "offline-local":
+            self.statusBar().showMessage("Offline — showing the saved kitchen.")
+        self.start_extras_sync()
+
+    def on_sync_failed(self, message: str):
+        self.dismiss_progress()
+        if has_local_site(site_dir(storage_root())):
+            # A failed fetch must not take the kitchen away from someone who
+            # already has it on this machine: say so, then open the copy.
+            self.statusBar().showMessage(
+                f"Could not refresh the kitchen ({message}) — showing the saved copy."
+            )
+            self.launch_local()
+            self.start_extras_sync()
+            return
+        QMessageBox.critical(
+            self,
+            "Could not load the kitchen",
+            f"{message}\n\nConnect to the internet and relaunch to fetch it.",
+        )
+        self.close()
+
+    def launch_local(self):
+        """Serve the synced copy on loopback and point the window at it, once."""
+        if self._server is None:
+            self._server, port = start_local_server(site_dir(storage_root()))
+            self.web.load(QUrl(f"http://127.0.0.1:{port}/?desktop-app=1"))
+            self.statusBar().showMessage(f"Desktop v{VERSION} · Loading BiteSized Utilities…")
+
+    def start_extras_sync(self):
+        if self._extras_thread is not None and self._extras_thread.isRunning():
+            return
+        self._extras_thread = ExtrasSyncThread(self)
+        self._extras_thread.progress.connect(self.on_extras_progress)
+        self._extras_thread.done.connect(self.on_extras_done)
+        self._extras_thread.start()
+
+    def on_extras_progress(self, done: int, total: int):
+        if total > 0:
+            self.statusBar().showMessage(
+                f"Fetching the rest of the kitchen for offline use… "
+                f"{done / 1024 ** 2:.0f} of {total / 1024 ** 2:.0f} MB"
+            )
+
+    def on_extras_done(self, status: str):
+        if status == "ready":
+            self.statusBar().showMessage("Kitchen complete — everything works offline now.")
+        elif status == "current":
+            self.statusBar().showMessage(f"BiteSized Utilities desktop v{VERSION}")
+
+    def closeEvent(self, event):
+        self.sync_thread.cancel()
+        if self._extras_thread is not None:
+            self._extras_thread.cancel()
+        super().closeEvent(event)
 
     def page_is_up(self, _ok: bool) -> None:
         """Start the update check once the kitchen is on screen, not before it.

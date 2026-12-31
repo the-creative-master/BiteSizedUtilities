@@ -146,8 +146,8 @@ difference is the whole point:
 | | this folder's `BiteSizedUtilities.exe` | the app the button links |
 | --- | --- | --- |
 | size | 1536 bytes | a couple of hundred MB; it carries QtWebEngine |
-| contains the kitchen | no — it asks Windows to open the site | no either — a Qt WebEngine window on the hosted site, so it needs the internet |
-| source | none; hand-assembled bytes, described above | `desktop/launcher.py`, 281 lines of Python, in this repository |
+| contains the kitchen | no — it asks Windows to open the site | no either — a Qt WebEngine window on a copy synced from the hosted site and served from loopback; offline once fetched |
+| source | none; hand-assembled bytes, described above | `desktop/launcher.py`, 492 lines of Python, in this repository |
 | built by | this repository, by hand | a Windows runner, via `.github/workflows/desktop-release.yml` |
 | held by | committed here | a release asset; the bytes are not committed |
 | updates itself | never | yes, and the code that does it is readable |
@@ -205,6 +205,7 @@ somebody downloads changes when a desktop build runs.
 
 The wrapper's source is in this repository, so this is a reading of `desktop/launcher.py`:
 
+- before anything loads, on every launch, it fetches `offline-manifest.json` from the hosted site and compares its core digest with the copy last synced into `%LOCALAPPDATA%\BiteSizedUtilities\site\`: identical (or unreachable) means the window opens on the saved copy at once; different means a progress bar while the changed core files download, each verified against the manifest's sha256 before it replaces anything. The heavy extras \u2014 games cabinet, CodeHub runtimes, ONNX builds, self-hosted weights \u2014 follow in the background after the window is up, progress on the status line. The copy is served over `http://127.0.0.1:18741/` (next free port in 18741\u201318760 as fallback), because the kitchen's localStorage needs a stable loopback origin.
 - once the kitchen has painted — not at startup, where it would compete with the page for the same connection — a `QThread` asks `api.github.com/repos/the-creative-master/BiteSizedUtilities/releases/latest`, and asks only once per run;
 - it parses a version out of the tag and compares it with `desktop_version.py`'s `VERSION`, and offers nothing unless the tag is newer;
 - it requires an asset named exactly `BiteSizedUtilities.exe` whose download URL starts with `https://github.com/`;

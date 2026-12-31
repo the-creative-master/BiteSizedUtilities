@@ -9,8 +9,11 @@ the same name.
 
 This is a small native Qt window that displays the existing BiteSized Utilities app using
 PySide6-WebEngine. It does not open a separate browser window or iframe the public site, and it
-requires no Node.js, .NET, winget, or PowerShell on your PC. It loads the published site inside
-its own window, so an internet connection is required. The launcher opts QtWebEngine Chromium
+requires no Node.js, .NET, winget, or PowerShell on your PC. On first launch it fetches the
+published site into a folder on disk, shows a progress bar while anything that changed
+downloads, and then serves that local copy from a loopback address inside its own window:
+after the first fetch it runs fully offline, checking once per launch whether the hosted
+copy has moved (see *The offline copy* below). The launcher opts QtWebEngine Chromium
 into WebGPU at startup; the GPU driver must still support it.
 
 ## Build it here
@@ -30,9 +33,13 @@ and a stable-ABI wheel is built once for 3.10 and loaded by every interpreter up
 ## Build it on a runner
 
 Push a tag matching `desktop-v*`, or press *Run workflow* on **Build and publish the Windows
-desktop app** and give it a version such as `0.1.1`. Either way the workflow writes
+desktop app** and give it a version such as `0.1.1`. A version may carry an `-rcN` suffix
+(for example `1.0.0-rc1`): an rc is published as a GitHub *prerelease* and never becomes
+`releases/latest`, so neither the kitchen's Windows app button nor the updater hands it out
+until a full release is cut. Either way the workflow writes
 `desktop_version.py`, builds the exe with the same PyInstaller command as the batch file, checks
-that the result starts with `MZ` and is at least 20 MB, publishes it as the newest release, and
+that the result starts with `MZ` and is at least 20 MB, publishes it (as the newest release,
+unless it is an rc), and
 then reads the asset's name and digest back from GitHub before it lets the run go green.
 
 Actions has to be enabled on the repository and allowed to create releases for any of that to
@@ -40,6 +47,31 @@ happen; until a release carrying the exe exists, there is nothing for the update
 nothing for the button to serve. And there is no local Windows machine in this repository and
 nobody here has run a built exe, so a green run says the file was built, measured and published
 — not that it launches.
+
+## The offline copy
+
+The exe carries no copy of the kitchen. On every launch the wrapper fetches
+`offline-manifest.json` from the hosted site \u2014 the build writes it into `dist/` listing
+every shipped file with its sha256, split into the application shell ("core", a few MB)
+and the heavy payloads ("extras": the games cabinet, the CodeHub runtimes, the ONNX
+builds, self-hosted model weights) \u2014 and compares digests before it downloads anything:
+
+- **Same core digest** (and every core file present): the window opens on the saved copy
+  immediately. This is the normal launch, and an unreachable host lands in the same place
+  via the saved copy.
+- **Different**: a progress bar while the changed core files download, each verified
+  against the manifest's sha256 before it replaces anything, then the window opens.
+- **Extras** follow in the background after first paint, with progress on the status line,
+  so hundreds of megabytes never stand between a double-click and the kitchen. Offline,
+  they simply wait for the next launch.
+
+The synced copy lives in `%LOCALAPPDATA%\BiteSizedUtilities\site\`, served to the window
+over `http://127.0.0.1:18741/` (falling back to the next free port in 18741\u201318760): a
+stable loopback origin matters because the kitchen's settings, threads and keys sit in
+localStorage keyed by origin. The profile (storage and cache) stays where it always was,
+beside it. `desktop/test-offline-sync.py` exercises the whole sync flow headlessly against
+a throwaway server (`python test-offline-sync.py` in this folder) \u2014 what it cannot prove
+is the Qt half, for the same reason as everywhere else in this file: no Windows machine here.
 
 ## Updates
 
@@ -62,5 +94,5 @@ holding a binary fetched rather than built — made the app think an update exis
 `(0, 1, 0)`. Every launch would have offered to download a couple of hundred megabytes the user
 already had, and any later kitchen release without the exe would have 404'd the button while the
 updater reported that there was nothing to install. `desktop-v*` is a separate namespace so that
-cannot happen again: the workflow refuses a version that is not `\d+\.\d+\.\d+`, and the updater
+cannot happen again: the workflow refuses a version that is not `\d+\.\d+\.\d+` (an `-rcN` suffix is allowed and publishes as a prerelease instead), and the updater
 ignores everything around the digits.

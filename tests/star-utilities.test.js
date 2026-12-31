@@ -222,6 +222,21 @@ test('the search grid still gives every hit the same shelf, stars included', () 
   assert.doesNotMatch(search, /starPlinthHTML/, 'and never with the plinth');
 });
 
+test('a search hit wears its cupboard logo, and a shelf card in a cupboard never does (1.5.2)', () => {
+  // Search mixes every shelf into one list, so each hit says which cupboard it
+  // came from. Inside a cupboard that fact is the room itself, and the badge
+  // would only repeat it thirty times.
+  assert.match(shelfCard, /function shelfItemCard\(t, fromSearch = false\)/, 'the card knows whether it is being drawn for search');
+  assert.match(shelfCard, /const cupBadge = fromSearch/, 'and the badge exists only on that path');
+  assert.match(shelfCard, /shelf-cupboard-badge/, 'wearing the cupboard badge class');
+  assert.match(shelfCard, /cupboardIconSVG\(t\.cupboard\)/, 'drawing the logo of the cupboard the tool lives in');
+  assert.doesNotMatch(cupboardView, /shelf-cupboard-badge/, 'a cupboard\u2019s own shelves never draw it');
+  assert.doesNotMatch(cupboardView, /shelfItemCard\(t, true\)/, 'nor does the cupboard view ask for it');
+  const search = appSrc.slice(appSrc.indexOf('function renderSearchMatches'), appSrc.indexOf('function home('));
+  assert.match(search, /shelfItemCard\(t, true\)/, 'search results ask for the badge');
+  assert.ok(styleSrc.includes('.shelf-cupboard-badge {'), 'and the badge is styled');
+});
+
 /* ============================ the public release notes ============================
  * 1.2.10 is the release this work shipped in, and the public notes are the most
  * discoverable page on the site. These check the entry against the code and the

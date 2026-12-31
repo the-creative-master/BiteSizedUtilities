@@ -184,7 +184,7 @@ test('the unsigned warning carries the way past it, and what that way costs', ()
 });
 
 test('the dialog separates what the source says from what anybody has run', () => {
-  assert.match(WINDOWS_APP_INTRO, /The source is in this repository at desktop\/, a Windows runner builds the exe and publishes it as a release asset, and nobody who works here has run the result\./,
+  assert.match(WINDOWS_APP_INTRO, /The source is in this repository at desktop\/, a Windows runner builds the app folder, zips it and publishes it as a release asset, and nobody who works here has run the result\./,
     'the build is claimed because it is now true, and the gap in it is named in the same sentence');
   assert.match(WINDOWS_APP_ATTRIBUTION, /the source is here to read/, 'and the updater is described as a reading rather than as a report');
   assert.match(WINDOWS_APP_ATTRIBUTION, /checks the sha256 GitHub reports for that asset/, 'with the one check that is worth naming');
@@ -199,15 +199,15 @@ test('the dialog separates what the source says from what anybody has run', () =
 /* ==================== the link ==================== */
 
 test('the download points at a release asset, and at nothing that is not one', () => {
-  assert.equal(WINDOWS_APP_URL, 'https://github.com/the-creative-master/BiteSizedUtilities/releases/latest/download/BiteSizedUtilities.exe',
-    'the newest release’s asset of that name, so replacing the wrapper does not strand the link');
+  assert.equal(WINDOWS_APP_URL, 'https://github.com/the-creative-master/BiteSizedUtilities/releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities-win64.zip',
+    'the current desktop release’s zipped folder, named by tag while the newest full release is still a onefile exe and therefore not what a latest-download zip address would resolve to');
   assert.equal(WINDOWS_RELEASES_URL, 'https://github.com/the-creative-master/BiteSizedUtilities/releases',
     'and the list beside it, because the first link is a promise somebody else keeps');
   assert.ok(!/\/pull\//.test(WINDOWS_APP_URL), 'never a pull-request channel: anybody can open one on a public repository');
   assert.ok(!/raw\.githubusercontent|\/blob\//.test(WINDOWS_APP_URL), 'and not the launcher this repository committed, which is a different file');
   assert.ok(!/swisstransfer|sendit|wetransfer|dropbox|drive\.google/i.test(WINDOWS_APP_URL),
     'and not a transfer link, which expires and takes the download with it');
-  assert.ok(WINDOWS_APP_URL.endsWith('BiteSizedUtilities.exe'), 'the filename the publisher is asked to use');
+  assert.ok(WINDOWS_APP_URL.endsWith('BiteSizedUtilities-win64.zip'), 'the filename the publisher is asked to use');
 });
 
 test('the window keeps what it fetches, and asks about an update after it has painted', () => {
@@ -250,7 +250,7 @@ test('the repository still holds only the launcher it built itself', () => {
   assert.match(doc, /## The app you can download is not this file/, 'and the doc keeps the two files apart by name');
   assert.match(doc, /\| run by anybody here \| once, and it did not launch \| never; no Windows machine exists here \|/,
     'the table says which one has been run, and it is not the one being offered');
-  assert.match(doc, /\| source \| none; hand-assembled bytes, described above \| `desktop\/launcher\.py`, 492 lines of Python, in this repository \|/,
+  assert.match(doc, /\| source \| none; hand-assembled bytes, described above \| `desktop\/launcher\.py`, 596 lines of Python, in this repository \|/,
     'and which one has source somebody can read, since that is the whole difference between them now');
 });
 
@@ -295,7 +295,9 @@ test('the wrapper syncs the hosted kitchen to disk and serves the copy, and noth
   assert.match(launcher, /http:\/\/127\.0\.0\.1:\{port\}\/\?desktop-app=1/, 'and serves the synced copy from loopback, never the hosted page itself');
   assert.match(launcher, /prepare_core\(/, 'checking the manifest first is the launch path, not an optional extra');
   assert.match(launcher, /GITHUB_REPO = "the-creative-master\/BiteSizedUtilities"/, 'and it looks for its updates on this repository, not on a fork of it');
-  assert.match(launcher, /EXE_ASSET_NAME = "BiteSizedUtilities\.exe"/, 'asking for the same asset name the kitchen\'s button asks for');
+  assert.match(launcher, /ZIP_ASSET_NAME = "BiteSizedUtilities-win64\.zip"/, 'asking for the onedir zip the kitchen\'s button asks for');
+  assert.match(launcher, /APP_FOLDER_NAME = "BiteSizedUtilities"/, 'and naming the folder the zip carries, because the extracted exe has to be found inside it');
+  assert.match(launcher, /EXE_ASSET_NAME = "BiteSizedUtilities\.exe"/, 'and still accepting the single exe of the pre-onedir releases, so a 0.5.0 install updates straight to a folder');
   assert.match(launcher, /QTWEBENGINE_CHROMIUM_FLAGS/, 'WebGPU is requested at startup, before Qt is imported');
   assert.match(launcher, /--enable-unsafe-webgpu/, 'by the only flag QtWebEngine\'s Chromium has for it');
   assert.match(launcher, /QDesktopServices\.openUrl/, 'and any other host is handed to the browser rather than loaded in the app');
@@ -310,10 +312,10 @@ test('the wrapper syncs the hosted kitchen to disk and serves the copy, and noth
 });
 
 test('the same build command appears in the batch file, the workflow and the doc', () => {
-  const flags = '--clean --noconfirm --onefile --windowed --name BiteSizedUtilities --icon desktop-assets\\BiteSizedUtilities.ico --add-data "desktop-assets;desktop-assets" --collect-all PySide6.QtWebEngineCore --collect-all PySide6.QtWebEngineWidgets --collect-all shiboken6 launcher.py';
+  const flags = '--clean --noconfirm --windowed --name BiteSizedUtilities --icon desktop-assets\\BiteSizedUtilities.ico --add-data "desktop-assets;desktop-assets" --collect-all PySide6.QtWebEngineCore --collect-all PySide6.QtWebEngineWidgets --collect-all shiboken6 launcher.py';
   assert.ok(buildWorkflow.includes(`pyinstaller ${flags}`), 'a local build and a published one are the same build');
   assert.ok(bat.includes(flags), 'which the batch file states once rather than three times slightly differently');
-  assert.match(desktopDoc, /builds the exe with the same PyInstaller command as the batch file/, 'and the doc says the runner does not do something else');
+  assert.match(desktopDoc, /builds the app folder with the same PyInstaller command as the batch file/, 'and the doc says the runner does not do something else');
   assert.match(desktopDoc, /Python 3\.15\.2 on `PATH`/, 'with the interpreter named, because 3.15 is not the version a reader would assume');
   assert.match(desktopDoc, /cp310-abi3/, 'and the reason 3.15 works at all is written down rather than left as luck');
   assert.match(buildWorkflow, /cp310-abi3/, 'and the reason it works on 3.15 is written down: a stable-ABI wheel, not luck');
@@ -340,7 +342,7 @@ test('the workflow publishes only what it measured, and proves it published that
   // that explains the floor: what has to survive a mutation is the test that fails.
   assert.match(buildWorkflow, /\[ "\$\(head -c2 "\$f"\)" = "MZ" \] \|\| \{ echo "the built file does not start with MZ"; exit 1; \}/,
     'a PE starts with MZ, and the guard is the guard');
-  assert.match(buildWorkflow, /\[ "\$bytes" -ge 20000000 \] \|\| \{ echo "the built exe is \$bytes bytes, which is not a WebEngine bundle"; exit 1; \}/,
+  assert.match(buildWorkflow, /\[ "\$bytes" -ge 20000000 \] \|\| \{ echo "the built folder is \$bytes bytes, which is not a WebEngine bundle"; exit 1; \}/,
     'with a 20 MB floor under it, because a WebEngine bundle is a couple of hundred MB and a stub is not one');
   assert.match(buildWorkflow, /\[ -f "\$f" \] \|\| \{ echo "PyInstaller reported success and there is no exe at \$f"; exit 1; \}/,
     'and it does not take PyInstaller\'s word for having produced anything');
@@ -356,13 +358,13 @@ test('the workflow publishes only what it measured, and proves it published that
   assert.match(buildWorkflow, /--notes "\$body" \$latest_flag \$pre_flag --target "\$GITHUB_SHA"/, 'and when it was created');
   assert.equal((buildWorkflow.match(/latest_flag="--latest"/g) || []).length, 1, 'the default is latest, assigned once');
   assert.match(buildWorkflow, /\*-rc\*\) latest_flag=""; pre_flag="--prerelease"/, 'and an rc clears latest for prerelease instead, so the button keeps serving the last full release');
-  assert.match(buildWorkflow, /"dist\/BiteSizedUtilities\.exe" --clobber/, 'uploaded by a path whose basename is the name the button asks for');
-  assert.ok(!/#BiteSizedUtilities\.exe/.test(buildWorkflow), 'and not through the label syntax that caused it');
+  assert.match(buildWorkflow, /"dist\/BiteSizedUtilities-win64\.zip" --clobber/, 'uploaded by a path whose basename is the name the button asks for');
+  assert.ok(!/#BiteSizedUtilities-win64\.zip/.test(buildWorkflow), 'and not through the label syntax that caused it');
   assert.match(buildWorkflow, /published="\$\(gh api "repos\/\$GITHUB_REPOSITORY\/releases\/tags\/\$tag" --jq '\[\.assets\[\]\.name\] \| join\(" "\)'\)"/,
     'the published names are read back from GitHub rather than inferred from an exit code');
-  assert.match(buildWorkflow, /\*" BiteSizedUtilities\.exe "\*\) echo "asset name: BiteSizedUtilities\.exe" ;;/, 'and the one asked for is looked for among them');
+  assert.match(buildWorkflow, /\*" BiteSizedUtilities-win64\.zip "\*\) echo "asset name: BiteSizedUtilities-win64\.zip" ;;/, 'and the one asked for is looked for among them');
   assert.match(buildWorkflow, /none of which is what the button asks for"; exit 1/, 'with what a miss means, said out loud');
-  assert.match(buildWorkflow, /remote="\$\(gh api "repos\/\$GITHUB_REPOSITORY\/releases\/tags\/\$tag" --jq '\.assets\[\] \| select\(\.name=="BiteSizedUtilities\.exe"\) \| \.digest'\)"/,
+  assert.match(buildWorkflow, /remote="\$\(gh api "repos\/\$GITHUB_REPOSITORY\/releases\/tags\/\$tag" --jq '\.assets\[\] \| select\(\.name=="BiteSizedUtilities-win64\.zip"\) \| \.digest'\)"/,
     'and GitHub\'s own digest for the asset is fetched');
   assert.match(buildWorkflow, /if \[ "\$remote" != "sha256:\$\{EXE_SHA256\}" \]; then/, 'then compared with the sha256 computed on the runner');
   assert.match(buildWorkflow, /digest mismatch: built sha256:\$\{EXE_SHA256\}, published \$remote/, 'with the mismatch printed');
@@ -375,7 +377,7 @@ test('the updater offers nothing that is not newer, and asks before it takes any
   assert.match(launcher, /if not latest or not current or latest <= current:/, 'and offers nothing unless the tag parses to a version greater than its own');
   assert.ok(launcher.includes('re.search(r"(\\d+(?:\\.\\d+){1,3})", value or "")'),
     'by finding the digits in the tag, so a `desktop-v` prefix does not confuse it');
-  assert.match(launcher, /if item\.get\("name"\) == EXE_ASSET_NAME/, 'requiring an asset of exactly the name it will replace itself with');
+  assert.match(launcher, /if item\.get\("name"\) in \(ZIP_ASSET_NAME, EXE_ASSET_NAME\)/, 'requiring an asset of either name the app ships under, the zip read first');
   assert.match(launcher, /startswith\("https:\/\/github\.com\/"\)/, 'from GitHub and nowhere else');
   assert.match(launcher, /QMessageBox\.question/, 'and it asks, rather than downloading first and explaining after');
   assert.match(launcher, /if size and not 1_000_000 <= size <= MAX_UPDATE_BYTES:/, 'refusing a declared size outside its bounds');
@@ -422,7 +424,7 @@ test('the docs tell the reader what the button cannot check for itself', () => {
   assert.match(doc, /the download is not on screen until\s+both have been/, 'with the stepping stated rather than merely implemented');
   assert.match(readme, /a \*\*Windows app\*\* button in its nav, in both kitchens/, 'the root README says where the button is');
   assert.match(readme, /one click apart/, 'and that the warnings are stepped');
-  assert.match(readme, /built from the Python source\nin \[`desktop\/`\]\(desktop\/\) by a Windows runner/, 'the root README says where the file comes from, and links the source');
+  assert.match(readme, /built from the Python source\s+in \[`desktop\/`\]\(desktop\/\) by\s+a Windows runner/, 'the root README says where the file comes from, and links the source');
 });
 
 /* ==================== the release data ==================== */

@@ -297,13 +297,16 @@ Battery is not a reason this kitchen holds itself back. It has never read a batt
 ## 🖥 Windows
 
 The kitchen runs in a browser, and the browser build is the one this repository makes. There
-is also a Windows file: a Qt WebEngine window on the hosted app, built from the Python source
-in [`desktop/`](desktop/) by a Windows runner and published as a release asset, so the bytes
-are not committed but the thing that produces them is. Since 1.4.6.5 the
-kitchen links it from a **Windows app** button in its nav, in both kitchens, and the link is
-GitHub's address for the
-newest release's asset of that name (`releases/latest/download/BiteSizedUtilities.exe`), so it
-keeps working when the wrapper is replaced instead of pointing at one version forever.
+is also a Windows app: a folder (downloaded as a zip) carrying a Qt WebEngine window on a
+copy of the hosted app synced to disk, built from the Python source in [`desktop/`](desktop/) by
+a Windows runner and published as a release asset, so the bytes are not committed but the thing
+that produces them is. Since 1.4.6.5 the
+kitchen links it from a **Windows app** button in its nav, in both kitchens. The link names the
+current desktop release by tag (`releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities-win64.zip`):
+while the newest full release is still a onefile exe, a `releases/latest/download/` zip address
+would 404, and prereleases are never Latest — so it moves to that stable address once a full
+onedir release is promoted, and keeps working when the wrapper is replaced instead of pointing
+at one version forever.
 
 The two warnings come one click apart, and the download only appears once both have
 been on screen. They are the short form of what
@@ -315,8 +318,8 @@ been on screen. They are the short form of what
   those steps actually mean — you are the one vouching for the file.
 
 The wrapper replaces itself, and the code that does it is in `desktop/launcher.py`: it asks
-first, checks the sha256 GitHub reports for the asset before installing, and needs a writable
-folder to replace itself in. What nobody here can check is whether it works, because no Windows
+first, checks the sha256 GitHub reports for the asset before installing, and — once it has
+exited — swaps the whole app folder for the new one, so it needs that folder to be writable. What nobody here can check is whether it works, because no Windows
 machine exists in this repository. The other file in that folder, the 1536-byte `BiteSizedUtilities.exe`, is a
 launcher this repository wrote by hand: it asks Windows to open the site and exits, and it will
 never fetch anything. The two share a filename and nothing else, which is why that file keeps

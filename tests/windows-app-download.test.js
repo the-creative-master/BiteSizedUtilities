@@ -250,7 +250,7 @@ test('the repository still holds only the launcher it built itself', () => {
   assert.match(doc, /## The app you can download is not this file/, 'and the doc keeps the two files apart by name');
   assert.match(doc, /\| run by anybody here \| once, and it did not launch \| never; no Windows machine exists here \|/,
     'the table says which one has been run, and it is not the one being offered');
-  assert.match(doc, /\| source \| none; hand-assembled bytes, described above \| `desktop\/launcher\.py`, 281 lines of Python, in this repository \|/,
+  assert.match(doc, /\| source \| none; hand-assembled bytes, described above \| `desktop\/launcher\.py`, 492 lines of Python, in this repository \|/,
     'and which one has source somebody can read, since that is the whole difference between them now');
 });
 
@@ -289,9 +289,11 @@ test('the bytes are not committed, and the thing that makes them is', () => {
   assert.ok(existsSync(new URL('../desktop/desktop-assets/BiteSizedUtilities.png', import.meta.url)), 'and so is the png the window is built from');
 });
 
-test('the wrapper is a Qt WebEngine window on the hosted kitchen, and nothing else', () => {
-  assert.match(launcher, /^APP_URL = "https:\/\/the-creative-master\.github\.io\/BiteSizedUtilities\/\?desktop-app=1"$/m,
-    'it loads the site the Pages workflow publishes, so the app is not a second kitchen with its own drift');
+test('the wrapper syncs the hosted kitchen to disk and serves the copy, and nothing else', () => {
+  assert.match(launcher, /^SITE_BASE_URL = "https:\/\/the-creative-master\.github\.io\/BiteSizedUtilities\/\"$/m,
+    'it syncs from the site the Pages workflow publishes, so the app is not a second kitchen with its own drift');
+  assert.match(launcher, /http:\/\/127\.0\.0\.1:\{port\}\/\?desktop-app=1/, 'and serves the synced copy from loopback, never the hosted page itself');
+  assert.match(launcher, /prepare_core\(/, 'checking the manifest first is the launch path, not an optional extra');
   assert.match(launcher, /GITHUB_REPO = "the-creative-master\/BiteSizedUtilities"/, 'and it looks for its updates on this repository, not on a fork of it');
   assert.match(launcher, /EXE_ASSET_NAME = "BiteSizedUtilities\.exe"/, 'asking for the same asset name the kitchen\'s button asks for');
   assert.match(launcher, /QTWEBENGINE_CHROMIUM_FLAGS/, 'WebGPU is requested at startup, before Qt is imported');
@@ -345,13 +347,15 @@ test('the workflow publishes only what it measured, and proves it published that
   // The name the asset gets is the basename of the file uploaded. `gh release upload
   // path#label` looks like it renames and does not: the first publish from this repository
   // put 210 MB up as `app.bin` under notes that said otherwise, with a green run.
-  // `--latest` appears twice, and a pin on the word survives dropping either one. These are
-  // the invocations: the edit line is what a re-publish of the same tag takes, and the create
-  // line is what a first publish takes, so a release that is not marked latest is a release the
-  // button does not resolve to — `releases/latest` keeps serving the older tag.
-  assert.match(buildWorkflow, /gh release edit "\$tag" --notes "\$body" --latest/, 'marked latest when the tag already existed');
-  assert.match(buildWorkflow, /--notes "\$body" --latest --target "\$GITHUB_SHA"/, 'and when it was created');
-  assert.equal((buildWorkflow.match(/--latest/g) || []).length, 2, 'on both branches, and on neither of the comments');
+  // Both invocations pass $latest_flag, and a pin on the invocations survives dropping
+  // either one. The edit line is what a re-publish of the same tag takes, and the create
+  // line is what a first publish takes. The flag is --latest by default and is cleared
+  // for an -rcN version in favour of --prerelease (1.5.2), so a full release is what
+  // `releases/latest` resolves to and an rc never quietly becomes it.
+  assert.match(buildWorkflow, /gh release edit "\$tag" --notes "\$body" \$latest_flag \$pre_flag/, 'published through the flag when the tag already existed');
+  assert.match(buildWorkflow, /--notes "\$body" \$latest_flag \$pre_flag --target "\$GITHUB_SHA"/, 'and when it was created');
+  assert.equal((buildWorkflow.match(/latest_flag="--latest"/g) || []).length, 1, 'the default is latest, assigned once');
+  assert.match(buildWorkflow, /\*-rc\*\) latest_flag=""; pre_flag="--prerelease"/, 'and an rc clears latest for prerelease instead, so the button keeps serving the last full release');
   assert.match(buildWorkflow, /"dist\/BiteSizedUtilities\.exe" --clobber/, 'uploaded by a path whose basename is the name the button asks for');
   assert.ok(!/#BiteSizedUtilities\.exe/.test(buildWorkflow), 'and not through the label syntax that caused it');
   assert.match(buildWorkflow, /published="\$\(gh api "repos\/\$GITHUB_REPOSITORY\/releases\/tags\/\$tag" --jq '\[\.assets\[\]\.name\] \| join\(" "\)'\)"/,

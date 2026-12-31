@@ -55,7 +55,7 @@ import { isBackupBuild } from './build-mode.js';
  *              one above them. The list itself is named for the label the open
  *              build carries, and it holds every kind.
  */
-export const APP_VERSION = '1.5.1.5';
+export const APP_VERSION = '1.5.2';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that

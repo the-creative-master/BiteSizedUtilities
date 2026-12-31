@@ -17,6 +17,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const css = fs.readFileSync('style.css', 'utf8');
+const appSrc = fs.readFileSync('app.js', 'utf8');
 
 /** One rule, by its selector, declarations only. */
 function rule(selector) {
@@ -62,6 +63,19 @@ test('a door says what it is to a keyboard, and a cursor gets an answer', () => 
     'the lift is on the frame, and it is gated on a pointer actually being there');
   assert.ok(!/\.cupboard-card:hover \.cupboard-door/.test(css),
     'and never on the door, which already owns the pressed, opening and release transforms');
+});
+
+test('clicking a cupboard door swings it, zooms, then opens (1.5.2)', () => {
+  // The swing was styled long before it was wired: `.is-opening` existed in the
+  // stylesheet with no way to reach it. The click now adds the class, the zoom
+  // plays as the second beat, and navigation waits for both \u2014 unless the
+  // visitor asked for calm, has potato mode on, or the transition plainly will
+  // not run, in which case the door is a button again and opens at once.
+  assert.match(css, /@keyframes cupboard-zoom/, 'the zoom has keyframes to play');
+  assert.match(css, /\.cupboard-card\.is-opening \{[^}]*animation: cupboard-zoom/, 'and the zoom is the second beat of opening');
+  assert.match(appSrc, /card\.classList\.add\('is-opening'\)/, 'the click handler starts the swing');
+  assert.match(appSrc, /cupboardOpenTicket/, 'guarded so a second click supersedes the first wait');
+  assert.match(appSrc, /prefers-reduced-motion: no-preference/, 'and skipped entirely for a visitor who asked for calm');
 });
 
 test('the pass added motion rules to the block that already answers them', () => {

@@ -47,10 +47,31 @@ export function tokenBudgetFor(id) {
   return TOKEN_BUDGETS[id] ?? 400;
 }
 
+// 101 since 1.5.2, up from fifteen: the originals first, in their old order, then
+// the rest of the languages Google Translate serves, A to Z. Both counters run
+// off the codes below, and a missing code would strand a name with nowhere to go.
 const LANGUAGES = [
   'Spanish', 'French', 'German', 'Japanese', 'Korean',
   'Mandarin Chinese', 'Arabic', 'Hindi', 'Portuguese', 'Italian',
-  'Russian', 'Dutch', 'Turkish', 'Vietnamese', 'English'
+  'Russian', 'Dutch', 'Turkish', 'Vietnamese', 'English',
+  'Afrikaans', 'Albanian', 'Amharic', 'Armenian', 'Azerbaijani',
+  'Basque', 'Belarusian', 'Bengali', 'Bosnian', 'Bulgarian',
+  'Catalan', 'Cebuano', 'Corsican', 'Croatian', 'Czech',
+  'Danish', 'Esperanto', 'Estonian', 'Filipino', 'Finnish',
+  'Frisian', 'Galician', 'Georgian', 'Greek', 'Gujarati',
+  'Haitian Creole', 'Hausa', 'Hawaiian', 'Hebrew', 'Hungarian',
+  'Icelandic', 'Igbo', 'Indonesian', 'Irish', 'Javanese',
+  'Kannada', 'Kazakh', 'Khmer', 'Kurdish', 'Kyrgyz',
+  'Lao', 'Latin', 'Latvian', 'Lithuanian', 'Luxembourgish',
+  'Macedonian', 'Malagasy', 'Malay', 'Malayalam', 'Maltese',
+  'Maori', 'Marathi', 'Mongolian', 'Nepali', 'Norwegian',
+  'Pashto', 'Persian', 'Polish', 'Punjabi', 'Romanian',
+  'Samoan', 'Scots Gaelic', 'Serbian', 'Sesotho', 'Shona',
+  'Sindhi', 'Sinhala', 'Slovak', 'Slovenian', 'Somali',
+  'Sundanese', 'Swahili', 'Swedish', 'Tajik', 'Tamil',
+  'Telugu', 'Thai', 'Traditional Chinese', 'Ukrainian', 'Urdu',
+  'Uzbek', 'Welsh', 'Xhosa', 'Yiddish', 'Yoruba',
+  'Zulu',
 ];
 
 const LANG_CODES = {
@@ -69,7 +90,25 @@ const LANG_CODES = {
   Russian: 'ru',
   Dutch: 'nl',
   Turkish: 'tr',
-  Vietnamese: 'vi'
+  Vietnamese: 'vi',
+  Afrikaans: 'af', Albanian: 'sq', Amharic: 'am', Armenian: 'hy', Azerbaijani: 'az',
+  Basque: 'eu', Belarusian: 'be', Bengali: 'bn', Bosnian: 'bs', Bulgarian: 'bg',
+  Catalan: 'ca', Cebuano: 'ceb', Corsican: 'co', Croatian: 'hr', Czech: 'cs',
+  Danish: 'da', Esperanto: 'eo', Estonian: 'et', Filipino: 'tl', Finnish: 'fi',
+  Frisian: 'fy', Galician: 'gl', Georgian: 'ka', Greek: 'el', Gujarati: 'gu',
+  'Haitian Creole': 'ht', Hausa: 'ha', Hawaiian: 'haw', Hebrew: 'he', Hungarian: 'hu',
+  Icelandic: 'is', Igbo: 'ig', Indonesian: 'id', Irish: 'ga', Javanese: 'jv',
+  Kannada: 'kn', Kazakh: 'kk', Khmer: 'km', Kurdish: 'ku', Kyrgyz: 'ky',
+  Lao: 'lo', Latin: 'la', Latvian: 'lv', Lithuanian: 'lt', Luxembourgish: 'lb',
+  Macedonian: 'mk', Malagasy: 'mg', Malay: 'ms', Malayalam: 'ml', Maltese: 'mt',
+  Maori: 'mi', Marathi: 'mr', Mongolian: 'mn', Nepali: 'ne', Norwegian: 'no',
+  Pashto: 'ps', Persian: 'fa', Polish: 'pl', Punjabi: 'pa', Romanian: 'ro',
+  Samoan: 'sm', 'Scots Gaelic': 'gd', Serbian: 'sr', Sesotho: 'st', Shona: 'sn',
+  Sindhi: 'sd', Sinhala: 'si', Slovak: 'sk', Slovenian: 'sl', Somali: 'so',
+  Sundanese: 'su', Swahili: 'sw', Swedish: 'sv', Tajik: 'tg', Tamil: 'ta',
+  Telugu: 'te', Thai: 'th', 'Traditional Chinese': 'zh-TW', Ukrainian: 'uk', Urdu: 'ur',
+  Uzbek: 'uz', Welsh: 'cy', Xhosa: 'xh', Yiddish: 'yi', Yoruba: 'yo',
+  Zulu: 'zu',
 };
 
 const CODE_NAMES = Object.fromEntries(
@@ -89,6 +128,54 @@ function lineInput(val = '', placeholder = '') {
   const i = gEl('input', { type: 'text', class: 'gfield-input', placeholder });
   i.value = val;
   return i;
+}
+
+// A labelled dropdown with the same {el, value} shape gameTabs returns, for lists
+// a tab row cannot hold. Built from buttons, not a native <select>: the whole
+// kitchen is hand-drawn controls, and a default dropdown would stick out of
+// every cupboard it appeared in.
+function langPicker(items, initialValue, label, form) {
+  let current = String(initialValue);
+  const btnText = gEl('span', {}, current);
+  const btn = gEl('button', { type: 'button', class: 'eng-lang-btn', 'aria-haspopup': 'true', 'aria-expanded': 'false' },
+    btnText, gEl('span', { class: 'eng-lang-arrow', 'aria-hidden': 'true' }, '\u25be'));
+  const menu = gEl('div', { class: 'eng-lang-menu', hidden: '' });
+  const optBtns = new Map();
+  const api = {
+    el: label
+      ? gEl('div', { class: 'gfield' }, gEl('span', { class: 'gfield-label' }, label),
+          gEl('div', { class: 'eng-lang-wrap' }, gEl('div', { class: 'gfield-tray' }, btn), menu))
+      : gEl('div', { class: 'eng-lang-wrap' }, gEl('div', { class: 'gfield-tray' }, btn), menu),
+    get value() { return current; },
+    set value(v) {
+      current = String(v);
+      btnText.textContent = current;
+      for (const [name, b] of optBtns) b.classList.toggle('is-active', name === current);
+    }
+  };
+  for (const name of items) {
+    const b = gEl('button', { type: 'button', class: `gbtn gtab eng-lang-opt${name === current ? ' is-active' : ''}` }, name);
+    b.addEventListener('click', () => { playPop(540); api.value = name; closeMenu(); });
+    optBtns.set(name, b);
+    menu.append(b);
+  }
+  function closeMenu() { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+  btn.addEventListener('click', () => {
+    playPop(540);
+    const open = menu.hidden;
+    menu.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+  });
+  // A click anywhere else, or Escape, or the tool going away: the menu closes
+  // rather than outliving the form it was opened from.
+  const onDoc = e => { if (!menu.hidden && !api.el.contains(e.target)) closeMenu(); };
+  document.addEventListener?.('pointerdown', onDoc);
+  menu.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+  form?.addEventListener?.('tool-dispose', () => {
+    document.removeEventListener?.('pointerdown', onDoc);
+    closeMenu();
+  }, { once: true });
+  return api;
 }
 
 function createRunner(form) {
@@ -214,8 +301,10 @@ function attachUpload(areaEl, label = '📎 Load .docx / .txt / .md') {
 }
 
 function mountTranslate(form, run) {
-  const srcLang = gameTabs(['Auto Detect', 'English', 'Spanish', 'French', 'German', 'Japanese', 'Korean', 'Mandarin Chinese', 'Arabic', 'Vietnamese'], 'Auto Detect', null, 'From Language');
-  const dstLang = gameTabs(LANGUAGES, 'Spanish', null, 'Translate To');
+  // Dropdown pickers since 1.5.2 (see langPicker): the source list is every
+  // target language plus Auto Detect, instead of the ten tabs it used to hardcode.
+  const srcLang = langPicker(['Auto Detect', ...LANGUAGES], 'Auto Detect', 'From Language', form);
+  const dstLang = langPicker(LANGUAGES, 'Spanish', 'Translate To', form);
   // Google Translate needs no local model, so it keeps working everywhere. The
   // strict-AI engine is only offered in the backup build.
   const engineTabs = gameTabs(
@@ -224,6 +313,11 @@ function mountTranslate(form, run) {
     null,
     'Engine'
   );
+  // Said out loud, because the offline fallback below reaches for the
+  // on-device model without asking (1.5.2): small open-source models are
+  // handy warm-up acts for translation and unreliable headliners.
+  const aiWarning = gEl('p', { class: 'eng-tr-warning' },
+    '\u26a0 Waffle AI (Strict) is a small on-device open-source model. It handles everyday sentences well, but it can miss nuance, idiom and formality \u2014 especially in less common languages \u2014 while sounding sure of itself. For documents, legal or medical text, publishing, or anything that has to be exactly right, use a specialized translation model or service (such as Google Translate) and check the result.');
   const src = area('Good morning! Where is the coziest waffle bakery nearby?', 4, 'Type or paste text to translate…');
   const uploadPill = attachUpload(src);
 
@@ -354,7 +448,7 @@ function mountTranslate(form, run) {
         return;
       }
       // Seamless fallback to strict translation-only AI if Google Translate is offline/blocked
-      runStrictAI(text, 'Offline fallback · Waffle AI (Strict)');
+      runStrictAI(text, 'Offline fallback · Waffle AI (Strict) — a small model: please check the result');
     } finally {
       if (activeAbort === ac) activeAbort = null;
     }
@@ -372,6 +466,7 @@ function mountTranslate(form, run) {
 
   form.append(
     engineTabs.el,
+    aiWarning,
     srcLang.el,
     dstLang.el,
     uploadPill.el,

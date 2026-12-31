@@ -773,17 +773,27 @@ function cupboardCard(c) {
   `;
 }
 
-function shelfItemCard(t) {
+function shelfItemCard(t, fromSearch = false) {
   const isFav = favorites.has(t.id);
   // A star on somebody else's shelf — Saved Toys, Recently Played, search results
   // — keeps the shelf layout and just wears the badge. Only its own cupboard gives
   // it the plinth, because there it is the flagship rather than a guest.
   const starName = t.star ? `${esc(t.name)} — star of the ${esc(cupboardName(t.cupboard))} cupboard` : '';
+  // In search results only (1.5.2), each hit wears the logo of the cupboard it
+  // lives in, in the corner opposite the heart: search mixes every shelf into
+  // one list, and without it there is no telling where a toy was found. Inside
+  // a cupboard the badge is never drawn — there everything on the shelf
+  // already belongs to the room.
+  const cupTheme = CUPBOARD_THEME[t.cupboard] || {};
+  const cupBadge = fromSearch
+    ? `<span class="shelf-cupboard-badge" data-cupboard="${esc(t.cupboard)}" style="--cup:${cupTheme.color || '#ffe5a8'}" role="img" aria-label="${esc(cupboardName(t.cupboard))} cupboard" title="${esc(cupboardName(t.cupboard))}">${cupboardIconSVG(t.cupboard)}</span>`
+    : '';
   return `
     <div class="shelf-object-slot${t.star ? ' is-star' : ''}">
       <button type="button" class="favorite-sticker ${isFav ? 'is-favorite' : ''}" data-fav="${t.id}" aria-label="${isFav ? 'Unsave' : 'Save'} ${esc(t.name)}" aria-pressed="${isFav}">
         ${uiIconSVG('heart')}
       </button>
+      ${cupBadge}
       ${t.star ? `<span class="shelf-star-badge" aria-hidden="true">⭐</span>` : ''}
       <button type="button" class="shelf-object" data-tool="${t.id}" style="--cup:${t.color}"${starName ? ` aria-label="${starName}"` : ''}>
         <span class="object-tile">${toolPropSVG(t.id)}</span>
@@ -850,11 +860,12 @@ function renderSearchMatches() {
   host.hidden = false;
   const perShelf = window.innerWidth <= 640 ? 2 : 4;
   const shelves = chunkShelves(hits, perShelf);
+  // Search hits carry their cupboard's logo (see shelfItemCard).
   host.innerHTML = hits.length
     ? `<div class="cabinet-bookcase"><div class="cabinet-crown" aria-hidden="true"></div><div class="cabinet-interior">
         ${shelves.map((row, idx) => `
           <div class="wooden-shelf-row" style="animation-delay:${idx * 55}ms">
-            <div class="shelf-objects-grid shelf-cols-${perShelf}">${row.map(shelfItemCard).join('')}</div>
+            <div class="shelf-objects-grid shelf-cols-${perShelf}">${row.map(t => shelfItemCard(t, true)).join('')}</div>
             <div class="wooden-plank" aria-hidden="true"></div>
           </div>
         `).join('')}
@@ -1134,6 +1145,9 @@ async function downloadUtilityAsFile(toolId, button) {
   toast(saved.ok ? describeStandaloneBuild(build) : saved.note);
 }
 
+/** Which cupboard opening is currently playing; a newer click supersedes it. */
+let cupboardOpenTicket = 0;
+
 function bindActions(root = document) {
   root.querySelectorAll('[data-nav]').forEach(b => {
     b.onclick = () => { playPop(500); navigate(b.dataset.nav); };
@@ -1142,7 +1156,23 @@ function bindActions(root = document) {
   root.querySelectorAll('[data-open-cupboard]').forEach(b => {
     b.onclick = () => {
       playCupboardOpen();
-      navigate(b.dataset.openCupboard);
+      const go = () => navigate(b.dataset.openCupboard);
+      // The door swing and zoom (1.5.2) take about 0.8s to play: the door
+      // swings on its hinge, then the whole cupboard zooms toward the reader
+      // before the shelf view takes over. Only wait when the transition will
+      // really run — a calm-motion visitor, or an environment whose computed
+      // style reports no transition at all, goes straight through.
+      const card = b.closest('.cupboard-card');
+      const duration = b.ownerDocument.defaultView?.getComputedStyle(b).transitionDuration || '';
+      const motionOk = (!window.matchMedia || window.matchMedia('(prefers-reduced-motion: no-preference)').matches)
+        && document.documentElement.dataset.potato !== '1';
+      if (!card || card.classList.contains('is-opening') || !motionOk || !duration || duration === '0s') {
+        if (!card?.classList.contains('is-opening')) go();
+        return;
+      }
+      const ticket = ++cupboardOpenTicket;
+      card.classList.add('is-opening');
+      setTimeout(() => { if (ticket === cupboardOpenTicket) go(); }, 820);
     };
   });
 

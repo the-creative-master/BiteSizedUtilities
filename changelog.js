@@ -31,6 +31,45 @@ export { APP_VERSION, TVBR, KC, TVBR_CYCLE, APP_VERSION_EXTENDED, appVersionLabe
  */
 export const TVBR_LOG = [
   {
+    version: '1.5.2BKB',
+    date: 'December 29, 2026',
+    title: 'Sitting on 1.5.2, a hundred tongues and a door that swings',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1F3F3} Sitting on the shipped 1.5.2',
+        items: [
+          'This kitchen now sits on 1.5.2 and reads 1.5.2BKB, derived from the release version as before, with both counters still at 0. Note the shape of the number: 1.5.2 is a minor bump off 1.5.1.5 \u2014 the visitor\u2019s numbering skipped .2 to .4 inside the patch line, and this release closes that line instead of pretending the gap was filled.',
+          'The 1.5.1.5BKB entry below keeps its place as the build that first sat on 1.5.1.5; nothing is renumbered because the line moved on.'
+        ]
+      },
+      {
+        label: '\u{1F30D} The translate list outgrew the tab row',
+        items: [
+          'LANGUAGES went from fifteen to 101, with LANG_CODES extended to match; anything in the list missing a code would strand it, so the new pin test walks the whole list and demands a code for every name. The source picker was a hardcoded ten tabs and is now Auto Detect plus the same 101.',
+          'A native select element was tried first and the all-tools suite refused it on sight \u2014 zero default controls is a house rule with teeth \u2014 so the pickers are gameTabs-shaped dropdowns built from buttons (langPicker in tools-english.js), with the same {el, value} surface the swap button already used.',
+          'The Waffle AI (Strict) warning is drawn in the form now (eng-tr-warning), and the offline-fallback meta line carries the same caution, because that fallback is exactly where a visitor ends up trusting the small model without having chosen it.'
+        ]
+      },
+      {
+        label: '\u{1F6AA} The door swing was styled for years and wired today',
+        items: [
+          '`.cupboard-card.is-opening` has been in style.css since the cupboard cards were drawn, and nothing ever added the class. The click handler now adds it, a cupboard-zoom keyframe plays as the second beat, and navigation waits 820ms \u2014 but only when the transition will really run: the computed transitionDuration is checked, reduced-motion and potato mode skip the wait, and a second click supersedes the first via cupboardOpenTicket.',
+          'The reduced-motion rule joined the existing last block rather than opening a ninth: the count of those blocks is pinned at eight by three suites.',
+          'Search hits gained their cupboard\u2019s logo the same week: shelfItemCard\u2019s fromSearch path draws shelf-cupboard-badge with cupboardIconSVG(t.cupboard), bottom-left so the heart and the star keep their corners. Cupboard shelves never pass the flag, and the star-utilities pin says so in both directions.'
+        ]
+      },
+      {
+        label: '\u{1F4BB} The wrapper learned to check before it fetches',
+        items: [
+          'desktop/offline_sync.py is new: the build writes offline-manifest.json into dist/ (597 files here \u2014 35 core at 4.7 MB, the rest extras), the wrapper fetches that one file on launch, compares coreDigest, and downloads only what differs, each file sha256-verified against the manifest after landing in a .part sibling. Same digest means zero site bytes move. Extras \u2014 games, runtimes, ONNX builds, weights, 424 MB \u2014 follow in the background after first paint.',
+          'The synced copy is served from http://127.0.0.1:18741/ (falling through 18741-18760) instead of file://, because localStorage needs a stable origin and an ephemeral port would re-origin on every launch into an empty kitchen. test-offline-sync.py drives the logic headlessly against a throwaway server: first fetch, warm fast path, changed deploy, deleted file, hostile manifest, offline, cancel.',
+          'The release workflow accepts an -rcN suffix and publishes those as prereleases, never latest \u2014 1.0.0-rc1 is the first build cut that way, and the kitchen button keeps resolving to the last full release until an rc is promoted by hand.'
+        ]
+      }
+    ]
+  },
+  {
     version: '1.5.1.5BKB',
     date: 'December 29, 2026',
     title: 'Sitting on 1.5.1.5, badges off and the ceiling doubled',
@@ -1886,6 +1925,41 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.5.2',
+    date: 'December 29, 2026',
+    title: 'A hundred languages, a door that swings, and an app that travels',
+    groups: [
+      {
+        label: '\u{1F30D} Waffle Translate speaks a hundred languages',
+        items: [
+          'Waffle Translate now offers 101 target languages, up from fifteen \u2014 Swahili, Welsh, Yiddish, Bengali, Ukrainian and nearly a hundred more, from everywhere Google Translate serves. The source picker gained the same list, so any of them can now be the language something is translated from, not just into.',
+          'Both pickers became dropdowns to hold the longer list. The rest of the tool \u2014 pronunciation, dictionary chips, romanisation, Copy, Save .docx \u2014 is unchanged.'
+        ]
+      },
+      {
+        label: '\u{26A0} About translating with Waffle AI',
+        items: [
+          'Waffle Translate can also run on this device\u2019s own open-source model (\"Waffle AI (Strict)\"), including automatically when Google Translate is unreachable. Small models are handy for everyday sentences, but they can miss nuance, idiom and formality \u2014 especially in less common languages \u2014 while sounding perfectly sure of themselves.',
+          'The tool now says so on screen, next to the engine choice. For documents, legal or medical text, publishing, or anything that has to be exactly right, use a specialized translation model or service \u2014 Google Translate, right there in the same tool \u2014 and check the result.'
+        ]
+      },
+      {
+        label: '\u{1F9ED} Search results wear their cupboard\u2019s logo',
+        items: [
+          'When you search the kitchen for a utility, each result now carries the logo of the cupboard it lives in, in its corner. Search mixes every shelf into one list; now you can tell at a glance whether that calculator came from Math or Home & Everyday.',
+          'Inside a cupboard nothing changed \u2014 there, the badge would only repeat what the room already says.'
+        ]
+      },
+      {
+        label: '\u{1F6AA} Cupboard doors open like doors',
+        items: [
+          'Clicking a cupboard now swings its door open on its hinge and zooms toward the shelf before the cupboard\u2019s view takes over, instead of swapping views in a blink.',
+          'Anyone who prefers calm gets the old behaviour: with reduced-motion settings (or the kitchen\u2019s potato mode) on, the door is simply a button again and opens at once.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.5.1.5',
     date: 'December 29, 2026',

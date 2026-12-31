@@ -20,7 +20,7 @@ if errorlevel 1 goto :fail
 
 echo.
 echo Build complete: %CD%\dist\BiteSizedUtilities.exe
-echo This opens the app in its own window. Internet is required for the hosted app.
+echo This opens the app in its own window. First launch fetches the kitchen once; after that it runs fully offline and only checks for changes.
 pause
 exit /b 0
 

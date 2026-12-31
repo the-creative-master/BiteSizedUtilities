@@ -68,7 +68,7 @@ jobs:
           } else {
             $version = $env:REF_NAME -replace '^desktop-v', ''
           }
-          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid version: $version" }
+          if ($version -notmatch '^\d+\.\d+\.\d+(?:-rc\d+)?$') { throw "Invalid version: $version" }
           "APP_VERSION=$version" >> $env:GITHUB_ENV
           Set-Content desktop_version.py "VERSION = `"$version`"" -Encoding utf8
 
@@ -109,8 +109,11 @@ jobs:
         run: |
           set -euo pipefail
           tag="desktop-v${APP_VERSION}"
-          body="The kitchen as one Windows file: a Qt WebEngine window that loads the hosted
-          app, built from \`desktop/launcher.py\` on a Windows runner by this workflow.
+          body="The kitchen as one Windows file: a Qt WebEngine window that syncs the
+          hosted site to disk (offline-manifest.json), shows a progress bar while it
+          fetches what changed, and then serves the local copy - fully offline after
+          the first fetch. Built from \`desktop/launcher.py\` on a Windows runner by
+          this workflow.
 
           - bytes: ${EXE_BYTES}
           - sha256: \`${EXE_SHA256}\`
@@ -126,14 +129,25 @@ jobs:
           before it installs, and needs a writable folder to replace itself in. Built by a
           runner; nobody who works on this repository has run it."
 
+          # A release candidate is published as a prerelease and never becomes
+          # releases/latest: the kitchen button and the updater both resolve
+          # through latest, and an rc must not silently become what either of
+          # them hands out. The flags expand unquoted on purpose - empty is how
+          # gh is given no flag at all.
+          latest_flag="--latest"
+          pre_flag=""
+          case "$APP_VERSION" in
+            *-rc*) latest_flag=""; pre_flag="--prerelease" ;;
+          esac
+
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "release $tag exists; replacing its asset"
             gh release upload "$tag" "dist/BiteSizedUtilities.exe" --clobber
-            gh release edit "$tag" --notes "$body" --latest
+            gh release edit "$tag" --notes "$body" $latest_flag $pre_flag
           else
             gh release create "$tag" \
               --title "BiteSized Utilities Desktop v${APP_VERSION}" \
-              --notes "$body" --latest --target "$GITHUB_SHA" \
+              --notes "$body" $latest_flag $pre_flag --target "$GITHUB_SHA" \
               "dist/BiteSizedUtilities.exe"
           fi
 

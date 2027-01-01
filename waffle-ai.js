@@ -187,6 +187,7 @@ let codeArtifacts = [];
  */
 let feedArtifactBase = [];
 let imageMode = false;
+let documentMode = false;
 
 /**
  * What the kitchen is doing right now, in the words the chain last used.
@@ -2581,6 +2582,7 @@ function syncComposerState() {
   const stopBtn = overlayEl.querySelector('#waffle-ai-stop');
   const imgToggle = overlayEl.querySelector('#waffle-ai-img-toggle');
   const webToggle = overlayEl.querySelector('#waffle-ai-web-toggle');
+  const docToggle = overlayEl.querySelector('#waffle-ai-doc-toggle');
   const input = overlayEl.querySelector('#waffle-ai-input');
   if (sendBtn) {
     sendBtn.hidden = isGenerating;
@@ -2599,12 +2601,18 @@ function syncComposerState() {
     webToggle.classList.toggle('selected', webSearchMode);
     webToggle.setAttribute('aria-pressed', String(webSearchMode));
   }
+  if (docToggle) {
+    docToggle.classList.toggle('selected', documentMode);
+    docToggle.setAttribute('aria-pressed', String(documentMode));
+  }
   if (input) {
     input.placeholder = imageMode
       ? `Describe an image for ${activeImageCfg().name}…`
       : webSearchMode
         ? 'Ask with Web Search ON (e.g. latest news, GitHub repos, facts)…'
-        : 'Ask Sir Waffle, attach a file, /search <query>, or /imagine <prompt>…';
+        : documentMode
+          ? 'Ask for a document — it comes back as a downloadable .docx…'
+          : 'Ask Sir Waffle, attach a file, /search <query>, or /imagine <prompt>…';
   }
   updateStatusBadge();
 }
@@ -3045,8 +3053,9 @@ async function sendMessage(rawText) {
   // it does not mean Sir Waffle, it means *nobody* — no name, no house rules, no
   // attached-file rule. So every path that is not that server gets the prompt
   // built here: the browser engines, a conversation that belongs to an agent, an
-  // image turn, and a provider of your own, which has never heard of this kitchen.
-  const goesSomewhereElse = usesBrowserEngine || Boolean(speakingAs) || imageUrls.length > 0 || byokIsSelected();
+  // image turn, a provider of your own, which has never heard of this kitchen, and a
+  // turn with Document on, whose layer only a prompt built here can carry.
+  const goesSomewhereElse = usesBrowserEngine || Boolean(speakingAs) || imageUrls.length > 0 || byokIsSelected() || documentMode;
 
   // The routing, written down where it can be read while the turn is still running.
   //
@@ -3078,7 +3087,8 @@ async function sendMessage(rawText) {
     ? buildWaffleSystemPrompt({
       vision: imageUrls.length > 0,
       hasFile: Boolean(fileContext),
-      agent: speakingAs
+      agent: speakingAs,
+      document: documentMode
     }) + (memoryOnThisTurn ? memoryPromptBlock(text) : '')
     : undefined;
 
@@ -4518,6 +4528,7 @@ function buildOverlay() {
         <button type="button" class="gbtn waffle-attach-btn" id="waffle-ai-attach" title="Attach .docx, .pdf, .pptx, .xlsx, .txt, .md, .csv, or code file">📎</button>
         <button type="button" class="gbtn waffle-img-toggle" id="waffle-ai-web-toggle" aria-pressed="false" title="Toggle Web Search mode">🌐 Web</button>
         <button type="button" class="gbtn waffle-img-toggle" id="waffle-ai-img-toggle" aria-pressed="false" title="Toggle Image Generation mode (FLUX.2 Klein 4B — needs WebGPU)">🎨 Image</button>
+        <button type="button" class="gbtn waffle-img-toggle" id="waffle-ai-doc-toggle" aria-pressed="false" title="Document mode: the answer is written as a document and handed over as a downloadable .docx">📄 Document</button>
         <textarea id="waffle-ai-input" class="waffle-ai-input" rows="1" placeholder="Ask Sir Waffle, attach a file, /search <query>, or /imagine <prompt>…" aria-label="Message Waffle AI"></textarea>
         <button type="submit" class="gbtn gbtn-primary waffle-send-btn" id="waffle-ai-send">Send</button>
         <button type="button" class="gbtn waffle-stop-btn" id="waffle-ai-stop" hidden>Stop</button>
@@ -4623,6 +4634,16 @@ function buildOverlay() {
     imageMode = !imageMode;
     if (imageMode) webSearchMode = false;
     playPop(imageMode ? 680 : 520);
+    syncComposerState();
+    wrap.querySelector('#waffle-ai-input').focus();
+  });
+
+  // A layer, not a mode that takes over the send button: Document leaves Send
+  // sending and Search & Ask searching, and adds its instruction to the prompt
+  // the turn is built with. That is why it excludes neither of the other two.
+  wrap.querySelector('#waffle-ai-doc-toggle').addEventListener('click', () => {
+    documentMode = !documentMode;
+    playPop(documentMode ? 680 : 520);
     syncComposerState();
     wrap.querySelector('#waffle-ai-input').focus();
   });

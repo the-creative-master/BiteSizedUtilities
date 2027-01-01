@@ -31,8 +31,8 @@
  * anybody browsing the source to take before the day they are meant to appear.
  *
  * Nothing in here reads a clock, touches storage or starts a timer of its own: the
- * date arrives as an argument and the interval is injected, exactly as in
- * `waffle-countdown.js`. The pure half is also imported by `scripts/make-gifts.mjs`,
+ * date arrives as an argument and the interval is injected, as everywhere else in
+ * the corner furniture. The pure half is also imported by `scripts/make-gifts.mjs`,
  * so the thing that encodes a gift and the thing that decodes it cannot drift.
  */
 import { encodePayload, decodePayload } from './backup-cipher.js';

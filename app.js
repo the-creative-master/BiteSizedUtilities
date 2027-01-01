@@ -13,7 +13,6 @@ import {
 } from './waffle-ai.js';
 import { isBackupBuild } from './build-mode.js';
 import { applyPotatoMode, getPotatoMode, isPotatoMode, setPotatoMode } from './potato-mode.js';
-import { mountWaffleCountdown } from './waffle-countdown.js';
 import { mountGiftTree } from './event-gifts.js';
 import { attachToolProgress } from './tool-progress.js';
 import {
@@ -552,7 +551,6 @@ app.innerHTML = `
 
     ${STANDALONE_TOOL ? '' : `<aside class="waffle-corner" aria-label="${aiLocked ? 'Sir Waffle' : 'Waffle AI Button'}">
       <div class="gift-tree" id="gift-tree" data-no-i18n hidden></div>
-      <div class="waffle-countdown" id="waffle-countdown" role="timer" data-no-i18n hidden></div>
       <div class="counter-plate-wrap">
         <button type="button" class="waffle-speech" id="waffle-speech" aria-label="${aiLocked ? 'Say hello to Sir Waffle' : 'Open Waffle AI chatbot'}">${aiLocked ? 'Tap Sir Waffle!' : 'Touch me for Waffle AI!'}</button>
         <button type="button" class="waffle-mascot-btn" id="waffle-mascot" aria-label="${aiLocked ? 'Sir Waffle' : 'Open Waffle AI chatbot'}" title="${aiLocked ? 'Sir Waffle' : 'Open Waffle AI!'}">
@@ -2816,41 +2814,17 @@ $('#settings-overlay').addEventListener('click', e => {
  * nothing to tear down. Skipped for a downloaded single utility, and skipped when
  * the visitor has asked for reduced motion — the kitchen is still dressed for them,
  * just without the weather. */
-/**
- * Hangs the 2027 countdown in Sir Waffle's corner. It replaced the December
- * countdown in 1.4.9, and with it the eleven-month rule: the module itself now
- * decides when the card has anything to say, which is from whenever it is
- * asked until the new year starts (and on the day).
- *
- * Beside him rather than drawn on the wall, because a card that has to be readable
- * cannot live inside `.waffle-world`: the world is `z-index: 0` and the page is
- * `z-index: 1`, so anything on the wall is behind every shelf card that scrolls past
- * it. The snow belongs back there — weather behind the page is what weather is — and
- * a clock does not.
- *
- * Gated the same way the snow is, though a downloaded file has no corner and so no
- * host to hang this on: the gate is what keeps a single-file utility from starting a
- * timer for something it can never show, and one place deciding that is easier to
- * trust than two places each half-deciding it.
- */
-function startCountdown() {
-  if (STANDALONE_TOOL) return;
-  // The handle it returns stops the timer, and nothing here needs to: the corner is
-  // part of the page rather than a tool being mounted and unmounted, so it lives as
-  // long as the kitchen does. Tools keep their cleanup because they come and go.
-  mountWaffleCountdown($('#waffle-countdown'));
-}
 
 /* The four days of gifts.
  *
- * Mounted beside the countdown rather than inside it, and for the same reason the
- * countdown is mounted at all: it is furniture that belongs to the page and not to
- * a tool, so it lives as long as the kitchen does and nothing has to clean it up.
+ * Mounted in Sir Waffle's corner rather than on the wall, for the same reason the
+ * corner holds furniture at all: it belongs to the page and not to a tool, so it
+ * lives as long as the kitchen does and nothing has to clean it up.
  *
  * It renders nothing at all outside the event's five days, so for fifty-one weeks
  * of the year this is a function that mounts a host and sets `hidden` on it. That
  * is deliberate — the alternative is a tree that shows in a month it has nothing
- * to say, which is the failure the countdown was written to avoid.
+ * to say, which is the failure an empty badge commits.
  */
 function startGiftTree() {
   if (STANDALONE_TOOL) return;
@@ -2911,7 +2885,6 @@ try {
 }
 try { initAppI18n(); } catch (e) { console.error(e); }
 if (!STANDALONE_TOOL) { try { startSnowfall(); } catch {} }
-if (!STANDALONE_TOOL) { try { startCountdown(); } catch {} }
 if (!STANDALONE_TOOL) { try { startGiftTree(); } catch {} }
 if (!STANDALONE_TOOL) setTimeout(() => { try { warmupWaffleAI(); } catch {} }, 800);
 

@@ -152,7 +152,7 @@ test('the public kitchen gets the overhauled layout too — rail, thread list an
   // with the pane wrapper the rail would share sitting inertly around it.
   for (const id of ['#waffle-ai-feed', '#waffle-ai-starters', '#waffle-ai-form', '#waffle-ai-input',
     '#waffle-ai-send', '#waffle-ai-stop', '#waffle-ai-attach', '#waffle-ai-file-in', '#waffle-ai-web-toggle',
-    '#waffle-ai-img-toggle', '#waffle-ai-models-btn', '#waffle-ai-reset', '#waffle-ai-close', '#waffle-ai-title',
+    '#waffle-ai-img-toggle', '#waffle-ai-doc-toggle', '#waffle-ai-models-btn', '#waffle-ai-reset', '#waffle-ai-close', '#waffle-ai-title',
     '#waffle-ai-badge', '#waffle-ai-device-status', '#waffle-ai-device-note', '#waffle-ai-os-ask']) {
     assert.ok($(id), `${id} survived the rebuild`);
   }

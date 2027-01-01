@@ -1043,21 +1043,21 @@ test('stop() cancels the timer, so a tree cannot keep ticking after its page is 
   assert.equal(clock.cancelled, 1, 'and stopping twice does not cancel something that is not there');
 });
 
-test('the tree is furniture on the page, mounted the way the countdown is', () => {
+test('the tree is furniture on the page, mounted in the corner like the rest of it', () => {
   const src = fs.readFileSync('app.js', 'utf8');
-  assert.match(src, /^import \{ mountGiftTree \} from '\.\/event-gifts\.js';$/m, 'imported beside the countdown');
+  assert.match(src, /^import \{ mountGiftTree \} from '\.\/event-gifts\.js';$/m, 'imported with the corner furniture');
   assert.match(src, /<div class="gift-tree" id="gift-tree" data-no-i18n hidden><\/div>/,
     'a host in the corner, hidden until it has something to say, and not translated');
   assert.match(src, /function startGiftTree\(\) \{\n {2}if \(STANDALONE_TOOL\) return;\n/,
-    'guarded the same way the countdown is, because a standalone tool has no corner');
+    'guarded the same way the snowfall is, because a standalone tool has no corner');
   assert.match(src, /mountGiftTree\(\$\('#gift-tree'\)\);/, 'and mounted from that guard');
   assert.match(src, /^if \(!STANDALONE_TOOL\) \{ try \{ startGiftTree\(\); \} catch \{\} \}$/m,
-    'started beside the countdown, where a failure cannot take the kitchen with it');
+    'started with the other corner furniture, where a failure cannot take the kitchen with it');
   const corner = src.indexOf('class="waffle-corner"');
   assert.ok(corner > -1 && src.indexOf('id="gift-tree"', corner) > corner,
     'and the host really is inside the corner');
-  assert.ok(src.indexOf('id="gift-tree"') < src.indexOf('id="waffle-countdown"'),
-    'above the countdown, so the tree is not hidden behind the clock');
+  assert.ok(src.indexOf('id="gift-tree"') < src.indexOf('id="waffle-speech"'),
+    'above Sir Waffle himself, so the tree is not hidden behind him');
 });
 
 test('the tree is styled for the corner it hangs in, including the three dark kitchens', () => {

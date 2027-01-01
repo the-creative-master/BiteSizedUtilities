@@ -422,10 +422,10 @@ test('this EXE version warns that it cannot fetch versions yet', () => {
 
 /* ==================== the release itself ==================== */
 
-test('the version is 1.5.2, and the 1.4.10.2 notes are still in the list intact', () => {
-  assert.equal(APP_VERSION, '1.5.2');
-  assert.equal(CHANGELOG.length, 43);
-  assert.equal(CHANGELOG[0].version, '1.5.2');
+test('the version is 1.5.3, and the 1.4.10.2 notes are still in the list intact', () => {
+  assert.equal(APP_VERSION, '1.5.3');
+  assert.equal(CHANGELOG.length, 44);
+  assert.equal(CHANGELOG[0].version, '1.5.3');
   const older = CHANGELOG.find(e => e.version === '1.4.10.2');
   assert.ok(older, 'the 1.4.10.2 entry is still there, wherever newer releases have pushed it');
   assert.match(older.title, /answers the message you just sent/);

@@ -31,6 +31,35 @@ export { APP_VERSION, TVBR, KC, TVBR_CYCLE, APP_VERSION_EXTENDED, appVersionLabe
  */
 export const TVBR_LOG = [
   {
+    version: '1.5.3BKB',
+    date: 'December 31, 2026',
+    title: 'Sitting on 1.5.3, no badge and a document button',
+    tvbr: true,
+    groups: [
+      {
+        label: '\u{1F3F3} Sitting on the shipped 1.5.3',
+        items: [
+          'This kitchen now sits on 1.5.3 and reads 1.5.3BKB, derived from the release version as before, with both counters still at 0. A straight minor bump off 1.5.2 \u2014 the number moved because the work did, and there was no numbering left to close this time.',
+          'The two kitchens still differ only in the name they report: same release underneath, 1.5.3 in the public kitchen and 1.5.3BKB here, because the label says which kitchen a build is served in rather than which release it sits on.'
+        ]
+      },
+      {
+        label: '\u{1F5D3} The 2027 badge is gone',
+        items: [
+          'The countdown in Sir Waffle\u2019s corner was removed rather than retargeted. It counted to the 1st of January 2027 and was written to stop there instead of rolling on under a year its label no longer named, so taking it down is the honest end of it \u2014 the next badge, if there is one, arrives as new work rather than this module with its year edited.',
+          'What went with it: the countdown module and its test suite, the badge element and its mount call, the card\u2019s styles with their three dark-kitchen overrides, and the redraw every second the card needed to stay true. The gift tree that shared the corner mounts exactly as it did.'
+        ]
+      },
+      {
+        label: '\u{1F4C4} Document mode in Waffle AI',
+        items: [
+          'A Document toggle joined Web and Image in the composer. While it is on, one instruction layer rides over the persona \u2014 write the whole answer as a single Markdown document inside a file fence \u2014 and the chat\u2019s artifact handling turns that fence into a downloadable .docx under the reply, the same path a file the model was merely asked for already took.',
+          'While it is off, nothing changes: the layer is in the prompt only on turns the switch is on for, and because the prompt is built by one shared function, the instruction reaches the browser engines, a key of your own and the server on this host through the same code. It is a prompt rule, not a new model and not a new tool.'
+        ]
+      }
+    ]
+  },
+  {
     version: '1.5.2BKB',
     date: 'December 29, 2026',
     title: 'Sitting on 1.5.2, a hundred tongues and a door that swings',
@@ -1925,6 +1954,33 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.5.3',
+    date: 'December 31, 2026',
+    title: 'The 2027 badge retires, and Waffle AI writes documents',
+    groups: [
+      {
+        label: '\u{1F5D3} The 2027 badge is gone',
+        items: [
+          'Sir Waffle\u2019s corner no longer counts down to 2027. The badge that hung beside him since 1.4.9, redrawing itself every second, has been taken down \u2014 card, module and all \u2014 rather than retargeted at some later year under a label that would stop being true.',
+          'The corner keeps everything else: Sir Waffle, his speech bubble and the gift tree are where they always were. What left is a timer that asked the page for attention every second of every visit, and the kitchen is one small thing quieter for it.'
+        ]
+      },
+      {
+        label: '\u{1F4C4} Waffle AI writes documents',
+        items: [
+          'The composer gained a Document button, beside Web and Image. Switch it on and ask for something in writing \u2014 a letter, a report, meeting notes \u2014 and the answer comes back written as a document: a title heading, headed sections, and lists or tables where they help, with a download button under the reply handing you the .docx file.',
+          'It is a layer over the same conversation rather than a different AI. The button tells the model to write the whole answer as one document and hand it over as a file, and the kitchen turns that into the .docx. Switch Document off and Sir Waffle answers exactly as he always has.'
+        ]
+      },
+      {
+        label: '\u{1F511} On every engine the chat has',
+        items: [
+          'Document mode travels with the prompt, so it behaves the same with the models on this device, with the server on this host, and with a key of your own. The instruction is added wherever the prompt is built, and the .docx itself is made here in the browser either way.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.5.2',
     date: 'December 29, 2026',

@@ -151,6 +151,19 @@ test('the attached-file rule travels only with a message that has a file', () =>
   assert.ok(!/BEGIN FILE ---/.test(ui.replace(/waffle-persona[\s\S]*$/, '')), 'so nothing emits the filename-less form');
 });
 
+test('the document rule travels only with a turn that asked for a document', () => {
+  const plain = buildWaffleSystemPrompt();
+  const doc = buildWaffleSystemPrompt({ document: true });
+
+  assert.ok(!plain.includes('asked for a document'), 'an ordinary chat never hears about documents');
+  assert.match(doc, /asked for a document/, 'and a document turn is told what to write');
+  assert.match(doc, /file:<short-title>\.docx/, 'in the fence the chat already turns into a download');
+  assert.match(doc, /one complete document in Markdown/, 'with the shape of the thing spelled out');
+  assert.ok(doc.endsWith(WAFFLE_IDENTITY_GUARD), 'and the guard is still the last thing the model reads');
+  assert.ok(!buildWaffleSystemPrompt({ hasFile: true }).includes('asked for a document'),
+    'a file attached to a message is not a request for a document');
+});
+
 test('vision turns on the vision rule and changes nothing else', () => {
   const vision = buildWaffleSystemPrompt({ vision: true });
   assert.match(vision, /^You are Sir Waffle/, 'still introduces itself');
@@ -221,8 +234,8 @@ test('the chat persona is built, not inlined, and the narrow tools get no biogra
   // One call site rather than two branches. There used to be a plain turn and a
   // vision turn, each spelling its own options, and an agent made that a third
   // fact to keep in step by hand — so the branches went and the options stayed.
-  assert.match(ui, /buildWaffleSystemPrompt\(\{\s*vision: imageUrls\.length > 0,\s*hasFile: Boolean\(fileContext\),\s*agent: speakingAs\s*\}\)/,
-    'the turn says what it is carrying: the image, the file and the agent');
+  assert.match(ui, /buildWaffleSystemPrompt\(\{\s*vision: imageUrls\.length > 0,\s*hasFile: Boolean\(fileContext\),\s*agent: speakingAs,\s*document: documentMode\s*\}\)/,
+    'the turn says what it is carrying: the image, the file, the agent and the document switch');
   assert.equal(ui.split('buildWaffleSystemPrompt(').length - 1, 1,
     'and says it once, so a later option cannot be added to one branch and not the other');
   assert.ok(!ui.includes('You are a helpful, accurate assistant. Answer clearly in Markdown.'),

@@ -55,6 +55,26 @@ export const WAFFLE_HOUSE_RULES = [
 export const WAFFLE_ATTACHED_FILE_RULE =
   'This message includes a file between --- BEGIN FILE: <name> --- and --- END FILE: <name> --- markers. Read and use that text directly, and never say you cannot see, read or access attached files. Those markers belong to the incoming file, not to your reply: do not write them yourself.';
 
+/**
+ * The Document-mode layer — sent only while the composer's Document switch is on.
+ *
+ * The switch changes neither the model nor the engine; it changes what the prompt
+ * asks for. A chat answer is prose for a screen. A document is a file somebody
+ * keeps, so in this mode the whole answer is written as one Markdown document and
+ * handed over in the `file:` fence the house rules already describe — which the
+ * chat already knows how to turn into a downloadable .docx, the artifact box under
+ * the answer. The two instructions are the same instruction at two strengths: the
+ * house rule says wrap a file in a fence when one is asked for; this one says a
+ * file is what is being asked for, and asks for the document's shape as well as
+ * its fence.
+ *
+ * It travels only with a turn that carries it, for the reason the attached-file
+ * rule above does: a small model shown a document format on every turn would
+ * start wrapping ordinary answers in it.
+ */
+export const WAFFLE_DOCUMENT_RULE =
+  'The user has asked for a document. Write the whole answer as one complete document in Markdown: a clear title heading first, headed sections, and lists or tables where they genuinely help. Wrap the entire document, and nothing else, in a single fenced block tagged file:<short-title>.docx, with no commentary before or after the block. The kitchen turns that fence into a downloadable .docx file, so what goes inside it is the document itself \u2014 headings, paragraphs and lists \u2014 and nothing addressed to the reader about the file.';
+
 /** The vision variant, which replaces nothing and is simply added. */
 export const WAFFLE_VISION_RULE =
   'Describe and answer strictly based on what is actually visible in the attached image(s). Do not guess or invent objects that are not clearly shown.';
@@ -103,13 +123,14 @@ export function agentPromptBlock(agent) {
  * asked for. An agent renames the assistant; it does not get to make the kitchen's
  * own prompts unrecognisable to itself.
  */
-export function buildWaffleSystemPrompt({ vision = false, hasFile = false, agent = null } = {}) {
+export function buildWaffleSystemPrompt({ vision = false, hasFile = false, agent = null, document = false } = {}) {
   return [
     WAFFLE_IDENTITY,
     vision ? WAFFLE_VISION_RULE : '',
     ...WAFFLE_HOUSE_RULES,
     agentPromptBlock(agent),
     hasFile ? WAFFLE_ATTACHED_FILE_RULE : '',
+    document ? WAFFLE_DOCUMENT_RULE : '',
     WAFFLE_IDENTITY_GUARD
   ].filter(Boolean).join(' ');
 }

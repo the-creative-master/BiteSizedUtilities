@@ -147,7 +147,7 @@ difference is the whole point:
 | --- | --- | --- |
 | size | 1536 bytes | a couple of hundred MB; it carries QtWebEngine |
 | contains the kitchen | no — it asks Windows to open the site | no either — a Qt WebEngine window on a copy synced from the hosted site and served from loopback; offline once fetched |
-| source | none; hand-assembled bytes, described above | `desktop/launcher.py`, 596 lines of Python, in this repository |
+| source | none; hand-assembled bytes, described above | `desktop/launcher.py`, 670 lines of Python, in this repository |
 | built by | this repository, by hand | a Windows runner, via `.github/workflows/desktop-release.yml` |
 | held by | committed here | a release asset; the bytes are not committed |
 | updates itself | never | yes, and the code that does it is readable |
@@ -165,11 +165,13 @@ The dialog hands over two warnings one click apart, and the download is not on s
 both have been. A warning beside a button gets clicked past; a warning that is the only
 thing on screen gets read. Closing the dialog starts again at warning one:
 
-1. **WebGPU is not supported in it.** The wrapper asks QtWebEngine's Chromium for it at
-   startup — `--enable-unsafe-webgpu`, set before Qt is imported — and the driver still has to
-   answer. The report from the person who runs it is that it does not, so the on-device AI
-   falls back to the CPU: slower, warmer, the same answers. A key of your own still reaches
-   the network.
+1. **WebGPU is still not supported in it.** The GPU is on — the wrapper asks
+   QtWebEngine's Chromium for GPU rasterization, accelerated 2d canvas and an unblocked
+   GPU list at startup, set before Qt is imported, so paint, compositing and WebGL get
+   the graphics card — but it deliberately never asks for WebGPU, so the on-device AI
+   falls back to the CPU: slower, warmer, the same answers. A key of your own still
+   reaches the network. Downloads inside the app work in 1.0.0: anything the page offers
+   to save — a utility as one HTML file included — asks where to save it, in the window.
 2. **It is not signed.** To run it anyway: choose *Keep* if the browser holds the download;
    then in SmartScreen, when it says Windows protected your PC, choose *More info* and then
    *Run anyway*; and if the file still will not start, right-click it, open *Properties*, tick
@@ -196,10 +198,11 @@ two files has ever been run. What is written down is the mechanism, and the reas
 set rather than inherited: a wrapper that relied on a location Qt derives for a PyInstaller
 one-file exe would be relying on a default nobody here can observe.
 
-Nor does any of it reach anybody yet. The published asset was built from the wrapper as it stood
-before 1.4.8, and `desktop_version.py` still reads `0.1.0` because the release workflow takes the
-number from the `desktop-v*` tag rather than from a hand edit. The source is what changed; the download
-somebody gets changes when a desktop build runs.
+Nor does any of it reach anybody on its own. The published 1.0.0 asset is built from this
+source by the release workflow, which writes the number into `desktop_version.py` from
+the `desktop-v*` tag rather than from a hand edit — the copy in the repository reads
+`1.0.0` to match. The source is what changed; the download somebody gets changes when a
+desktop build runs.
 
 ## What the updater does, read rather than reported
 
@@ -221,10 +224,13 @@ with write access, and never on a pull request.
 
 ## Releases on this repository belong to the desktop app
 
-The button resolves both shapes by tag — `releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities.exe`
-and the same tag's `BiteSizedUtilities-win64.zip` — named by tag while the newest full release is
-still the older exe, since a latest-download zip address would 404, the exe address would hand
-out that old build, and prereleases are never Latest — and the updater
+The button resolves both shapes at the stable latest addresses —
+`releases/latest/download/BiteSizedUtilities.exe` and
+`releases/latest/download/BiteSizedUtilities-win64.zip` — safe since desktop 1.0.0
+promoted a full release carrying both shapes to Latest (while the newest full release
+was the older exe alone, the button named its release by tag, because a latest-download
+zip address would have 404'd, the exe address would have handed out that old build, and
+prereleases are never Latest) — and the updater
 reads `releases/latest`, so whatever release is newest has to carry both. Kitchen versions
 therefore live in `app-version.js` and the README badge, and are not published as releases.
 

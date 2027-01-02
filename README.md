@@ -301,20 +301,23 @@ is also a Windows app: a Qt WebEngine window on a copy of the hosted app synced 
 shapes — a single exe, or a folder downloaded as a zip. It is built from the Python source
 in [`desktop/`](desktop/) by a Windows runner and published as release assets, so the bytes are not
 committed but the thing that produces them is. Since 1.4.6.5 the
-kitchen links it from a **Windows app** button in its nav, in both kitchens. The link names the
-current desktop release by tag — `releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities.exe`
-for the single file, the same tag's `BiteSizedUtilities-win64.zip` for the folder: while the
-newest full release is still the older exe, a `releases/latest/download/` zip address would 404
-and the exe address would hand out that older build, and prereleases are never Latest — so it
-moves to that stable address once a full release carrying both shapes is promoted, and keeps
-working when the wrapper is replaced instead of pointing at one version forever.
+kitchen links it from a **Windows app** button in its nav, in both kitchens. The link uses
+the stable latest addresses — `releases/latest/download/BiteSizedUtilities.exe` for the
+single file and the same address's `BiteSizedUtilities-win64.zip` for the folder — safe
+since desktop 1.0.0 promoted a full release carrying both shapes to Latest (while the
+newest full release was the older exe alone, the link named its release by tag, because
+a `releases/latest/download/` zip address would have 404'd, the exe address would have
+handed out that older build, and prereleases are never Latest), and it keeps working
+when the wrapper is replaced instead of pointing at one version forever.
 
 The two warnings come one click apart, and the download only appears once both have
 been on screen. They are the short form of what
 [`windows/README.md`](windows/README.md) says at length:
 
-- **WebGPU is not supported in it**, so the on-device AI falls back to the CPU: slower, warmer,
-  the same answers. A key of your own still reaches the network.
+- **WebGPU is still not supported in it**, so the on-device AI falls back to the CPU:
+  slower, warmer, the same answers — while GPU rasterization, accelerated canvas and
+  WebGL are on. A key of your own still reaches the network. Downloads inside the app,
+  a utility saved as one HTML file included, ask where to save.
 - **It is not signed.** The way past SmartScreen is written out in both places, next to what
   those steps actually mean — you are the one vouching for the file.
 

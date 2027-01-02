@@ -23,14 +23,14 @@ test('Math & Numbers cupboard contains exact 15 utilities, eight others contain 
       'percentage',
       'dice-roller',
       'roman-numerals',
-      'number-base',
       'prime-checker',
-      'sequence-playground',
       'equation-solver',
       'statistics-lab',
       'matrix-calculator',
       'geometry-calculator',
-      'factors-gcd'
+      'factors-gcd',
+      'base-converter',
+      'timestamp'
     ]
   );
   const eng = cupboards.find(c => c.id === 'english');
@@ -88,25 +88,18 @@ test('all utility identifiers have implementation dispatch cases', () => {
   const videoSrc = fs.readFileSync('tools-video.js', 'utf8');
   const fidgetsSrc = fs.readFileSync('tools-fidgets.js', 'utf8');
   const everydaySrc = fs.readFileSync('tools-everyday.js', 'utf8');
+  // 1.5.5: a shelf is a classification, a workshop is where the code lives.
+  // The shelf correction filed tools on neighbouring cupboards without
+  // rewriting their implementations (base-converter and timestamp sit in
+  // Math & Numbers but are served by the coding workshop; image-resizer and
+  // image-cropper sit in Text & Files), and mountUtility falls back to the
+  // home workshop when a shelf's own mounter refuses an id. So the dispatch
+  // question is "does some workshop implement this id", not "does the
+  // cupboard's workshop" — the cupboard-matched version of this check would
+  // test the filing instead of the tool.
+  const allSources = [mathSrc, sciSrc, codeSrc, textArtSrc, engSrc, musicSrc, videoSrc, fidgetsSrc, everydaySrc];
   for (const t of allTools) {
-    const source = t.cupboard === 'math'
-      ? mathSrc
-      : t.cupboard === 'science'
-        ? sciSrc
-        : t.cupboard === 'code'
-          ? codeSrc
-          : t.cupboard === 'english'
-            ? engSrc
-            : t.cupboard === 'music'
-              ? musicSrc
-              : t.cupboard === 'video'
-                ? videoSrc
-                : t.cupboard === 'fidgets'
-                  ? fidgetsSrc
-                  : t.cupboard === 'everyday'
-                    ? everydaySrc
-                    : textArtSrc;
-    assert.ok(source.includes(t.id), t.id);
+    assert.ok(allSources.some(source => source.includes(t.id)), t.id);
   }
 });
 

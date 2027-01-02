@@ -5,6 +5,10 @@ import { waffleMascotSVG } from './icons-25d.js';
 import { playPop, playBoing, playSquish, playSparkle } from './sfx.js';
 import { copyToClipboard } from './ui-kit.js';
 import { createDocxBlob, extractFilePayload, triggerFileDownload } from './file-tools-client.js';
+import {
+  parseAgentFilePlan, linkGitHub, fetchRepoContext, createAgentPullRequest,
+  mergeAgentPullRequest, loadGitHubAgentLink, saveGitHubAgentLink, clearGitHubAgentLink
+} from './waffle-github-agent.js';
 import { saveStandaloneFile } from './standalone.js';
 import { transcriptBuild, hasTranscript } from './waffle-chat-export.js';
 import {
@@ -188,6 +192,18 @@ let codeArtifacts = [];
 let feedArtifactBase = [];
 let imageMode = false;
 let documentMode = false;
+/**
+ * Agent Mode (early) — backup kitchen only, and a layer over the chosen model
+ * exactly as Document mode is: while it is on, the persona gains the coding
+ * agent rule and the turn carries linked-repo context. It is never even
+ * rendered on the public page (see buildOverlay), and `agentModeOn` in
+ * sendMessage re-checks `isBackupBuild()` so the flag alone can never smuggle
+ * it across. The GitHub link (token included) lives in session storage via
+ * waffle-github-agent.js; this copy is the tab's working state.
+ */
+let agentMode = false;
+let githubAgentLink = loadGitHubAgentLink();
+let githubAgentBusy = false;
 
 /**
  * What the kitchen is doing right now, in the words the chain last used.
@@ -2470,6 +2486,22 @@ function renderMessages() {
     const runtimeNote = !isUser && m.runtimeNote
       ? `<div class="waffle-msg-runtime">${m.runtimeNote}</div>`
       : '';
+    // Agent Mode's reviewed-file actions. The plan is re-derived from the
+    // reply's own file fences on every render, so only the small PR status
+    // on the message is ever stored — never a second copy of the file bodies.
+    const agentPlan = !isUser && !streamingNow ? agentPlanForMessage(m) : null;
+    const agentStatus = m.agentPlanStatus || null;
+    const agentPrNumber = agentStatus?.pr?.number || null;
+    const agentBar = agentPlan
+      ? `<div class="waffle-agent-plan">
+           <span class="waffle-agent-plan-files">🤖 ${agentPlan.files.length} proposed file${agentPlan.files.length === 1 ? '' : 's'}: ${agentPlan.files.map(f => esc(f.path)).join(', ')}</span>
+           <span class="waffle-agent-plan-status">${esc(agentStatus?.statusText || 'Review the files above, then create the PR. Nothing reaches GitHub until you press it.')}</span>
+           <span class="waffle-agent-plan-btns">
+             <button type="button" class="waffle-mini-btn is-primary" data-agent-pr="${idx}" ${agentPrNumber || githubAgentBusy ? 'disabled' : ''}>${agentPrNumber ? `PR #${agentPrNumber} created` : 'Create PR from these files'}</button>
+             <button type="button" class="waffle-mini-btn" data-agent-merge="${idx}" ${!agentPrNumber || agentStatus?.merged || githubAgentBusy ? 'disabled' : ''}>${agentStatus?.merged ? `PR #${agentPrNumber} merged ✓` : agentPrNumber ? `Merge PR #${agentPrNumber}` : 'Merge PR'}</button>
+           </span>
+         </div>`
+      : '';
     return `
       <div class="waffle-msg ${isUser ? 'is-user' : 'is-bot'}">
         ${isUser ? '' : `<span class="waffle-msg-avatar" aria-hidden="true">${msgAvatarHTML()}</span>`}
@@ -2481,6 +2513,7 @@ function renderMessages() {
           ${webSourcesBar}
           <div class="waffle-msg-body">${bodyHtml}${streamingCursor}</div>
           ${exportBar}
+          ${agentBar}
         </div>
       </div>
     `;
@@ -2566,6 +2599,14 @@ function renderMessages() {
     });
   });
 
+  feed.querySelectorAll('[data-agent-pr]').forEach(btn => {
+    btn.addEventListener('click', () => createPrForMessage(Number(btn.dataset.agentPr)));
+  });
+
+  feed.querySelectorAll('[data-agent-merge]').forEach(btn => {
+    btn.addEventListener('click', () => mergePrForMessage(Number(btn.dataset.agentMerge)));
+  });
+
   if (starters) {
     starters.hidden = messages.length > 1 || isGenerating;
   }
@@ -2583,6 +2624,8 @@ function syncComposerState() {
   const imgToggle = overlayEl.querySelector('#waffle-ai-img-toggle');
   const webToggle = overlayEl.querySelector('#waffle-ai-web-toggle');
   const docToggle = overlayEl.querySelector('#waffle-ai-doc-toggle');
+  const agentToggle = overlayEl.querySelector('#waffle-ai-agent-mode-toggle');
+  const agentPanel = overlayEl.querySelector('#waffle-ai-agent-panel');
   const input = overlayEl.querySelector('#waffle-ai-input');
   if (sendBtn) {
     sendBtn.hidden = isGenerating;
@@ -2605,16 +2648,166 @@ function syncComposerState() {
     docToggle.classList.toggle('selected', documentMode);
     docToggle.setAttribute('aria-pressed', String(documentMode));
   }
+  if (agentToggle) {
+    agentToggle.classList.toggle('selected', agentModeOnThisTurn());
+    agentToggle.setAttribute('aria-pressed', String(agentModeOnThisTurn()));
+  }
+  if (agentPanel) agentPanel.hidden = !agentModeOnThisTurn();
   if (input) {
     input.placeholder = imageMode
       ? `Describe an image for ${activeImageCfg().name}…`
       : webSearchMode
         ? 'Ask with Web Search ON (e.g. latest news, GitHub repos, facts)…'
-        : documentMode
-          ? 'Ask for a document — it comes back as a downloadable .docx…'
-          : 'Ask Sir Waffle, attach a file, /search <query>, or /imagine <prompt>…';
+        : agentModeOnThisTurn()
+          ? 'Give the coding agent a task — it replies with complete files in file fences…'
+          : documentMode
+            ? 'Ask for a document — it comes back as a downloadable .docx…'
+            : 'Ask Sir Waffle, attach a file, /search <query>, or /imagine <prompt>…';
   }
   updateStatusBadge();
+}
+
+/* ============================== Agent Mode (early) ==============================
+ * Backup kitchen only: the toggle and panel are not rendered on the public
+ * page at all, and every turn re-checks `isBackupBuild()` before the agent
+ * layer or any GitHub call is allowed near it. The model proposes files in
+ * `file:` fences; the buttons under its reply are the only things that touch
+ * GitHub, and merging is a second press after the pull request exists.
+ */
+
+function agentModeOnThisTurn() {
+  return agentMode && isBackupBuild();
+}
+
+function setGithubAgentStatus(text) {
+  const el = overlayEl?.querySelector('#waffle-ai-agent-status');
+  if (el) el.textContent = String(text ?? '');
+}
+
+function paintGithubAgentPanel() {
+  if (!overlayEl) return;
+  const status = overlayEl.querySelector('#waffle-ai-agent-status');
+  const repoEl = overlayEl.querySelector('#waffle-ai-agent-repo');
+  const baseEl = overlayEl.querySelector('#waffle-ai-agent-base');
+  const tokenEl = overlayEl.querySelector('#waffle-ai-agent-token');
+  const linkBtn = overlayEl.querySelector('#waffle-ai-agent-link');
+  const offBtn = overlayEl.querySelector('#waffle-ai-agent-disconnect');
+  if (githubAgentLink) {
+    // Fill only fields the visitor is not editing right now: repainting on
+    // every composer sync would eat a half-typed token.
+    if (repoEl && document.activeElement !== repoEl && !repoEl.value) repoEl.value = githubAgentLink.repo;
+    if (baseEl && document.activeElement !== baseEl && !baseEl.value) baseEl.value = githubAgentLink.base || 'main';
+    if (tokenEl && document.activeElement !== tokenEl && !tokenEl.value) tokenEl.value = githubAgentLink.token;
+    if (status && !githubAgentBusy) {
+      status.textContent = `Linked to ${githubAgentLink.repo}${githubAgentLink.login ? ` as ${githubAgentLink.login}` : ''} · base ${githubAgentLink.base || 'main'}.`;
+    }
+    if (linkBtn) linkBtn.textContent = '🔗 Re-link GitHub';
+    if (offBtn) offBtn.disabled = githubAgentBusy;
+  } else {
+    if (status && !githubAgentBusy) status.textContent = 'Not linked yet. Paste a fine-grained token for one repository, then link it.';
+    if (linkBtn) linkBtn.textContent = '🔗 Link GitHub';
+    if (offBtn) offBtn.disabled = true;
+  }
+}
+
+/** The model's proposed files for one finished Agent Mode reply, or null. */
+function agentPlanForMessage(m) {
+  if (!m || m.role === 'user' || !m.agentMode || !m.content) return null;
+  const plan = parseAgentFilePlan(m.content);
+  return plan.files.length ? plan : null;
+}
+
+async function linkGithubFromPanel() {
+  if (githubAgentBusy) return;
+  const repoEl = overlayEl?.querySelector('#waffle-ai-agent-repo');
+  const baseEl = overlayEl?.querySelector('#waffle-ai-agent-base');
+  const tokenEl = overlayEl?.querySelector('#waffle-ai-agent-token');
+  githubAgentBusy = true;
+  setGithubAgentStatus('Linking GitHub…');
+  paintGithubAgentPanel();
+  try {
+    githubAgentLink = await linkGitHub(fetch, {
+      token: tokenEl?.value || '',
+      repoInput: repoEl?.value || '',
+      base: baseEl?.value || 'main'
+    });
+    saveGitHubAgentLink(githubAgentLink);
+    playSparkle();
+  } catch (err) {
+    githubAgentLink = null;
+    setGithubAgentStatus(`Link failed: ${err.message}`);
+  } finally {
+    githubAgentBusy = false;
+    paintGithubAgentPanel();
+  }
+}
+
+function disconnectGithubFromPanel() {
+  githubAgentLink = null;
+  clearGitHubAgentLink();
+  const tokenEl = overlayEl?.querySelector('#waffle-ai-agent-token');
+  if (tokenEl) tokenEl.value = '';
+  paintGithubAgentPanel();
+  playPop(420);
+}
+
+async function createPrForMessage(idx) {
+  const m = messages[idx];
+  const plan = agentPlanForMessage(m);
+  if (!plan || githubAgentBusy) return;
+  if (!githubAgentLink?.token) {
+    setGithubAgentStatus('Link GitHub first — the panel above the composer holds the token.');
+    return;
+  }
+  githubAgentBusy = true;
+  m.agentPlanStatus = { statusText: 'Creating the branch and pull request…' };
+  renderMessages();
+  try {
+    const outcome = await createAgentPullRequest(fetch, githubAgentLink, plan);
+    m.agentPlanStatus = {
+      branch: outcome.branch,
+      pr: outcome.pr,
+      statusText: `PR #${outcome.pr.number} open on ${outcome.branch}. Review it on GitHub, then merge here when ready.`
+    };
+    playSparkle();
+  } catch (err) {
+    m.agentPlanStatus = { statusText: `Could not create the PR: ${err.message}` };
+  } finally {
+    githubAgentBusy = false;
+    paintGithubAgentPanel();
+    renderMessages();
+  }
+}
+
+async function mergePrForMessage(idx) {
+  const m = messages[idx];
+  const pr = m?.agentPlanStatus?.pr;
+  if (!pr?.number || githubAgentBusy) return;
+  if (!githubAgentLink?.token) {
+    setGithubAgentStatus('Link GitHub first — merging needs the same token.');
+    return;
+  }
+  if (!confirm(`Merge PR #${pr.number} into ${githubAgentLink.base || 'main'}? This lands the proposed files on the base branch.`)) return;
+  githubAgentBusy = true;
+  m.agentPlanStatus = { ...m.agentPlanStatus, statusText: `Merging PR #${pr.number}…` };
+  renderMessages();
+  try {
+    const outcome = await mergeAgentPullRequest(fetch, githubAgentLink, pr.number);
+    m.agentPlanStatus = {
+      ...m.agentPlanStatus,
+      merged: outcome.merged,
+      statusText: outcome.merged
+        ? `PR #${pr.number} merged.`
+        : `GitHub answered: ${outcome.message || 'not merged'}`
+    };
+    if (outcome.merged) playSparkle();
+  } catch (err) {
+    m.agentPlanStatus = { ...m.agentPlanStatus, statusText: `Could not merge PR #${pr.number}: ${err.message}` };
+  } finally {
+    githubAgentBusy = false;
+    paintGithubAgentPanel();
+    renderMessages();
+  }
 }
 
 async function handleFilesSelected(fileList) {
@@ -2949,6 +3142,10 @@ async function sendMessage(rawText) {
   // names one model while another answers is the bug this release is fixing elsewhere.
   const speakingAs = promptAgent();
   const agentKey = agentRouteId(speakingAs);
+  // Agent Mode (early) is a backup-kitchen surface: the toggle does not exist
+  // on the public page, and the flag is re-checked against the build here so
+  // a stale module state can never carry the layer (or a GitHub call) across.
+  const agentModeOn = agentModeOnThisTurn();
   const answering = answeringLabel(imageUrls.length > 0, agentKey);
 
   playPop(580);
@@ -2963,7 +3160,11 @@ async function sendMessage(rawText) {
     role: 'assistant',
     authorLabel: `${assistantSignature()} · ${answering}`,
     webSources: [],
-    content: ''
+    content: '',
+    // Marks the reply as an Agent Mode turn so its proposed files can offer
+    // the Create PR / Merge actions. Only the marker travels — the plan is
+    // re-derived from the reply's own fences at render time.
+    ...(agentModeOn ? { agentMode: true } : {})
   });
   liveThinking = `Asking ${answering}\u2026`;
   liveSteps = [];
@@ -3023,9 +3224,26 @@ async function sendMessage(rawText) {
     } catch {}
   }
 
+  // Agent Mode reads the linked repository into this one turn: the file
+  // list, the README, and the files the prompt named. Unlinked, or a read
+  // that fails, the turn simply goes out without it and says so in the
+  // working steps — the model is told to name what is missing rather than
+  // invent it, which is the honest version of either failure.
+  let agentContext = '';
+  if (agentModeOn && githubAgentLink?.token) {
+    updateStatusBadge('🐙 Reading the linked GitHub repo…');
+    try {
+      agentContext = await fetchRepoContext(fetch, githubAgentLink, cleanQuery);
+      recordStep('agent', `Read ${githubAgentLink.repo} into this turn`);
+    } catch (err) {
+      recordStep('agent', `Could not read the linked repo: ${err.message}`);
+    }
+  }
+
   const finalUserContent = [
     fileContext,
     webContext ? `Use these live web search results to answer accurately and cite sources:\n--- WEB SEARCH RESULTS ---\n${webContext}\n--- END WEB SEARCH RESULTS ---` : '',
+    agentContext ? `Use this linked-repository context for the task. Propose complete new file contents in file:<repo-relative-path> fences for every file you change:\n--- GITHUB REPO CONTEXT ---\n${agentContext}\n--- END GITHUB REPO CONTEXT ---` : '',
     cleanQuery || (imageUrls.length ? 'Describe what is actually shown in the attached image(s).' : 'Please read and summarize the attached file(s).')
   ].filter(Boolean).join('\n\n');
   messages[assistantIdx - 1].content = finalUserContent;
@@ -3047,7 +3265,7 @@ async function sendMessage(rawText) {
   // visitor's own sentence after the answer, only where this holds. A turn on
   // the visitor's own key — theirs by selection, or an agent's by its switch —
   // never carries what is remembered, because it never leaves the browser.
-  const memoryOnThisTurn = usesBrowserEngine && !byokIsSelected() && !agentKey;
+  const memoryOnThisTurn = usesBrowserEngine && !byokIsSelected() && !agentKey && !agentModeOn;
   // `undefined` means "use your own persona", and exactly one engine has one: the
   // llama.cpp server, which builds it from this same function. For everything else
   // it does not mean Sir Waffle, it means *nobody* — no name, no house rules, no
@@ -3055,7 +3273,7 @@ async function sendMessage(rawText) {
   // built here: the browser engines, a conversation that belongs to an agent, an
   // image turn, a provider of your own, which has never heard of this kitchen, and a
   // turn with Document on, whose layer only a prompt built here can carry.
-  const goesSomewhereElse = usesBrowserEngine || Boolean(speakingAs) || imageUrls.length > 0 || byokIsSelected() || documentMode;
+  const goesSomewhereElse = usesBrowserEngine || Boolean(speakingAs) || imageUrls.length > 0 || byokIsSelected() || documentMode || agentModeOn;
 
   // The routing, written down where it can be read while the turn is still running.
   //
@@ -3082,13 +3300,17 @@ async function sendMessage(rawText) {
         ? `An agent is speaking (${speakingAs.name}), and the switch is on, so this turn goes to your key`
         : `An agent is speaking (${speakingAs.name}), and it is being answered on this device`);
     }
+    if (agentModeOn) {
+      recordStep('route', `Agent Mode (early) is on${githubAgentLink?.token ? `, with ${githubAgentLink.repo} linked` : ', with no GitHub repository linked'}`);
+    }
   }
   const effectiveSystemPrompt = goesSomewhereElse
     ? buildWaffleSystemPrompt({
       vision: imageUrls.length > 0,
       hasFile: Boolean(fileContext),
       agent: speakingAs,
-      document: documentMode
+      document: documentMode,
+      agentMode: agentModeOn
     }) + (memoryOnThisTurn ? memoryPromptBlock(text) : '')
     : undefined;
 
@@ -3171,6 +3393,12 @@ async function sendMessage(rawText) {
     // Memory is kept from the visitor's own sentences and only for the
     // open models on this device — never from a turn that went out on a key.
     if (memoryOnThisTurn) rememberFromText(text);
+    if (agentModeOn) {
+      const plan = parseAgentFilePlan(messages[assistantIdx].content || '');
+      setGithubAgentStatus(plan.files.length
+        ? `${plan.files.length} proposed file${plan.files.length === 1 ? '' : 's'} under the reply — press Create PR when you have reviewed them.`
+        : 'No file fences in that answer. Ask for complete file contents in file:<repo-relative-path> fences and the PR button will appear.');
+    }
     playSquish();
   } catch (err) {
     if (err.name === 'AbortError') {
@@ -4405,6 +4633,37 @@ function buildOverlay() {
             <span class="waffle-save-hint">Chats are kept in this browser. Export writes a file that survives clearing site data.</span>
           </div>` : '';
 
+  // Agent Mode (early) and its GitHub panel exist only in the backup kitchen:
+  // the markup is not built on the public page at all, so there is no hidden
+  // toggle to unhide and no panel for a stale flag to paint.
+  const agentToggleHtml = isBackupBuild()
+    ? '<button type="button" class="gbtn waffle-img-toggle" id="waffle-ai-agent-mode-toggle" aria-pressed="false" title="Agent Mode (early), backup kitchen only: layer coding-agent instructions over your chosen model, link GitHub, and open/merge pull requests from its proposed files">🤖 Agent</button>'
+    : '';
+  const agentPanelHtml = isBackupBuild()
+    ? `<div class="waffle-agent-panel" id="waffle-ai-agent-panel" hidden>
+        <div class="waffle-agent-panel-head">
+          <strong>🤖 Agent Mode (early) — GitHub</strong>
+          <span class="waffle-agent-status" id="waffle-ai-agent-status" role="status">Not linked yet.</span>
+        </div>
+        <div class="waffle-agent-grid">
+          <label class="waffle-agent-field">Repository
+            <input class="gfield-input" id="waffle-ai-agent-repo" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="owner/repo">
+          </label>
+          <label class="waffle-agent-field">Base branch
+            <input class="gfield-input" id="waffle-ai-agent-base" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" value="main">
+          </label>
+          <label class="waffle-agent-field waffle-agent-token-field">Token
+            <input class="gfield-input" id="waffle-ai-agent-token" type="password" autocomplete="off" placeholder="Fine-grained token for this repo">
+          </label>
+        </div>
+        <div class="waffle-agent-btns">
+          <button type="button" class="gbtn gbtn-mini gbtn-primary" id="waffle-ai-agent-link">🔗 Link GitHub</button>
+          <button type="button" class="gbtn gbtn-mini" id="waffle-ai-agent-disconnect" disabled>Disconnect</button>
+        </div>
+        <p class="waffle-agent-fine">Contents + Pull requests read/write on this one repository is enough. The token stays in this tab only — not in chats, exports, or local storage. Nothing is pushed until you press Create PR under a reply, and nothing merges until you press Merge.</p>
+      </div>`
+    : '';
+
   const wrap = document.createElement('div');
   wrap.id = 'waffle-ai-overlay';
   wrap.className = 'waffle-ai-overlay';
@@ -4523,12 +4782,15 @@ function buildOverlay() {
 
       <div class="waffle-ai-files" id="waffle-ai-files" hidden></div>
 
+      ${agentPanelHtml}
+
       <form class="waffle-ai-composer" id="waffle-ai-form">
         <input type="file" id="waffle-ai-file-in" multiple accept=".docx,.pptx,.xlsx,.pdf,.txt,.md,.csv,.json,.js,.ts,.jsx,.tsx,.py,.java,.c,.cpp,.rs,.go,.rb,.php,.html,.css,.xml,.yaml,.yml,.sql,.log,.svg,.png,.jpg,.jpeg,.webp" hidden>
         <button type="button" class="gbtn waffle-attach-btn" id="waffle-ai-attach" title="Attach .docx, .pdf, .pptx, .xlsx, .txt, .md, .csv, or code file">📎</button>
         <button type="button" class="gbtn waffle-img-toggle" id="waffle-ai-web-toggle" aria-pressed="false" title="Toggle Web Search mode">🌐 Web</button>
         <button type="button" class="gbtn waffle-img-toggle" id="waffle-ai-img-toggle" aria-pressed="false" title="Toggle Image Generation mode (FLUX.2 Klein 4B — needs WebGPU)">🎨 Image</button>
         <button type="button" class="gbtn waffle-img-toggle" id="waffle-ai-doc-toggle" aria-pressed="false" title="Document mode: the answer is written as a document and handed over as a downloadable .docx">📄 Document</button>
+        ${agentToggleHtml}
         <textarea id="waffle-ai-input" class="waffle-ai-input" rows="1" placeholder="Ask Sir Waffle, attach a file, /search <query>, or /imagine <prompt>…" aria-label="Message Waffle AI"></textarea>
         <button type="submit" class="gbtn gbtn-primary waffle-send-btn" id="waffle-ai-send">Send</button>
         <button type="button" class="gbtn waffle-stop-btn" id="waffle-ai-stop" hidden>Stop</button>
@@ -4632,7 +4894,7 @@ function buildOverlay() {
 
   wrap.querySelector('#waffle-ai-img-toggle').addEventListener('click', () => {
     imageMode = !imageMode;
-    if (imageMode) webSearchMode = false;
+    if (imageMode) { webSearchMode = false; agentMode = false; }
     playPop(imageMode ? 680 : 520);
     syncComposerState();
     wrap.querySelector('#waffle-ai-input').focus();
@@ -4641,12 +4903,32 @@ function buildOverlay() {
   // A layer, not a mode that takes over the send button: Document leaves Send
   // sending and Search & Ask searching, and adds its instruction to the prompt
   // the turn is built with. That is why it excludes neither of the other two.
+  // Agent Mode is the one exception: a coding turn and a document turn ask for
+  // two different shapes, so each switch turns the other off.
   wrap.querySelector('#waffle-ai-doc-toggle').addEventListener('click', () => {
     documentMode = !documentMode;
+    if (documentMode) agentMode = false;
     playPop(documentMode ? 680 : 520);
     syncComposerState();
     wrap.querySelector('#waffle-ai-input').focus();
   });
+
+  // Backup kitchen only — on the public page this button is never built, so
+  // the optional chain is the whole gate at this call site. Turning it on
+  // closes Image (an image turn has no files to propose) and Document, and
+  // opens the GitHub panel; the send button keeps sending either way.
+  wrap.querySelector('#waffle-ai-agent-mode-toggle')?.addEventListener('click', () => {
+    agentMode = !agentMode;
+    if (agentMode) { imageMode = false; documentMode = false; }
+    playPop(agentMode ? 680 : 520);
+    syncComposerState();
+    paintGithubAgentPanel();
+    if (agentMode && !githubAgentLink) wrap.querySelector('#waffle-ai-agent-repo')?.focus();
+    else wrap.querySelector('#waffle-ai-input').focus();
+  });
+
+  wrap.querySelector('#waffle-ai-agent-link')?.addEventListener('click', () => { linkGithubFromPanel(); });
+  wrap.querySelector('#waffle-ai-agent-disconnect')?.addEventListener('click', () => { disconnectGithubFromPanel(); });
 
   wrap.querySelector('#waffle-ai-reset').addEventListener('click', () => {
     // Starts a new thread instead of destroying this one: the old conversation
@@ -5107,6 +5389,7 @@ export function openWaffleAI() {
   renderAttachments();
   renderMessages();
   syncComposerState();
+  paintGithubAgentPanel();
   fetchStatus();
   // Storage answers after the overlay is already on screen, so the saved
   // conversation is swapped in and repainted when it arrives.

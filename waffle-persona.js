@@ -75,6 +75,29 @@ export const WAFFLE_ATTACHED_FILE_RULE =
 export const WAFFLE_DOCUMENT_RULE =
   'The user has asked for a document. Write the whole answer as one complete document in Markdown: a clear title heading first, headed sections, and lists or tables where they genuinely help. Wrap the entire document, and nothing else, in a single fenced block tagged file:<short-title>.docx, with no commentary before or after the block. The kitchen turns that fence into a downloadable .docx file, so what goes inside it is the document itself \u2014 headings, paragraphs and lists \u2014 and nothing addressed to the reader about the file.';
 
+/**
+ * The Agent Mode (early) layer — sent only while the backup kitchen's Agent
+ * Mode switch is on.
+ *
+ * Like Document mode, this is a layer over the model the visitor already
+ * chose, not a different model: it changes what the prompt asks for. The
+ * difference is what it asks for. Document mode wants one prose file; Agent
+ * Mode wants working changes. So the rule asks for complete new file contents
+ * in `file:<repo-relative-path>` fences — the same fences the chat already
+ * renders as downloadable artifacts — and it is unusually honest about the
+ * boundary of what the model can do: it cannot commit, push, open or merge
+ * anything. The kitchen's GitHub panel applies the proposed files to a branch
+ * and opens the pull request only when the visitor presses the button, and
+ * merges only on a second, explicit press. A model that claims otherwise is
+ * inventing a tool result, so the rule forbids the claim outright.
+ *
+ * It travels only with a turn that carries it for the same reason the
+ * document and attached-file rules do: shown on every turn, a small model
+ * would start answering ordinary questions in file fences.
+ */
+export const WAFFLE_AGENT_MODE_RULE =
+  'Agent Mode (early) is on, so work as a coding agent on the model you already are. Be brief about the plan, use only the repository context and files actually provided in this conversation, and make the smallest correct change for the task. For every file you create or change, output the complete new contents of that file in one fenced block tagged file:<repo-relative-path> (for example file:src/app.js), with nothing inside the fence except the file itself. Outside the fences, give a short summary of the change and the tests that should be run. Do not claim that you committed, pushed, opened a pull request, or merged anything: you cannot, and the kitchen applies your proposed files on GitHub only when the visitor reviews them and presses the button. If a needed file or fact is missing from the context provided, name exactly what is missing instead of inventing file contents.';
+
 /** The vision variant, which replaces nothing and is simply added. */
 export const WAFFLE_VISION_RULE =
   'Describe and answer strictly based on what is actually visible in the attached image(s). Do not guess or invent objects that are not clearly shown.';
@@ -113,9 +136,11 @@ export function agentPromptBlock(agent) {
 /**
  * Build the persona for one turn.
  *
- * @param {boolean} vision  the message carries image attachments
- * @param {boolean} hasFile the message carries an extracted non-image file
- * @param {object}  agent   the visitor's agent, when the chat belongs to one
+ * @param {boolean} vision    the message carries image attachments
+ * @param {boolean} hasFile   the message carries an extracted non-image file
+ * @param {object}  agent     the visitor's agent, when the chat belongs to one
+ * @param {boolean} document  Document mode is on for this turn
+ * @param {boolean} agentMode Agent Mode (early) is on for this turn
  *
  * The identity stays first even when an agent is speaking, and that is not an
  * oversight: `isWafflePersona` below recognises our prompts by their opening, and
@@ -123,12 +148,13 @@ export function agentPromptBlock(agent) {
  * asked for. An agent renames the assistant; it does not get to make the kitchen's
  * own prompts unrecognisable to itself.
  */
-export function buildWaffleSystemPrompt({ vision = false, hasFile = false, agent = null, document = false } = {}) {
+export function buildWaffleSystemPrompt({ vision = false, hasFile = false, agent = null, document = false, agentMode = false } = {}) {
   return [
     WAFFLE_IDENTITY,
     vision ? WAFFLE_VISION_RULE : '',
     ...WAFFLE_HOUSE_RULES,
     agentPromptBlock(agent),
+    agentMode ? WAFFLE_AGENT_MODE_RULE : '',
     hasFile ? WAFFLE_ATTACHED_FILE_RULE : '',
     document ? WAFFLE_DOCUMENT_RULE : '',
     WAFFLE_IDENTITY_GUARD

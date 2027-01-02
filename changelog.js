@@ -31,185 +31,37 @@ export { APP_VERSION, TVBR, KC, TVBR_CYCLE, APP_VERSION_EXTENDED, appVersionLabe
  */
 export const TVBR_LOG = [
   {
-    version: '1.5.3BKB',
+    version: '1.5.5BKB',
     date: 'December 31, 2026',
-    title: 'Sitting on 1.5.3, no badge and a document button',
+    title: 'Sitting on 1.5.5, an agent behind the backup door',
     tvbr: true,
     groups: [
       {
-        label: '\u{1F3F3} Sitting on the shipped 1.5.3',
+        label: '\u{1F3F3} Sitting on the shipped 1.5.5, with the mirror entries gone',
         items: [
-          'This kitchen now sits on 1.5.3 and reads 1.5.3BKB, derived from the release version as before, with both counters still at 0. A straight minor bump off 1.5.2 \u2014 the number moved because the work did, and there was no numbering left to close this time.',
-          'The two kitchens still differ only in the name they report: same release underneath, 1.5.3 in the public kitchen and 1.5.3BKB here, because the label says which kitchen a build is served in rather than which release it sits on.'
+          'This kitchen now sits on 1.5.5 and reads 1.5.5BKB, derived from the release version as before, with both counters still at 0. The number skips 1.5.4 because the visitor\u2019s numbering already had, and this entry does not pretend otherwise.',
+          'A BKB entry is now only written when this kitchen carries something the public one does not. The nine mirror entries that merely restated their public release \u2014 1.5.3, 1.5.2, 1.5.1.5, 1.5.1.1, 1.5.1, 1.5, 1.4.5, 1.4.2 and 1.4.1.1 \u2014 are removed at this build for exactly that reason. 1.4.1BKB and 1.4BKB below keep their places, because those builds did carry surface only this kitchen had: an experimental settings row in one, the studio button in the other.'
         ]
       },
       {
-        label: '\u{1F5D3} The 2027 badge is gone',
+        label: '\u{1F916} Agent Mode (early), only in this kitchen',
         items: [
-          'The countdown in Sir Waffle\u2019s corner was removed rather than retargeted. It counted to the 1st of January 2027 and was written to stop there instead of rolling on under a year its label no longer named, so taking it down is the honest end of it \u2014 the next badge, if there is one, arrives as new work rather than this module with its year edited.',
-          'What went with it: the countdown module and its test suite, the badge element and its mount call, the card\u2019s styles with their three dark-kitchen overrides, and the redraw every second the card needed to stay true. The gift tree that shared the corner mounts exactly as it did.'
+          'Agent Mode is a toggle and a GitHub panel in the Waffle AI composer, and neither is built on the public page at all \u2014 not hidden, absent. While it is on, one instruction layer rides over whichever model the visitor already chose: work as a coding agent, make the smallest correct change, and hand back complete file contents in file:<repo-relative-path> fences. With a repository linked, the turn also carries that repo\u2019s file list, its README, and the files the prompt named, read through the GitHub API in this browser.',
+          'The model still cannot touch GitHub. Under its reply, the proposed files are listed with two buttons: Create PR takes a waffle-agent branch off the base, writes each file to it, and opens the pull request; Merge is a second, separate press \u2014 with a confirmation naming the base branch \u2014 and only then lands anything. Linking takes a fine-grained token for one repository (Contents and Pull requests read/write), kept in this tab\u2019s session storage and nowhere else: not in chats, not in exports, not in local storage.',
+          'Early means unfinished, and it says so in the open. The layer asks a small browser model to behave like a coding agent, and how faithfully it follows the fence discipline is the model\u2019s doing, visible in the open: no fences, no PR button, and the panel says so instead of inventing a result.'
         ]
       },
       {
-        label: '\u{1F4C4} Document mode in Waffle AI',
+        label: '\u{1F5C4} The shelves, corrected in both kitchens',
         items: [
-          'A Document toggle joined Web and Image in the composer. While it is on, one instruction layer rides over the persona \u2014 write the whole answer as a single Markdown document inside a file fence \u2014 and the chat\u2019s artifact handling turns that fence into a downloadable .docx under the reply, the same path a file the model was merely asked for already took.',
-          'While it is off, nothing changes: the layer is in the prompt only on turns the switch is on for, and because the prompt is built by one shared function, the instruction reaches the browser engines, a key of your own and the server on this host through the same code. It is a prompt rule, not a new model and not a new tool.'
-        ]
-      }
-    ]
-  },
-  {
-    version: '1.5.2BKB',
-    date: 'December 29, 2026',
-    title: 'Sitting on 1.5.2, a hundred tongues and a door that swings',
-    tvbr: true,
-    groups: [
-      {
-        label: '\u{1F3F3} Sitting on the shipped 1.5.2',
-        items: [
-          'This kitchen now sits on 1.5.2 and reads 1.5.2BKB, derived from the release version as before, with both counters still at 0. Note the shape of the number: 1.5.2 is a minor bump off 1.5.1.5 \u2014 the visitor\u2019s numbering skipped .2 to .4 inside the patch line, and this release closes that line instead of pretending the gap was filled.',
-          'The 1.5.1.5BKB entry below keeps its place as the build that first sat on 1.5.1.5; nothing is renumbered because the line moved on.'
+          'Two utilities crossed every neighbouring border back to where they belong: Image Resizer and Image Cropper left Art & Coloring for Text & Files, the JSON Formatter and Base64 Studio left Text & Files for Coding & Developing while the JSON Validator and HTML Entities came the other way, and the same two-across fix was applied at every other border between neighbouring cupboards. Counts are unchanged \u2014 fifteen a shelf, sixteen in Text & Files \u2014 because each border swapped a pair rather than moving one.',
+          'Nothing was rebuilt to make the move: a shelf is a classification and a workshop is where the code lives, so the loader now falls back to a tool\u2019s home workshop when its own shelf\u2019s mounter refuses it. Every moved tool opens exactly as it did, from the shelf where it now belongs.'
         ]
       },
       {
-        label: '\u{1F30D} The translate list outgrew the tab row',
+        label: '\u{1F5A5} Windows 1.0.0, in both kitchens',
         items: [
-          'LANGUAGES went from fifteen to 101, with LANG_CODES extended to match; anything in the list missing a code would strand it, so the new pin test walks the whole list and demands a code for every name. The source picker was a hardcoded ten tabs and is now Auto Detect plus the same 101.',
-          'A native select element was tried first and the all-tools suite refused it on sight \u2014 zero default controls is a house rule with teeth \u2014 so the pickers are gameTabs-shaped dropdowns built from buttons (langPicker in tools-english.js), with the same {el, value} surface the swap button already used.',
-          'The Waffle AI (Strict) warning is drawn in the form now (eng-tr-warning), and the offline-fallback meta line carries the same caution, because that fallback is exactly where a visitor ends up trusting the small model without having chosen it.'
-        ]
-      },
-      {
-        label: '\u{1F6AA} The door swing was styled for years and wired today',
-        items: [
-          '`.cupboard-card.is-opening` has been in style.css since the cupboard cards were drawn, and nothing ever added the class. The click handler now adds it, a cupboard-zoom keyframe plays as the second beat, and navigation waits 820ms \u2014 but only when the transition will really run: the computed transitionDuration is checked, reduced-motion and potato mode skip the wait, and a second click supersedes the first via cupboardOpenTicket.',
-          'The reduced-motion rule joined the existing last block rather than opening a ninth: the count of those blocks is pinned at eight by three suites.',
-          'Search hits gained their cupboard\u2019s logo the same week: shelfItemCard\u2019s fromSearch path draws shelf-cupboard-badge with cupboardIconSVG(t.cupboard), bottom-left so the heart and the star keep their corners. Cupboard shelves never pass the flag, and the star-utilities pin says so in both directions.'
-        ]
-      },
-      {
-        label: '\u{1F4BB} The wrapper learned to check before it fetches',
-        items: [
-          'desktop/offline_sync.py is new: the build writes offline-manifest.json into dist/ (597 files here \u2014 35 core at 4.7 MB, the rest extras), the wrapper fetches that one file on launch, compares coreDigest, and downloads only what differs, each file sha256-verified against the manifest after landing in a .part sibling. Same digest means zero site bytes move. Extras \u2014 games, runtimes, ONNX builds, weights, 424 MB \u2014 follow in the background after first paint.',
-          'The synced copy is served from http://127.0.0.1:18741/ (falling through 18741-18760) instead of file://, because localStorage needs a stable origin and an ephemeral port would re-origin on every launch into an empty kitchen. test-offline-sync.py drives the logic headlessly against a throwaway server: first fetch, warm fast path, changed deploy, deleted file, hostile manifest, offline, cancel.',
-          'The release workflow accepts an -rcN suffix and publishes those as prereleases, never latest \u2014 1.0.0-rc1 is the first build cut that way, and the kitchen button keeps resolving to the last full release until an rc is promoted by hand.'
-        ]
-      }
-    ]
-  },
-  {
-    version: '1.5.1.5BKB',
-    date: 'December 29, 2026',
-    title: 'Sitting on 1.5.1.5, badges off and the ceiling doubled',
-    tvbr: true,
-    groups: [
-      {
-        label: '\u{1F3F3} Sitting on the shipped 1.5.1.5',
-        items: [
-          'This kitchen now sits on 1.5.1.5 and reads 1.5.1.5BKB, derived from the release version as before, with both counters still at 0. The visitor\u2019s numbering jumps from 1.5.1.1 to 1.5.1.5 \u2014 .2, .3 and .4 were never cut, and no entry here pretends they were.',
-          'The 1.5.1.1BKB entry below keeps its place as the build that first sat on 1.5.1.1; nothing is renumbered because the number skipped.'
-        ]
-      },
-      {
-        label: '\u{1F9F9} The heading chips are deleted, not hidden',
-        items: [
-          'changelogChips returns the kind chips only now. changelogGroupChips, changelogChipLabel and HEADING_MARK are deleted from changelog.js; releaseMatches no longer reads a group out of the state; the click handler has no mark branch; the renderer\u2019s pressed test is a kind comparison; and the empty-card sentence lost its \u201cparagraphs marked\u201d clause.',
-          'Ten tests that pinned chip counts, caps, tie-breaking and label clipping went with the machinery, replaced by one pin that no chip anywhere is built from a heading \u2014 every drawn chip is a kind in both kitchens, and a stale group left in the state narrows nothing. The two tests that emptied the card with a mark chip over a version now empty it with the test-builds kind over a release\u2019s version instead.'
-        ]
-      },
-      {
-        label: '\u{1FA9F} The ceiling doubles and the charge halves with it',
-        items: [
-          'CONTEXT_CEILING_TOKENS is 32768 and the contextTokens control tops out at the same number, so the slider and the resolver cannot disagree. The affordability charge in contextWindowFor halved in the same breath, to 2048 tokens per reported gigabyte: the KV cache of the shipped 1-3B models runs to roughly 30-115 KB a token, so a thousand tokens of window costs a few hundred MB of cache and about half a gigabyte of charged headroom still leaves the weights their room.',
-          'navigator.deviceMemory is capped at 8 GB by the spec, so 16384 is the reachable top on a reporting device however the slider is set, and a device that reports nothing is still assumed to hold 4 GB, reaching 8192. With nothing set, every engine still gets exactly the window it shipped with \u2014 the ceiling test asserts that first, before any of the new numbers.'
-        ]
-      }
-    ]
-  },
-  {
-    version: '1.5.1.1BKB',
-    date: 'December 29, 2026',
-    title: 'Sitting on 1.5.1.1, sending turns as turns',
-    tvbr: true,
-    groups: [
-      {
-        label: '\u{1F3F3} Sitting on the shipped 1.5.1.1',
-        items: [
-          'This kitchen now sits on 1.5.1.1 and reads 1.5.1.1BKB, derived from the release version as before, with both counters still at 0. A patch release is shared by both kitchens, not counted by either.',
-          'The 1.5.1BKB entry below keeps its place as the build that first sat on 1.5.1; nothing is renumbered because a patch landed on top of it.'
-        ]
-      },
-      {
-        label: '\u{1F9E9} No fold behind this door either',
-        items: [
-          'Local turns here go out as separate messages too \u2014 same source, same removal. The collapse that folded a whole conversation into one labelled user turn is deleted from the engine both kitchens run, not switched off.',
-          'The fitting that keeps a long chat inside a small window is unchanged behind the door: oldest turns give way first, old answers are digested rather than dropped, and what a visitor typed is never rewritten.'
-        ]
-      },
-      {
-        label: '\u{1F50D} Checked in both kitchens',
-        items: [
-          'The turn-order tests were re-pinned to the pass-through shape, and the thinking-cap tests still drive the real sending pipeline rather than a copy of it.',
-          'Whatever a small model does with plain turns now is at least the model\u2019s own doing, visible in the open, instead of a fold it had to decode before it could answer.'
-        ]
-      }
-    ]
-  },
-  {
-    version: '1.5.1BKB',
-    date: 'December 29, 2026',
-    title: 'Sitting on 1.5.1, with the guest out',
-    tvbr: true,
-    groups: [
-      {
-        label: '\u{1F3F3} Sitting on the shipped 1.5.1',
-        items: [
-          'This kitchen now sits on 1.5.1 and reads 1.5.1BKB, derived from the release version as before. Both counters stay at 0: a patch that takes a game out of the cabinet is door content lost in both kitchens together, not a build of a cycle that counts.',
-          'The 1.5BKB entry below keeps its place as the build that first sat on 1.5; nothing is renumbered because a patch landed on top of it.'
-        ]
-      },
-      {
-        label: '\u{1F9F9} The guest is out here too',
-        items: [
-          'Sundial Strait is removed in this kitchen on the same terms as the public one, because it is the same source: the file, its cabinet entry, its tile and the licence note that recorded its author\u2019s suggestion as an invitation are all gone, and the cabinet here is back to seventy-five games as well.',
-          'The author\u2019s clarification stands in issue #106 and the correction is recorded in the public notes: the suggestion was for review only, permission was never given, and neither kitchen distributes the game any longer. The original stays linked from the 1.5.1 notes, at its author\u2019s own site.'
-        ]
-      },
-      {
-        label: '\u{1F50D} Checked in both kitchens',
-        items: [
-          'Counts were re-pinned at seventy-five on both sides of the door, the attribution table lost its row, and the absence is pinned by a test of its own rather than left to a reader\u2019s memory.',
-          'A download of 1.5 or earlier still holds a local copy on whoever fetched it; nothing in either kitchen can reach into that, and nothing here fetches the game again.'
-        ]
-      }
-    ]
-  },
-  {
-    version: '1.5BKB',
-    date: 'December 29, 2026',
-    title: 'The candidate shipped, so this kitchen sits on 1.5',
-    tvbr: true,
-    groups: [
-      {
-        label: '\u{1F3F3} The cycle is closed',
-        items: [
-          '1.5 has shipped, and the candidate below this entry is the build it shipped as. This kitchen is therefore a build *of* a release that exists rather than work toward one that does not, so it reads 1.5BKB \u2014 the kitchen spelling \u2014 and both counters have reset to 0, the snapshot counter and the candidate counter alike. The entries below keep the numbers and spellings they were built with: five snapshots, one candidate, and the candidate is the one that made it.',
-          'The label is derived from the release version now rather than from the cycle and a counter, because there is no open cycle left to number this build in. When the next cycle opens, its first snapshot or candidate takes the counter up again at 1, in whichever spelling that build earns.'
-        ]
-      },
-      {
-        label: '\u{1F5C4} The shelves, defined in one place',
-        items: [
-          'The restructure this build was carrying is in both kitchens, because it is the same kitchen underneath. Every cupboard is now declared as plain data in one file, and one loader file loads the eight utility workshops and says which cupboard each one serves \u2014 where the boot code used to import all eight and choose between them with a chain of conditions at the moment a tool opened. The doors, the search, the counts and the order are unchanged: the same 151 utilities on the same ten shelves, arrived at by a shorter path.',
-          'Nothing behind the door was gained, lost or moved by the tidy-up, which is exactly why it could ship between the doors without either one becoming a different kitchen from the other.'
-        ]
-      },
-      {
-        label: '\u{1F9E0} Memory, kept on the device',
-        items: [
-          'The local memory plugin shipped publicly in 1.5 and runs here too, on the same terms: facts the visitor states about themselves, kept in this browser\u2019s own storage, searched back per message and offered only to turns answered by the open models on this device. A turn going out on the visitor\u2019s own key never carries it, in either kitchen.',
-          'The switch, the remembered count and the one-click forgetting live in Settings in both kitchens, and off means off: nothing is extracted, searched or injected while it is off, and forgetting leaves the switch exactly as it was set.'
+          'The desktop app leaves rc1 behind as desktop-v1.0.0, built by the same workflow from the same source: the wrapper now asks QtWebEngine\u2019s Chromium for GPU rasterization and accelerated canvas and does not ask for WebGPU, and every download the page offers \u2014 a utility saved as one HTML file included \u2014 gets a save dialog inside the window instead of nowhere to go.'
         ]
       }
     ]
@@ -512,145 +364,6 @@ export const TVBR_LOG = [
           'The label went back to the snapshot spelling with a counter, and the five builds labelled for the kitchen keep theirs. Two spellings now describe builds that are both open behind the same door, and the rule for choosing between them is written down where the constants are: on a release that has shipped, the kitchen label; working toward one that does not exist yet, a snapshot with its number.',
           'The exe was run once on a real Windows machine and it did not launch. That single run found more than every check in the repository put together: the image claimed ASLR with no base relocation table, and because the code addresses its strings and its import slots absolutely, a loader that moved it off its preferred base would have called into whatever happened to sit at the old addresses. It also claimed DEP on a 32-bit image with neither a SafeSEH table nor the flag that says there is no exception handling, and it claimed a 64-bit-only address-entropy feature. All three are removed, and the verifier now weighs every promise in that header field against the tables the file actually contains, so none of them can come back silently. What has not happened is a second run: nobody has seen the corrected file execute, so the honest state of it is failed once, three causes found and removed, not confirmed to work.',
           'It is unsigned and it will be stopped, and there is no self-updater in it on purpose. A 1.5-kilobyte PE with no signature, no version resource, no icon and none of the structure a real compiler leaves behind, which launches a browser, is close to a description of malware written by hand, and scanners know it. Asking for the file without npm does not avoid that: npm was never what made a binary get flagged, and hand-assembling it removes the toolchain without removing a single property that triggers a heuristic. A version resource and an icon are the obvious next step and were deliberately not added, because a resource directory is a nested tree of RVA-linked tables that cannot be checked by running anything here, and getting one wrong can stop the image loading at all — a worse failure than a missing product name.'
-        ]
-      }
-    ]
-  },
-  {
-    version: '1.4.5BKB',
-    date: 'December 20, 2026',
-    title: 'Four days of gifts under a drawn tree, release notes you can narrow, and an AI that says what it is doing',
-    tvbr: true,
-    groups: [
-      {
-        label: '💾 What this build carries, and the public kitchen carries all of it',
-        items: [
-          'Everything in the public notes for 1.4.5: the four days of gifts and the drawn tree, the changelog chips, the status line that says what the AI is doing, the two places that named the wrong model while a key answered, the switch that keeps the key, Pollinations as the twentieth provider, the agent routing rule, and the pasted model. None of it is held back for this build.',
-          'What this build has that the public one does not is the early look: all four gifts are visible here from the first of December, stamped as a preview, with the day each one unwraps written across the top of it and the words “nothing is claimed” in the same sentence. A tester can check that a gift works without spending it.',
-          'The preview stamp names the gift, its number out of four, the date it unwraps, and what the main kitchen will do — one a day from the 21st to the 24th, gone on the 26th. It is injected above the footer of the gift itself rather than wrapped around it, so it survives being opened in a tab of its own.',
-          'The test build’s own label moves with the release: APP_VERSION_EXTENDED is derived from the cycle and a kitchen word, so it is 1.4.5BKB now and was never written down by hand.'
-        ]
-      },
-      {
-        label: '🔒 The mechanics, and the failures they were written against',
-        items: [
-          'The gifts are committed as ciphertext and decoded in the browser with a key stretched from the site’s own origin and base path. Decoding works from the canonical origin and from a page served by a dev or preview server for the origin it is actually being read from; it refuses raw.githubusercontent.com, file://, and a null origin. Three requests to three hosts produce three different payloads from one file on disk.',
-          'The build re-wraps on the way out for the origin serving it, in both server hooks, because a preview host is not the canonical origin and a middleware registered in only one of the two leaves a stale build serving a gift that will not open.',
-          'On the 26th of December 2026 the build stops shipping them. That is a date check inside the bundler’s closeBundle, not a scheduled job: any build made after the 25th deletes dist/gifts/ on the way out, so the deployed site stops serving them the first time it is redeployed, with no cron, no bot and no human. It runs before the shell walk for the same reason the disguised door does — the worker precaches what is on disk.',
-          'The date question the build asks is not the question the tree asks, and the two dates that prove it are January and the 26th. In January the tree is hidden and a build still ships the files, because the tree goes up on the 1st with four wrapped boxes and the first gift opens at local midnight on the 21st — a reveal driven by a redeploy would open day one whenever somebody happened to push, and an advent calendar that arrives late is not an advent calendar. On the 26th both go. One function for both would either take the tree down in November or keep serving gifts in January.',
-          'A scheduled workflow sweeps the repository after the event: it deletes the ciphertext and the plaintext sources, refuses before the 26th, refuses with a success exit code because a cron that fires in November has not failed, is idempotent, reports through the step output rather than by exit code so an empty sweep makes no empty commit, and installs no dependencies — the script imports two local modules, so a sweep that could not run because a registry was down would be a poor way to end an event. It is not load-bearing and the file says so at length: GitHub stops scheduling workflows on a repository with no activity for sixty days, and every way that can fail leaves the ciphertext in the repository and no gift on the site.',
-          'The sweep would have broken every deploy after the 26th if the tests had not been made tolerant first, because the deploy workflow runs the suite before it builds. Twenty-seven of the sixty-five gift tests read the committed ciphertext and now skip with the reason recorded when it is gone; the other thirty-eight keep running. A skip is not a pass and shows in the count.',
-          'A key that is switched off is remembered, so switching back on is one press. The pointer is carried by the config parser rather than added at the call sites, because the writer re-parses what it is given and a field the parser drops cannot be saved at all. Deleting a provider deletes the pointer at it, so no button offers a dead end.',
-          'An agent’s turn is routed by asking for the stored pointer and re-checking that it still resolves. It returns that id or nothing: no fallback to “the first usable entry”, because a first usable entry is a model nobody chose.'
-        ]
-      },
-      {
-        label: '🧪 What is checked, and what a check caught',
-        items: [
-          'The suite is 1613 tests across 87 files. Twenty-seven fail, all of them the browser-only failures that were failing before this release and are byte-identical to that list; four more pass than used to, because they compare a built bundle against a built page and only run when a build is present.',
-          'The gifts have 65 tests of their own: the calendar states across eleven dates, the drawn tree’s geometry read out of its path data rather than described, the four decoded utilities executed in a DOM with no errors, the day stamps, the preview stamp, the refusals, the re-wrap across three hosts, the expiry dates, the build deletion, the sweep script, and the workflow’s shape.',
-          'Every new rule here was reversed by mutation and the mutation had to be caught: 33 on the tree and its refusals, 18 on the expiry and the sweep, 13 on the status line and the wrong-name fix, 20 on the pasted model, 21 on the switch and the routing. None survived.',
-          'Three real bugs were found by tests rather than by reading, and all three would have shipped. A constant used 150 lines above its declaration threw on every agent turn. The loader was left with two steps numbered 4, so the ordering a test asserts by index was unreadable. A refusal path called a function that is not in scope in that function, which would have thrown only on the press.',
-          'Four of my own assertions were wrong before the code was: two matched the words “npm ci” and “cancel-in-progress” inside the comments explaining why they are absent, so the workflow was reported as violating its own rule; one asserted that a key is absent from localStorage, where this project has always kept it by design and says so; and one expected a route filter that lives one function up and is deliberately not duplicated.',
-          'A test that can only fail in a month nobody tests in tests nothing. The “new today” badge on a gift could not be checked in January, when no gift shares a day with the clock, so it is checked on all five event dates instead.',
-          'A skip that does not stop the test body produces a test reported as both skipped and failed, which is worse than either alone because the skip count looks right and the suite is red. The guard returns a boolean and the caller stops itself.'
-        ]
-      },
-      {
-        label: '⚠️ Known rough edges',
-        items: [
-          'The token window is counted and never acted on. The ledger accumulates across turns, resets only when a fresh model instance is loaded, and nothing reads it before a request — so a conversation that has filled the window produces a runtime that stops answering rather than a kitchen that says why. Two fixes are written down and neither is in: dispose and reset the ledger before a turn that cannot fit, or abort through the signal that is already passed in.',
-          'The on-device runtime will not forward a nucleus cutoff, a top-k, a min-p or a repeat penalty as named parameters, at either of the two versions measured. The kitchen sends them inside the serialised options object and the code path has no whitelist around them, but that has not been observed working, and this project has no route to a running model.',
-          'The gifts are a door, not a vault, and the code says so where the key is derived. The scrambling buys two things: a copy taken from the repository does not open, and opening one early is something you had to do on purpose, with a sentence waiting for you if you did. It does not buy secrecy from anybody determined.',
-          'The plaintext sources of the four gifts are ignored by git and exist only on a machine that built them. That is the point — the repository holds ciphertext — but it also means the gifts cannot be rebuilt from a fresh clone without writing them again.',
-          'A pasted model has no measured size, so the warning that says a model is too big for this device stays quiet for it. That is honest and it is also less help than the warning is for the twelve models somebody priced.',
-          'The preview server re-wraps a gift for the origin it is served from, which makes a preview host able to open gifts the canonical site would refuse. That is the feature — a tester on a preview has to be able to open them — and it is why the canonical origin is checked from the pages API rather than assumed.'
-        ]
-      },
-      {
-        label: '📏 What it cost, and what is not claimed for it',
-        items: [
-          'The public bundle went from 1,335.02 kB to 1,392.10 kB, and from roughly 451.0 kB gzipped to roughly 470.13, with the stylesheet at 133.12 kB from 125.48. The committed ciphertext for the four gifts is about 342.8 kB, which is not in the bundle at all: it is fetched when a present is opened, and after the 26th it is not fetched because it is not there.',
-          'Nothing here is claimed to be faster. The on-device runtime upgrade that came with this cycle reports up to 2.8 times faster inference and caching in origin-private storage; neither was measured in this project, and the two wasm files it ships came out smaller, by 695.8 kB and 781.9 kB, so the upgrade cost nothing in bytes. What it has not bought is a measured number: the speedup is still only what its own release notes claim.',
-          'The gifts were not tested on a device. Every one of them was run in a DOM with a stubbed canvas, which catches a missing function and cannot catch a frame rate.',
-          'Three things were asked for and are not in this release, deliberately and with their own cycle named for them: the utility studio laid out like a code editor, the experiential on-device runtime work that the caching and the speed claim belong to, and the tutorial for the little language this kitchen has in it. They are 1.5S1.',
-          'The four days of gifts were built to be deleted. Six days of availability, one script that removes them, one date check that stops the build shipping them, and a repository that ends up holding four scrambled files and then none. If nobody notices them going, that is the design working.'
-        ]
-      }
-    ]
-  },
-  {
-    version: '1.4.2BKB',
-    date: 'December 12, 2026',
-    title: 'The kitchen keeps what you were doing, the tab wears the waffle, and there is a switch for a slow machine',
-    tvbr: true,
-    groups: [
-      {
-        label: '\u{1F4BE} What this build carries, and the public kitchen carries all of it',
-        items: [
-          'Every utility keeps its typed fields across a close and an open, from one hook in the code that opens a utility rather than 136 edits inside them; the Waffle Music Lab keeps the song, its drums, its grid size and the key it is in; and the Art Studio keeps the drawing, document and pixels, in the same string a project file holds.',
-          'Potato Mode is a switch in Settings that collapses every duration to a thousandth of a second and hides both particle layers — shortened rather than removed, because an animation with no duration never reaches its end state and leaves whatever it was moving stranded halfway.',
-          'The tab wears Sir Waffle: 902 bytes returned by the same function that draws the mascot, with the manifest and the page agreeing on the colour the tab is painted.',
-          'Four Z.ai endpoints join the bring-your-own-key row, taking it from fifteen providers to nineteen, and the Anthropic-shaped one gets a single narrow fallback: a 404 on a base URL with no version segment answers one more request to the versioned messages path, and that answer is taken only if it arrives.',
-          'None of it is behind the door. Both kitchens get every line of this entry, which is why the entry exists twice.'
-        ]
-      },
-      {
-        label: '\u{1F512} The mechanics, and the two failures they were written against',
-        items: [
-          'The field keeping is outside-in. Values are read off the DOM when a tool is left and written back when it is opened, then the fields that actually moved are told they changed — in two passes, because a handler that redraws its own panel cannot be allowed to strand the fields after it. Events are made in the element\u2019s own window, so a field inside a frame of its own gets an event that frame will recognise.',
-          'A select whose saved option no longer exists keeps the utility\u2019s default rather than going blank, and a field that changed kind between visits is skipped and counted. Storage that refuses says why in words — no id, unserializable, too big, or the browser said no — rather than throwing at the utility that asked.',
-          'The song is saved from one call site on the Song Maker\u2019s own wrapper, not on the stage that outlives the mode, and not from each of the nine controls that can change it. It returns early while the tune is playing, because a playhead moving is not progress and would write once per step.',
-          'The drawing\u2019s document swap is synchronous and only the pixels are awaited, so there is no window in which somebody paints and then has their work replaced by what came back. A restore that lands late is not a restore.',
-          'The first failure: the icon. A relative icon in an HTML entry is resolved against the project root, not the folder that is copied verbatim, and the root had held a placeholder since the first commit. The drawing was added, its test read the drawing, the built tab served the placeholder. The test now reads both files and the two cannot drift.',
-          'The second failure: a test that passed while asserting nothing. An oversized song record was over the ceiling on both axes at once, so either check alone refused it and removing one changed nothing — and a pin written to forbid an async function matched the async one too, because the async one contains the substring. Every gate in a conjunction now has a case where it alone stands.'
-        ]
-      },
-      {
-        label: '\u{1F4CF} What it cost, and what is not claimed for it',
-        items: [
-          'The public bundle grew to 1,335.02 kB and roughly 451.0 kB gzipped, from 1,323.37 and roughly 446.7, with the stylesheet at 125.48 kB from 124.12. The icon is 902 bytes and is served twice, once hashed into the assets and once copied to the root of the site.',
-          'Seventy-eight new tests, all of them mounting the real thing in a real document: 4 for the icon, 8 for the providers, 12 for the switch, 20 for the countdown, 23 for the field keeping, 11 for the song and 11 for the drawing — and the suite went from 1,371 at the last release to 1,460.',
-          'Every keeping mechanism was mutation-checked, which is the only evidence offered that the tests mean anything: 3 broken lines for the icon, 5 for the providers, 15 for the switch, 21 for the countdown, 22 for the field keeping, 19 for the song and 12 for the drawing, each one caught.',
-          'No claim is made about what any of this costs on a device. The debounce on the drawing is a second and a half and the debounce on the fields is half a second, chosen by reasoning about how often a stroke arrives rather than measured against a frame budget; and no timing here was taken on hardware.',
-          'What is still rough: no per-utility switch for the field keeping, a ceiling on the drawing, five modes of the music lab that keep nothing, and a countdown that is a tab timer and so stops when the tab is in the background.'
-        ]
-      }
-    ]
-  },
-  {
-    version: '1.4.1.1BKB',
-    date: 'December 11, 2026',
-    title: 'The Song Maker grows downward, which meant moving the anchor its row-to-pitch mapping hung from',
-    tvbr: true,
-    groups: [
-      {
-        label: '\u{1F3B9} What this build carries, and the public kitchen carries it too',
-        items: [
-          'A second growth button in the Waffle Music Lab\u2019s Song Maker: "+ Row Below" puts a row underneath the grid, where "+ Row" has always put one on top. The grid had one direction it could grow taller in, and it was the upward one, so a melody could not reach below the note it started on without somebody rewriting it.',
-          'Nothing already written moves and nothing changes pitch, in either direction. Downward growth is the harder half of that claim: a note keeps the exact cell it was drawn in, because the row went underneath it rather than above it.',
-          'The new bottom row is the next degree down the scale from the row that was lowest, and it keeps going from there. Twenty rows underneath the root is twenty more notes, each one a real degree of the key and scale the lab is set to, rather than a floor where the pitch runs out or repeats.',
-          'None of it is behind the door. Both kitchens get the button, the mapping underneath it, and the eight tests that run it.'
-        ]
-      },
-      {
-        label: '\u{1F512} The mapping, and why it had to move before the button could exist',
-        items: [
-          'Which note a row sang was derived from how many rows the grid had: `const idx = rows - 1 - r`, counting up from the bottom row. That derivation is what welded the bottom row to the key\u2019s root, and it is the whole reason downward growth was never offered \u2014 append a row and `rows` rises while every index stays put, so every note already on the grid moves up a degree of the scale. Growth that quietly rewrites a tune nobody touched.',
-          'The degree the top row sings is state now (`topDegree`, starting at `rows - 1`, which is what the derivation used to return for r = 0), and one arrow reads it: `rowDegree = r => topDegree - r`. A row on top raises it, so every row underneath keeps its degree and its pitch. A row underneath leaves it alone, so every row above keeps its degree and its pitch, and the new bottom row takes the degree below the root.',
-          'Degrees below the root are negative, and that is where the old arithmetic would have gone quietly wrong twice. `scaleIntervals[idx % len]` keeps the sign of a negative in JS, so it asks the scale for index -1 and gets `undefined`, which makes every note under the root `NaN` rather than a pitch; both the pitch and the chip colour take a floored remainder now, so the first row below the root is the degree a scale actually has there \u2014 a semitone under it, in Major.',
-          'The chip colour was a second copy of the same mapping derived from `rows` on its own, so it would have recoloured every chip in the lab on each downward click even with the pitch correct. It reads `rowDegree` too now: a row keeps its colour whichever way the grid grows, and rows an octave apart share one.',
-          'The bench on the other side of the lab keeps its own copy of the old mapping and still counts up from the bottom row. That is deliberate and not an oversight: it has no growth button, so nothing there can move the scale underneath a tune, and changing a mapping nothing is asking about is risk with no upside. It is written down here because two copies of one idea in one file is the thing that gets forgotten.'
-        ]
-      },
-      {
-        label: '\u{1F4CF} What it cost, and what is not claimed for it',
-        items: [
-          'The public bundle grew to 1,323.37 kB and roughly 446.7 kB gzipped, from 1,315.19 and roughly 443.9, with the stylesheet at 124.12 kB from 124.12. What is in it is one button, one piece of state, one shared arrow and two floored remainders, so the movement is the size of the sentences explaining them rather than of any new machinery.',
-          'Eight tests mount the lab in a real DOM, grow it in both directions and read the note names back off the row chips, so the tune is asserted as behaviour instead of as a shape in the source. The suite was six tests and both of the new ones are about downward growth: one row under, and twenty.',
-          'Every way the mapping could be quietly put back was checked to fail them: "+ Row" no longer raising the top degree, "+ Row Below" raising it too, the pitch derived from `rows` again, a `%` remainder in place of the floored one, and the chip colour left on its own copy. One test failed for the first, three for each of the middle three, and one for the last.',
-          'No claim is made about the sound. Nothing here changes a voice, a tempo, a scale or the drum rows; the four drum rows are their own array and were never indexed by the row-to-pitch mapping, so they are untouched by all of it.',
-          'What is still rough: the grid still grows a whole row at a time and there is no way to take a row back out, the note names on the chips are spelled with sharps only, and the bench keeps its own mapping for the reason given above rather than sharing the one the grid now has.'
         ]
       }
     ]
@@ -1954,6 +1667,33 @@ export const TVBR_LOG = [
 ];
 
 export const CHANGELOG = [
+  {
+    version: '1.5.5',
+    date: 'December 31, 2026',
+    title: 'Every utility on its right shelf, and the Windows app grows up to 1.0.0',
+    groups: [
+      {
+        label: '\u{1F5C4} Two utilities in the wrong cupboard, at every border',
+        items: [
+          'Image Resizer and Image Cropper were living in Art & Coloring; they are file-shaping tools and now sit in Text & Files, the cupboard before it. The same fault ran along every neighbouring border \u2014 two Coding & Developing tools were filed under Text & Files and two Text & Files tools under Coding & Developing, and every other pair of neighbouring shelves had its own two \u2014 so each border swapped its pair back: the JSON Validator and HTML Entities to Text & Files, the JSON Formatter and Base64 Studio to Coding & Developing, and two arguable crossers at every other border besides.',
+          'The shelves keep their shapes \u2014 fifteen utilities a cupboard, sixteen in Text & Files \u2014 and no tool was rebuilt for the move. A shelf says what kind of thing a utility is; the workshop that serves it may now be a neighbouring one, and the loader falls back to it only when the shelf\u2019s own mounter refuses the id.'
+        ]
+      },
+      {
+        label: '\u{1F5A5} The Windows app is 1.0.0',
+        items: [
+          'The desktop release built from the 1.0.0-rc1 line is published as desktop-v1.0.0 \u2014 both shapes again, the single exe and the zipped folder, built by the same workflow on a Windows runner. The wrapper asks QtWebEngine\u2019s Chromium for GPU rasterization, accelerated 2d canvas and an unblocked GPU list, and deliberately does not ask for WebGPU: canvas, WebGL and compositing get the GPU, and the on-device AI\u2019s WebGPU path still falls back the way it always did.',
+          'Downloading inside the app works now too. Every download the kitchen offers \u2014 including saving one utility as a single HTML file, which previously had nowhere to land in QtWebEngine \u2014 asks where to save it and writes it there. The app still syncs the hosted kitchen to disk on launch and needs no rebuild for web releases; 1.0.0 is the wrapper catching up.'
+        ]
+      },
+      {
+        label: '\u{1F4C4} Still in the release underneath',
+        items: [
+          'The 2027 badge stays retired and Document mode stays in the composer from 1.5.3; this release moves furniture and finishes the Windows app rather than adding a public surface of its own.'
+        ]
+      }
+    ]
+  },
   {
     version: '1.5.3',
     date: 'December 31, 2026',

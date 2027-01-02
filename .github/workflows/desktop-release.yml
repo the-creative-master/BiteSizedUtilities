@@ -27,9 +27,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version, for example 0.1.1'
+        description: 'Release version, for example 1.0.0'
         required: true
-        default: '0.1.0'
+        default: '1.0.0'
         type: string
 
 permissions:
@@ -164,11 +164,14 @@ jobs:
           - unzipped folder bytes: ${FOLDER_BYTES} (zip sha256 \`${ZIP_SHA256}\`)
           - python 3.15.2 · PySide6-WebEngine 6.12.1.140 · PyInstaller 6.22.3
 
-          Three warnings travel with it, and the kitchen's Windows app button hands them over
-          one click at a time before it offers this download: WebGPU is not supported, so the
-          on-device AI falls back to the CPU; the file is not signed, so SmartScreen objects
-          and the way past that is written out in \`windows/README.md\`; and downloading a
-          utility as an HTML file does not work inside it.
+          Two warnings travel with it, and the kitchen's Windows app button hands them over
+          one click at a time before it offers this download: WebGPU is still not supported
+          (the wrapper turns GPU rasterization, accelerated 2d canvas and WebGL on, and
+          deliberately never asks Chromium for WebGPU, so the on-device AI falls back to
+          the CPU); and the file is not signed, so SmartScreen objects and the way past
+          that is written out in \`windows/README.md\`. Downloads inside the app now work:
+          every download the page offers — a utility saved as one HTML file included —
+          asks where to save it, inside the window.
 
           The wrapper asks before it updates, checks the sha256 GitHub reports for this asset
           before it installs, and needs a writable folder to replace itself in. Built by a

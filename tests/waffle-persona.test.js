@@ -234,8 +234,8 @@ test('the chat persona is built, not inlined, and the narrow tools get no biogra
   // One call site rather than two branches. There used to be a plain turn and a
   // vision turn, each spelling its own options, and an agent made that a third
   // fact to keep in step by hand — so the branches went and the options stayed.
-  assert.match(ui, /buildWaffleSystemPrompt\(\{\s*vision: imageUrls\.length > 0,\s*hasFile: Boolean\(fileContext\),\s*agent: speakingAs,\s*document: documentMode\s*\}\)/,
-    'the turn says what it is carrying: the image, the file, the agent and the document switch');
+  assert.match(ui, /buildWaffleSystemPrompt\(\{\s*vision: imageUrls\.length > 0,\s*hasFile: Boolean\(fileContext\),\s*agent: speakingAs,\s*document: documentMode,\s*agentMode: agentModeOn\s*\}\)/,
+    'the turn says what it is carrying: the image, the file, the agent, the document switch and the Agent Mode layer (1.5.5, backup kitchen only)');
   assert.equal(ui.split('buildWaffleSystemPrompt(').length - 1, 1,
     'and says it once, so a later option cannot be added to one branch and not the other');
   assert.ok(!ui.includes('You are a helpful, accurate assistant. Answer clearly in Markdown.'),

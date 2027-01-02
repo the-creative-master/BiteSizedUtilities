@@ -122,8 +122,8 @@ test('memory: the prompt block is marked as memory and only speaks when somethin
 test('memory: the chat offers and keeps memory only for the on-device models', () => {
   const src = fs.readFileSync('waffle-ai.js', 'utf8');
   assert.match(src, /import \{ memoryPromptBlock, rememberFromText \} from '\.\/waffle-memory\.js';/);
-  assert.match(src, /const memoryOnThisTurn = usesBrowserEngine && !byokIsSelected\(\) && !agentKey;/,
-    'the gate is named where the engine decision is made: answered in this browser, and not on the visitor key');
+  assert.match(src, /const memoryOnThisTurn = usesBrowserEngine && !byokIsSelected\(\) && !agentKey && !agentModeOn;/,
+    'the gate is named where the engine decision is made: answered in this browser, not on the visitor key, and not on an Agent Mode turn (1.5.5), whose coding context must not be remembered as visitor facts');
   assert.match(src, /memoryOnThisTurn \? memoryPromptBlock\(text\) : ''/,
     'injected into the system prompt copy only where the open models run');
   assert.match(src, /if \(memoryOnThisTurn\) rememberFromText\(text\)/,

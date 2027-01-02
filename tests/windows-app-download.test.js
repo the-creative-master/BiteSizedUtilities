@@ -172,8 +172,12 @@ test('a dialog with nothing to mount does not throw', () => {
 
 test('the two warnings are the two reported facts, in the order they were given', () => {
   assert.equal(WINDOWS_APP_WARNINGS.length, 2);
-  assert.match(WINDOWS_APP_WARNINGS[0].head, /^WebGPU is not supported in it\./);
+  assert.match(WINDOWS_APP_WARNINGS[0].head, /^WebGPU is still not supported in it\./);
   assert.match(WINDOWS_APP_WARNINGS[0].body, /falls back to the CPU/);
+  assert.match(WINDOWS_APP_WARNINGS[0].body, /GPU rasterization, accelerated 2d canvas/,
+    'and the GPU half of the split is stated in the same warning: rasterization and canvas on, WebGPU not asked for');
+  assert.doesNotMatch(WINDOWS_APP_WARNINGS[0].body, /sets --enable-unsafe-webgpu/,
+    'and the warning no longer claims the wrapper asks Chromium for WebGPU — 1.0.0 stripped that flag');
   assert.match(WINDOWS_APP_WARNINGS[1].head, /^It is not signed\./);
   assert.ok(!WINDOWS_APP_WARNINGS.some(w => /HTML file/i.test(w.head)),
     'and the HTML-download warning is gone: the exe handed over here handles downloads itself — its launcher asks where to save the file — so warning that HTML downloads do not work inside it would be warning about a build that no longer exists');
@@ -206,10 +210,10 @@ test('the dialog separates what the source says from what anybody has run', () =
 /* ==================== the link ==================== */
 
 test('the download points at a release asset, and at nothing that is not one', () => {
-  assert.equal(WINDOWS_APP_URL, 'https://github.com/the-creative-master/BiteSizedUtilities/releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities.exe',
-    'the current desktop release’s single exe, named by tag while the newest full release is still the older exe, so a latest exe address would hand out that build and a latest zip address would 404');
-  assert.equal(WINDOWS_APP_ZIP_URL, 'https://github.com/the-creative-master/BiteSizedUtilities/releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities-win64.zip',
-    'and the same release’s folder build beside it, under the name the publisher is asked to use');
+  assert.equal(WINDOWS_APP_URL, 'https://github.com/the-creative-master/BiteSizedUtilities/releases/latest/download/BiteSizedUtilities.exe',
+    'the current desktop release’s single exe at the stable latest address — desktop 1.0.0 promoted a full release carrying both shapes to Latest, which is what makes the latest addresses safe');
+  assert.equal(WINDOWS_APP_ZIP_URL, 'https://github.com/the-creative-master/BiteSizedUtilities/releases/latest/download/BiteSizedUtilities-win64.zip',
+    'and the same release’s folder build beside it, under the name the publisher is asked to use, at the same stable address');
   assert.equal(WINDOWS_RELEASES_URL, 'https://github.com/the-creative-master/BiteSizedUtilities/releases',
     'and the list beside it, because the first link is a promise somebody else keeps');
   assert.ok(!/\/pull\//.test(WINDOWS_APP_URL), 'never a pull-request channel: anybody can open one on a public repository');
@@ -264,7 +268,7 @@ test('the repository still holds only the launcher it built itself', () => {
   assert.match(doc, /## The app you can download is not this file/, 'and the doc keeps the two files apart by name');
   assert.match(doc, /\| run by anybody here \| once, and it did not launch \| never; no Windows machine exists here \|/,
     'the table says which one has been run, and it is not the one being offered');
-  assert.match(doc, /\| source \| none; hand-assembled bytes, described above \| `desktop\/launcher\.py`, 596 lines of Python, in this repository \|/,
+  assert.match(doc, /\| source \| none; hand-assembled bytes, described above \| `desktop\/launcher\.py`, 670 lines of Python, in this repository \|/,
     'and which one has source somebody can read, since that is the whole difference between them now');
 });
 
@@ -312,8 +316,17 @@ test('the wrapper syncs the hosted kitchen to disk and serves the copy, and noth
   assert.match(launcher, /ZIP_ASSET_NAME = "BiteSizedUtilities-win64\.zip"/, 'asking for the onedir zip the kitchen\'s button asks for');
   assert.match(launcher, /APP_FOLDER_NAME = "BiteSizedUtilities"/, 'and naming the folder the zip carries, because the extracted exe has to be found inside it');
   assert.match(launcher, /EXE_ASSET_NAME = "BiteSizedUtilities\.exe"/, 'and still accepting the single exe of the pre-onedir releases, so a 0.5.0 install updates straight to a folder');
-  assert.match(launcher, /QTWEBENGINE_CHROMIUM_FLAGS/, 'WebGPU is requested at startup, before Qt is imported');
-  assert.match(launcher, /--enable-unsafe-webgpu/, 'by the only flag QtWebEngine\'s Chromium has for it');
+  assert.match(launcher, /QTWEBENGINE_CHROMIUM_FLAGS/, 'the Chromium flags are set at startup, before Qt is imported');
+  assert.match(launcher, /--enable-gpu-rasterization/, 'GPU rasterization on — the GPU half of the 1.0.0 split');
+  assert.match(launcher, /--enable-accelerated-2d-canvas/, 'accelerated 2d canvas on beside it');
+  assert.match(launcher, /--ignore-gpu-blocklist/, 'and the blocklist skipped, so a conservative driver profile cannot quietly software-render the window');
+  assert.match(launcher, /token != "--enable-unsafe-webgpu"/, 'WebGPU is stripped if a caller\'s environment already carries it, and this wrapper never adds it — GPU yes, WebGPU no');
+  assert.match(launcher, /self\.profile\.downloadRequested\.connect\(self\.on_download_requested\)/,
+    'and downloads the page asks for are handled in the window: the profile\'s downloadRequested signal is wired to the save-dialog handler');
+  assert.match(launcher, /QFileDialog\.getSaveFileName\(self, "Save file", initial\)/,
+    'which asks where to save, starting from the page\'s suggested filename');
+  assert.match(launcher, /download\.accept\(\)/, 'and accepts the request only once a destination was chosen — including the HTML files utilities save');
+  assert.match(launcher, /setDownloadPath/, 'with a named download folder on the profile as the backstop Qt needs somewhere to write');
   assert.match(launcher, /QDesktopServices\.openUrl/, 'and any other host is handed to the browser rather than loaded in the app');
   assert.match(launcher, /MAX_UPDATE_BYTES = 600_000_000/, 'with a ceiling on what an update is allowed to be');
   const pins = requirements.split('\n').filter(l => l.trim() && !l.startsWith('#'));
@@ -417,7 +430,7 @@ test('the updater offers nothing that is not newer, and asks before it takes any
   assert.match(launcher, /if not getattr\(sys, "frozen", False\) or os\.name != "nt":/,
     'and it only replaces itself when it is a frozen exe on Windows, so a dev run cannot overwrite a source tree');
   assert.match(doc, /## What the updater does, read rather than reported/, 'the doc labels this as a reading of the source, not as an observation');
-  assert.match(doc, /The report from the person who runs it is that it does not/, 'and the one thing reported rather than read — WebGPU — is marked as such');
+  assert.match(doc, /deliberately never asks for WebGPU/, 'and the doc states the 1.0.0 split the same way the warning does: GPU on, WebGPU not asked for');
 });
 
 test('the fetch route is gone, and nothing left points at a link that expires', () => {

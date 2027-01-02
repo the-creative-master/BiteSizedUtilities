@@ -17,31 +17,31 @@
  * already does not read them. Nothing here is forced; every step is one click, and
  * the click that reveals the download is the same click that says both were read.
  *
- * The source of the wrapper is in this repository at `desktop/` — 596 lines of Python
+ * The source of the wrapper is in this repository at `desktop/` — 670 lines of Python
  * that open a Qt WebEngine window on a copy of the hosted app synced to disk — and a
  * Windows runner builds it in both shapes and publishes both as release assets: a
  * single exe, which runs as it is, and the app folder zipped (onedir), for anyone who
  * would rather unzip a folder than run one packed file. The bytes are not committed,
  * and nobody who works here has run the result, so what ships in this dialog is a link,
  * the warnings that come with it, and the difference between what the source says and
- * what anybody has seen. The links name their release by tag rather than using
- * `releases/latest/download/<name>`, GitHub's stable address for "the newest release's
- * asset with this filename": while the newest full release is still the 0.5.0 exe, the
- * latest zip address would 404 and the latest exe address would hand out that older
- * build, and the prereleases this button serves are never Latest. When a full release
- * carrying both shapes is promoted, the links become the latest addresses and nothing
- * else changes; the release list sits beside them either way, because the first link
- * is a promise somebody else keeps, and the list says so out loud when it is not kept
- * yet.
+ * what anybody has seen. The links use `releases/latest/download/<name>`,
+ * GitHub's stable address for "the newest full release's asset with this
+ * filename": desktop 1.0.0 promoted a release carrying both shapes to
+ * Latest, which is what made those addresses safe to use — while the newest
+ * full release was the older 0.5.0 exe alone, the latest zip address would
+ * have 404'd and the latest exe address would have handed out that older
+ * build, and prereleases are never Latest. The release list sits beside the
+ * links either way, because the first link is a promise somebody else keeps,
+ * and the list says so out loud when it is not kept yet.
  */
 
-// Both shapes, named by tag for the reason the header comment gives: while
-// releases/latest still resolves to the 0.5.0 exe, the latest zip address would
-// 404 and the latest exe address would hand out that older build, and the
-// prerelease this button serves is never Latest. At promotion these become the
-// releases/latest/download/ addresses and nothing else changes.
-export const WINDOWS_APP_URL = 'https://github.com/the-creative-master/BiteSizedUtilities/releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities.exe';
-export const WINDOWS_APP_ZIP_URL = 'https://github.com/the-creative-master/BiteSizedUtilities/releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities-win64.zip';
+// Both shapes, at the stable latest addresses: desktop 1.0.0 is a full
+// release carrying both assets, so releases/latest/download/ resolves to it
+// and keeps resolving to whatever full desktop release follows — which is
+// the promotion the header comment above describes. An rc is never Latest,
+// so an rc build is never what these hand out.
+export const WINDOWS_APP_URL = 'https://github.com/the-creative-master/BiteSizedUtilities/releases/latest/download/BiteSizedUtilities.exe';
+export const WINDOWS_APP_ZIP_URL = 'https://github.com/the-creative-master/BiteSizedUtilities/releases/latest/download/BiteSizedUtilities-win64.zip';
 export const WINDOWS_RELEASES_URL = 'https://github.com/the-creative-master/BiteSizedUtilities/releases';
 
 /**
@@ -54,8 +54,8 @@ export const WINDOWS_RELEASES_URL = 'https://github.com/the-creative-master/Bite
  */
 export const WINDOWS_APP_WARNINGS = [
   {
-    head: 'WebGPU is not supported in it.',
-    body: 'The on-device AI falls back to the CPU, which is slower and gets warmer. The wrapper does ask QtWebEngine\u2019s Chromium for WebGPU at startup — it sets --enable-unsafe-webgpu before Qt is imported — and the driver still has to answer; the report from the person who runs it is that it does not. A key of your own still reaches the network, and the utilities that never ask an AI for anything do not care.'
+    head: 'WebGPU is still not supported in it.',
+    body: 'The GPU is on — the wrapper asks QtWebEngine\u2019s Chromium for GPU rasterization, accelerated 2d canvas and an unblocked GPU list before Qt is imported, so paint, compositing and WebGL get the graphics card — but it deliberately does not ask for WebGPU, so the on-device AI falls back to the CPU, which is slower and gets warmer. A key of your own still reaches the network, and the utilities that never ask an AI for anything do not care.'
   },
   {
     head: 'It is not signed.',

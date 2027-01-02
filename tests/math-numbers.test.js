@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { cupboards } from '../catalog.js';
+import { mountUtility } from '../utilities.js';
 
 // Minimal DOM shim for mounting and verifying all 10 Math & Numbers utilities
 function installDomShim() {
   class FakeNode {
     constructor(tag) {
+      this.ownerDocument = globalThis.document || null;
       this.tagName = tag.toUpperCase();
       this.attrs = {};
       this.children = [];
@@ -94,6 +96,16 @@ function installDomShim() {
     createElement: tag => new FakeNode(tag),
     createTextNode: text => ({ textContent: String(text), nodeType: 3 })
   };
+  // The coding workshop's mounter (which 1.5.5 made responsible for
+  // base-converter and timestamp on this shelf) observes the document for
+  // disposal, so the shim needs the two names it reaches for: a document
+  // element to observe and a MutationObserver that never fires.
+  globalThis.document.documentElement = new FakeNode('html');
+  globalThis.MutationObserver = class {
+    observe() {}
+    disconnect() {}
+    takeRecords() { return []; }
+  };
   return FakeNode;
 }
 
@@ -105,8 +117,11 @@ test('all 15 Math & Numbers utilities mount and function with zero default HTML 
 
   for (const [id] of mathCupboard.tools) {
     const root = new FakeNode('div');
-    assert.ok(Object.hasOwn(MATH_NUMBER_TOOLS, id), `Missing tool: ${id}`);
-    MATH_NUMBER_TOOLS[id](root);
+    // 1.5.5: base-converter and timestamp sit on this shelf but are served by
+    // the coding workshop, so a tool with no case in MATH_NUMBER_TOOLS mounts
+    // through the loader fallback — exactly as the kitchen opens it.
+    if (Object.hasOwn(MATH_NUMBER_TOOLS, id)) MATH_NUMBER_TOOLS[id](root);
+    else assert.ok(mountUtility(id, root, 'math') !== false, `Missing tool: ${id}`);
     assert.ok(root.children.length > 0, `${id} rendered empty`);
     // Ensure zero <select> and zero <input type="range">
     assert.equal(root.querySelectorAll('select').length, 0, `${id} uses forbidden <select>`);

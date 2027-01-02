@@ -17,17 +17,29 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-# QtWebEngine's Chromium build may ship WebGPU behind its opt-in switch.
-# Set this before importing/initializing QtWebEngine so navigator.gpu is exposed.
-_qt_flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
-if "--enable-unsafe-webgpu" not in _qt_flags:
-    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = f"{_qt_flags} --enable-unsafe-webgpu".strip()
+# GPU acceleration on, WebGPU off — the 1.0.0 split. Set this before
+# importing/initializing QtWebEngine so Chromium honours it: GPU rasterization
+# and accelerated 2D canvas put paint, compositing and WebGL on the GPU, and
+# the blocklist override stops a conservative driver profile from silently
+# software-rendering the whole window. `--enable-unsafe-webgpu` is deliberately
+# never added — and stripped if a caller's environment already carries it —
+# because this wrapper does not claim WebGPU: the on-device AI's WebGPU path
+# keeps its CPU fallbacks, exactly as the warnings say.
+_GPU_FLAGS = ("--enable-gpu-rasterization", "--enable-accelerated-2d-canvas", "--ignore-gpu-blocklist")
+_qt_flag_tokens = [
+    token for token in os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "").split()
+    if token != "--enable-unsafe-webgpu"
+]
+for _flag in _GPU_FLAGS:
+    if _flag not in _qt_flag_tokens:
+        _qt_flag_tokens.append(_flag)
+os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join(_qt_flag_tokens)
 
 from PySide6.QtCore import Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QIcon
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QProgressDialog, QStatusBar
+from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox, QProgressDialog, QStatusBar
 
 from desktop_version import VERSION
 from offline_sync import SyncError, has_local_site, prepare_core, prepare_extras, site_dir
@@ -104,6 +116,16 @@ def build_profile() -> QWebEngineProfile:
     profile.setPersistentCookiesPolicy(
         QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies
     )
+    # A named download folder as the backstop: the window asks where to save
+    # (on_download_requested), but a profile with no download path at all has
+    # nowhere to put a request that arrives unanswered, which was the 1.0.0
+    # bug in one line. Guarded, because newer Qt spellings of the property
+    # move around and a wrapper must not crash on the spelling it got.
+    downloads = root / "downloads"
+    downloads.mkdir(parents=True, exist_ok=True)
+    set_download_path = getattr(profile, "setDownloadPath", None)
+    if callable(set_download_path):
+        set_download_path(str(downloads))
     return profile
 
 
@@ -403,6 +425,14 @@ class MainWindow(QMainWindow):
         page.setBackgroundColor(QColor(PAGE_BACKGROUND))
         self.web.setPage(page)
         self.setCentralWidget(self.web)
+        # Downloads the page asks for (a utility saved as one HTML file, a
+        # chat exported, a document the AI handed back) arrive here instead of
+        # nowhere: 1.0.0 gives them a save dialog inside the window. Without
+        # this connection QtWebEngine has no download directory to write to
+        # and the click simply does nothing, which is the whole reason the
+        # HTML-file warning existed. The profile also names one as a backstop
+        # below, for any request that arrives without a dialog answer.
+        self.profile.downloadRequested.connect(self.on_download_requested)
         self.setStatusBar(QStatusBar(self))
         self.statusBar().showMessage(f"Desktop v{VERSION} · Checking the kitchen for changes…")
         self.web.loadFinished.connect(self.page_is_up)
@@ -482,6 +512,50 @@ class MainWindow(QMainWindow):
             f"{message}\n\nConnect to the internet and relaunch to fetch it.",
         )
         self.close()
+
+    def on_download_requested(self, download) -> None:
+        """Ask where to save, then let QtWebEngine write the file there.
+
+        The page's own filename (``suggestedFileName``) is only a suggestion
+        for the dialog's initial name — basename only, so a suggested path can
+        never aim the dialog somewhere the visitor did not then confirm.
+        Cancelling the dialog cancels the download. The destination is handed
+        to the request with whichever spelling this Qt build exposes
+        (``setDestination`` in Qt 6, the directory/file-name pair in older
+        builds), because a wrapper that assumed one spelling would be
+        depending on an unmeasured one — the same reason build_profile()
+        names its paths explicitly.
+        """
+        suggested = ""
+        getter = getattr(download, "suggestedFileName", None)
+        if callable(getter):
+            try:
+                suggested = str(getter() or "")
+            except Exception:
+                suggested = ""
+        name = Path(suggested).name if suggested else "download"
+        start_dir = Path.home() / "Downloads"
+        initial = str(start_dir / name) if start_dir.is_dir() else name
+        chosen, _filter = QFileDialog.getSaveFileName(self, "Save file", initial)
+        if not chosen:
+            cancel = getattr(download, "cancel", None)
+            if callable(cancel):
+                cancel()
+            self.statusBar().showMessage("Download cancelled.")
+            return
+        set_destination = getattr(download, "setDestination", None)
+        if callable(set_destination):
+            set_destination(chosen)
+        else:
+            chosen_path = Path(chosen)
+            set_directory = getattr(download, "setDownloadDirectory", None)
+            if callable(set_directory):
+                set_directory(str(chosen_path.parent))
+            set_name = getattr(download, "setDownloadFileName", None)
+            if callable(set_name):
+                set_name(chosen_path.name)
+        download.accept()
+        self.statusBar().showMessage(f"Saving {Path(chosen).name}…")
 
     def launch_local(self):
         """Serve the synced copy on loopback and point the window at it, once."""

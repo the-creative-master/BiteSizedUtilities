@@ -55,7 +55,7 @@ import { isBackupBuild } from './build-mode.js';
  *              one above them. The list itself is named for the label the open
  *              build carries, and it holds every kind.
  */
-export const APP_VERSION = '1.5.3';
+export const APP_VERSION = '1.5.5';
 
 /**
  * How many test builds of the open cycle there have been. Reset to 0 when that
@@ -282,6 +282,9 @@ export const TVBR_CYCLE = '1.5';
  * sitting on a release that has shipped \u2014 now derived from APP_VERSION itself:
  * the backup kitchen names the release it is a build of, and nothing else. Both
  * counters above sit at 0 and neither is consulted by the label.
+ *
+ * 1.5.5 narrows what earns a BKB *entry*: only a backup-only feature does
+ * (Agent Mode, early). The mirror entries were removed; see the 1.5.5BKB entry.
  */
 export const APP_VERSION_EXTENDED = `${APP_VERSION}BKB`;
 

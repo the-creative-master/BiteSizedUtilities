@@ -258,10 +258,13 @@ test('ten cupboards, 151 tools, and the new shelf carries fifteen of its own', (
   assert.equal(resolveTools(true).length, 151, 'the backup build resolves the same 151');
   const everyday = cupboards.find(c => c.id === 'everyday');
   assert.ok(everyday, 'the cupboard exists in the catalogue');
+  // 1.5.5: stopwatch and countdown-timer moved to the Fidgets shelf and
+  // sand-timer and stress-ball took their places at the end of this one.
   assert.deepEqual(everyday.tools.map(t => t[0]), [
-    'tip-split', 'unit-converter', 'password-generator', 'stopwatch', 'countdown-timer',
+    'tip-split', 'unit-converter', 'password-generator',
     'age-calculator', 'loan-calculator', 'paint-calculator', 'recipe-scaler',
-    'timezone-converter', 'date-calculator', 'pomodoro', 'habit-streak', 'grocery-list', 'shoe-size'
+    'timezone-converter', 'date-calculator', 'pomodoro', 'habit-streak', 'grocery-list', 'shoe-size',
+    'sand-timer', 'stress-ball'
   ]);
   assert.equal(new Set(resolveTools(false).map(t => t.id)).size, 151, 'and no id is claimed twice by the new shelf');
 });
@@ -347,10 +350,18 @@ test('all fifteen everyday tools mount, draw something, and tear down', async ()
   globalThis.document = dom.window.document;
   Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
   const { mountEveryday } = await import('../tools-everyday.js');
+  const { mountUtility } = await import('../utilities.js');
+  // sand-timer and stress-ball (1.5.5 crossers from the fidgets workshop)
+  // animate on requestAnimationFrame, which jsdom does not put on the Node
+  // global the tools read — so the shim provides the timer-backed pair.
+  globalThis.requestAnimationFrame = cb => setTimeout(() => cb(Date.now()), 16);
+  globalThis.cancelAnimationFrame = id => clearTimeout(id);
   const everyday = cupboards.find(c => c.id === 'everyday');
   for (const [id] of everyday.tools) {
     const root = dom.window.document.createElement('div');
-    const cleanup = mountEveryday(id, root);
+    // 1.5.5: sand-timer and stress-ball sit on this shelf but are served by
+    // the fidgets workshop, so dispatch goes through the loader fallback.
+    const cleanup = mountUtility(id, root, 'everyday');
     assert.ok(root.children.length > 0, `${id} mounts and draws its panel`);
     assert.equal(typeof cleanup, 'function', `${id} hands back its teardown`);
     cleanup();
@@ -422,10 +433,10 @@ test('this EXE version warns that it cannot fetch versions yet', () => {
 
 /* ==================== the release itself ==================== */
 
-test('the version is 1.5.3, and the 1.4.10.2 notes are still in the list intact', () => {
-  assert.equal(APP_VERSION, '1.5.3');
-  assert.equal(CHANGELOG.length, 44);
-  assert.equal(CHANGELOG[0].version, '1.5.3');
+test('the version is 1.5.5, and the 1.4.10.2 notes are still in the list intact', () => {
+  assert.equal(APP_VERSION, '1.5.5');
+  assert.equal(CHANGELOG.length, 45);
+  assert.equal(CHANGELOG[0].version, '1.5.5');
   const older = CHANGELOG.find(e => e.version === '1.4.10.2');
   assert.ok(older, 'the 1.4.10.2 entry is still there, wherever newer releases have pushed it');
   assert.match(older.title, /answers the message you just sent/);

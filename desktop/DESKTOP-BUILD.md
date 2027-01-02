@@ -14,7 +14,10 @@ published site into a folder on disk, shows a progress bar while anything that c
 downloads, and then serves that local copy from a loopback address inside its own window:
 after the first fetch it runs fully offline, checking once per launch whether the hosted
 copy has moved (see *The offline copy* below). The launcher opts QtWebEngine Chromium
-into WebGPU at startup; the GPU driver must still support it.
+into GPU acceleration at startup — GPU rasterization, accelerated 2d canvas and an
+unblocked GPU list — and deliberately never asks for WebGPU, so paint, compositing and
+WebGL get the GPU while the on-device AI keeps its CPU fallback. Downloads the page
+offers (a utility saved as one HTML file included) get a save dialog inside the window.
 
 ## Build it here
 
@@ -85,10 +88,11 @@ running as the packaged exe on Windows, in a folder it can write to.
 ## Releases belong to the desktop app
 
 The kitchen's **Windows app** button resolves
-`releases/download/desktop-v1.0.0-rc1/BiteSizedUtilities.exe` and its sibling
-`BiteSizedUtilities-win64.zip` — named by tag while the newest full release is still the older
-exe, because a `releases/latest/download/` zip address would 404 and the exe address would hand
-out that old build until a full release carrying both shapes is promoted — and `UpdateChecker` in `launcher.py` reads
+`releases/latest/download/BiteSizedUtilities.exe` and its sibling
+`BiteSizedUtilities-win64.zip` — the stable latest addresses desktop 1.0.0 made safe by
+promoting a full release carrying both shapes to Latest (while the newest full release
+was the older exe alone, a latest zip address would have 404'd and the exe address would
+have handed out that old build, so the button named its release by tag) — and `UpdateChecker` in `launcher.py` reads
 `releases/latest` and parses a version out of its tag. So the newest release on this repository
 has to be a desktop release carrying both assets, and kitchen versions stay in `app-version.js` and
 the README badge rather than becoming releases.

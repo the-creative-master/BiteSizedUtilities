@@ -195,8 +195,22 @@ function open(id) {
 }
 
 test('every fidget mounts, uses the shared cozy panel, and cancels the frames it asked for', () => {
-  assert.deepEqual(FIDGET_IDS, cupboards.find(c => c.id === 'fidgets').tools.map(t => t[0]),
-    'the module and the catalogue list the same fifteen, in the same order');
+  // 1.5.5: a shelf is a classification, a workshop is where the code lives, so
+  // the module's list and the shelf's list legitimately differ by the tools
+  // the correction filed across the neighbouring borders. The workshop keeps
+  // implementing stress-ball, zen-garden, sand-timer and kaleidoscope (shelved
+  // in Everyday and in Videography now); the shelf holds storyboard-board and
+  // aspect-safe-guide from the video workshop and countdown-timer and stopwatch
+  // from Everyday's. mountUtility's fallback is what serves those four from
+  // this shelf, and the all-tools sweep drives them.
+  const fidgetsShelf = cupboards.find(c => c.id === 'fidgets').tools.map(t => t[0]);
+  assert.equal(fidgetsShelf.length, 15, 'the shelf is still fifteen');
+  assert.deepEqual(FIDGET_IDS.filter(id => !fidgetsShelf.includes(id)),
+    ['stress-ball', 'zen-garden', 'sand-timer', 'kaleidoscope'],
+    'the workshop still implements the four crossers filed on neighbouring shelves');
+  assert.deepEqual(fidgetsShelf.filter(id => !FIDGET_IDS.includes(id)),
+    ['storyboard-board', 'aspect-safe-guide', 'countdown-timer', 'stopwatch'],
+    'and the shelf holds four tools served by neighbouring workshops');
 
   // Ten of the fifteen move on a frame loop and five are grids you click. Naming
   // them is the assertion: a fidget that animates when it should not is a drain,

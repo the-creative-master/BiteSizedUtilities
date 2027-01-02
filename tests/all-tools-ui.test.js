@@ -9,6 +9,7 @@ import { mountMusic } from '../tools-music.js';
 import { mountVideo } from '../tools-video.js';
 import { mountFidgets } from '../tools-fidgets.js';
 import { mountEveryday } from '../tools-everyday.js';
+import { mountUtility } from '../utilities.js';
 
 function makeDOMShim() {
   class FakeEvent {
@@ -169,15 +170,13 @@ test('all 151 utilities across all 10 cupboards render with cozy 2.5D game UI an
 
   for (const t of allTools) {
     const root = new FakeElement('div');
-    let ok = false;
-    if (t.cupboard === 'math' || t.cupboard === 'science') ok = mountMathScience(t.id, root);
-    else if (t.cupboard === 'code') ok = mountCode(t.id, root);
-    else if (t.cupboard === 'english') ok = mountEnglish(t.id, root);
-    else if (t.cupboard === 'music') ok = mountMusic(t.id, root);
-    else if (t.cupboard === 'video') ok = mountVideo(t.id, root);
-    else if (t.cupboard === 'fidgets') ok = mountFidgets(t.id, root);
-    else if (t.cupboard === 'everyday') ok = mountEveryday(t.id, root);
-    else ok = mountTextArt(t.id, root);
+    // 1.5.5: dispatch through the loader, not a hand-written chain — a tool
+    // filed on a neighbouring shelf (Image Resizer in Text & Files, the JSON
+    // pair in Coding & Developing, two across every other border) is served
+    // by its home workshop through mountUtility's fallback, exactly as the
+    // kitchen opens it. A chain keyed on t.cupboard would refuse every one
+    // of the moved tools and test the filing instead of the tool.
+    const ok = mountUtility(t.id, root, t.cupboard);
 
     assert.ok(ok, `${t.cupboard}/${t.id} should mount cleanly`);
     assert.ok(root.querySelectorAll('.game-panel').length >= 1, `${t.id} must use .game-panel`);

@@ -16,6 +16,12 @@ import {
 } from './art-studio-layers.js';
 import { readToolDeep, saveToolDeep } from './tool-progress.js';
 
+/* Dispatch families inside this workshop, not shelf membership: the shelves
+ * live in cupboards.js, and since the 1.5.5 correction a tool can sit on a
+ * neighbouring shelf (Image Resizer and Image Cropper are Text & Files tools
+ * now; Crazy Text Filters and Markdown Preview are Art tools) while still
+ * being served by the branch below that knows how to build it. `mountUtility`
+ * in utilities.js falls back to this workshop for exactly those tools. */
 const TEXT_IDS = ['file-converter', 'crazy-text-filters', 'word-counter', 'case-converter', 'json-formatter', 'base64', 'url-codec', 'markdown-preview', 'text-diff', 'find-replace', 'file-splitter', 'hash-generator', 'csv-editor', 'notepad', 'file-inspector'];
 const ART_IDS = ['art-studio', 'color-picker', 'palette-generator', 'gradient-maker', 'pixel-art', 'image-resizer', 'image-cropper', 'image-filters', 'svg-editor', 'contrast-checker', 'color-converter', 'pattern-maker', 'collage-maker', 'ascii-art', 'mandala'];
 // Backup-only art toy. Kept out of ART_IDS so the shipped catalogue stays 120

@@ -401,8 +401,8 @@ const routeBlock = (() => {
 test('the routing detail is inside the gate, and all of it is', () => {
   // The failure this guards is the common one: a gate added around the first line and
   // the rest left outside it, so the public kitchen gets three of the four.
-  assert.equal((routeBlock.match(/recordStep\('route'/g) || []).length, 4,
-    'four routing steps, every one of them inside the gate');
+  assert.equal((routeBlock.match(/recordStep\('route'/g) || []).length, 5,
+    'five routing steps, every one of them inside the gate — the fifth (1.5.5) names Agent Mode when it is on');
   const outside = src.slice(src.indexOf('const goesSomewhereElse ='), src.indexOf('  if (isBackupBuild()) {\n    recordStep(\'route\''));
   assert.ok(!/recordStep\('route'/.test(outside), 'and none of them recorded before it opens');
   assert.match(routeBlock, /^ {2}if \(isBackupBuild\(\)\) \{\n/, 'the gate is the first thing in the block');
@@ -427,6 +427,8 @@ test('the routing steps name the model, the engine and the reason, the prompt, a
   assert.match(routeBlock, /left to the server, which is the one engine that has its own/,
     'and so is the other branch of it');
 
+  assert.match(routeBlock, /Agent Mode \(early\) is on/,
+    'the Agent Mode layer is named with its link state, because a turn carrying repo context and a proposed file plan reads differently in the log (1.5.5)');
   assert.match(routeBlock, /if \(speakingAs\) \{/, 'an agent is only mentioned when one is actually speaking');
   assert.match(routeBlock, /the switch is on, so this turn goes to your key/,
     'when it routes, it says that it routes and why');
@@ -437,7 +439,7 @@ test('the routing steps name the model, the engine and the reason, the prompt, a
 test('the routing steps are steps, not a second status line', () => {
   // They go through the same recordStep as everything else, so they inherit the same
   // rules: consecutive same-state reports replace rather than append, and the ceiling
-  // applies. Four of them under one state is four lines because they are recorded once
+  // applies. Five of them under one state is five lines because they are recorded once
   // each per turn, not a hundred times like a download percentage.
   assert.ok(!/liveSteps\.push/.test(routeBlock), 'the block does not reach past recordStep into the list itself');
   assert.ok(!/updateStatusBadge/.test(routeBlock),
